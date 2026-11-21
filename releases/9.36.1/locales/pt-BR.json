@@ -385,7 +385,13 @@
     "PALESTRA": "ACADEMIA",
     "HOTEL": "HOTEL",
     "MERCATO": "MERCADO",
-    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "Não foi possível carregar alguns elementos da cidade. Você pode tentar novamente."
+    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "Não foi possível carregar alguns elementos da cidade. Você pode tentar novamente.",
+    "Prato": "Gramado",
+    "🌱 Decorazioni: da 1 punto": "🌱 Decorações: a partir de 1 ponto",
+    "Verde naturale": "Verde natural",
+    "Verde intenso": "Verde intenso",
+    "Verde chiaro": "Verde claro",
+    "Verde bosco": "Verde floresta"
   },
   "templates": [
     {

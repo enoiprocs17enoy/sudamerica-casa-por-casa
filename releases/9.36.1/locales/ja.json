@@ -385,7 +385,13 @@
     "PALESTRA": "ジム",
     "HOTEL": "ホテル",
     "MERCATO": "市場",
-    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "街の一部の要素を読み込めませんでした。もう一度お試しください。"
+    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "街の一部の要素を読み込めませんでした。もう一度お試しください。",
+    "Prato": "芝生",
+    "🌱 Decorazioni: da 1 punto": "🌱 装飾：1ポイントから",
+    "Verde naturale": "自然な緑",
+    "Verde intenso": "濃い緑",
+    "Verde chiaro": "明るい緑",
+    "Verde bosco": "森の緑"
   },
   "templates": [
     {

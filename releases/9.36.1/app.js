@@ -722,6 +722,7 @@ function simulatedRandom(city,id,kind,channel){let x=2166136261;for(const c of S
 function simulatedChoice(owner,kind,channel,total){let choices=simulatedChoices.get(owner);if(!choices){choices=new Map();simulatedChoices.set(owner,choices);}const key=kind+':'+channel+':'+total;if(!choices.has(key))choices.set(key,Math.floor(simulatedRandom(owner.cityId||currentCity.id,owner.id,kind,channel)*total));return choices.get(key);}
 function housePaintIndex(h){return colorOverrides.get(scoreOverrideKey(h.cityId,h.id))??window.HouseShowcase?.styleFor(h)?.paint??simulatedChoice(h,'house','paint',HOUSE_PAINTS.length);}
 function houseLawnColor(h){return [0x84ac82,0x72a56b,0x91ad70,0x65936b][window.HouseShowcase?.styleFor(h)?.lawn??simulatedChoice(h,'house','lawn',4)];}
+function houseHasLawn(h){return (h.garden&&h.points>=1)||Number.isInteger(window.HouseShowcase?.styleFor(h)?.lawn);}
 const simulatedShopProgressCache=new WeakMap();
 function simulatedShopProgress(shop){if(simulatedShopProgressCache.has(shop))return simulatedShopProgressCache.get(shop);const city=shop.cityId||currentCity.id,r=simulatedRandom(city,shop.id,'shop','evolution'),limits=[.18,.38,.56,.72,.84,.92,.97,1];let tier=limits.findIndex(x=>r<x);if(tier<0)tier=7;const min=HOUSE_TIERS[tier].min,max=HOUSE_TIERS[tier+1]?.min??110000,progress={points:min+Math.floor(simulatedRandom(city,shop.id,'shop','points')*(max-min)),premium:simulatedRandom(city,shop.id,'shop','premium')<.30,paintIndex:simulatedChoice(shop,'shop','paint',HOUSE_PAINTS.length),pavingIndex:simulatedChoice(shop,'shop','paving',3)};simulatedShopProgressCache.set(shop,progress);return progress;}
 
@@ -767,8 +768,9 @@ function coordinatedHouseColor(wall,other,amount){
 function housePaint(h){
  const index=housePaintIndex(h);
  const chosen=HOUSE_PAINTS[index]||HOUSE_PAINTS[0];
+ const explicit=colorOverrides.has(scoreOverrideKey(h.cityId,h.id))||Number.isInteger(window.HouseShowcase?.styleFor(h)?.paint);
  const architecture=window.WorldArchitecture?.forCity(currentCity);
- if(!architecture)return chosen;
+ if(!architecture||explicit)return chosen;
  return {name:chosen.name,
   wall:coordinatedHouseColor(chosen.wall,architecture.homeWalls[index%architecture.homeWalls.length],.58),
   roof:coordinatedHouseColor(chosen.roof,architecture.homeRoofs[index%architecture.homeRoofs.length],.66)};
@@ -5746,7 +5748,7 @@ function* renderHouseStages(selected){
     const premium=isPremiumHouse(h);
     const {width:footW,depth:footD,offsetZ}=houseFootprint(h,tier);
     h._visualOffsetZ=offsetZ;
-    if(h.garden&&h.points>=1){
+    if(houseHasLawn(h)){
       const parcel=plotBounds(h.blockIndex,h.slot);
       foundation('homeGardenLawn',houseLawnColor(h),h,h.x,HOME_LAWN_TOP,h.z-offsetZ,
         parcel.right-parcel.left-.30,parcel.bottom-parcel.top-.30);
@@ -7364,7 +7366,9 @@ function showOwnerCard(h,kind='casa',selected=null){
   const tier=HOUSE_TIERS[houseTier(h.points)];
   const premium=isPremiumHouse(h);
   addFact('⭐ '+format(h.points)+' punti');
-  addFact('🌿 Giardino: '+(h.points<1?'non sbloccato':GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante'));
+  const tr=text=>window.GameI18n?.t(text)||text;
+  if(houseHasLawn(h))addFact('🌿 '+tr('Prato')+': '+tr(['Verde naturale','Verde intenso','Verde chiaro','Verde bosco'][window.HouseShowcase?.styleFor(h)?.lawn??simulatedChoice(h,'house','lawn',4)]));
+  addFact(h.points<1?tr('🌱 Decorazioni: da 1 punto'):'🌿 Giardino: '+GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante');
   addFact('🎨 Colore: '+housePaint(h).name);
   addFact('🏗️ '+tier.name+' · '+tier.levels+' piani');
   addFact('🎨 Design: '+(premium?'Premium':'Gratis'));

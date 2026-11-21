@@ -385,7 +385,13 @@
     "PALESTRA": "FITNESSSTUDIO",
     "HOTEL": "HOTEL",
     "MERCATO": "MARKT",
-    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "Einige Teile der Stadt konnten nicht geladen werden. Du kannst es erneut versuchen."
+    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "Einige Teile der Stadt konnten nicht geladen werden. Du kannst es erneut versuchen.",
+    "Prato": "Rasen",
+    "🌱 Decorazioni: da 1 punto": "🌱 Dekorationen: ab 1 Punkt",
+    "Verde naturale": "Naturgrün",
+    "Verde intenso": "Sattes Grün",
+    "Verde chiaro": "Hellgrün",
+    "Verde bosco": "Waldgrün"
   },
   "templates": [
     {

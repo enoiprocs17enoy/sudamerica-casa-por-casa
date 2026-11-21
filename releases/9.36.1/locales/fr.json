@@ -385,7 +385,13 @@
     "PALESTRA": "SALLE DE SPORT",
     "HOTEL": "HÔTEL",
     "MERCATO": "MARCHÉ",
-    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "Certains éléments de la ville n’ont pas pu être chargés. Vous pouvez réessayer."
+    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "Certains éléments de la ville n’ont pas pu être chargés. Vous pouvez réessayer.",
+    "Prato": "Pelouse",
+    "🌱 Decorazioni: da 1 punto": "🌱 Décorations : à partir de 1 point",
+    "Verde naturale": "Vert naturel",
+    "Verde intenso": "Vert intense",
+    "Verde chiaro": "Vert clair",
+    "Verde bosco": "Vert forêt"
   },
   "templates": [
     {

@@ -385,7 +385,13 @@
     "CINEMA": "电影院",
     "PALESTRA": "健身房",
     "HOTEL": "酒店",
-    "MERCATO": "集市"
+    "MERCATO": "集市",
+    "Prato": "草坪",
+    "🌱 Decorazioni: da 1 punto": "🌱 装饰：1积分起",
+    "Verde naturale": "自然绿",
+    "Verde intenso": "浓绿",
+    "Verde chiaro": "浅绿",
+    "Verde bosco": "森林绿"
   },
   "templates": [
     {

@@ -385,7 +385,13 @@
     "PALESTRA": "نادي لياقة",
     "HOTEL": "فندق",
     "MERCATO": "سوق",
-    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "تعذّر تحميل بعض عناصر المدينة. يمكنك المحاولة مجددًا."
+    "Alcuni elementi della città non sono stati caricati. Puoi riprovare.": "تعذّر تحميل بعض عناصر المدينة. يمكنك المحاولة مجددًا.",
+    "Prato": "العشب",
+    "🌱 Decorazioni: da 1 punto": "🌱 الزينة: ابتداءً من نقطة واحدة",
+    "Verde naturale": "أخضر طبيعي",
+    "Verde intenso": "أخضر غني",
+    "Verde chiaro": "أخضر فاتح",
+    "Verde bosco": "أخضر غابة"
   },
   "templates": [
     {
