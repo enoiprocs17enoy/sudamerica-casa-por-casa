@@ -1,2 +1,3 @@
-/* No Instagram account exists yet. Set only the future verified official handle. */
-window.CommunityContact=Object.freeze({instagram:null});
+/* Official Instagram profile. */
+window.CommunityContact=Object.freeze({instagram:'mundocity'});
+

@@ -139,7 +139,7 @@
   if(!q){closeResults();return;}
   showSearchMessage('loading');results.setAttribute('aria-busy','true');
   try{
-   const onlyPeople=raw.startsWith('@'),people=WorldSearch.searchResidents(q);
+   const onlyPeople=raw.startsWith('@'),remote=await (window.CommunityHomes?.search(q)||Promise.resolve([])).catch(()=>[]);const people=[...new Map([...remote,...WorldSearch.searchResidents(q)].map(h=>[h.user.toLowerCase(),h])).values()];
    const countries=onlyPeople?[]:WorldSearch.searchCountries(q,3);
    const cities=onlyPeople||[...q].length<2?[]:await WorldSearch.searchCities(q,6);
    if(request!==searchRequest||input.value.trim()!==raw)return;
@@ -170,7 +170,7 @@
   event.preventDefault();clearTimeout(timer);
   const raw=input.value.trim(),query=raw.replace(/^@/,'');
   if(!query){input.focus();return;}
-  const resident=WorldSearch.searchResidents(query).find(h=>h.user.toLowerCase()===query.toLowerCase());
+  const remote=await (window.CommunityHomes?.search(query)||Promise.resolve([])).catch(()=>[]);if(input.value.trim()!==raw)return;const resident=[...remote,...WorldSearch.searchResidents(query)].find(h=>h.user.toLowerCase()===query.toLowerCase());
   if(resident){void runSearchAction(()=>WorldSearch.openResident(resident));return;}
   if(!raw.startsWith('@')){
    const country=WorldSearch.searchCountries(query).find(c=>WorldSearch.countryExact(c,query));
@@ -226,6 +226,7 @@
  }
  const observer=new MutationObserver(sync);for(const id of ['counter','currentCityName'])observer.observe($(id),{childList:true,subtree:true,characterData:true});new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});window.GameI18n?.onChange(refresh);
  map.on('moveend zoomend',sync);document.body.classList.add('game-hub');refresh();requestAnimationFrame(()=>map.invalidateSize());
- const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&!cityId&&!country)requestAnimationFrame(goHome);if(cityId&&country&&WorldAtlas.countries.has(country))void WorldAtlas.loadCountry(country).then(()=>{if(WorldAtlas.byId.has(cityId))selectCity(cityId,true);}).catch(()=>{});else if(country&&WorldAtlas.countries.has(country))void WorldSearch.showCountry(country).catch(()=>{});
+ const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&!cityId&&!country)requestAnimationFrame(goHome);if(cityId&&country&&WorldAtlas.countries.has(country))void WorldAtlas.loadCountry(country).then(()=>{if(WorldAtlas.byId.has(cityId)){const city=WorldAtlas.byId.get(cityId);selectCity(cityId,!params.has('home'));if(params.has('home'))void window.HouseShowcase.loadCity(city).then(()=>{const record=homes.map(h=>window.CommunityHomes.at(cityId,h.id)).find(h=>h?.id===params.get('home'));if(record)return WorldSearch.openResident(window.CommunityHomes.resident(record));});}}).catch(()=>{});else if(country&&WorldAtlas.countries.has(country))void WorldSearch.showCountry(country).catch(()=>{});
  window.CityLoading?.markReady();
 })();
+
