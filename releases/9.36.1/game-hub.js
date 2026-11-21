@@ -117,7 +117,7 @@
   field.addEventListener('keydown',event=>{if(event.key==='Enter'&&list.childElementCount===1)list.querySelector('button')?.click();});
   dialog.append(field,list,notice);render();field.focus();
  }
- function goHome(){closeDrawer();closeDialog();closeResults();input.value='';$('v4Panel').hidden=true;$('card').style.display='none';if(active)back();WorldSearch.clearCountry();manualCityNavigation=true;suppressMapEntry=true;try{map.setView([18,0],2);}finally{manualCityNavigation=false;suppressMapEntry=false;}const url=new URL(location.href);url.searchParams.delete('city');url.searchParams.delete('country');history.replaceState(null,'',url);setActiveTab('world');sync();}
+ function goHome(){closeDrawer();closeDialog();closeResults();input.value='';$('v4Panel').hidden=true;$('card').style.display='none';if(active)back();WorldSearch.clearCountry();manualCityNavigation=true;suppressMapEntry=true;try{map.setView([18,0],2);}finally{manualCityNavigation=false;suppressMapEntry=false;}const url=new URL(location.href);url.searchParams.delete('city');url.searchParams.delete('country');url.searchParams.delete('home');history.replaceState(null,'',url);setActiveTab('world');sync();}
  function hasCityContext(){
   if(active)return true;
   if(WorldSearch.getSelectedCountry())return false;
