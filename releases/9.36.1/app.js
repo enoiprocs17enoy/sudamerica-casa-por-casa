@@ -2403,6 +2403,10 @@ function updateCamera(){
  camera.far=Math.max(48000,distance*5);
  camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
 }
+function romanPropertyView(ref){
+ const height=ref._romanHeight??ref._romanBusinessHeight;if(!height)return null;
+ return {point:{x:ref.x,y:Math.max(2,height*.42),z:ref.z},options:{distance:Math.max(58,height*1.65),elevation:.62,azimuth:facadeAngle(ref)}};
+}
 function flyToWorld(point,opts={}){
  if(!active)return enter().then(ok=>ok?flyToWorld(point,opts):null);
  const dest={x:point.x,y:point.y??0,z:point.z};
@@ -7497,7 +7501,7 @@ function showOwnerCard(h,kind='casa',selected=null){
   btn.textContent=property.name;
   btn.onclick=()=>{
    if(!active)enter();
-   flyToWorld({x:property.x,y:0,z:property.z},{distance:property.type==='mongolfiera'?100:65,elevation:1.12});
+   const view=property.type!=='mongolfiera'&&romanPropertyView(property.ref||h);if(view)flyToWorld(view.point,view.options);else flyToWorld({x:property.x,y:0,z:property.z},{distance:property.type==='mongolfiera'?100:65,elevation:1.12});
    if(property.type==='negozio')showOwnerCard(h,'negozio',property.ref);
    else if(property.type==='mongolfiera')showOwnerCard(h,'mongolfiera',property.ref);
    else showOwnerCard(h,'casa');
@@ -7648,7 +7652,7 @@ async function findResident(query,kind='casa',report=message=>{$('status').textC
   if(!person){report('Personaggio non generato');return false;}
   flyToWorld(person.g.position,{distance:32,elevation:1.05});showPersonCard(person);return true;
  }
- flyToWorld(h,{distance:62,elevation:1.05});showCard(h);return true;
+ const view=romanPropertyView(h);if(view)flyToWorld(view.point,view.options);else flyToWorld(h,{distance:62,elevation:1.05});showCard(h);return true;
 }
 $('find').onclick=()=>findResident($('search').value);
 
@@ -8582,7 +8586,7 @@ function openCityDirectory(defaultType='all',focusHeading=true){
     const ref=record.ref,b=record.type==='public'?facilityBounds(ref.block):ref;
     const height=record.type==='home'?(ref._romanHeight??HOUSE_TIERS[houseTier(ref.points)].levels*3.15):(ref._romanBusinessHeight??5);
     const plazaAzimuth=record.type==='shop'&&ref._romanBusinessHeight?facadeAngle(ref):record.type==='public'&&ref.block===0?squareArrivalAzimuth(citySquareProfile(currentCity),b):undefined;
-    flyToWorld({x:b.x,y:Math.max(3,height*.4),z:b.z},{distance:record.type==='public'?120:Math.max(65,height*1.8),elevation:1,azimuth:plazaAzimuth});
+    const view=record.type!=='public'&&romanPropertyView(ref);if(view)flyToWorld(view.point,view.options);else flyToWorld({x:b.x,y:Math.max(3,height*.4),z:b.z},{distance:record.type==='public'?120:Math.max(65,height*1.8),elevation:1,azimuth:plazaAzimuth});
     if(record.type==='public')openPublicWorks(ref);else{panel.hidden=true;if(record.type==='shop')showShopCard(ref);else showCard(ref);}
    };
    row.append(label);

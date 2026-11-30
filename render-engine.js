@@ -10,6 +10,7 @@
  const detailCenter=new THREE.Vector3(Infinity,0,Infinity);
  let detailRadius=0;
  let visualProfile={};
+ let keyIntensity=0,lastDetailShadow=-Infinity,dynamicDetail=false;
  let contactPass=null;
  let shadowDirty=true,previousCity=null;
  const shadowInterval=1000/12;
@@ -90,6 +91,7 @@
    }
   });
   if(sun)sun.shadow.autoUpdate=false;
+  if(sun)keyIntensity=sun.intensity;
   if(sun&&visualProfile.detailShadows!==false){
    // Keep the same total direct light. A second, tightly framed cache supplies
    // doorstep/eave shadows that a city-wide 4096 map cannot resolve.
@@ -137,6 +139,16 @@
    });
   }
   const now=performance.now();
+  if(sun&&visualProfile.romanNearShadows){
+   const roman=Boolean(city?.userData.romanHomes);
+   if(roman&&!detailSun){
+    dynamicDetail=true;detailSun=new THREE.DirectionalLight(sun.color,0);
+    detailSun.castShadow=true;detailSun.shadow.autoUpdate=false;
+    detailSun.shadow.mapSize.set(1024,1024);detailSun.shadow.radius=1.6;
+    scene.add(detailSun,detailSun.target);detailCenter.set(Infinity,0,Infinity);
+   }
+   if(dynamicDetail){const blend=roman?1-THREE.MathUtils.smoothstep(camera.position.y,100,220):0;detailSun.intensity=keyIntensity*.36*blend;sun.intensity=keyIntensity-detailSun.intensity;}
+  }
   const elapsed=lastFrame?now-lastFrame:0;
   lastFrame=now;
   if(document.hidden||elapsed>=1000){
@@ -186,12 +198,12 @@
     shadowDirty=false;
    }
   }
-  if(city&&detailSun){
+  if(city&&detailSun&&(!dynamicDetail||detailSun.intensity>0||!detailSun.shadow.map)){
    camera.getWorldDirection(direction);
    const viewDepth=Math.min(240,camera.position.y/Math.max(.15,-direction.y));
    target.copy(camera.position).addScaledVector(direction,viewDepth);target.y=0;
-   const radius=camera.position.y<100?96:180;
-   if(detailCenter.distanceToSquared(target)>16||detailRadius!==radius||shadowDirty){
+   const radius=dynamicDetail?64:camera.position.y<100?96:180;
+   if((!dynamicDetail||now-lastDetailShadow>=150||!detailSun.shadow.map)&&(detailCenter.distanceToSquared(target)>16||detailRadius!==radius||shadowDirty)){
     detailCenter.copy(target);detailRadius=radius;
     detailSun.target.position.copy(target);detailSun.position.copy(target).add(offset);
     detailSun.target.updateMatrixWorld();
@@ -200,6 +212,7 @@
     c.updateProjectionMatrix();
     detailSun.shadow.bias=-.00012;detailSun.shadow.normalBias=.025;
     detailSun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
+    lastDetailShadow=now;
    }
   }
   if(city)window.WorldForest?.updateView?.(city,camera);
