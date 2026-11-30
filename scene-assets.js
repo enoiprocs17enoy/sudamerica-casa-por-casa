@@ -40,7 +40,7 @@
   if(scenePromise)return scenePromise;
   const three=script(engineUrl,'THREE');
   const geography=sceneModules.map(module=>releaseScript(...module));
-  const engine=three.then(()=>Promise.all([script('world-visual-profile.js?v=foundation1','MundoVisualProfile'),script('roman-environment.js?v=foundation1','MundoRomanEnvironment')])).then(()=>script('render-engine.js?v=world-foundation1','SudamericaRender8'));
+  const engine=three.then(()=>Promise.all([script('world-roman-homes.js?v=rome1','MundoRomanHomes'),script('roman-materials.js?v=rome1','MundoRomanMaterials'),script('world-visual-profile.js?v=foundation1','MundoVisualProfile'),script('roman-environment.js?v=foundation1','MundoRomanEnvironment')])).then(()=>script('render-engine.js?v=world-foundation1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>releaseScript('world-neighbors.js','WorldNeighbors'))
    .catch(error=>{scenePromise=null;throw error;});

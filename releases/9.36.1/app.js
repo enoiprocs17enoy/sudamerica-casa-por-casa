@@ -5562,6 +5562,7 @@ function houseTier(points){
  return tier;
 }
 function houseFootprint(h,tier){
+ if(window.MundoRomanHomes?.supports(currentCity)&&h._romanFootprint)return h._romanFootprint;
  const b=plotBounds(h.blockIndex,h.slot);
  const parcelW=b.right-b.left,parcelD=b.bottom-b.top;
  // The first three stages grow as residential homes, never long sheds.
@@ -5711,8 +5712,17 @@ function useStuccoScale(material){
  return material;
 }
 
+function* renderRomanLawns(selected){
+ const geo=new THREE.BoxGeometry(1,1,1),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.92}),items=selected.map(h=>({h,b:plotBounds(h.blockIndex,h.slot)})),mesh=new THREE.InstancedMesh(geo,material,items.length),transform=new THREE.Object3D(),color=new THREE.Color();
+ for(let i=0;i<items.length;i++){const {h,b}=items[i];transform.position.set((b.left+b.right)/2,(HOME_LAWN_TOP+LOT_FOUNDATION_Y)/2,(b.top+b.bottom)/2);transform.scale.set(b.right-b.left-.30,HOME_LAWN_TOP-LOT_FOUNDATION_Y,b.bottom-b.top-.30);transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,color.setHex(houseHasLawn(h)?houseLawnColor(h):0xcbbca3));if(i%128===0)yield;}
+ mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);
+}
 function renderAllHouses(selected){const steps=renderHouseStages(selected);while(!steps.next().done){}}
 function* renderHouseStages(selected){
+  if(window.MundoRomanHomes?.supports(currentCity)){
+    yield* window.MundoRomanHomes.buildStages(THREE,{city:currentCity,homes:selected,group,pickables:houseMeshes,points:h=>h.points,premium:isPremiumHouse,paint:housePaint,parcel:h=>plotBounds(h.blockIndex,h.slot),facing:facadeAngle,recordBuilding:recordCameraBuilding,lawnTop:HOME_LAWN_TOP});
+    yield* renderRomanLawns(selected);return;
+  }
   // Multiple architectural families, all instanced: render every house at every zoom.
   const architecture=window.WorldArchitecture?.forCity(currentCity);
   const boxGeo=new THREE.BoxGeometry(1,1,1);
@@ -7216,7 +7226,7 @@ function* rebuildStages(){
   cover(parcel.x,parcel.z,parcel.width+12,parcel.depth+12);
  }
  if(Number.isFinite(shadowBounds.minX))group.userData.cityShadowBounds=shadowBounds;
- group.userData.pickables=group.children.filter(mesh=>mesh.userData.shops||mesh.userData.homes||mesh.userData.home||mesh.userData.publicZone||mesh.userData.neighborCity||mesh.userData.neighborCities);
+ group.userData.pickables=[];group.traverse(mesh=>{if(mesh.userData.shops||mesh.userData.homes||mesh.userData.home||mesh.userData.publicZone||mesh.userData.neighborCity||mesh.userData.neighborCities)group.userData.pickables.push(mesh);});
  const builtGroup=group,builtHouseMeshes=houseMeshes;
  group=previousGroup;
  try{disposeGroup();scene.remove(previousGroup)}catch(err){console.error('Pulizia scena',err)}
@@ -7233,6 +7243,7 @@ function* rebuildStages(){
 function rebuildNow(){const stages=rebuildStages();while(!stages.next().done){}}
 async function rebuildResponsive(){
  if(!threeReady)return;
+ await window.MundoRomanHomes?.load(currentCity);
  cityBuildDepth++;
  // Posted tasks release the main thread without the nested-timer delay.
  const channel=typeof MessageChannel==='function'?new MessageChannel():null;
@@ -7278,7 +7289,7 @@ function pick(e){
  const pointer=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
  raycaster.setFromCamera(pointer,camera);
  const candidates=group.userData.pickables||houseMeshes;
- const hits=raycaster.intersectObjects(candidates.filter(mesh=>mesh.visible||mesh.userData.staticBoxProxy||mesh.userData.staticTreeProxy),false);
+ const hits=raycaster.intersectObjects(candidates.filter(mesh=>{if(mesh.userData.staticBoxProxy||mesh.userData.staticTreeProxy)return true;for(let p=mesh;p;p=p.parent)if(!p.visible)return false;return true;}),false);
  const structure=hits.map(resolveStructureHit).find(Boolean);
  const click=new THREE.Vector2(e.clientX-r.left,e.clientY-r.top);
  let closest=null,best=23;
@@ -7370,7 +7381,7 @@ function showOwnerCard(h,kind='casa',selected=null){
   if(houseHasLawn(h))addFact('🌿 '+tr('Prato')+': '+tr(['Verde naturale','Verde intenso','Verde chiaro','Verde bosco'][window.HouseShowcase?.styleFor(h)?.lawn??simulatedChoice(h,'house','lawn',4)]));
   addFact(h.points<1?tr('🌱 Decorazioni: da 1 punto'):'🌿 Giardino: '+GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante');
   addFact('🎨 Colore: '+housePaint(h).name);
-  addFact('🏗️ '+tier.name+' · '+tier.levels+' piani');
+  addFact('🏗️ '+tier.name+' · '+(h._romanFloors??tier.levels)+' piani');
   addFact('🎨 Design: '+(premium?'Premium':'Gratis'));
   addFact('🏠 Casa #'+String(h.id).padStart(5,'0'));
  }
@@ -8564,7 +8575,7 @@ function openCityDirectory(defaultType='all',focusHeading=true){
     if(!active&&!await enter())return;
     if(currentCity.id!==cityId||panel.hidden||!button.isConnected)return;
     const ref=record.ref,b=record.type==='public'?facilityBounds(ref.block):ref;
-    const height=record.type==='home'?HOUSE_TIERS[houseTier(ref.points)].levels*3.15:5;
+    const height=record.type==='home'?(ref._romanHeight??HOUSE_TIERS[houseTier(ref.points)].levels*3.15):5;
     const plazaAzimuth=record.type==='public'&&ref.block===0?squareArrivalAzimuth(citySquareProfile(currentCity),b):undefined;
     flyToWorld({x:b.x,y:Math.max(3,height*.4),z:b.z},{distance:record.type==='public'?120:Math.max(65,height*1.8),elevation:1,azimuth:plazaAzimuth});
     if(record.type==='public')openPublicWorks(ref);else{panel.hidden=true;if(record.type==='shop')showShopCard(ref);else showCard(ref);}
