@@ -3385,6 +3385,10 @@ const shopStyles=[
   {name:'Mercato',walls:0xe0bca6,trim:0x9b624e,glass:0x8ed3d2}
 ];
 function drawShops(){
+ if(window.MundoRomanBusinesses?.supports(currentCity)){
+  const built=window.MundoRomanBusinesses.build(THREE,{city:currentCity,shops:shopPurchases,progressFor:shopProgressFor,parcel:s=>plotBounds(s.block,s.slot),facing:facadeAngle});
+  for(const mesh of [...built.children])group.add(mesh);group.userData.romanBusinesses=built.userData.romanBusinesses;return;
+ }
   const architecture=window.WorldArchitecture?.forCity(currentCity);
   const box=new THREE.BoxGeometry(1,1,1),dummy=new THREE.Object3D(),batches=new Map();
   const groundBases=[];
@@ -7244,6 +7248,7 @@ function rebuildNow(){const stages=rebuildStages();while(!stages.next().done){}}
 async function rebuildResponsive(){
  if(!threeReady)return;
  await window.MundoRomanHomes?.load(currentCity);
+ await window.MundoRomanBusinesses?.load(currentCity);
  cityBuildDepth++;
  // Posted tasks release the main thread without the nested-timer delay.
  const channel=typeof MessageChannel==='function'?new MessageChannel():null;
@@ -8575,8 +8580,8 @@ function openCityDirectory(defaultType='all',focusHeading=true){
     if(!active&&!await enter())return;
     if(currentCity.id!==cityId||panel.hidden||!button.isConnected)return;
     const ref=record.ref,b=record.type==='public'?facilityBounds(ref.block):ref;
-    const height=record.type==='home'?(ref._romanHeight??HOUSE_TIERS[houseTier(ref.points)].levels*3.15):5;
-    const plazaAzimuth=record.type==='public'&&ref.block===0?squareArrivalAzimuth(citySquareProfile(currentCity),b):undefined;
+    const height=record.type==='home'?(ref._romanHeight??HOUSE_TIERS[houseTier(ref.points)].levels*3.15):(ref._romanBusinessHeight??5);
+    const plazaAzimuth=record.type==='shop'&&ref._romanBusinessHeight?facadeAngle(ref):record.type==='public'&&ref.block===0?squareArrivalAzimuth(citySquareProfile(currentCity),b):undefined;
     flyToWorld({x:b.x,y:Math.max(3,height*.4),z:b.z},{distance:record.type==='public'?120:Math.max(65,height*1.8),elevation:1,azimuth:plazaAzimuth});
     if(record.type==='public')openPublicWorks(ref);else{panel.hidden=true;if(record.type==='shop')showShopCard(ref);else showCard(ref);}
    };
