@@ -5,11 +5,15 @@ function key(tier,premium){return tier+'-'+(premium?'premium':'standard');}
 function tier(points){let n=1;for(let i=1;i<8;i++)if(points>=thresholds[i])n=i+1;return n;}
 async function load(city){if(!supports(city))return;await Promise.all(Array.from({length:16},(_,i)=>{const k=key((i>>1)+1,Boolean(i%2));if(raw.has(k))return;if(!pending.has(k))pending.set(k,(async()=>{const r=await fetch('assets/roman-homes/'+k+'.json.gz?v=2');if(!r.ok)throw Error('Roma model '+r.status);const data=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();raw.set(k,data);})().catch(e=>{pending.delete(k);throw e;}));return pending.get(k);}));}
 function array(text,Type=Float32Array){let b;if(Uint8Array.fromBase64)b=Uint8Array.fromBase64(text);else{const s=atob(text);b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);}return new Type(b.buffer);}
-function templates(T){if(decoded.has(T))return decoded.get(T);const result=new Map();for(const [k,data]of raw){const layers={};for(const level of ['near','mid'])layers[level]=data[level].map(part=>{
+function templates(T){if(decoded.has(T))return decoded.get(T);const result=new Map();for(const [k,data]of raw){const layers={};layers.near=data.near.map(part=>{
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(array(part.p),3));g.setAttribute('normal',new T.BufferAttribute(array(part.n),3));g.setAttribute('uv',new T.BufferAttribute(array(part.uv),2));g.setAttribute('color',new T.BufferAttribute(array(part.c),3));g.setIndex(new T.BufferAttribute(array(part.i,Uint32Array),1));g.computeBoundingBox();g.computeBoundingSphere();
  const m=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:part.roughness,metalness:part.metalness,transparent:part.transparent,opacity:part.opacity,depthWrite:!part.transparent,envMapIntensity:part.role==='glass'?.72:.25});m.userData.romanSurfaceRole=part.role;
- if(level==='near')window.MundoRomanMaterials?.finish(m,part.role,{filterGrain:true,relief:part.role==='stone',skyReflection:part.role==='glass'});
- return {geometry:g,material:m,tint:part.tint,cast:part.cast};});result.set(k,{...data,...layers});}decoded.set(T,result);return result;}
+ window.MundoRomanMaterials?.finish(m,part.role,{filterGrain:true,relief:part.role==='stone',skyReflection:part.role==='glass'});
+ return {geometry:g,material:m,tint:part.tint,cast:part.cast};});
+ // Never replace an arch, roof, wall, balcony or window with its bounding box.
+ // Reuse the exact same geometry AND material. Only subpixel petals/sprigs fade.
+ layers.mid=layers.near.filter(part=>!['flower','plant'].includes(part.material.userData.romanSurfaceRole));
+ result.set(k,{...data,...layers});}decoded.set(T,result);return result;}
 function* buildStages(T,{city,homes,group,pickables,points,premium,paint,parcel,facing,recordBuilding,lawnTop=.064}){
  const library=templates(T),chunks=new Map(),dummy=new T.Object3D(),white=new T.Color(0xffffff),cameraBuildings=new Map();
  for(const home of homes){const k=Math.floor(home.x/164)+','+Math.floor(home.z/164);if(!chunks.has(k))chunks.set(k,[]);chunks.get(k).push(home);}
