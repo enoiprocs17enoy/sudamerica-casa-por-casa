@@ -6,7 +6,7 @@
  const pending=new Map();
  const sceneModules=[
   ['world-place-kinds.js','CityPlaceKinds'],
-  ['world-biomes.js','WorldBiomes'],
+  ['world-biomes.js','WorldBiomes','studio4'],
   ['world-geography.js','WorldGeography'],
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','9.36.1-forest1'],
@@ -40,9 +40,9 @@
   if(scenePromise)return scenePromise;
   const three=script(engineUrl,'THREE');
   const geography=sceneModules.map(module=>releaseScript(...module));
-  const engine=three.then(()=>Promise.all([script('/anteprima-roma/roman-shadow-filter.js?v=studio6','MundoRomanShadowFilter'),script('/anteprima-roma/roman-facade.js?v=studio6','MundoRomanFacade'),script('/anteprima-roma/roman-roof.js?v=studio6','MundoRomanRoof'),script('/anteprima-roma/rome-campidoglio-profile.js?v=studio6','MundoRomeCampidoglioProfile'),script('/anteprima-roma/roman-water.js?v=studio6','MundoRomanWater'),script('/anteprima-roma/rome-campidoglio-fountain.js?v=studio6','MundoRomeCampidoglioFountain'),script('/anteprima-roma/rome-campidoglio-palace.js?v=studio6','MundoRomeCampidoglioPalace'),script('/anteprima-roma/rome-campidoglio-wings.js?v=studio6','MundoRomeCampidoglioWings'),script('/anteprima-roma/world-rome-campidoglio.js?v=studio6','MundoWorldCampidoglio'),script('/anteprima-roma/render-surface-contact.js?v=studio4','CitySurfaceContactPass'),script('/anteprima-roma/world-roman-ground.js?v=studio76','MundoRomanGround'),script('/anteprima-roma/world-roman-businesses.js?v=studio76','MundoRomanBusinesses'),script('/anteprima-roma/world-roman-homes.js?v=studio76','MundoRomanHomes'),script('roman-materials.js?v=studio76','MundoRomanMaterials'),script('/anteprima-roma/world-visual-profile.js?v=studio76','MundoVisualProfile'),script('roman-environment.js?v=foundation1','MundoRomanEnvironment')])).then(()=>script('/anteprima-roma/render-engine.js?v=studio76','SudamericaRender8'));
+  const engine=three.then(()=>Promise.all([script('roman-shadow-filter.js?v=studio10','MundoRomanShadowFilter'),script('roman-facade.js?v=studio10','MundoRomanFacade'),script('roman-roof.js?v=studio10','MundoRomanRoof'),script('rome-campidoglio-profile.js?v=studio10','MundoRomeCampidoglioProfile'),script('roman-water.js?v=studio10','MundoRomanWater'),script('roman-vegetation.js?v=studio10','MundoRomanVegetation'),script('rome-campidoglio-fountain.js?v=studio11','MundoRomeCampidoglioFountain'),script('rome-campidoglio-palace.js?v=studio11','MundoRomeCampidoglioPalace'),script('rome-campidoglio-wings.js?v=studio11','MundoRomeCampidoglioWings'),script('world-rome-campidoglio.js?v=studio22','MundoWorldCampidoglio'),script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),script('world-roman-ground.js?v=studio89','MundoRomanGround'),script('world-roman-businesses.js?v=studio95','MundoRomanBusinesses'),script('/anteprima-roma/world-roman-homes.js?v=roma-skyline-20261202','MundoRomanHomes'),script('roman-materials.js?v=studio88','MundoRomanMaterials'),script('world-visual-profile.js?v=studio91','MundoVisualProfile'),script('roman-environment.js?v=foundation1','MundoRomanEnvironment')])).then(()=>script('/anteprima-roma/render-engine.js?v=roma-skyline-20261202','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
-   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors'))
+   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','9.36.1-neighbor-tiles1'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }

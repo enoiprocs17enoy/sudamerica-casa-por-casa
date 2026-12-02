@@ -6,9 +6,11 @@
  const target=new THREE.Vector3(),direction=new THREE.Vector3(),offset=new THREE.Vector3(-155,252,115);
  const shadowCenter=new THREE.Vector3(Infinity,0,Infinity);
  const guardedShadowMaps=new WeakSet();
+ const mobileContactView=window.matchMedia?.('(pointer: coarse), (max-width: 720px), (max-height: 480px)');
  let romanShadowTrimCandidateTriangles=0;
  let sun=null,detailSun=null,lastShadow=-Infinity;
  const detailCenter=new THREE.Vector3(Infinity,0,Infinity);
+ const shadowRight=new THREE.Vector3(),shadowUp=new THREE.Vector3();
  let detailRadius=0;
  let visualProfile={};
  let keyIntensity=0,lastDetailShadow=-Infinity,dynamicDetail=false;
@@ -19,6 +21,9 @@
  const frameTimes=new Float32Array(240);
  let frames=0,metrics=null,cityShadowRefreshes=0,detailShadowRefreshes=0;
  let maxRatio=1,lastFrame=0,averageFrame=16.7,slowFrames=0,fastFrames=0;
+ document.addEventListener?.('visibilitychange',()=>{
+  lastFrame=0;
+ });
  function studioEnvironment(renderer){
   // Six tiny procedural sky faces provide soft reflections without an HDR
   // download, screen-space blur or a second render pass on every frame.
@@ -56,10 +61,13 @@
     const roman=Boolean(previousCity?.userData.romanHomes);
     const rendererShadowMap=this;
     function draw(selected,compact){
-     const held=[],localCasters=[];
+     const held=[],localCasters=[],changedGeometry=[];
      scene.traverse(o=>{
       if(compact&&o.userData.romanLocalCaster&&o.castShadow){
        o.castShadow=false;localCasters.push(o);
+      }else if(compact&&o.castShadow&&o.romanBroadShadowGeometry&&o.geometry!==o.romanBroadShadowGeometry){
+       changedGeometry.push([o,o.geometry]);
+       o.geometry=o.romanBroadShadowGeometry;
       }
       // Shop fittings are normally hidden in the main panorama.
       if(o.userData.shopDetailChunk&&o.castShadow&&!o.visible){held.push([o,false]);o.visible=true;}
@@ -71,9 +79,20 @@
      });
      if(compact)romanShadowTrimCandidateTriangles=localCasters.reduce((sum,o)=>
        sum+(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1),0);
-     try{drawShadows.call(rendererShadowMap,selected,scene,camera);}finally{
+     const review=roman?window.ReviewPerformance:null;
+     const started=review?performance.now():0;
+     const residentShadowBatches=previousCity?.userData.withResidentShadowBatches;
+     const renderSelected=()=>drawShadows.call(rendererShadowMap,selected,scene,camera);
+     try{
+      if(roman&&!compact&&detailSun&&selected.includes(detailSun)&&residentShadowBatches)
+       residentShadowBatches(detailSun,renderSelected);
+      else renderSelected();
+     }finally{
+      const elapsed=review?performance.now()-started:0;
       for(const [mesh,visible]of held)mesh.visible=visible;
       for(const mesh of localCasters)mesh.castShadow=true;
+      for(const [mesh,geometry] of changedGeometry)mesh.geometry=geometry;
+      if(review)review.recordStage(compact?'Ombre panoramiche Roma':'Ombre locali Roma',elapsed);
      }
     }
     const updates=light=>lights.includes(light)&&(light.shadow.autoUpdate||light.shadow.needsUpdate||!light.shadow.map);
@@ -101,9 +120,8 @@
   scene.environment=environment.texture;
   scene.userData.studioEnvironment=environment;
   const contactFactory=visualProfile.surfaceContact?window.CitySurfaceContactPass:window.CityContactPass;
-  const compact=Boolean(visualProfile.romanSurfaceContact&&window.matchMedia?.('(max-width:720px), (max-height:480px)').matches);
-  contactPass=contactFactory?.create(renderer,{linearBackground:Boolean(visualProfile.linearBackground),
-   colourGrade:visualProfile.colourGrade,radius:visualProfile.contactRadius,compact})||null;
+   contactPass=contactFactory?.create(renderer,{linearBackground:Boolean(visualProfile.linearBackground),
+   colourGrade:visualProfile.colourGrade,radius:visualProfile.contactRadius,minimumDepthBits:visualProfile.romanSurfaceContact?24:undefined})||null;
   // Native sun and parcel contact shadows remain the default. Screen-space
   // contact is opt-in while its distant sloping-surface artefacts are reviewed.
   contactPass?.setEnabled(visualProfile.contactShading===true);
@@ -172,6 +190,8 @@
   }
   const now=performance.now();
   const roman=Boolean(city?.userData.romanHomes);
+  const daylight=roman?visualProfile.romanDaylight:null;
+  offset.set(daylight?.sunOffsetX??-155,daylight?.sunHeight??252,115);
   if(sun&&visualProfile.romanShadowRadius!==undefined){
    sun.shadow.radius=roman?visualProfile.romanShadowRadius:visualProfile.shadowRadius??1.65;
   }
@@ -189,6 +209,7 @@
   if(hemisphere&&visualProfile.romanDiffuseIntensity!==undefined){
    hemisphere.intensity=roman?visualProfile.romanDiffuseIntensity:defaultDiffuseIntensity;
   }
+  const hadLocalShadow=dynamicDetail&&detailSun.visible;
   if(sun&&visualProfile.romanNearShadows){
    // End the local pass before the default 203 m arrival view, where its
    // contribution would be negligible. Preserve the existing close lighting.
@@ -210,6 +231,9 @@
   }
   const elapsed=lastFrame?now-lastFrame:0;
   lastFrame=now;
+  // Keep visible stalls in the diagnostic window. The resolution controller
+  // still ignores long gaps so a slow frame cannot blur the scene.
+  if(roman&&!document.hidden&&elapsed>=1000)frameTimes[frames++%frameTimes.length]=elapsed;
   if(document.hidden||elapsed>=1000){
    slowFrames=0;
    fastFrames=0;
@@ -275,10 +299,23 @@
    // Retain a stable map during small orbit movements. The 64 m half-span
    // leaves a margin for the receiver even when the cached centre lags.
    const movement=dynamicDetail?12:4;
-   if(needsShadowRefresh||!detailSun.shadow.map||
+   const centerDistance=detailCenter.distanceToSquared(target);
+   // A large camera jump can leave the old map outside the new view.
+   const jumped=dynamicDetail&&centerDistance>(radius/2)**2;
+   const returnedToNewView=dynamicDetail&&!hadLocalShadow&&centerDistance>movement*movement;
+   if(needsShadowRefresh||!detailSun.shadow.map||jumped||returnedToNewView||
       ((!dynamicDetail||now-lastDetailShadow>=275)&&
-       (detailCenter.distanceToSquared(target)>movement*movement||detailRadius!==radius))){
+       (centerDistance>movement*movement||detailRadius!==radius))){
     detailCenter.copy(target);detailRadius=radius;
+    if(dynamicDetail){
+     // Keep the local shadow image on a stable light-space texel grid.
+     shadowRight.set(offset.z,0,-offset.x).normalize();
+     shadowUp.crossVectors(offset,shadowRight).normalize();
+     const texel=2*radius/detailSun.shadow.mapSize.x;
+     const x=target.dot(shadowRight),y=target.dot(shadowUp);
+     target.addScaledVector(shadowRight,Math.round(x/texel)*texel-x);
+     target.addScaledVector(shadowUp,Math.round(y/texel)*texel-y);
+    }
     detailSun.target.position.copy(target);detailSun.position.copy(target).add(offset);
     detailSun.target.updateMatrixWorld();
     const c=detailSun.shadow.camera;
@@ -292,9 +329,9 @@
   if(city)window.WorldForest?.updateView?.(city,camera);
   // Match the approved study pass only for native Roma close views.
   // The world panorama and other cities retain the native fast path.
-  if(visualProfile.romanSurfaceContact)contactPass?.setEnabled(Boolean(city?.userData.romanHomes)&&camera.position.y<220);
+  if(visualProfile.romanSurfaceContact)contactPass?.setEnabled(roman&&!mobileContactView?.matches&&camera.position.y<220);
   let rendered;
-  try{if(city&&camera.position.y<450)rendered=contactPass?.render(scene,camera);}catch(error){
+  try{if(city&&camera.position.y<450)rendered=contactPass?.render(scene,camera,roman&&needsShadowRefresh?window.ReviewPerformance:null);}catch(error){
    // A device without a usable depth framebuffer keeps the original renderer.
    contactPass?.setEnabled(false);console.warn('Contact shading unavailable; using native rendering.',error);
   }
@@ -311,6 +348,7 @@
    p95FrameMs:values[Math.ceil(samples*.95)-1]};
  }
  window.SudamericaRender8={setup,render,resize:function(){},performanceSnapshot,
+  lastDrawCounts(){return metrics?{calls:metrics.calls,triangles:metrics.triangles}:null;},
   invalidateShadows(){shadowDirty=true;},
   getContactState(){return {available:Boolean(contactPass)&&contactPass.available!==false,enabled:Boolean(contactPass?.enabled)};},
   setContactShading(value){contactPass?.setEnabled(value);}};
