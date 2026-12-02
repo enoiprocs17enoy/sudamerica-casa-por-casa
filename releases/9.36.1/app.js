@@ -1392,6 +1392,15 @@ function fitSquareToParcel(profile,b){
   const a=ring[i-1],c=ring[i];
   if(Math.hypot(c.x-a.x,c.z-a.z)>.1){const angle=Math.atan2(c.z-a.z,c.x-a.x);angles.push(-angle,Math.PI/2-angle);}
  }
+ // Keep the mapped Cordonata axis parallel to one of the block's streets.
+ // Fit the whole surveyed plan with a single scale so the trapezoid stays intact.
+ const approach=profile.source==='https://www.openstreetmap.org/way/23055100'
+  ?profile.walkwayDetails?.find(path=>path.source==='https://www.openstreetmap.org/way/999270650'):null;
+ if(approach?.points?.length>=2){
+  const [inner,outer]=approach.points;
+  const heading=Math.atan2(outer.z-inner.z,outer.x-inner.x);
+  angles.splice(0,angles.length,-heading,Math.PI/2-heading);
+ }
  let best;
  for(const angle of angles){const ca=Math.cos(angle),sa=Math.sin(angle),points=root.map(p=>({x:p.x*ca-p.z*sa,z:p.x*sa+p.z*ca}));
  const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minZ=Math.min(...points.map(p=>p.z)),maxZ=Math.max(...points.map(p=>p.z));

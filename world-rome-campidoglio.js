@@ -148,7 +148,7 @@
       part(planters,'box',0xb9a98c,x,.12,islandZ,islandWidth,.24,islandDepth);
       part(planters,'box',0x72624a,x,.244,islandZ,4.4,.033,13.4);
       for(let i=0;i<5;i++){
-       const z=islandZ+(i-2)*2.62;
+       const z=islandZ+(i-2)*2.53;
        part(planters,'shrub',leaves[i%3],x+side*(i%2?-.36:.36),.94,z,3.42,1.43,3.12);
        part(planters,'foliage',flowers[i%2],x-side*1.14,.73,z+.38,.60,.37,.66);
       }
