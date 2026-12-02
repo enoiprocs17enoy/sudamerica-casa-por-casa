@@ -5629,6 +5629,7 @@ function drawRoadNetwork(selected){
         }
       }
     }
+    if(romanDistrictActive()&&!square)continue;
     const stone=[0xc5b5a5,0xc9a891,0xbdb7a9,0xc6bb9e][theme];
     const pavingDepth=top-REGIONAL_GROUND_Y+.01;
     add(stone,x,top-pavingDepth/2,z,width,pavingDepth,depth);
