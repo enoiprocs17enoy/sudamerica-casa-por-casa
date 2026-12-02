@@ -5641,7 +5641,38 @@ function drawRoadNetwork(selected){
         }
       }
     }
-    if(romanDistrictActive()&&!square)continue;
+    if(romanDistrictActive()&&!square){
+      const base=HOME_LAWN_TOP-.006;
+      const masonry=theme%2?0xa57455:0xb78f70;
+      const parts=[],garden=[];
+      for(let section=-4;section<=4;section++){
+        const px=x+section*15;
+        if(!decorationAllowed(px,z,13.4,8.4))continue;
+        parts.push({color:0xc2a48a,x:px,y:base+.034,z,w:13.4,h:.070,d:8.4});
+        if((section+theme+6)%3===0){
+          for(const dx of [-3.6,3.6])for(const dz of [-1.6,1.6]){
+            parts.push({color:0x8c644b,x:px+dx,y:base+1.314,z:z+dz,w:.22,h:2.49,d:.22});
+          }
+          for(const dz of [-1.6,1.6]){
+            parts.push({color:masonry,x:px,y:base+2.55,z:z+dz,w:8.1,h:.28,d:.31});
+          }
+          for(const dx of [-3.6,-2.4,-1.2,0,1.2,2.4,3.6]){
+            parts.push({color:0xad7754,x:px+dx,y:base+2.73,z,w:.26,h:.18,d:3.88});
+          }
+        }else{
+          parts.push({color:masonry,x:px,y:base+.26,z,w:11.2,h:.39,d:2.9});
+          parts.push({color:0x66573d,x:px,y:base+.46,z,w:10.8,h:.04,d:2.58});
+          for(const offset of [-3.6,0,3.6]){
+            garden.push({color:offset?0x627742:0x758650,x:px+offset,y:base+.80,z,w:2.7,h:.72,d:2.1});
+          }
+        }
+      }
+      if(parts.length){
+        furniture.set('rear-court:'+block,{geometry:cube,parts,paving:false,col,row,permanent:true});
+        furniture.set('rear-garden:'+block,{geometry:farCourtFoliage,parts:garden,paving:false,col,row,permanent:true});
+      }
+      continue;
+    }
     const stone=[0xc5b5a5,0xc9a891,0xbdb7a9,0xc6bb9e][theme];
     const pavingDepth=top-REGIONAL_GROUND_Y+.01;
     add(stone,x,top-pavingDepth/2,z,width,pavingDepth,depth);
@@ -5745,7 +5776,7 @@ function drawRoadNetwork(selected){
   const courtStone=romanDistrictActive()?new THREE.MeshLambertMaterial():null;
   const courtLeaves=farCourtFoliage?new THREE.MeshLambertMaterial({vertexColors:true}):null;
   if(courtStone)window.MundoRomanGround?.paving(courtStone);
-  for(const {geometry,parts,paving,col,row} of furniture.values()){
+  for(const {geometry,parts,paving,col,row,permanent} of furniture.values()){
     const surface=paving&&courtStone?courtStone:geometry===foliage&&courtLeaves?courtLeaves:furnitureMaterial;
     const mesh=new THREE.InstancedMesh(geometry,surface,parts.length);
     parts.forEach(({color,x,y,z,w,h,d},i)=>{
@@ -5759,7 +5790,8 @@ function drawRoadNetwork(selected){
     mesh.receiveShadow=true;
     mesh.castShadow=!paving;
     if(farCourtFoliage&&geometry===foliage)mesh.userData.courtFoliageGeometries=[foliage,farCourtFoliage];
-    if(!paving)markUrbanFixtureChunk(mesh,col,row);
+    if(permanent)mesh.userData.romanRearCourt=true;
+    if(!paving&&!permanent)markUrbanFixtureChunk(mesh,col,row);
     group.add(mesh);
   }
   for(const zone of publicZones()){
