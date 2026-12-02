@@ -3121,7 +3121,7 @@ function drawCivicBuilding(zone,b){
   labelColor=0xa73b40;
  }else if(kind==='police'||kind==='fire'){
   const fire=kind==='fire',accent=fire?0xb74935:0x315e91;
-  building(0,-.14,.80,.24,2,fire?0xe3c9b2:0xe0e7e6,accent);
+  building(0,-.14,.80,.24,fire&&romanDistrictActive()?1:2,fire?0xe3c9b2:0xe0e7e6,accent);
   building(fire?.30:-.29,-.29,.17,.13,fire?5:3,0xeadcc8,accent);
   for(const bay of [-.25,0,.25]){
    box(fire?0x913c32:0x345b75,bay,1.81,-.017,.18,3.25,.007);
@@ -3140,7 +3140,8 @@ function drawCivicBuilding(zone,b){
  }else if(kind==='school'||kind==='nursery'||kind==='university'){
   const university=kind==='university',nursery=kind==='nursery',accent=university?0x537e78:0xbc6b48;
   building(0,-.23,.80,.16,university?4:nursery?1:2,0xe6d4ad,accent,.13);
-  for(const side of [-1,1])building(side*.31,-.02,.17,.30,university?3:1,0xeee0c1,accent);
+  const openNursery=nursery&&romanDistrictActive();
+  for(const side of [-1,1])building(side*.31,openNursery?-.08:-.02,.17,openNursery?.18:.30,university?3:1,0xeee0c1,accent);
   frontDoor(0,-.15,.13);
   box(0xcdb994,0,.14,.16,.38,.08,.23);
   if(university){
@@ -3148,7 +3149,7 @@ function drawCivicBuilding(zone,b){
    round(0x589da2,0,14.82,-.23,3.9,.60);
    add('dome',0x6b9f9f,0,15.12,-.23,3.80,1.65,3.80);
   }else{
-   box(0x69a7a2,0,.22,.20,.42,.12,.20);
+   box(openNursery?0x83a279:0x69a7a2,0,.22,.20,openNursery?.56:.42,.12,openNursery?.29:.20);
    for(const side of [-1,1]){
     box(0xe4aa55,side*.13,1.45,.20,.012,2.45,.010);
     box(0xc35b42,side*.13,2.75,.20,.12,.20,.045);
