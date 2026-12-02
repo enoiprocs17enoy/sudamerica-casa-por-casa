@@ -3142,12 +3142,23 @@ function drawCivicBuilding(zone,b){
   building(0,-.23,.80,.16,university?4:nursery?1:2,0xe6d4ad,accent,.13);
   const openNursery=nursery&&romanDistrictActive();
   for(const side of [-1,1])building(side*.31,openNursery?-.08:-.02,.17,openNursery?.18:.30,university?3:1,0xeee0c1,accent);
+  const romanSchool=kind==='school'&&romanDistrictActive();
   frontDoor(0,-.15,.13);
-  box(0xcdb994,0,.14,.16,.38,.08,.23);
+  box(0xcdb994,0,.14,romanSchool?.10:.16,.38,.08,romanSchool?.12:.23);
   if(university){
    columns(-.125,.52,4.0);
    round(0x589da2,0,14.82,-.23,3.9,.60);
    add('dome',0x6b9f9f,0,15.12,-.23,3.80,1.65,3.80);
+  }else if(romanSchool){
+   box(0xb17a63,0,.19,.25,.58,.14,.18);
+   const courtLine=0xf5dfb6;
+   for(const side of [-1,1]){
+    box(courtLine,side*.26,.273,.25,.003,.022,.15);
+    box(courtLine,0,.273,.25+side*.075,.52,.022,.003);
+    for(const lane of [-1,1])box(courtLine,side*.215,.273,.25+lane*.036,.09,.022,.003);
+    box(courtLine,side*.17,.273,.25,.003,.022,.072);
+   }
+   box(courtLine,0,.273,.25,.003,.022,.15);
   }else{
    box(openNursery?0x83a279:0x69a7a2,0,.22,.20,openNursery?.56:.42,.12,openNursery?.29:.20);
    for(const side of [-1,1]){
@@ -3323,11 +3334,13 @@ function drawCivicBuilding(zone,b){
    box(0xe7d398,side*.22,1.20,.254,.013,.18,.002);
   }
  }else if(['school','nursery','university'].includes(kind)){
+  const romanSchool=kind==='school'&&romanDistrictActive();
+  const planterX=romanSchool?.34:.18;
   for(const side of [-1,1]){
-   box(0xeadbb9,side*.18,.33,.17,.09,.30,.06);
-   box(0x6e9c65,side*.18,.55,.17,.08,.18,.05);
+   box(0xeadbb9,side*planterX,.33,.17,.09,.30,.06);
+   box(0x6e9c65,side*planterX,.55,.17,.08,.18,.05);
   }
-  if(kind!=='university'){
+  if(kind!=='university'&&!romanSchool){
    add('box',0x477f9a,.12,1.35,.25,.045*w,.10,.06*d,0,.34);
    box(0x586870,.12,.37,.277,.042,.50,.011);
    box(0xdab75e,.12,2.15,.215,.05,.16,.03);
