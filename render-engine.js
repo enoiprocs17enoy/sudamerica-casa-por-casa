@@ -6,6 +6,7 @@
  const target=new THREE.Vector3(),direction=new THREE.Vector3(),offset=new THREE.Vector3(-155,252,115);
  const shadowCenter=new THREE.Vector3(Infinity,0,Infinity);
  const guardedShadowMaps=new WeakSet();
+ const romeLightingCheck=window.location?.search?new URLSearchParams(window.location.search).get('rome-lighting'):null;
  let romanShadowTrimCandidateTriangles=0;
  let sun=null,detailSun=null,lastShadow=-Infinity;
  const detailCenter=new THREE.Vector3(Infinity,0,Infinity);
@@ -208,7 +209,7 @@
    // End the local pass before the default 203 m arrival view, where its
    // contribution would be negligible. Preserve the existing close lighting.
    const height=camera.position.y;
-   const blend=roman?(1-THREE.MathUtils.smoothstep(height,100,220))*
+   const blend=roman&&romeLightingCheck!=='no-local-shadow'?(1-THREE.MathUtils.smoothstep(height,100,220))*
     (1-THREE.MathUtils.smoothstep(height,175,200)):0;
    if(blend>0&&!detailSun){
     dynamicDetail=true;detailSun=new THREE.DirectionalLight(sun.color,0);
@@ -323,7 +324,7 @@
   if(city)window.WorldForest?.updateView?.(city,camera);
   // Match the approved study pass only for native Roma close views.
   // The world panorama and other cities retain the native fast path.
-  if(visualProfile.romanSurfaceContact)contactPass?.setEnabled(Boolean(city?.userData.romanHomes)&&camera.position.y<220);
+  if(visualProfile.romanSurfaceContact)contactPass?.setEnabled(roman&&romeLightingCheck!=='no-contact'&&camera.position.y<220);
   let rendered;
   try{if(city&&camera.position.y<450)rendered=contactPass?.render(scene,camera,roman&&needsShadowRefresh?window.ReviewPerformance:null);}catch(error){
    // A device without a usable depth framebuffer keeps the original renderer.
