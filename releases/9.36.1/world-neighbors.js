@@ -29,9 +29,37 @@ function build({group,plan,height,getCamera,setCamera,onEnter,states,camera,cont
   for(const p of lots){if(!previewLots&&(Math.abs(p.x)<14||Math.abs(p.z)<14))continue;if(!reserve(n.x+p.x,n.z+p.z))continue;const i=p.index,h=i%19===0?45:i%7===0?22:6+i%3*3;positions.push({city,x:n.x+p.x,z:n.z+p.z,h,y:height(n.x+p.x,n.z+p.z)});}
   entries.push({...n,y:height(n.x,n.z),radius:n.radius||220,label:null,integrated,representative,groupSize:record.groupSize,groupId:record.groupId,groupName:record.groupName,placeKind:placeKind(city),buildings:positions.length-begin});
  }
- const body=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe0cc9a}),positions.length),roofGeo=new THREE.ConeGeometry(.72,1,4);roofGeo.rotateY(Math.PI/4);const roofs=new THREE.InstancedMesh(roofGeo,new THREE.MeshLambertMaterial({color:0xac5944}),positions.length);
- positions.forEach((p,i)=>{dummy.position.set(p.x,p.y+p.h/2,p.z);dummy.scale.set(15,p.h,15);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);dummy.position.y=p.y+p.h+1.6;dummy.scale.set(18,3.2,18);dummy.updateMatrix();roofs.setMatrixAt(i,dummy.matrix);});
- const owners=positions.map(p=>p.city);for(const m of [body,roofs]){m.computeBoundingSphere();m.receiveShadow=false;m.userData.neighborCities=owners;group.add(m);}
+ const tiles=new Map(),tilePreviews=city?.id==='gn-3169070';
+ for(const position of positions){
+  const key=tilePreviews?Math.floor(position.x/6000)+':'+Math.floor(position.z/6000):'whole';
+  if(!tiles.has(key))tiles.set(key,[]);
+  tiles.get(key).push(position);
+ }
+ const bodyGeometry=new THREE.BoxGeometry(1,1,1),roofGeometry=new THREE.ConeGeometry(.72,1,4);
+ roofGeometry.rotateY(Math.PI/4);
+ const bodyMaterial=new THREE.MeshLambertMaterial({color:0xe0cc9a});
+ const roofMaterial=new THREE.MeshLambertMaterial({color:0xac5944});
+ for(const tile of tiles.values()){
+  const body=new THREE.InstancedMesh(bodyGeometry,bodyMaterial,tile.length);
+  const roofs=new THREE.InstancedMesh(roofGeometry,roofMaterial,tile.length);
+  tile.forEach((p,i)=>{
+   dummy.position.set(p.x,p.y+p.h/2,p.z);
+   dummy.scale.set(15,p.h,15);
+   dummy.updateMatrix();
+   body.setMatrixAt(i,dummy.matrix);
+   dummy.position.y=p.y+p.h+1.6;
+   dummy.scale.set(18,3.2,18);
+   dummy.updateMatrix();
+   roofs.setMatrixAt(i,dummy.matrix);
+  });
+  const owners=tile.map(p=>p.city);
+  for(const mesh of [body,roofs]){
+   mesh.computeBoundingSphere();
+   mesh.receiveShadow=false;
+   mesh.userData.neighborCities=owners;
+   group.add(mesh);
+  }
+ }
  group.userData.urbanAreas=areas.metadata;group.userData.neighborPreviewPlacement=stats;group.userData.neighborPreviews=entries.map(e=>({id:e.city.id,name:e.city.name,x:e.x,z:e.z,buildings:e.buildings,integrated:e.integrated,representative:e.representative,groupId:e.groupId,groupSize:e.groupSize,placeKind:e.placeKind}));
 }
 function list(){return entries.map(e=>({...e,distance:Math.hypot(e.geoX??e.x,e.geoZ??e.z)})).sort((a,b)=>a.distance-b.distance);}
