@@ -3099,6 +3099,7 @@ function drawCivicBuilding(zone,b){
   }
  };
  let labelColor=0x315d72;
+ const romanHospital=kind==='hospital'&&romanDistrictActive();
  if(kind==='hospital'||kind==='clinic'){
   const hospital=kind==='hospital',white=0xe8efea,blue=0x398caa;
   const roof=building(0,-.14,.75,.22,hospital?4:1,white,blue);
@@ -3110,7 +3111,15 @@ function drawCivicBuilding(zone,b){
   frontDoor(0,lobbyFront,.14);
   medicalEmblem(0,4.12,lobbyFront+.0685,1.30);
   if(hospital)medicalEmblem(0,10.66,-.03,2.34);
-  box(0x798b93,0,.16,.34,.77,.08,.21);
+  if(romanHospital){
+   box(0xe4cfab,0,.165,.351,.135,.09,.278);
+   for(const side of [-1,1]){
+    box(0x657980,side*.22,.16,.34,.205,.08,.21);
+    box(0xc2aa87,side*.095,.178,.352,.014,.116,.265);
+   }
+  }else{
+   box(0x798b93,0,.16,.34,.77,.08,.21);
+  }
   for(const side of [-1,1])ambulance(side*.22,.34);
   if(hospital){
    round(0x4f707b,0,tower+.05,-.27,Math.min(w*.14,6),.18);
@@ -3327,7 +3336,7 @@ function drawCivicBuilding(zone,b){
   for(const side of [-1,1])box(0xf1dd9a,side*.078,.491,.08,.020,.024,.105);
   labelColor=0x3d778b;
  }else throw Error('Modello pubblico mancante '+kind);
- box(0xccbca1,0,.16,.37,.10,.10,.24);
+ if(!romanHospital)box(0xccbca1,0,.16,.37,.10,.10,.24);
  // Facility-specific furnishings, separate from the shared architectural trim.
  if(['hospital','clinic'].includes(kind)){
   for(const side of [-1,1]){
