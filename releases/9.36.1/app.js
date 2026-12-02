@@ -3212,7 +3212,7 @@ function drawCivicBuilding(zone,b){
   for(const side of [-1,1])canopy(side*.39,2.9,.025,.10,.40,0xd7b46c);
   labelColor=0x2d8b9f;
  }else if(kind==='bus'||kind==='station'){
-  const rail=kind==='station';
+  const rail=kind==='station', romanBus=!rail&&romanDistrictActive();
   building(-.28,-.17,.24,.26,2,0xded1b6,0x3b7d89);
   if(rail){
    // The island platform is between the tracks. Rails and sleepers remain visible on both sides.
@@ -3234,7 +3234,18 @@ function drawCivicBuilding(zone,b){
    }else{
     box(0xc2b7a3,fx+.10,.28,.07,.09,.32,.67);
     canopy(fx+.10,4.05,.04,.10,.50,0xb08a57);
-    box(0x7e8f8f,fx,.157,.09,.084,.075,.58);
+    if(romanBus){
+     box(0x596568,fx,.155,.091,.100,.070,.732);
+     const roadMark=0xf2e5b7;
+     for(const side of [-1,1]){
+      box(roadMark,fx+side*.044,.197,.080,.003,.014,.61);
+     }
+     for(const z of [-.24,.386]){
+      for(let stripe=-2;stripe<=2;stripe++)box(roadMark,fx+stripe*.016,.197,z,.009,.014,.042);
+     }
+    }else{
+     box(0x7e8f8f,fx,.157,.09,.084,.075,.58);
+    }
     for(const side of [-1,1])for(const end of [-1,1])tyre(fx+side*.036,.61,.10+end*.048,.42,.24,0x37454b);
     box(0x439e9a,fx,1.54,.10,.077,2.18,.15);
     box(0xadd6dd,fx,2.00,.10,.079,.75,.12,true);
