@@ -10,7 +10,7 @@ function applyScene(T,scene){
  if(!lights.some(o=>o.userData.mundoBounce)){
   const bounce=new T.DirectionalLight(0xe4edff,.28);bounce.position.set(35,18,-45);bounce.userData.mundoBounce=true;scene.add(bounce);
  }
- scene.userData.renderProfile={mundoProfileId:id,shadowRadius:3.0,detailShadowRadius:2.5,detailShadows:false,romanNearShadows:true,outdoorEnvironment:true,surfaceContact:false,contactShading:false};
+ scene.userData.renderProfile={mundoProfileId:id,shadowRadius:3.0,romanShadowRadius:7.25,detailShadowRadius:2.5,detailShadows:false,romanNearShadows:true,romanDiffuseIntensity:1.04,romanDaylight:{sun:0xffd49d,sky:0xe9f1ff,ground:0xcaa783,exposure:1.06,sunOffsetX:155,sunHeight:205},outdoorEnvironment:true,surfaceContact:true,contactShading:false,romanSurfaceContact:true,contactRadius:.70,colourGrade:{vibrance:.12,warmth:.008}};
  return true;
 }
 window.MundoVisualProfile=Object.freeze({id,applyScene});

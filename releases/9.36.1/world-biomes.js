@@ -19,8 +19,33 @@ function wrapLongitude(lng){return ((lng+180)%360+360)%360-180;}
 function key(lat,lng){return Math.floor(lat)+':'+Math.floor(wrapLongitude(lng));}
 function regionalEstimate(lat,lng){return climateSupplement.get(Math.floor(lat*4)+':'+Math.floor(wrapLongitude(lng)*4));}
 function indexAll(list){const result=new Map();for(let id=0;id<list.length;id++){const p=list[id];for(let y=Math.max(-90,Math.floor(p.minLat));y<=Math.min(89,Math.floor(p.maxLat));y++)for(let x=Math.floor(p.minLng);x<=Math.floor(p.maxLng);x++){const k=key(y,x);if(!result.has(k))result.set(k,[]);result.get(k).push(id);}}return result;}
-async function loadEcology(){if(ready)return;if(pending)return pending;pending=(async()=>{const all=[];const tasks=[...Array.from({length:14},(_,i)=>async()=>{const {packed,raw}=await unpack('ecoregion-'+(i+1)+'.json');if(packed.biome!==i+1)throw Error('Bioma non valido');for(const polygon of readPolygons(raw,i+1))all.push(polygon);}),async()=>{const response=await fetch(ROOT+'climate-supplement.json');if(!response.ok)throw Error('Climatologia regionale non disponibile');const data=await response.json();climateSupplement=new Map(data.entries.map(e=>[e.cell,e]));}];for(let i=0;i<tasks.length;i+=3)await Promise.all(tasks.slice(i,i+3).map(f=>f()));all.sort((a,b)=>a.biome-b.biome);const indexed=indexAll(all);polygons=all;grid=indexed;ready=true;})().catch(error=>{pending=null;throw error;});return pending;}
-async function load(city){await loadEcology();if(!city||!Number.isFinite(city.lat))throw Error('Coordinate climatiche mancanti');const north=Math.max(0,Math.min(89,Math.floor((90-Math.min(90,city.lat+.65))/2))),south=Math.max(0,Math.min(89,Math.floor((90-Math.max(-90,city.lat-.65))/2)));const needed=[];for(let band=north;band<=south;band++)needed.push(band);await Promise.all(needed.map(async band=>{if(climateBands.has(band))return;if(!climateLoads.has(band))climateLoads.set(band,(async()=>{const {packed,raw}=await unpack('climate-'+band+'.json');if(packed.band!==band||raw.length!==43200*240)throw Error('Mappa climatica non valida');climateBands.set(band,raw);})().catch(error=>{climateLoads.delete(band);throw error;}));await climateLoads.get(band);}));for(const band of [...climateBands.keys()])if(climateBands.size>4&&!needed.includes(band)){climateBands.delete(band);climateLoads.delete(band);} }
+let localEcology=false;
+ async function loadEcology(regional=false){
+  if(ready&&localEcology&&!regional){ready=false;pending=null;}
+ if(ready)return;
+ if(pending){
+  try{await pending;}catch(error){
+   if(!regional)return loadEcology(false);
+   throw error;
+  }
+  if(localEcology&&!regional)return loadEcology(false);
+  return;
+ }
+ pending=(async()=>{const all=[];const tasks=[...Array.from({length:regional?0:14},(_,i)=>async()=>{const {packed,raw}=await unpack('ecoregion-'+(i+1)+'.json');if(packed.biome!==i+1)throw Error('Bioma non valido');for(const polygon of readPolygons(raw,i+1))all.push(polygon);}),async()=>{const response=await fetch(ROOT+'climate-supplement.json');if(!response.ok)throw Error('Climatologia regionale non disponibile');const data=await response.json();climateSupplement=new Map(data.entries.map(e=>[e.cell,e]));}];if(regional){
+   tasks.push(async()=>{
+    const response=await fetch(ROOT+'rome-ecoregions.json');
+    if(!response.ok)throw Error('Ecoregioni Roma non disponibili: '+response.status);
+    const packs=await response.json();
+    for(const {biome,data} of packs){
+     const raw=Uint8Array.from(atob(data),character=>character.charCodeAt(0));
+     for(const polygon of readPolygons(raw,biome))all.push(polygon);
+    }
+   });
+   const results=await Promise.allSettled(tasks.map(load=>load()));
+   const rejection=results.find(result=>result.status==='rejected');
+   if(rejection)throw rejection.reason;
+  }else for(let i=0;i<tasks.length;i+=3)await Promise.all(tasks.slice(i,i+3).map(f=>f()));all.sort((a,b)=>a.biome-b.biome);const indexed=indexAll(all);polygons=all;grid=indexed;localEcology=regional;ready=true;})().catch(error=>{pending=null;throw error;});return pending;}
+async function load(city){const parallel=city?.countryCode==='IT'&&/^(rome|roma)$/i.test(city.name||'');if(!parallel)await loadEcology();if(!city||!Number.isFinite(city.lat))throw Error('Coordinate climatiche mancanti');const north=Math.max(0,Math.min(89,Math.floor((90-Math.min(90,city.lat+.65))/2))),south=Math.max(0,Math.min(89,Math.floor((90-Math.max(-90,city.lat-.65))/2)));const needed=[];for(let band=north;band<=south;band++)needed.push(band);await Promise.all([parallel?loadEcology(true).catch(()=>loadEcology(false)):null,...needed.map(async band=>{if(climateBands.has(band))return;if(!climateLoads.has(band))climateLoads.set(band,(async()=>{const {packed,raw}=await unpack('climate-'+band+'.json');if(packed.band!==band||raw.length!==43200*240)throw Error('Mappa climatica non valida');climateBands.set(band,raw);})().catch(error=>{climateLoads.delete(band);throw error;}));await climateLoads.get(band);})]);for(const band of [...climateBands.keys()])if(climateBands.size>4&&!needed.includes(band)){climateBands.delete(band);climateLoads.delete(band);} }
 function candidates(lat,lng,dy=0,dx=0){const ids=new Set();for(let y=Math.floor(lat-dy);y<=Math.floor(lat+dy);y++)for(let x=Math.floor(lng-dx);x<=Math.floor(lng+dx);x++)for(const id of grid.get(key(y,x))||[])ids.add(id);return ids;}
 function ringContains(coords,lng,lat){let inside=false;const x=lng*SCALE,y=lat*SCALE;for(let i=0,j=coords.length-2;i<coords.length;j=i,i+=2){const ax=coords[j],ay=coords[j+1],bx=coords[i],by=coords[i+1];if((ay>y)!==(by>y)&&x<ax+(y-ay)*(bx-ax)/(by-ay))inside=!inside;}return inside;}
 function climateAt(lat,lng){const row=Math.max(0,Math.min(21599,Math.floor((90-lat)*120))),col=((Math.floor((lng+180)*120)%43200)+43200)%43200,band=Math.floor(row/240),data=climateBands.get(band);if(!data)throw Error('Clima regionale non ancora caricato');const value=data[(row%240)*43200+col];if(value)return value;const memoKey=row*43200+col;if(climateMemo.has(memoKey))return climateMemo.get(memoKey);let best=0,distance=Infinity;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const yy=row+dy;if(yy<0||yy>=21600)continue;const neighbor=climateBands.get(Math.floor(yy/240));if(!neighbor)continue;const v=neighbor[(yy%240)*43200+((col+dx+43200)%43200)],d=dy*dy+dx*dx;if(v&&d<distance){best=v;distance=d;}}if(climateMemo.size>50000)climateMemo.clear();if(!best)best=regionalEstimate(lat,lng)?.climate||0;climateMemo.set(memoKey,best);return best;}

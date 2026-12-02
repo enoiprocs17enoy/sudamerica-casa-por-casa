@@ -40,7 +40,7 @@ function create(T,style){
   craft.userData.studyCraft={style,premium,frames:frames.length};return result;
  }
  function business(shop){
-  const result=window.MundoGameBusinesses.build(T,{city,shops:[shop]}),fit=result.root.userData.shopParcelFits?.find(f=>f.id===shop.id);
+  const result=window.MundoGameBusinesses.build(T,{city,shops:[shop],romanMarketCloth:shop.romanMarketCloth}),fit=result.root.userData.shopParcelFits?.find(f=>f.id===shop.id);
   // Native shops fit their complete architecture to the parcel. Recorded part
   // descriptors precede that fit: apply it before attaching any authored craft.
   // Otherwise new roofs and frames would retain the original larger dimensions.

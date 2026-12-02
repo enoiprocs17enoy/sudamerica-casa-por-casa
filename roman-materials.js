@@ -8,6 +8,7 @@ function finish(material,role,options={}){
  if(role!=='glass'&&material.map)return material;
  const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey();
  material.userData.romanFinish=role;
+ const sharedGrain=role==='plaster'||role==='clay';
  const stoneRelief=role==='stone'&&options.relief===true,variedGlass=role==='glass'&&options.windowVariation===true,reflectiveGlass=role==='glass'&&options.skyReflection===true,filteredGrain=role!=='glass'&&options.filterGrain===true;
  if(role==='glass'||stoneRelief||filteredGrain)material.extensions={...material.extensions,derivatives:true};
  material.onBeforeCompile=function(shader,renderer){
@@ -45,13 +46,13 @@ function finish(material,role,options={}){
   `;
   else if(role==='wood')surface='float grain=sin(romanSurfacePosition.x*32.+romanNoise(romanSurfacePosition*3.)*4.);diffuseColor.rgb*=.96+.04*grain;';
   else if(role==='fabric')surface='float weave=romanNoise(romanSurfacePosition*65.);diffuseColor.rgb*=.97+.04*weave;';
-  else surface='float fine=romanNoise(romanSurfacePosition*'+(role==='plaster'?'21.':role==='stone'?'12.':'18.')+');float broad=romanNoise(romanSurfacePosition*1.6);diffuseColor.rgb*=.945+.055*fine+.025*broad;';
+  else surface='float fine=romanNoise(romanSurfacePosition*'+(sharedGrain?'romanFineFrequency':'12.')+');float broad=romanNoise(romanSurfacePosition*1.6);diffuseColor.rgb*=.945+.055*fine+.025*broad;';
   if(filteredGrain){
    const derivatives=!(renderer?.capabilities?.isWebGL2===false&&renderer.extensions?.has&&!renderer.extensions.has('OES_standard_derivatives'));
    const weight=frequency=>derivatives?`(1.-smoothstep(.25,.75,romanSurfacePixel*${frequency}))`:'0.';
    if(role==='wood')surface=surface.replace('diffuseColor.rgb*=.96+.04*grain;',`grain*=${weight('5.1')};diffuseColor.rgb*=.96+.04*grain;`);
    else{
-    surface=surface.replace(/float (fine|broad|weave)=romanNoise\(romanSurfacePosition\*([0-9.]+)\);/g,(_,name,frequency)=>`float ${name}=mix(.5,romanNoise(romanSurfacePosition*${frequency}),${weight(frequency)});`);
+    surface=surface.replace(/float (fine|broad|weave)=romanNoise\(romanSurfacePosition\*([0-9.]+|romanFineFrequency)\);/g,(_,name,frequency)=>`float ${name}=mix(.5,romanNoise(romanSurfacePosition*${frequency}),${weight(frequency)});`);
    }
    surface=(derivatives?'float romanSurfacePixel=max(length(dFdx(romanSurfacePosition)),length(dFdy(romanSurfacePosition)));\n':'')+surface;
   }
@@ -68,7 +69,8 @@ function finish(material,role,options={}){
    `);
   }
   if(variedGlass)surface=surface.replace(')*.12*step(1.e-8,abs(roomDet));',')*(.08+romanWindowSeed*.10)*step(1.e-8,abs(roomDet));').replace('float side=max(1.-smoothstep(.05,.20,pane.x),smoothstep(.80,.95,pane.x));','float leftCurtain=.08+.24*romanWindowSeed,rightCurtain=.08+.20*fract(romanWindowSeed*7.3);\nfloat side=max(1.-smoothstep(.025,leftCurtain,pane.x),smoothstep(1.-rightCurtain,.975,pane.x));\nside=max(side,step(.90,romanWindowSeed)*.94);\nroom*=.86+.30*fract(romanWindowSeed*3.7);').replace('vec3(.85,.78,.59),curtain*.88','mix(vec3(.75,.79,.73),vec3(.93,.79,.59),fract(romanWindowSeed*13.7)),curtain*.88');
-  shader.fragmentShader=helpers+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+surface);
+  if(sharedGrain)shader.uniforms.romanFineFrequency={value:role==='plaster'?21:18};
+  shader.fragmentShader=(sharedGrain?'uniform float romanFineFrequency;\n':'')+helpers+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+surface);
   if(stoneRelief){
    // Reuse the existing world-space stone grain. A millimetre-scale relief
    // changes the light response without altering silhouettes or shadow bounds.
@@ -84,7 +86,7 @@ function finish(material,role,options={}){
    `);
   }
  };
- material.customProgramCacheKey=()=>previousKey+'|roman-finish-v2-'+role+(stoneRelief?'-relief-v1':'')+(variedGlass?'-window-variation-v1':'')+(reflectiveGlass?'-sky-reflection-v1':'')+(filteredGrain?'-filtered-grain-v1':'');
+ material.customProgramCacheKey=()=>previousKey+'|roman-finish-v2-'+(sharedGrain?'shared-grain':role)+(stoneRelief?'-relief-v1':'')+(variedGlass?'-window-variation-v1':'')+(reflectiveGlass?'-sky-reflection-v1':'')+(filteredGrain?'-filtered-grain-v1':'');
  material.needsUpdate=true;return material;
 }
 window.MundoRomanMaterials=Object.freeze({finish});

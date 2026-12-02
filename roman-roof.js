@@ -1,5 +1,71 @@
 /* Continuous four-pitch Roman terracotta roof. Reusable by the quarter and game. */
 (()=>{'use strict';
+function finish(material,filteredClay=true){
+ material.extensions={...material.extensions,derivatives:true};
+ material.onBeforeCompile=(shader,renderer)=>{
+  if(renderer?.capabilities?.isWebGL2===false&&!renderer.extensions?.has?.('OES_standard_derivatives'))return;
+  shader.vertexShader='varying vec2 romanTileUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nromanTileUV=uv;');
+  shader.fragmentShader='varying vec2 romanTileUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',filteredClay?`#include <color_fragment>
+   // Exact box-filtered coverage of periodic mortar bands. Distant tiles
+   // converge to their average instead of darkening as fwidth increases.
+   vec2 footprint=max(fwidth(romanTileUV),vec2(.0001));
+   vec2 lower=romanTileUV-footprint*.5,upper=romanTileUV+footprint*.5;
+   vec2 band=vec2(.035,.045);
+   vec2 integralLower=floor(lower)*band+min(fract(lower),band);
+   vec2 integralUpper=floor(upper)*band+min(fract(upper),band);
+   vec2 joints=clamp((integralUpper-integralLower)/footprint,0.,1.);
+   float cavity=1.-(1.-joints.x)*(1.-joints.y);
+   float detailFade=1.-smoothstep(.18,.75,max(footprint.x,footprint.y));
+   float tileTint=fract(sin(dot(floor(romanTileUV),vec2(37.1,71.9)))*43758.5453);
+   float clayLight=mix(.98,.96+.04*sin(fract(romanTileUV.x)*3.14159265),detailFade);
+   diffuseColor.rgb*=(1.-cavity*.18)*clayLight*mix(1.,.94+.12*tileTint,detailFade);
+  `:`#include <color_fragment>
+   vec2 tile=fract(romanTileUV);
+   vec2 antialias=max(fwidth(romanTileUV),vec2(.006));
+   float channel=smoothstep(0.,.035+antialias.x,tile.x);
+   float course=smoothstep(0.,.045+antialias.y,tile.y);
+   float clayLight=.95+.05*sin(tile.x*3.14159265);
+   diffuseColor.rgb*=mix(.78,1.,min(channel,course))*clayLight;
+  `);
+  // Pixel-scale coppi relief complements the bounded silhouette mesh. Fade it
+  // before one tile becomes subpixel, so distant roofs cannot shimmer.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   vec2 coppiFootprint=fwidth(romanTileUV);
+   float coppiFade=1.-smoothstep(.15,.5,max(coppiFootprint.x,coppiFootprint.y));
+   vec2 coppiPhase=fract(romanTileUV);
+   float coppiHeight=(.028*sin(coppiPhase.x*3.14159265)+.006*(.5+.5*cos(coppiPhase.y*6.2831853)))*coppiFade;
+   vec3 coppiX=dFdx(-vViewPosition),coppiY=dFdy(-vViewPosition);
+   vec3 coppiR1=cross(coppiY,normal),coppiR2=cross(normal,coppiX);
+   float coppiDet=dot(coppiX,coppiR1)*faceDirection;
+   vec3 coppiGradient=sign(coppiDet)*(dFdx(coppiHeight)*coppiR1+dFdy(coppiHeight)*coppiR2);
+   normal=normalize(abs(coppiDet)*normal-coppiGradient);
+  `);
+ };
+ material.customProgramCacheKey=()=> filteredClay?'roman-continuous-coppi-v5-filtered':'roman-continuous-coppi-v4';
+}
+function finishHip(material,bakedLength=false){
+ const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.extensions={...material.extensions,derivatives:true};
+ material.onBeforeCompile=function(shader,renderer){
+  previous.call(this,shader,renderer);
+  if(renderer?.capabilities?.isWebGL2===false&&!renderer.extensions?.has?.('OES_standard_derivatives'))return;
+  const length=bakedLength?'1.':`length(modelMatrix[1].xyz)
+   #ifdef USE_INSTANCING
+   *length(instanceMatrix[1].xyz)
+   #endif
+  `;
+  shader.vertexShader='varying float romanHipCourse;\n'+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+   romanHipCourse=uv.y*(${length})/.42;
+  `);
+  shader.fragmentShader='varying float romanHipCourse;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   float width=max(fwidth(romanHipCourse),.0001);
+   float lo=romanHipCourse-width*.5,hi=romanHipCourse+width*.5;
+   float coverage=clamp(((floor(hi)*.045+min(fract(hi),.045))-(floor(lo)*.045+min(fract(lo),.045)))/width,0.,1.);
+   diffuseColor.rgb*=1.-coverage*.22;
+  `);
+ };
+ material.customProgramCacheKey=()=>key+'|roman-hip-courses-v3-'+bakedLength;
+}
 function* buildStages(T,{w,d,base,rise,color,seed=1,hipped=true,ridgeFraction=.5,tileWidth=.28,tileLength=.46,step=.085,reliefHeight=.068,maxTriangles=0,filteredClay=false}){
  if(![w,d,base,rise,step,tileWidth,tileLength,ridgeFraction,reliefHeight].every(Number.isFinite)||w<=0||d<=0||rise<=0||step<=0||tileWidth<=0||tileLength<=0||ridgeFraction<=0||ridgeFraction>=1||reliefHeight<0)throw Error('Invalid Roman roof dimensions');
  const halfW=w/2,halfD=d/2,run=halfD*(1-ridgeFraction),ridge=halfD*ridgeFraction;
@@ -40,50 +106,11 @@ function* buildStages(T,{w,d,base,rise,color,seed=1,hipped=true,ridgeFraction=.5
  }
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geometry.setIndex(indices);geometry.computeVertexNormals();
  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.82});
- material.extensions={derivatives:true};
- material.onBeforeCompile=shader=>{
-  shader.vertexShader='varying vec2 romanTileUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nromanTileUV=uv;');
-  shader.fragmentShader='varying vec2 romanTileUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',filteredClay?`#include <color_fragment>
-   // Exact box-filtered coverage of periodic mortar bands. Distant tiles
-   // converge to their average instead of darkening as fwidth increases.
-   vec2 footprint=max(fwidth(romanTileUV),vec2(.0001));
-   vec2 lower=romanTileUV-footprint*.5,upper=romanTileUV+footprint*.5;
-   vec2 band=vec2(.035,.045);
-   vec2 integralLower=floor(lower)*band+min(fract(lower),band);
-   vec2 integralUpper=floor(upper)*band+min(fract(upper),band);
-   vec2 joints=clamp((integralUpper-integralLower)/footprint,0.,1.);
-   float cavity=1.-(1.-joints.x)*(1.-joints.y);
-   float detailFade=1.-smoothstep(.18,.75,max(footprint.x,footprint.y));
-   float tileTint=fract(sin(dot(floor(romanTileUV),vec2(37.1,71.9)))*43758.5453);
-   float clayLight=mix(.98,.96+.04*sin(fract(romanTileUV.x)*3.14159265),detailFade);
-   diffuseColor.rgb*=(1.-cavity*.18)*clayLight*mix(1.,.94+.12*tileTint,detailFade);
-  `:`#include <color_fragment>
-   vec2 tile=fract(romanTileUV);
-   vec2 antialias=max(fwidth(romanTileUV),vec2(.006));
-   float channel=smoothstep(0.,.035+antialias.x,tile.x);
-   float course=smoothstep(0.,.045+antialias.y,tile.y);
-   float clayLight=.95+.05*sin(tile.x*3.14159265);
-   diffuseColor.rgb*=mix(.78,1.,min(channel,course))*clayLight;
-  `);
-  // Pixel-scale coppi relief complements the bounded silhouette mesh. Fade it
-  // before one tile becomes subpixel, so distant roofs cannot shimmer.
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   vec2 coppiFootprint=fwidth(romanTileUV);
-   float coppiFade=1.-smoothstep(.15,.5,max(coppiFootprint.x,coppiFootprint.y));
-   vec2 coppiPhase=fract(romanTileUV);
-   float coppiHeight=(.028*sin(coppiPhase.x*3.14159265)+.006*(.5+.5*cos(coppiPhase.y*6.2831853)))*coppiFade;
-   vec3 coppiX=dFdx(-vViewPosition),coppiY=dFdy(-vViewPosition);
-   vec3 coppiR1=cross(coppiY,normal),coppiR2=cross(normal,coppiX);
-   float coppiDet=dot(coppiX,coppiR1)*faceDirection;
-   vec3 coppiGradient=sign(coppiDet)*(dFdx(coppiHeight)*coppiR1+dFdy(coppiHeight)*coppiR2);
-   normal=normalize(abs(coppiDet)*normal-coppiGradient);
-  `);
- };
- material.customProgramCacheKey=()=> filteredClay?'roman-continuous-coppi-v5-filtered':'roman-continuous-coppi-v4';
+ finish(material,filteredClay);
  const mesh=new T.Mesh(geometry,material);
  mesh.castShadow=mesh.receiveShadow=true;mesh.userData.ownedGeometry=true;mesh.userData.continuousRoof={w,d,base,rise,nx,nz,hipped,ridgeFraction,step,tileWidth,tileLength,reliefHeight,planes,creaseSafe:true};
  return mesh;
 }
 function build(T,options){const steps=buildStages(T,options);let result;do{result=steps.next();}while(!result.done);return result.value;}
-window.MundoRomanRoof=Object.freeze({build,buildStages});
+window.MundoRomanRoof=Object.freeze({build,buildStages,finish,finishHip});
 })();

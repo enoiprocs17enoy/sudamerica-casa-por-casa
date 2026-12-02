@@ -1,5 +1,5 @@
 /* Generated from actual business geometry, not the four simplified sample shops. */
-(()=>{'use strict';function build(THREE,{city,shops,progressFor,homePattern=()=>null,homeNormalPattern=()=>null}={}){
+(()=>{'use strict';function build(THREE,{city,shops,progressFor,homePattern=()=>null,homeNormalPattern=()=>null,romanMarketCloth=false}={}){
  const window=globalThis.window,currentCity=city,LOT_FOUNDATION_Y=-.13,shopPurchases=shops,group=new THREE.Group(),shopDetailMeshes=[],parts=[],shopProgressFor=progressFor||((s)=>s.progress);
 const shopStyles=[
   {name:'Caffetteria',walls:0xd9a77b,trim:0x704d39,glass:0x7ec6d9},
@@ -176,7 +176,7 @@ function drawShops(){
   const readingRafter=new THREE.ExtrudeGeometry(readingRafterShape,{depth:1,bevelEnabled:false});readingRafter.translate(0,0,-.5);
   readingRafter.setIndex(Array.from({length:readingRafter.attributes.position.count},(_,index)=>index));
   const furnitureSoft=new THREE.SphereGeometry(.5,8,6);
-  const romanCloth=architecture?.showcase==='rome'&&window.MundoRomanAwning;
+  const romanCloth=(architecture?.showcase==='rome'||romanMarketCloth)&&window.MundoRomanAwning;
   const romanCanopy=romanCloth?romanCloth.canopyGeometry(THREE):box,romanValance=romanCloth?romanCloth.valanceGeometry(THREE):box;
   // Backmost extent of each sculpted mark, relative to its own scale.
   const businessMarkRearReach=[0,.49,.13,.30,.44,.32,.25,.49,.32,.43,.50,.52];
@@ -238,7 +238,7 @@ function drawShops(){
     }
     function shelter(dx,dz,width,depth,roofY,color){
       const clothHeight=romanCloth?romanCloth.height(depth):.08;
-      if(architecture?.showcase==='rome'){
+      if(romanCloth){
         // Independent sewn fabric panels share edges, rather than floating stripes
         // layered over a solid roof. The valance hangs inside the same footprint.
         const count=12,panelWidth=width/count;
@@ -354,7 +354,7 @@ function drawShops(){
     }else if(shape===3){
       // Reading garden: book spines belong here, and nowhere else.
       for(let bay=0;bay<Math.min(3,stage+1);bay++){
-        const dx=(bay-1)*w*.27,dz=5.6;
+        const dx=shop.romanClearAccess?[-Math.max(3.1,w*.27),Math.max(3.1,w*.27),-6.7][bay]:(bay-1)*w*.27,dz=5.6;
         pad(0xc3b397,dx,dz,1.58,1.02);
         box(wood,dx,.55,dz,1.15,.14,.56);box(trim,dx,.88,dz-.24,1.15,.62,.10);
         for(const side of [-1,1])fixture('shopFixtureFoot',metal,dx+side*.43,dz,.08,.40,.51);
@@ -457,7 +457,8 @@ function drawShops(){
       // Service bays with cars, tool cabinets and marked parking.
       const bays=stage>=4?3:stage>=2?2:1;
       for(let bay=0;bay<bays;bay++){
-        const dx=(bay-(bays-1)/2)*Math.max(3.18,w*.27),dz=5.5;
+        const courtBays=stage>=3?[.1,3.8,7.2]:bays===1?[3.8]:[-4.2,3.8];
+        const dx=shop.romanClearAccess?courtBays[bay]:(bay-(bays-1)/2)*Math.max(3.18,w*.27),dz=5.5;
         pad(0x78898d,dx,dz,3.12,4.2,.057);
         car(dx,dz,[0xb85e55,0xd8bb63,0x7b9bac][bay]);
         if(stage>=2){fixture('shopDisplayStand',0xc47843,dx-1.1,dz-.8,.43,.58,1.85,.057);for(let drawer=0;drawer<4;drawer++)box(metal,dx-1.1,.5+drawer*.3,dz-.49,.32,.035,.04);}
@@ -469,7 +470,7 @@ function drawShops(){
       }
     }else if(shape===7){
       // Bread is rounded and golden; displays cannot be mistaken for books.
-      const stalls=Math.min(3,stage+1),offset=Math.max(1.96,w*.28);
+      const stalls=Math.min(3,stage+1),offset=Math.max(shop.romanClearAccess?3.10:1.96,w*.28);
       for(let stall=0;stall<stalls;stall++){
         const dx=(stall%2===0?-1:1)*offset,dz=5.45+Math.floor(stall/2)*2.05;
         pad(premium?0xd5b08a:0xbca98d,dx,dz,premium?1.94:1.72,premium?1.66:1.30);
@@ -514,7 +515,7 @@ function drawShops(){
       // Outdoor workout stations: weights and pull-up bars.
       const stations=Math.min(3,stage+1);
       for(let station=0;station<stations;station++){
-        const dx=(station-(stations-1)/2)*Math.max(2.32,w*.28),dz=5.6;
+        const dx=shop.romanClearAccess?[-3.4,3.4,-6.7][station]:(station-(stations-1)/2)*Math.max(2.32,w*.28),dz=5.6;
         pad(0x577d78,dx,dz,2.14,3.3);
         box(metal,dx,1.10,dz,1.5,.10,.10);
         for(const side of [-1,1]){
@@ -591,7 +592,8 @@ function drawShops(){
     }else if(shape===11){
       // Separate striped market stalls with fruit, rather than an empty hall.
       for(let stall=0;stall<Math.min(4,stage+1);stall++){
-        const dx=(stall%2?1:-1)*w*.26,dz=4.7+Math.floor(stall/2)*3.4;
+        const offset=shop.romanClearAccess?Math.max(3.8,w*.26):w*.26;
+        const dx=(stall%2?1:-1)*offset,dz=4.7+Math.floor(stall/2)*3.4;
         const width=premium?2.95:2.72,depth=premium?2.48:2.12;
         pad(premium?0xc5ab80:0xb6a18b,dx,dz,width+.11,depth+.16);
         fixture('shopDisplayStand',wood,dx,dz,2.42,1.40,1.19);
@@ -627,8 +629,9 @@ function drawShops(){
 
     const baseHeight=[4.2,5.1,5.2,6.4,4.7,4.0,5.0,4.5,9.0,6.8,4.6,4.3][shape]
       *(.88+rnd(seed*41+2)*.22)*(district==='centro'?1.08:1)*(isPizzeria?.90:1);
+    const hotelHeights=shop.romanHotelScale?[4.6,7.8,12,16,20,24,28,32]:[4.6,7.8,12,18,27,40,58,82];
     const diningProfiles={0:[4.2,4.6,5.2,7.4,8.7,10.1,11.8,13.8],2:[5.2,5.8,6.8,8.8,10.8,13,15.8,19]};
-    const height=shape===11?[4.3,4.6,5,5.5,6.1,6.8,7.6,8.6][stage]*(baseHeight/4.3):shape===7?[4.5,5,5.8,6.8,7.9,9.2,10.7,12.5][stage]*(baseHeight/4.5):shape===6?[5,5.3,5.8,6.4,7.1,8,9.1,10.4][stage]*(baseHeight/5):shape===4?[4.7,5.1,5.8,7.5,9.1,11.1,13.6,16.7][stage]*(baseHeight/4.7):shape===5?[4,4.5,5.3,8.5,10.6,13,16,20][stage]*(baseHeight/4):shape===1?[4.6,4.9,5.3,5.7,6.2,6.8,7.5,8.4][stage]*(baseHeight/5.1):diningProfiles[shape]?diningProfiles[shape][stage]*(baseHeight/diningProfiles[shape][0]):shape===10?[4.6,7.8,12,18,27,40,58,82][stage]*(baseHeight/4.6)*(progress.premium?1.18:1):shape===8?[9,9.8,11.2,12.8,14.6,16.8,19.4,23][stage]*(baseHeight/9):shape===3?[6.4,7.0,8.3,10.5,12.9,15.8,19.2,23][stage]*(baseHeight/6.4):shape===9?[6.8,7.2,8.0,9.1,10.5,12.2,14.3,17][stage]*(baseHeight/6.8):baseHeight*(1+growth*heightGrowth)+(stage>=3?2.8:0);
+    const height=shape===11?[4.3,4.6,5,5.5,6.1,6.8,7.6,8.6][stage]*(baseHeight/4.3):shape===7?[4.5,5,5.8,6.8,7.9,9.2,10.7,12.5][stage]*(baseHeight/4.5):shape===6?[5,5.3,5.8,6.4,7.1,8,9.1,10.4][stage]*(baseHeight/5):shape===4?[4.7,5.1,5.8,7.5,9.1,11.1,13.6,16.7][stage]*(baseHeight/4.7):shape===5?[4,4.5,5.3,8.5,10.6,13,16,20][stage]*(baseHeight/4):shape===1?[4.6,4.9,5.3,5.7,6.2,6.8,7.5,8.4][stage]*(baseHeight/5.1):diningProfiles[shape]?diningProfiles[shape][stage]*(baseHeight/diningProfiles[shape][0]):shape===10?hotelHeights[stage]*(baseHeight/4.6)*(progress.premium?1.18:1):shape===8?[9,9.8,11.2,12.8,14.6,16.8,19.4,23][stage]*(baseHeight/9):shape===3?[6.4,7.0,8.3,10.5,12.9,15.8,19.2,23][stage]*(baseHeight/6.4):shape===9?[6.8,7.2,8.0,9.1,10.5,12.2,14.3,17][stage]*(baseHeight/6.8):baseHeight*(1+growth*heightGrowth)+(stage>=3?2.8:0);
 
     const fashionAnnexHeight=Math.min(height*.83,stage>=5?7.3:5.1);
     const x=shop.x,z=shop.z;
@@ -1240,9 +1243,12 @@ function drawShops(){
         for(const side of [-1,1])mark(side*.31,.46,.23,.42,0x6f91ab,'tradeSculpt',0,.46);
       }else if(shape===7){ // Rounded loaf with scored crust
         mark(0,0,1.69,.95,0xe1a34c,'tradeSculpt',0,.96);
-        for(const score of [-.40,0,.40])for(const dz of [-.28,-.14,0,.14,.28]){
-          const surface=.475*Math.sqrt(Math.max(0,1-(score/.845)**2-(dz/.48)**2));
-          mark(score,surface+.012,.10,.045,0xb8793a,'tradeSculpt',dz,.16);
+        const scoreDepths=shop.romanClearAccess?[-.21,-.10,.01,.12,.23,.33,.41,.445]:[-.28,-.14,0,.14,.28];
+        for(const score of [-.40,0,.40])for(const dz of scoreDepths){
+          const dx=shop.romanClearAccess?score+dz*.22:score;
+          const surface=.475*Math.sqrt(Math.max(0,1-(dx/.845)**2-(dz/.48)**2));
+          if(shop.romanClearAccess&&surface<.13)continue;
+          mark(dx,surface+.012,shop.romanClearAccess?.15:.10,.045,0xb8793a,'tradeSculpt',dz,.16);
         }
       }else if(shape===8){ // Clapperboard with a projecting hinged top
         mark(0,-.19,1.42,.82,0xf2d9a9,'tradeMark',0,.52);
