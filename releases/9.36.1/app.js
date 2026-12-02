@@ -2141,34 +2141,46 @@ function* buildRegionalStages(houses){
  group.userData.nearForestTrees=candidates.length;
  const canopyMaterial=new THREE.MeshStandardMaterial({roughness:1});
  const barkMaterial=new THREE.MeshStandardMaterial({color:0x645039,roughness:1});
- const nearCount=candidates.filter(tree=>tree.detailed).length;
  const romanWoodland=romanDistrictActive();
- const canopies=[nearCount,candidates.length-nearCount].map((count,index)=>
-  new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,index===0?1:0),canopyMaterial,count));
- const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.35,.62,1,6),barkMaterial,candidates.length);
- trunks.userData.regionalForest=true;
- const dummy=new THREE.Object3D(),color=new THREE.Color(),indices=[0,0];
- candidates.forEach(({x,z,i,y,detailed,aridity},index)=>{
-  const baseSize=rnd(i*21)<.72?3+rnd(i*21+9)*5:8+rnd(i*21+9)*5;
-  const size=baseSize*(1-aridity*.78);
-  const trunkHeight=size*.71;
-  dummy.position.set(x,y+trunkHeight*.5,z);
-  dummy.rotation.set(0,0,0);
-  dummy.scale.set(size*.20,trunkHeight,size*.20);
-  dummy.updateMatrix();trunks.setMatrixAt(index,dummy.matrix);
-  const tall=rnd(i*63)>.65,detail=detailed?0:1,canopy=canopies[detail],slot=indices[detail]++;
-  const umbrella=romanWoodland&&detailed&&rnd(i+411)>.5;
-  dummy.position.set(x,y+trunkHeight+size*(umbrella?.27:.39),z);
-  dummy.rotation.y=rnd(i*87)*Math.PI;
-  dummy.scale.set(size*(umbrella?1.09:tall?.52:.88),size*(umbrella?.43:tall?1.20:.72),size*(umbrella?1.02:tall?.52:.83));
-  dummy.updateMatrix();canopy.setMatrixAt(slot,dummy.matrix);
-  canopy.setColorAt(slot,color.setHSL(.22+rnd(i*31)*.10,.30+rnd(i*47)*.27,.21+rnd(i*12)*.16));
- });
- for(const mesh of [trunks,...canopies]){
-  if(!mesh.count)continue;
-  mesh.computeBoundingSphere();
-  mesh.castShadow=true;mesh.receiveShadow=true;
-  group.add(mesh);
+ const tiles=new Map();
+ for(const tree of candidates){
+  const key=romanWoodland?Math.floor(tree.x/768)+':'+Math.floor(tree.z/768):'whole';
+  if(!tiles.has(key))tiles.set(key,[]);
+  tiles.get(key).push(tree);
+ }
+ const crownGeometry=[new THREE.IcosahedronGeometry(1,1),new THREE.IcosahedronGeometry(1,0)];
+ const trunkGeometry=new THREE.CylinderGeometry(.35,.62,1,6);
+ const dummy=new THREE.Object3D(),color=new THREE.Color();
+ for(const trees of tiles.values()){
+  const nearCount=trees.filter(tree=>tree.detailed).length;
+  const canopies=[nearCount,trees.length-nearCount].map((count,index)=>
+   new THREE.InstancedMesh(crownGeometry[index],canopyMaterial,count));
+  const trunks=new THREE.InstancedMesh(trunkGeometry,barkMaterial,trees.length);
+  const indices=[0,0];
+  trees.forEach(({x,z,i,y,detailed,aridity},index)=>{
+   const baseSize=rnd(i*21)<.72?3+rnd(i*21+9)*5:8+rnd(i*21+9)*5;
+   const size=baseSize*(1-aridity*.78);
+   const trunkHeight=size*.71;
+   dummy.position.set(x,y+trunkHeight*.5,z);
+   dummy.rotation.set(0,0,0);
+   dummy.scale.set(size*.20,trunkHeight,size*.20);
+   dummy.updateMatrix();trunks.setMatrixAt(index,dummy.matrix);
+   const tall=rnd(i*63)>.65,detail=detailed?0:1,canopy=canopies[detail],slot=indices[detail]++;
+   const umbrella=romanWoodland&&detailed&&rnd(i+411)>.5;
+   dummy.position.set(x,y+trunkHeight+size*(umbrella?.27:.39),z);
+   dummy.rotation.y=rnd(i*87)*Math.PI;
+   dummy.scale.set(size*(umbrella?1.09:tall?.52:.88),size*(umbrella?.43:tall?1.20:.72),size*(umbrella?1.02:tall?.52:.83));
+   dummy.updateMatrix();canopy.setMatrixAt(slot,dummy.matrix);
+   canopy.setColorAt(slot,color.setHSL(.22+rnd(i*31)*.10,.30+rnd(i*47)*.27,.21+rnd(i*12)*.16));
+  });
+  for(const mesh of [trunks,...canopies]){
+   if(!mesh.count)continue;
+   mesh.userData.regionalForest=true;
+   mesh.computeBoundingSphere();
+   mesh.castShadow=true;mesh.receiveShadow=true;
+   group.add(mesh);
+  }
+  yield;
  }
 
  markRegion('Alberi vicini');
