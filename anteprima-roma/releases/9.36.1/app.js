@@ -8184,7 +8184,13 @@ function rebuildNow(){const stages=rebuildStages();while(!stages.next().done){}}
 async function rebuildResponsive(){
  if(!threeReady)return;
  const city=currentCity;
- await Promise.all([window.MundoRomanHomes?.load(city),window.MundoRomanBusinesses?.load(city)]);
+ const romanHomes=window.MundoRomanHomes;
+ await Promise.all([romanHomes?.load(city,homes,isPremiumHouse),window.MundoRomanBusinesses?.load(city)]);
+ // Owner style and population can change while a model is on the wire.
+ while(city===currentCity && romanHomes?.supports(city) && !romanHomes.ready(homes,isPremiumHouse)){
+  await romanHomes.load(city,homes,isPremiumHouse);
+ }
+ if(city!==currentCity)return;
  cityBuildDepth++;
  // Posted tasks release the main thread without the nested-timer delay.
  const channel=typeof MessageChannel==='function'?new MessageChannel():null;
@@ -10057,7 +10063,7 @@ function enter(){
   if(updatedRegion)WorldRoads.sync(true);
   await Promise.all([
    stage('Dati biomi',()=>window.WorldBiomes?.load(city)),
-   window.MundoRomanHomes?.supports(city)&&stage('Modelli case Roma',()=>window.MundoRomanHomes.load(city)),
+   window.MundoRomanHomes?.supports(city)&&stage('Modelli case Roma',()=>window.MundoRomanHomes.load(city,homes,isPremiumHouse)),
    window.MundoRomanBusinesses?.supports(city)&&stage('Moduli attività Roma',()=>window.MundoRomanBusinesses.load(city))
   ]);
   if(currentCity.id!==id)return false;

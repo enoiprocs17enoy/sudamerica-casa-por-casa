@@ -1,11 +1,14 @@
 /* Compiled Roma study models in the real game's unchanged parcel allocator. */
 (()=>{'use strict';const raw=new Map(),decoded=new WeakMap(),thresholds=[0,100,500,1500,4000,10000,25000,60000];
-function supports(city){return city?.countryCode==='IT'&&/^(rome|roma)$/i.test(city.name||'')&&typeof DecompressionStream==='function';}
+function supports(city){
+ return typeof DecompressionStream==='function' &&
+  window.MundoArchitectureFamilies.forCity(city).generators.homes==='MundoRomanHomes.buildStages';
+}
 function key(tier,premium){return tier+'-'+(premium?'premium':'standard');}
 const lowRoofKeys=['2-standard-low-roof','2-premium-low-roof','4-standard-low-roof','4-premium-low-roof','5-standard-low-roof','5-premium-low-roof'];
 function tier(points){let n=1;for(let i=1;i<8;i++)if(points>=thresholds[i])n=i+1;return n;}
 const scriptURL=typeof document==='object'?document.currentScript?.src:null;
-let loading;
+const pending=new Map();
 async function fetchModel(name){
  const response=await fetch('/anteprima-roma/assets/roman-studio-v6/'+name+'.json.gz?v=roma-involucro-esterno');
  if(!response.ok||!response.body)throw Error('Roma model '+response.status);
@@ -35,12 +38,39 @@ async function loadModels(names){
  const failure=fetched.find(result=>result.status==='rejected');
  if(failure)throw failure.reason;
 }
-async function load(city){
+function variantFor(home,points,premium){
+ const base=key(tier(points),premium);
+ const lowered=base+'-low-roof';
+ return (home.slot+home.blockIndex)%2===1 && lowRoofKeys.includes(lowered) ? lowered : base;
+}
+const storedPoints=home=>home.points;
+function requiredKeys(homes,premium,points=storedPoints){
+ const keys=new Set();
+ for(const h of homes){
+  const variant=variantFor(h,points(h),premium(h));
+  // Lower roofs reuse indexed parts of the matching full-height pack.
+  if(variant.endsWith('-low-roof'))keys.add(variant.slice(0,-'-low-roof'.length));
+  keys.add(variant);
+ }
+ return keys;
+}
+function ready(homes,premium){
+ for(const name of requiredKeys(homes,premium))if(!raw.has(name))return false;
+ return true;
+}
+async function load(city,homes,premium){
  if(!supports(city))return;
- if(loading)return loading;
- const keys=Array.from({length:16},(_,i)=>key((i>>1)+1,Boolean(i%2))).concat(lowRoofKeys);
- const missing=keys.filter(name=>!raw.has(name));
- if(missing.length){loading=loadModels(missing).finally(()=>{loading=null;});return loading;}
+ const waits=new Set(),missing=[];
+ for(const name of requiredKeys(homes,premium)){
+  if(pending.has(name))waits.add(pending.get(name));
+  else if(!raw.has(name))missing.push(name);
+ }
+ if(missing.length){
+  const batch=loadModels(missing).finally(()=>{for(const name of missing)pending.delete(name);});
+  for(const name of missing)pending.set(name,batch);
+  waits.add(batch);
+ }
+ await Promise.all(waits);
 }
 function array(text,Type=Float32Array){let b;if(Uint8Array.fromBase64)b=Uint8Array.fromBase64(text);else{const s=atob(text);b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);}return new Type(b.buffer);}
 function decodeDeltas(text,values,stride,scale,indexLimit=Infinity){
@@ -145,7 +175,12 @@ if(typeof window==='undefined'){
  };
  return;
 }
-function templates(T){if(decoded.has(T))return decoded.get(T);const result=new Map();const keys=[...raw.keys()].filter(k=>!lowRoofKeys.includes(k));keys.push(...lowRoofKeys.filter(k=>raw.has(k)));for(const k of keys){const data=raw.get(k),layers={};layers.near=data.near.map(part=>{
+function templates(T,keys){
+ const result=decoded.get(T)||new Map();
+ decoded.set(T,result);
+ for(const k of keys){
+ if(result.has(k))continue;
+ const data=raw.get(k),layers={};layers.near=data.near.map(part=>{
  if(data.lowRoof&&Number.isInteger(part))return result.get(key(data.tier,data.premium)).near[part];
  const buffers=part.buffers||geometryBuffers(part,data.encoding==='delta-10000');
  const geometry=new T.BufferGeometry();
@@ -212,9 +247,9 @@ function templates(T){if(decoded.has(T))return decoded.get(T);const result=new M
   part.usesNearDetailThreshold=part.continuousSlat||part.continuousCornerStone||Boolean(part.distantGeometry&&['flower','plant'].includes(part.material.userData.romanSurfaceRole));
   part.layer=close&&!part.usesNearDetailThreshold?'near':part.mid?'detail':'structure';
  }
- result.set(k,{...data,...layers});}decoded.set(T,result);return result;}
+ result.set(k,{...data,...layers});}return result;}
 function* buildStages(T,{city,homes,group,pickables,points,premium,paint,parcel,facing,recordBuilding,lawnTop=.064}){
- const library=templates(T),chunks=new Map(),dummy=new T.Object3D(),cameraBuildings=new Map();
+ const library=templates(T,requiredKeys(homes,premium,points)),chunks=new Map(),dummy=new T.Object3D(),cameraBuildings=new Map();
  const renderCanvas=document.querySelector('#threeLayer canvas');
  const baseClay=new T.Color(0xb9623e);
  const towerBatches=[],cameraHomes=[],cameraSets=[];
@@ -223,9 +258,7 @@ function* buildStages(T,{city,homes,group,pickables,points,premium,paint,parcel,
   const centre=new T.Vector3(list.reduce((s,h)=>s+h.x,0)/list.length,0,list.reduce((s,h)=>s+h.z,0)/list.length),structure=new T.Group(),near=new T.Group(),detail=new T.Group(),distanceBatches=[],batches=new Map();
   const viewSets=new Map(),homeAreas=new Map();
   for(const h of list){
-   const modelKey=key(tier(points(h)),premium(h));
-   const alternate=(h.slot+h.blockIndex)%2===1?library.get(modelKey+'-low-roof'):null;
-   const model=alternate||library.get(modelKey);if(!model)throw Error('Roma model not loaded');const b=parcel(h),angle=facing(h),modelW=model.max[0]-model.min[0],modelD=model.max[2]-model.min[2],height=model.max[1]-model.min[1];
+   const model=library.get(variantFor(h,points(h),premium(h)));if(!model)throw Error('Roma model not loaded');const b=parcel(h),angle=facing(h),modelW=model.max[0]-model.min[0],modelD=model.max[2]-model.min[2],height=model.max[1]-model.min[1];
    const horizontalScale=Math.min(1,(b.right-b.left-.30)/modelW,(b.bottom-b.top-.30)/modelD);
    const w=modelW*horizontalScale,d=modelD*horizontalScale;
    const ox=-(model.min[0]+model.max[0])*horizontalScale/2,oz=-(model.min[2]+model.max[2])*horizontalScale/2,ca=Math.cos(angle),sa=Math.sin(angle);
@@ -312,4 +345,4 @@ function* buildStages(T,{city,homes,group,pickables,points,premium,paint,parcel,
  group.userData.romanTowerBatches=towerBatches;
  group.userData.cameraBuildings=cameraBuildings;group.userData.romanHomes={count:homes.length,models:16};
 }
-window.MundoRomanHomes=Object.freeze({supports,load,buildStages,tier});})();
+window.MundoRomanHomes=Object.freeze({supports,load,ready,buildStages,tier});})();
