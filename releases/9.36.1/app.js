@@ -720,7 +720,7 @@ const colorOverrides=new Map();
 const simulatedChoices=new WeakMap();
 function simulatedRandom(city,id,kind,channel){let x=2166136261;for(const c of String(city)+'|'+kind+'|'+id+'|'+channel)x=Math.imul(x^c.charCodeAt(0),16777619);x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;x=Math.imul(x,0x846ca68b);x^=x>>>16;return(x>>>0)/4294967296;}
 function simulatedChoice(owner,kind,channel,total){let choices=simulatedChoices.get(owner);if(!choices){choices=new Map();simulatedChoices.set(owner,choices);}const key=kind+':'+channel+':'+total;if(!choices.has(key))choices.set(key,Math.floor(simulatedRandom(owner.cityId||currentCity.id,owner.id,kind,channel)*total));return choices.get(key);}
-function romanDistrictActive(){return currentCity.countryCode==='IT'&&/^(rome|roma)$/i.test(currentCity.name||'');}
+function romanDistrictActive(){return Boolean(window.MundoRomanHomes?.supports(currentCity));}
 const ROMAN_FRONTAGE_PAINTS=[
   [0,0,5,5,2,2,1,7],
   [1,0,0,5,5,7,2,2],
@@ -1392,15 +1392,6 @@ function fitSquareToParcel(profile,b){
   const a=ring[i-1],c=ring[i];
   if(Math.hypot(c.x-a.x,c.z-a.z)>.1){const angle=Math.atan2(c.z-a.z,c.x-a.x);angles.push(-angle,Math.PI/2-angle);}
  }
- // Keep the mapped Cordonata axis parallel to one of the block's streets.
- // Fit the whole surveyed plan with a single scale so the trapezoid stays intact.
- const approach=profile.source==='https://www.openstreetmap.org/way/23055100'
-  ?profile.walkwayDetails?.find(path=>path.source==='https://www.openstreetmap.org/way/999270650'):null;
- if(approach?.points?.length>=2){
-  const [inner,outer]=approach.points;
-  const heading=Math.atan2(outer.z-inner.z,outer.x-inner.x);
-  angles.splice(0,angles.length,-heading,Math.PI/2-heading);
- }
  let best;
  for(const angle of angles){const ca=Math.cos(angle),sa=Math.sin(angle),points=root.map(p=>({x:p.x*ca-p.z*sa,z:p.x*sa+p.z*ca}));
  const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minZ=Math.min(...points.map(p=>p.z)),maxZ=Math.max(...points.map(p=>p.z));
@@ -1422,7 +1413,7 @@ function squareArrivalAzimuth(profile,bounds){
 }
 function drawSurveyedCitySquare(profile,b){
  const fit=fitSquareToParcel(profile,b),root=profile.outline,scale=fit.scale;
- const capitol=profile.source==='https://www.openstreetmap.org/way/23055100'&&
+ const capitol=window.MundoWorldCampidoglio&&profile.source==='https://www.openstreetmap.org/way/23055100'&&
   profile.landmarks?.find(landmark=>landmark.id==='way:429078984');
  const detailPlan=typeof window!=='undefined'&&window.SquareDetails?window.SquareDetails.prepare(profile,fit,b,currentCity):null;
  const plazaTop=.33,lawnTop=.57,stoneInsetTop=.49;
