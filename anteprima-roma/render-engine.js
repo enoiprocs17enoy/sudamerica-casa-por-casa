@@ -55,6 +55,18 @@
   // Select crown detail for the shadow pass independently of the visible LOD.
   if(!guardedShadowMaps.has(renderer.shadowMap)){
    const shadowMap=renderer.shadowMap,drawShadows=shadowMap.render;
+   let shadowCity,broadSubjects=[],localSubjects=[];
+   function prepareShadowSubjects(city,compact){
+    if(city!==shadowCity){
+     shadowCity=city;broadSubjects=[];localSubjects=[];
+     city.traverse(o=>{
+      const local=o.userData.shopDetailChunk||(o.isLOD&&o.userData.fullDetailShadow);
+      if(local)localSubjects.push(o);
+      if(local||o.userData.romanLocalCaster||o.romanBroadShadowGeometry)broadSubjects.push(o);
+     });
+    }
+    return compact?broadSubjects:localSubjects;
+   }
    guardedShadowMaps.add(shadowMap);
    shadowMap.render=function(lights,scene,camera){
     if(!shadowMap.enabled||(!shadowMap.autoUpdate&&!shadowMap.needsUpdate))return drawShadows.call(this,lights,scene,camera);
@@ -62,7 +74,7 @@
     const rendererShadowMap=this;
     function draw(selected,compact){
      const held=[],localCasters=[],changedGeometry=[];
-     scene.traverse(o=>{
+     const adjustCaster=o=>{
       if(compact&&o.userData.romanLocalCaster&&o.castShadow){
        o.castShadow=false;localCasters.push(o);
       }else if(compact&&o.castShadow&&o.romanBroadShadowGeometry&&o.geometry!==o.romanBroadShadowGeometry){
@@ -76,7 +88,12 @@
        const mesh=o.levels[i].object;
        held.push([mesh,mesh.visible]);mesh.visible=i===(compact?1:0);
       }
-     });
+     };
+     // Rome's tagged shadow groups are created during the city build.
+     // Dynamic entities use their dedicated passes and never enter this list.
+     if(roman){
+      for(const object of prepareShadowSubjects(previousCity,compact))adjustCaster(object);
+     }else scene.traverse(adjustCaster);
      if(compact)romanShadowTrimCandidateTriangles=localCasters.reduce((sum,o)=>
        sum+(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1),0);
      const review=roman?window.ReviewPerformance:null;

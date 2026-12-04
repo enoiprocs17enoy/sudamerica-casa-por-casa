@@ -1783,7 +1783,8 @@ function drawSurveyedCitySquare(profile,b){
   batch.parts.forEach((p,i)=>{dummy.position.set(b.x+p.x,p.y,b.z+p.z);dummy.rotation.set(0,p.angle,0);dummy.scale.set(p.w,p.h,p.d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
   if(capitol&&!batch.casts&&batch.color===promenadeColor){
    window.MundoRomanGround?.civicApron(mesh.material,new THREE.Vector4(b.x,b.z,b.width/2-.25,b.depth/2-.25));
-   window.MundoRomanShadowFilter?.finish(THREE,mesh.material);
+   // Interpolate adjacent shadow comparisons on this continuous paving, as on the mapped stone paths.
+   window.MundoRomanGround?.softenShadow(THREE,mesh.material);
   }
   mesh.computeBoundingSphere();mesh.castShadow=batch.casts;mesh.receiveShadow=true;mesh.userData.citySquareDetail=profile.name;mesh.userData.squareBatch= batch.type;group.add(mesh);
  }
@@ -2215,13 +2216,15 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone,romanHorizon:{value:scene.fog.color.clone().convertLinearToSRGB()},linearSkyOutput:{value:false}},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
  uniform float ridgeStrength;
  uniform float romanSky;
+ uniform vec3 romanHorizon;
+ uniform bool linearSkyOutput;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
    vec2 i=floor(p),f=fract(p);
@@ -2241,7 +2244,8 @@ function installReleaseSky(){
              smoothstep(.55,.70,cloud)*smoothstep(.025,.14,height)*.95);
 
    if(romanSky>.5){
-     vec3 blue=mix(vec3(.74,.87,.94),vec3(.11,.57,.92),smoothstep(.0,.45,height));
+     // The procedural sky writes display-space colour. Match the fully fogged terrain at the horizon.
+     vec3 blue=mix(romanHorizon,vec3(.11,.57,.92),smoothstep(.0,.45,height));
      vec2 grid=cloudPlane*.82,cell=floor(grid);
      vec2 p=fract(grid)-vec2(.5,.53);
      float seed=hash(cell);
@@ -2271,8 +2275,11 @@ function installReleaseSky(){
        color=mix(color,slope,haze*smoothstep(.015,.10,influence)*skyline);
      }
    }
+   // Multisampled terrain and sky must resolve in the same colour space.
+   if(linearSkyOutput)color=mix(pow((color+.055)/1.055,vec3(2.4)),color/12.92,vec3(lessThanEqual(color,vec3(.04045))));
    gl_FragColor=vec4(color,1.);
  }`});
+ scene.userData.contactSkyLinear=mat.uniforms.linearSkyOutput;
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=-1000;scene.add(releaseSky);
 }
 function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xb4d1e2,.000048);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
@@ -2291,24 +2298,31 @@ ground.position.y=REGIONAL_GROUND_Y;ground.receiveShadow=true;ground.userData.re
 canvas.style.touchAction='none';
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const pointerStart=new Map();
-let navigationFrame=0,multiTouch=false,zoomAnchor=null;
+let navigationFrame=0,multiTouch=false,zoomAnchor=null,pendingPinch=null;
+const applyNavigation=()=>{
+ navigationFrame=0;
+ const anchor=zoomAnchor,pinch=pendingPinch;
+ zoomAnchor=null;pendingPinch=null;
+ if(!active)return;
+ if(pinch)applyTwoFingerNavigation(pinch.previous,pinch.current,false);
+ updateCamera();
+ if(!anchor)return;
+ const ground=anchor.ground&&screenToGround(anchor.x,anchor.y);
+ if(ground){
+  target.x+=anchor.ground.x-ground.x;
+  target.z+=anchor.ground.z-ground.z;
+ }else if(anchor.x!==anchor.fromX||anchor.y!==anchor.fromY){
+  panPixels(anchor.x-anchor.fromX,anchor.y-anchor.fromY);
+ }else return;
+ updateCamera();
+};
 const scheduleNavigation=()=>{
- if(navigationFrame)return;
- navigationFrame=requestAnimationFrame(()=>{
-  navigationFrame=0;
-  const anchor=zoomAnchor;zoomAnchor=null;
-  if(!active)return;
-  updateCamera();
-  if(!anchor)return;
-  const ground=anchor.ground&&screenToGround(anchor.x,anchor.y);
-  if(ground){
-   target.x+=anchor.ground.x-ground.x;
-   target.z+=anchor.ground.z-ground.z;
-  }else if(anchor.x!==anchor.fromX||anchor.y!==anchor.fromY){
-   panPixels(anchor.x-anchor.fromX,anchor.y-anchor.fromY);
-  }else return;
-  updateCamera();
- });
+ if(!navigationFrame)navigationFrame=requestAnimationFrame(applyNavigation);
+};
+flushPendingCityNavigation=()=>{
+ if(!navigationFrame)return;
+ cancelAnimationFrame(navigationFrame);
+ applyNavigation();
 };
 function anchorNavigation(fromX,fromY,x,y){
  if(!zoomAnchor)zoomAnchor={ground:screenToGround(fromX,fromY),fromX,fromY,x,y};
@@ -2316,6 +2330,7 @@ function anchorNavigation(fromX,fromY,x,y){
  scheduleNavigation();
 }
 canvas.addEventListener('pointerdown',e=>{
+ if(pendingPinch)flushPendingCityNavigation();
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  pointerStart.set(e.pointerId,{x:e.clientX,y:e.clientY});
  dragging=true;if(pointers.size===1){moved=false;multiTouch=false;}else{multiTouch=true;moved=true;}
@@ -2330,7 +2345,13 @@ canvas.addEventListener('pointermove',e=>{
  if(pointers.size>=2){
   const ids=[...pointers.keys()].slice(0,2),pts=ids.map(id=>pointers.get(id));
   const prev=ids.map(id=>id===e.pointerId?old:pointers.get(id));
-  applyTwoFingerNavigation(prev,pts);
+  if(romanDistrictActive()){
+   // Browsers deliver independent pointer events for a single two-finger gesture.
+   // Apply one pair per frame so a stationary midpoint does not pan the scene.
+   if(!pendingPinch)pendingPinch={previous:prev,current:pts};
+   else pendingPinch.current=pts;
+   scheduleNavigation();
+  }else applyTwoFingerNavigation(prev,pts);
   moved=true;return;
  }
  const origin=pointerStart.get(e.pointerId);
@@ -2341,6 +2362,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 function releaseNavigationPointer(e,allowPick){
  if(!pointers.has(e.pointerId))return;
+ if(pendingPinch)flushPendingCityNavigation();
  const start=pointerStart.get(e.pointerId);
  pointers.delete(e.pointerId);pointerStart.delete(e.pointerId);
  if(!pointers.size){dragging=false;gesture=null;
@@ -2378,7 +2400,7 @@ canvas.addEventListener('wheel',e=>{
 window.addEventListener('resize',resize);threeReady=true;animate();return true}
 function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
 function zoomBy(factor){distance=clamp(distance/Math.max(.01,factor),12,24000);}
-function applyTwoFingerNavigation(previous,current){
+function applyTwoFingerNavigation(previous,current,applyView=true){
  const length=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
  const before=length(previous),after=length(current);
  if(before>12&&after>12)zoomBy(after/before);
@@ -2393,8 +2415,7 @@ function applyTwoFingerNavigation(previous,current){
  // Two-finger vertical movement controls pitch; lateral movement keeps panning the city.
  elevation=clamp(elevation-midY*.004,.22,1.55);
  if(midX)panPixels(midX,0);
- if(typeof scheduleNavigation==='function')scheduleNavigation();
- else updateCamera();
+ if(applyView)updateCamera();
  return {scale:before>12&&after>12?after/before:1,angleDelta,midX,midY};
 }
 function panPixels(dx,dy){
@@ -2422,6 +2443,7 @@ function resize(){
  const r=$('threeLayer').getBoundingClientRect();
  renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);
  camera.aspect=Math.max(1,r.width)/Math.max(1,r.height);
+ camera.userData.romanTrimReferenceHeight=Math.max(1,r.height)*Math.min(devicePixelRatio||1,1.5);
  camera.updateProjectionMatrix();updateCamera();
 }
 // Only nearby solid building volumes can obstruct the eye or its near plane.
@@ -2443,19 +2465,45 @@ function recordCameraBuilding(index,bounds,{x,y,z,w,height,d,rotation}){
  }
 }
 function clipCameraOrbit(dx,dy,dz,near){
+ const eye=clipCameraOrbitWithClearance(dx,dy,dz,near,CAMERA_WALL_CLEARANCE);
+ const buildings=group?.userData.cameraBuildings;
+ if(!romanDistrictActive()||!camera||!buildings?.size)return eye;
+ const plane=Math.min(near,Math.max(.65,eye*.032),CAMERA_MAX_CORRECTION/2);
+ const height=plane*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5));
+ const width=height*camera.aspect;
+ const horizontal=Math.hypot(dx,dz);
+ const sideX=dz/horizontal,sideZ=-dx/horizontal;
+ const upX=-dx*dy/horizontal,upZ=-dz*dy/horizontal;
+ const cx=target.x+(eye-plane)*dx,cy=target.y+(eye-plane)*dy,cz=target.z+(eye-plane)*dz;
+ for(const [u,v] of [[0,0],[-1,-1],[-1,1],[1,-1],[1,1]]){
+  const x=cx+u*width*sideX+v*height*upX,y=cy+v*height*horizontal,z=cz+u*width*sideZ+v*height*upZ;
+  const cell=buildings.get(Math.floor(x/CAMERA_CELL_SIZE)+','+Math.floor(z/CAMERA_CELL_SIZE));
+  for(const building of cell||[]){
+   const localX=(x-building.x)*building.c-(z-building.z)*building.s;
+   const localY=y-building.y;
+   const localZ=(x-building.x)*building.s+(z-building.z)*building.c;
+   if(localX<building.minX||localX>building.maxX||localY<building.minY||localY>building.maxY||
+    localZ<building.minZ||localZ>building.maxZ)continue;
+   return clipCameraOrbitWithClearance(dx,dy,dz,near,Math.max(CAMERA_WALL_CLEARANCE,Math.hypot(width,height)));
+  }
+ }
+ return eye;
+}
+function clipCameraOrbitWithClearance(dx,dy,dz,near,clearance){
  const buildings=group?.userData.cameraBuildings;
  if(!buildings?.size)return distance;
+ const roman=romanDistrictActive();
  const reach=Math.min(near,CAMERA_MAX_CORRECTION/2);
  const from=Math.max(4,distance-CAMERA_MAX_CORRECTION);
  const scanStart=from-reach;
- const scanEnd=distance+CAMERA_WALL_CLEARANCE;
+ const scanEnd=distance+(roman?96:clearance);
  const startX=target.x+dx*scanStart,endX=target.x+dx*scanEnd;
  const startZ=target.z+dz*scanStart,endZ=target.z+dz*scanEnd;
  const candidates=new Set(),gaps=[];
- for(let x=Math.floor((Math.min(startX,endX)-CAMERA_WALL_CLEARANCE)/CAMERA_CELL_SIZE);x<=Math.floor((Math.max(startX,endX)+CAMERA_WALL_CLEARANCE)/CAMERA_CELL_SIZE);x++){
-  for(let z=Math.floor((Math.min(startZ,endZ)-CAMERA_WALL_CLEARANCE)/CAMERA_CELL_SIZE);z<=Math.floor((Math.max(startZ,endZ)+CAMERA_WALL_CLEARANCE)/CAMERA_CELL_SIZE);z++){
+ for(let x=Math.floor((Math.min(startX,endX)-clearance)/CAMERA_CELL_SIZE);x<=Math.floor((Math.max(startX,endX)+clearance)/CAMERA_CELL_SIZE);x++){
+  for(let z=Math.floor((Math.min(startZ,endZ)-clearance)/CAMERA_CELL_SIZE);z<=Math.floor((Math.max(startZ,endZ)+clearance)/CAMERA_CELL_SIZE);z++){
    for(const building of buildings.get(x+','+z)||[]){
-    if(building.y+building.maxY+CAMERA_WALL_CLEARANCE>=target.y+dy*scanStart)candidates.add(building);
+    if(building.y+building.maxY+clearance>=target.y+dy*scanStart)candidates.add(building);
    }
   }
  }
@@ -2466,10 +2514,20 @@ function clipCameraOrbit(dx,dy,dz,near){
   const ox=target.x-x,oz=target.z-z;
   ray.origin.set(ox*c-oz*s,target.y-y,ox*s+oz*c);
   ray.direction.set(dx*c-dz*s,dy,dx*s+dz*c);
-  box.min.set(minX,minY,minZ);box.max.set(maxX,maxY,maxZ);box.expandByScalar(CAMERA_WALL_CLEARANCE);
+  box.min.set(minX,minY,minZ);box.max.set(maxX,maxY,maxZ);box.expandByScalar(clearance);
   const inside=box.containsPoint(ray.origin);
   if(!ray.intersectBox(box,hit))continue;
   const entry=inside?0:hit.sub(ray.origin).dot(ray.direction);
+  if(roman){
+   if(entry>scanEnd)continue;
+   ray.at(entry+.001,end);
+   if(!box.containsPoint(end))continue;
+   ray.origin.copy(end);
+   if(!ray.intersectBox(box,hit))continue;
+   const exit=entry+.001+hit.sub(end).dot(ray.direction);
+   if(exit>=scanStart)gaps.push({entry,exit});
+   continue;
+  }
   if(entry>distance||entry<=1)continue;
   // The reverse ray finds the rear face and excludes volumes already behind the near plane.
   ray.at(distance+CAMERA_MAX_CORRECTION*3,end);
@@ -2483,7 +2541,16 @@ function clipCameraOrbit(dx,dy,dz,near){
  for(const {entry,exit} of gaps){
   if(entry<=available&&exit>=available-reach)available=entry-.15;
  }
- return available>=from?available:distance;
+ if(available>=from)return available;
+ if(!roman)return distance;
+ // The target may be inside the model, or a full tower may leave no
+ // usable inward position. Stay on the outside of its rear surface.
+ available=distance;
+ gaps.sort((a,b)=>a.entry-b.entry);
+ for(const {entry,exit} of gaps){
+  if(entry<=available&&exit>=available-reach)available=exit+reach+.15;
+ }
+ return available;
 }
 function updateCamera(){
  if(!camera)return;
@@ -2508,7 +2575,7 @@ function updateCamera(){
  camera.up.set(0,1,0);
  camera.lookAt(target.x,target.y,target.z);
  // Preserve depth precision for garden surfaces against the continental terrain.
- camera.near=Math.min(near,Math.max(.65,eye*.032));
+ camera.near=Math.min(near,Math.max(.65,eye*.032),romanLandscape?CAMERA_MAX_CORRECTION/2:Infinity);
  camera.far=Math.max(48000,distance*5);
  camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
 }
@@ -2565,8 +2632,28 @@ let roadDetailMeshes=[],lastRoadDetailUpdate=0;
 let roadCourtCoarse=false;
 let roadDetailFrustum,roadDetailMatrix,roadDetailSphere;
 function updateRoadDetailLOD(now){
- const coarseCourtFoliage=romanDistrictActive()&&distance>=420&&distance*Math.sin(elevation)>=210;
- if(!roadDetailMeshes.length||(coarseCourtFoliage===roadCourtCoarse&&now-lastRoadDetailUpdate<160))return;
+ const roman=romanDistrictActive();
+ // Retain the current silhouette for small movements around the LOD boundary.
+ const height=distance*Math.sin(elevation);
+ const coarseCourtFoliage=roman&&(roadCourtCoarse
+  ?distance>=394&&height>=197
+  :distance>=420&&height>=210);
+ if(!roadDetailMeshes.length)return;
+ if(roman){
+  if(coarseCourtFoliage===roadCourtCoarse&&roadDetailMeshes[0].visible)return;
+  roadCourtCoarse=coarseCourtFoliage;
+  // Keep the real geometry or its lighter foliage version in view.
+  // Three culls each batch against its actual instanced bounds.
+  for(const mesh of roadDetailMeshes){
+   mesh.visible=true;
+   const foliage=mesh.userData.courtFoliageGeometries;
+   if(foliage)mesh.geometry=foliage[coarseCourtFoliage?1:0];
+   const markings=mesh.userData.romanMarkingGeometries;
+   if(markings)mesh.geometry=markings[coarseCourtFoliage?1:0];
+  }
+  return;
+ }
+ if(coarseCourtFoliage===roadCourtCoarse&&now-lastRoadDetailUpdate<160)return;
  roadCourtCoarse=coarseCourtFoliage;
  lastRoadDetailUpdate=now;
  const maxRange=distance>1050?0:distance>480?260:distance>220?340:410;
@@ -2627,7 +2714,24 @@ function reviewSceneWorkload(){
  return {scope:'Scene totals before frustum culling',categories};
 }
 let lastRenderedFrame=0,measuredRenderGroup=null;
+let flushPendingCityNavigation=null;
 let cityFrameYieldUntil=0,lastRomeCameraInput=0,romeCameraChanged=false;
+let pendingRomeDraw=null,romeQueueSkips=0;
+function clearRomeDraw(){
+ if(!pendingRomeDraw)return;
+ pendingRomeDraw.context.deleteSync(pendingRomeDraw.fence);
+ pendingRomeDraw=null;
+}
+function romeDrawReady(context){
+ if(!pendingRomeDraw)return true;
+ if(pendingRomeDraw.context===context&&!context.isContextLost()&&
+    context.clientWaitSync(pendingRomeDraw.fence,0,0)===context.TIMEOUT_EXPIRED){
+  romeQueueSkips++;
+  return false;
+ }
+ clearRomeDraw();
+ return true;
+}
 function renderFrameDue(now,minInterval){
   const elapsed=now-lastRenderedFrame;
   // Browser timestamps can be rounded to tenths of a millisecond.
@@ -2647,7 +2751,12 @@ function animate(now=0){
   const rome=romanDistrictActive();
   const quietRome=rome&&distance>220&&!romeCameraChanged&&now-lastRomeCameraInput>=650;
   const minInterval=1000/(quietRome?24:60);
-  if(rome)updateProgressiveDetails();
+  if(rome&&!romeDrawReady(renderer.getContext()))return;
+  if(rome){
+   // Apply the coalesced camera and anchor before selecting detail or drawing.
+   flushPendingCityNavigation?.();
+   updateProgressiveDetails();
+  }
   if(performance.now()<cityFrameYieldUntil||!renderFrameDue(now,minInterval))return;
   const t=now*.001;
   if(window.WorldNeighbors)WorldNeighbors.update(now);
@@ -2656,22 +2765,37 @@ function animate(now=0){
   if(!rome)updateProgressiveDetails();
   animateLife(t);
   updateAvatarLabels(t);
-  if(releaseSky)releaseSky.position.copy(camera.position);
   try{drawCityFrame(minInterval);}catch(error){recoverCityEntry(error,currentCity.id);}
 }
 function drawCityFrame(minInterval=1000/60){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
+  // The sky dome must follow the entry camera as well as ordinary navigation.
+  if(releaseSky)releaseSky.position.copy(camera.position);
   // The entry frame is drawn before the animation loop resumes.
   const now=performance.now();
   updateRoadDetailLOD(now);
   updateShopDetailLOD(now);
   updateResidentRenderLOD();
+  if(nearDetailGroup?.userData.romanFixedGardenCells)updateGardenCameraCells(nearDetailGroup);
   if(birdBatches?.cull)updateBirdBatches();
   const measureFirst=window.ReviewPerformance&&measuredRenderGroup!==group;
   const drawStarted=performance.now();
-  if(window.SudamericaRender8)SudamericaRender8.render(scene,camera,renderer,minInterval);
-  else renderer.render(scene,camera);
+  const render=()=>{
+   if(window.SudamericaRender8)SudamericaRender8.render(scene,camera,renderer,minInterval);
+   else renderer.render(scene,camera);
+  };
+  const drawResidents=()=>residentBatches?.view?renderResidentsInCamera(render):render();
+  if(group.userData.romanHomeView||group.userData.romanTowerBatches?.length)drawCameraHomeBatches(drawResidents);
+  else drawResidents();
   romeCameraChanged=false;
+  if(romanDistrictActive()){
+   const context=renderer.getContext();
+   if(context.fenceSync){
+    clearRomeDraw();
+    const fence=context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(fence){pendingRomeDraw={context,fence};context.flush();}
+   }
+  }
   const drawFinished=performance.now();
   const drawCost=drawFinished-drawStarted;
   cityFrameYieldUntil=drawCost>=100?drawFinished+Math.min(240,drawCost*.32):0;
@@ -2688,6 +2812,7 @@ function disposeGroup() {
     if(o.geometry)geometries.add(o.geometry);
     for(const geometry of o.userData.residentGeometries||[])geometries.add(geometry);
     for(const geometry of o.userData.courtFoliageGeometries||[])geometries.add(geometry);
+    for(const geometry of o.userData.romanMarkingGeometries||[])geometries.add(geometry);
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
   });
   geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map&&!Object.values(homeTextures).includes(m.map))m.map.dispose();if(!streetSurfaceMaterials||![...streetSurfaceMaterials.values()].includes(m))m.dispose()});
@@ -2742,25 +2867,140 @@ function addBox(w,h,d,x,y,z,color) {
   group.add(mesh);
   return mesh;
 }
+function createRomanTreeResources(){
+ // Wrap the strokes in longitude and taper their contrast towards the poles of the sphere.
+ const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),width=canvas.width,height=canvas.height;
+ ctx.fillStyle='rgb(165,178,155)';ctx.fillRect(0,0,width,height);
+ let seed=8347;
+ function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+ function leaf(x,y,length,breadth,angle,shade){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(length,breadth);
+  ctx.fillStyle='rgb('+shade+','+(shade+5)+','+(shade-10)+')';
+  ctx.beginPath();ctx.moveTo(-1,0);
+  ctx.bezierCurveTo(-.35,-1.15,.48,-.88,1,.04);
+  ctx.bezierCurveTo(.32,.90,-.39,.83,-1,0);ctx.fill();ctx.restore();
+ }
+ for(let spray=0;spray<175;spray++){
+  const x=random()*width,y=random()*height,heading=random()*Math.PI*2,size=3.2+random()*3.8;
+  const tone=145+Math.floor(random()*54);
+  const latitude=Math.sin(Math.PI*y/height);
+  const stretch=1/Math.max(.42,latitude);
+  ctx.globalAlpha=.88*latitude;
+  for(let pair=0;pair<3;pair++){
+   const along=(pair-1)*size*.74,dx=Math.cos(heading)*along,dy=Math.sin(heading)*along;
+   for(const side of [-1,1]){
+    const angle=heading+side*(.56+random()*.33);
+    const length=size*(1-pair*.12),sx=x+(dx+Math.cos(angle)*length*.63)*stretch,sy=y+dy+Math.sin(angle)*length*.63;
+    const shade=tone+pair*5+Math.floor(random()*9);
+    for(const wrap of [-width,0,width]){
+     if(sx+wrap+length*stretch<0||sx+wrap-length*stretch>width)continue;
+     ctx.save();ctx.translate(sx+wrap,sy);ctx.scale(stretch,1);
+     leaf(0,.48,length*1.08,length*.52,angle,shade-32);
+     leaf(0,0,length,length*.45,angle,shade+5);
+     ctx.restore();
+    }
+   }
+  }
+ }
+ ctx.globalAlpha=1;
+ const pixels=ctx.getImageData(0,0,width,height).data,sums=[0,0,0];
+ for(let i=0;i<pixels.length;i+=4){sums[0]+=pixels[i];sums[1]+=pixels[i+1];sums[2]+=pixels[i+2];}
+ const map=new THREE.CanvasTexture(canvas);
+ map.wrapS=THREE.RepeatWrapping;
+ map.minFilter=THREE.LinearMipmapLinearFilter;
+ // The texture stores linear pigment variation. Its last mip should multiply the original palette by one.
+ const material=new THREE.MeshStandardMaterial({map,roughness:.96});
+ material.color.setRGB(...sums.map(total=>255*width*height/total));
+ function crown(detail){
+  const geometry=window.MundoRomanVegetation?.clusterGeometry(THREE,1,detail)||new THREE.IcosahedronGeometry(1,detail);
+  // Each tree already supplies its own exposed and recessed pigments per cluster.
+  geometry.deleteAttribute('color');
+  return geometry;
+ }
+ const crownWork={parts:Array.from({length:25},()=>({matrix:new THREE.Matrix4(),inverse:new THREE.Matrix3(),position:new THREE.Vector3()})),
+  offset:new THREE.Vector3(),scratch:new THREE.Vector3(),placed:new THREE.Vector3(),spine:[0,6,12,18,24]};
+ return {geometry:crown(1),farGeometry:crown(0),material,crownWork,
+  trunkGeometry:new THREE.CylinderGeometry(.12,.27,1,7),
+  bark:new THREE.MeshStandardMaterial({color:0x795239,roughness:1})};
+}
+function connectRomanCrown(canopy,work,cypress){
+ // Both leaf meshes contain the sphere of radius .75. Contact between the transformed
+ // inner spheres certifies a solid connection for both levels of detail.
+ const radius=.75,{parts,offset,scratch,placed}=work;
+ for(let i=0;i<canopy.count;i++){
+  const part=parts[i];
+  canopy.getMatrixAt(i,part.matrix);
+  part.position.setFromMatrixPosition(part.matrix);
+  if(!cypress)part.inverse.setFromMatrix4(part.matrix).invert();
+ }
+ if(cypress){
+  // Five overlapping masses form the upright spine. Keep the height of every outer spray.
+  for(const i of work.spine){
+   const part=parts[i],m=part.matrix;
+   if(i===6||i===12||i===18){
+    scratch.setFromMatrixScale(m);
+    const horizontal=Math.max(1,(i===6?.49:i===12?.36:.22)/scratch.x);
+    const vertical=Math.max(1,(i===6?.95:i===12?.94:1.24)/scratch.y);
+    m.scale(scratch.set(horizontal,vertical,horizontal));
+   }
+   part.position.x=part.position.z=0;m.setPosition(part.position);
+   scratch.setFromMatrixScale(m);part.width=scratch.x;part.height=scratch.y;
+   canopy.setMatrixAt(i,m);
+  }
+  for(let i=1;i<canopy.count;i++){
+   if(i%6===0)continue;
+   const part=parts[i],p=part.position;
+   scratch.setFromMatrixScale(part.matrix);
+   let reach=0;
+   for(const j of work.spine){
+    const core=parts[j],dy=(p.y-core.position.y)/(scratch.y+core.height);
+    // At this common height the two horizontal sections of the inner ellipsoids meet.
+    reach=Math.max(reach,(scratch.x+core.width)*Math.sqrt(Math.max(0,radius*radius-dy*dy)));
+   }
+   const spread=Math.hypot(p.x,p.z);
+   if(spread<=reach)continue;
+   p.x*=reach/spread;p.z*=reach/spread;part.matrix.setPosition(p);canopy.setMatrixAt(i,part.matrix);
+  }
+  return;
+ }
+ const core=parts[0].position;
+ for(let i=1;i<canopy.count;i++){
+  const part=parts[i],p=part.position;let best=Infinity;
+  for(let j=0;j<i;j++){
+   const parent=parts[j],q=parent.position;
+   offset.subVectors(p,q);
+   const fraction=radius/scratch.copy(offset).applyMatrix3(part.inverse).length()+
+    radius/scratch.copy(offset).applyMatrix3(parent.inverse).length();
+   if(fraction>=1){best=0;break;}
+   const cost=offset.lengthSq()*(1-fraction)*(1-fraction);
+   if(cost>=best)continue;
+   scratch.copy(q).addScaledVector(offset,fraction);
+   // Move towards the interior on each axis to preserve the original clearance.
+   if((scratch.x-core.x)*(scratch.x-p.x)>1e-7||(scratch.y-core.y)*(scratch.y-p.y)>1e-7||
+      (scratch.z-core.z)*(scratch.z-p.z)>1e-7)continue;
+   best=cost;placed.copy(scratch);
+  }
+  if(best>0&&Number.isFinite(best)){p.copy(placed);part.matrix.setPosition(p);canopy.setMatrixAt(i,part.matrix);}
+ }
+}
 function addTree(x,z,seed,scale=1,flowering=false,street=false) {
- const type=street&&romanDistrictActive()?Math.floor(rnd(seed*17+10)*5):0;
+ const romanTree=romanDistrictActive();
+ const type=street&&romanTree?Math.floor(rnd(seed*17+10)*5):0;
  const umbrella=type===1||type===2,cypress=type===3;
  const height=2.1+rnd(seed*3+2)*1.15+(umbrella?1.35:0);
- const bark=new THREE.MeshStandardMaterial({color:0x795239,roughness:1});
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.27,height,7),bark);
- trunk.scale.setScalar(scale);
- trunk.position.set(x,height*scale/2,z);
- trunk.castShadow=true;trunk.userData.urbanTreeTrunk=true;
- group.add(trunk);
-
- const romanTree=romanDistrictActive();
+ const shared=romanTree?(group.userData.romanStreetTrees??=createRomanTreeResources()):null;
+ let trunkHeight=height;
  const palette=romanTree?[0x42812e,0x659b32,0x367739,0x548d30,0x508735,0x70a539]:[0x55992e,0x78a932,0x3c893e,0x9b51c4,0x508f35,0x82af38];
  const color=flowering&&!romanTree?0xb645d7:palette[Math.floor(rnd(seed+45)*palette.length)];
- const geometry=new THREE.IcosahedronGeometry(1,1);
- const canopy=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({
-   roughness:.96,flatShading:!romanTree
- }),25);
+ const geometry=shared?.geometry||new THREE.IcosahedronGeometry(1,1);
+ const material=shared?.material||new THREE.MeshStandardMaterial({roughness:.96,flatShading:true});
+ const canopy=new THREE.InstancedMesh(geometry,material,25);
  const cluster=new THREE.Object3D();
+ const darkLeaves=new THREE.Color(0x285635),lightLeaves=new THREE.Color(0xb3ce54);
+ const leafTone=new THREE.Color(color),tint=new THREE.Color();
+ const crownHasDepth=romanTree&&street;
+ const originalHighlight=crownHasDepth?null:new THREE.Color(flowering&&!romanTree?0xffb8f4:0xd5ee62);
  for(let i=0;i<25;i++){
    const angle=i*2.39996;
    const radius=i===0?0:.53+rnd(seed*7+i)*1.07;
@@ -2768,6 +3008,15 @@ function addTree(x,z,seed,scale=1,flowering=false,street=false) {
    cluster.position.set(Math.cos(angle)*radius,.56+rnd(seed*11+i)*1.65,Math.sin(angle)*radius);
    cluster.rotation.set(i*.6,angle,0);
    cluster.scale.set(size,size*.91,size);
+   if(romanTree&&street&&!umbrella&&!cypress&&i>0){
+    // Fill the crown between lobes while holding its radial budget.
+    const extra=size*.14;
+    const spread=Math.max(0,radius-extra);
+    const centreY=.56+rnd(seed*11)*1.65;
+    cluster.position.set(Math.cos(angle)*spread,
+      centreY+(cluster.position.y-centreY)*.70,Math.sin(angle)*spread);
+    cluster.scale.set(size+extra,size*.91,size+extra);
+   }
    if(umbrella){
     cluster.position.y=.6+(i===0?.34:rnd(seed*11+i)*.64);
     cluster.rotation.set(0,angle,0);
@@ -2785,8 +3034,29 @@ function addTree(x,z,seed,scale=1,flowering=false,street=false) {
    }
    cluster.updateMatrix();
    canopy.setMatrixAt(i,cluster.matrix);
-   canopy.setColorAt(i,new THREE.Color(color).lerp(new THREE.Color(flowering&&!romanTree?0xffb8f4:0xd5ee62),i<10?.04:(i%4)*.10).multiplyScalar(.70+rnd(seed+i)*.42));
+   if(romanTree&&i===0){
+    // The central lobe has no tilt. Seat the trunk inside its solid core in both geometries.
+    trunkHeight=Math.max(height,height-.1+cluster.position.y-.73*cluster.scale.y);
+   }
+   if(crownHasDepth){
+    // Bake crown depth into the existing instances. Give the interior
+    // and lower lobes cooler shade while retaining the species palette.
+    const facing=(cluster.position.x*.80+cluster.position.z*.60)/1.9;
+    const rise=THREE.MathUtils.clamp((cluster.position.y-.45)/(cypress?3.9:1.75),0,1);
+    const lit=THREE.MathUtils.clamp(.56*rise+.25*facing+.17*(radius/1.6)+.19,0,1);
+    tint.copy(leafTone).lerp(darkLeaves,(1-lit)*.38).lerp(lightLeaves,lit*.19);
+    canopy.setColorAt(i,tint.multiplyScalar(.84+.19*lit+.08*rnd(seed+i)));
+   }else{
+    canopy.setColorAt(i,tint.copy(leafTone).lerp(originalHighlight,i<10?.04:(i%4)*.10).multiplyScalar(.70+rnd(seed+i)*.42));
+   }
  }
+ if(shared)connectRomanCrown(canopy,shared.crownWork,cypress);
+ const bark=shared?.bark||new THREE.MeshStandardMaterial({color:0x795239,roughness:1});
+ const trunk=new THREE.Mesh(shared?.trunkGeometry||new THREE.CylinderGeometry(.12,.27,height,7),bark);
+ trunk.scale.set(scale,shared?trunkHeight*scale:scale,scale);
+ trunk.position.set(x,trunkHeight*scale/2,z);
+ trunk.castShadow=true;trunk.userData.urbanTreeTrunk=true;
+ group.add(trunk);
  canopy.scale.setScalar(scale);
  canopy.position.set(x,(height-.1)*scale,z);
  canopy.castShadow=true;canopy.userData.urbanTreeCanopy=true;
@@ -5566,6 +5836,7 @@ function drawRoadNetwork(selected){
   // chunks close to the camera focus AND intersecting the view frustum.
   // Geometry is shared and GPU-instanced, not one draw call per stripe.
   const markGeo=new THREE.BoxGeometry(1,1,1),markDummy=new THREE.Object3D();
+  const markTop=romanDistrictActive()?new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,.5,0):null;
   for(const chunk of markChunks.values()){
     const mesh=new THREE.InstancedMesh(markGeo,
       new THREE.MeshLambertMaterial({color:chunk.color}),chunk.entries.length);
@@ -5578,6 +5849,8 @@ function drawRoadNetwork(selected){
     mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();
     mesh.userData.roadDetailChunk={x:(chunk.cx+.5)*markSize,z:(chunk.cz+.5)*markSize};
+    if(markTop&&chunk.entries.every(mark=>mark.h<=.025))
+      mesh.userData.romanMarkingGeometries=[markGeo,markTop];
     mesh.visible=false;
     roadDetailMeshes.push(mesh);
     group.add(mesh);
@@ -7106,7 +7379,9 @@ function* makeCloseDetailMeshStages(geo,placements,destination){
   dummy.scale.set(p[3],p[4],p[5]);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,tint.setHex(p[7]));
   if((i+1)%256===0)yield;
  }
- mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.frustumCulled=false;
+ mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+ mesh.frustumCulled=romanDistrictActive();
+ if(mesh.frustumCulled){mesh.computeBoundingSphere();mesh.computeBoundingBox();}
 }
 function disposeCloseDetailGroup(old){
  if(!old)return;old.parent?.remove(old);
@@ -7169,12 +7444,44 @@ function addGardenPlant(add,variant,x,z,scale=1){
 }
 
 const GARDEN_UNLOCKS=GARDEN_CATALOG.map(item=>[item.min,item.label]);
+function updateGardenSphereDetail(placementGroup){
+ const detailed=detailGeo.get('sphere');
+ const intermediate=detailGeo.get('sphereDistrict');
+ const coarse=detailGeo.get('spherePanorama');
+ if(!placementGroup||!detailed||!intermediate||!coarse)return;
+ for(const mesh of placementGroup.children){
+  if(mesh.geometry!==detailed&&mesh.geometry!==intermediate&&mesh.geometry!==coarse)continue;
+  const range=camera.position.distanceToSquared(mesh.boundingSphere.center);
+  const close=mesh.geometry===detailed?135:115;
+  const far=mesh.geometry===coarse?275:320;
+  mesh.geometry=range>=far*far?coarse:range>=close*close?intermediate:detailed;
+ }
+}
+
+let gardenCameraFrustum=null,gardenCameraProjection=null;
+function updateGardenCameraCells(placementGroup){
+ gardenCameraFrustum??=new THREE.Frustum();
+ gardenCameraProjection??=new THREE.Matrix4();
+ placementGroup.updateWorldMatrix(true,false);
+ gardenCameraProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+  .multiply(placementGroup.matrixWorld);
+ gardenCameraFrustum.setFromProjectionMatrix(gardenCameraProjection);
+ for(const mesh of placementGroup.children){
+  mesh.visible=gardenCameraFrustum.intersectsBox(mesh.boundingBox);
+ }
+ updateGardenSphereDetail(placementGroup);
+}
+
 function updateProgressiveDetails(force=false){
  if(!active||!group||!camera)return;
  if(nearDetailBuild&&nearDetailBuild.owner!==group){cancelCloseDetailBuild();nearDetailTier=-1;}
- const tier=lodTier(),movement=Math.hypot(target.x-nearDetailCenter.x,target.z-nearDetailCenter.z);
+ // The selected Roman garden objects depend on the ground focus.
+ // A change in scale alone keeps those same placements.
+ const roman=romanDistrictActive();
+ const tier=roman?2:lodTier();
+ const movement=Math.hypot(target.x-nearDetailCenter.x,target.z-nearDetailCenter.z);
  const threshold=tier>=3?32:tier===2?70:160;
- if(force||tier!==nearDetailTier||movement>=threshold){
+ if(force||tier!==nearDetailTier||(!roman&&movement>=threshold)){
   cancelCloseDetailBuild();nearDetailTier=tier;nearDetailCenter={x:target.x,z:target.z};
   if(tier===0){const old=nearDetailGroup;nearDetailGroup=null;disposeCloseDetailGroup(old);return;}
   const output=new THREE.Group(),focus={...nearDetailCenter};
@@ -7185,7 +7492,9 @@ function updateProgressiveDetails(force=false){
  try{
   do{done=job.iterator.next().done;}while(!done&&performance.now()-started<2);
   if(done){
-   const old=nearDetailGroup;nearDetailGroup=job.output;job.owner.add(job.output);nearDetailBuild=null;
+   const old=nearDetailGroup;nearDetailGroup=job.output;
+   if(roman)updateGardenSphereDetail(job.output);
+   job.owner.add(job.output);nearDetailBuild=null;
    disposeCloseDetailGroup(old);
   }
  }catch(error){cancelCloseDetailBuild();console.error('Dettagli vicini',error);return;}
@@ -7193,15 +7502,20 @@ function updateProgressiveDetails(force=false){
  if(done)window.ReviewPerformance?.recordDetailBuild?.({cpuMs:job.cpuMs,maxSliceMs:job.maxSliceMs,slices:job.slices,wallMs:performance.now()-job.started});
 }
 function* progressiveDetailStages(tier,focus,output){
- const radius=tier===1?230:tier===2?180:135;
- const limit=tier===1?90:tier===2?125:170;
- const nearby=[];
- for(const h of homes){
-  const d2=(h.x-focus.x)**2+(h.z-focus.z)**2;
-  if(d2<radius*radius)nearby.push({h,d2});
+ const roman=romanDistrictActive();
+ let selected=homes;
+ if(!roman){
+  const radius=tier===1?230:tier===2?180:135;
+  const limit=tier===3?170:tier===2?125:90;
+  const nearby=[];
+  for(const h of homes){
+   const d2=(h.x-focus.x)**2+(h.z-focus.z)**2;
+   if(d2<radius*radius)nearby.push({h,d2});
+  }
+  nearby.sort((a,b)=>a.d2-b.d2);
+  selected=nearby.slice(0,limit).map(entry=>entry.h);
  }
- nearby.sort((a,b)=>a.d2-b.d2);
- const selected=nearby.slice(0,limit);
+ output.userData.romanFixedGardenCells=roman;
  const placements=new Map();
  function add(color,shape,x,y,z,w,ht,d,rotation=0,rooted=false){
   if(rooted||(shape==='box'&&y-ht/2<=.06)){
@@ -7213,7 +7527,7 @@ function* progressiveDetailStages(tier,focus,output){
   if(!placements.has(key))placements.set(key,[]);
   placements.get(key).push([x,y,z,w,ht,d,rotation]);
  }
- for(const {h} of selected){
+ for(const h of selected){
   yield;
   // Small architectural additions are contained inside the parcel.
   // Colors and decorative patterns are deterministic for every resident.
@@ -7578,14 +7892,29 @@ function* progressiveDetailStages(tier,focus,output){
  if(!detailGeo.size){
   detailGeo.set('box',new THREE.BoxGeometry(1,1,1));
   detailGeo.set('sphere',new THREE.IcosahedronGeometry(.5,1));
+  const sphereDistrict=new THREE.IcosahedronGeometry(.5);
+  sphereDistrict.computeBoundingBox();
+  const size=sphereDistrict.boundingBox.getSize(new THREE.Vector3());
+  sphereDistrict.scale(1/size.x,1/size.y,1/size.z);
+  detailGeo.set('sphereDistrict',sphereDistrict);
+  detailGeo.set('spherePanorama',new THREE.OctahedronGeometry(.5));
  }
- const shapes=new Map();let packed=0;
+ const spatial=romanDistrictActive();
+ const batches=new Map();let packed=0;
  for(const [key,arr] of placements){
   const shape=key.endsWith('_sphere')?'sphere':'box',color=Number(key.split('_')[0]);
-  if(!shapes.has(shape))shapes.set(shape,[]);
-  for(const p of arr){p.push(color);shapes.get(shape).push(p);if(++packed%512===0)yield;}
+  for(const p of arr){
+   const cell=spatial?shape+':'+Math.floor(p[0]/100)+':'+Math.floor(p[2]/100):shape;
+   if(!batches.has(cell))batches.set(cell,{shape,placements:[]});
+   p.push(color);
+   batches.get(cell).placements.push(p);
+   if(++packed%512===0)yield;
+  }
  }
- for(const [shape,arr]of shapes){yield* makeCloseDetailMeshStages(detailGeo.get(shape),arr,output);yield;}
+ for(const batch of batches.values()){
+  yield* makeCloseDetailMeshStages(detailGeo.get(batch.shape),batch.placements,output);
+  yield;
+ }
 }
 
 // Emergency-safe, fully instanced fallback: an exception in a detailed model
@@ -7628,7 +7957,9 @@ function* staticTreeStages(){
  let merged=0,distantGeometry=null;
  for(const sources of batches.values()){
   if(sources.length<2)continue;
-  const first=sources[0],count=sources.reduce((n,s)=>n+s.count,0),mesh=new THREE.InstancedMesh(first.geometry,first.material.clone(),count);
+  const first=sources[0],count=sources.reduce((n,s)=>n+s.count,0);
+  const material=group.userData.romanStreetTrees?.material||first.material.clone();
+  const mesh=new THREE.InstancedMesh(first.geometry,material,count);
   mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;mesh.userData.urbanTreeCanopyBatch=true;
   let at=0;
   for(const source of sources){
@@ -7640,7 +7971,16 @@ function* staticTreeStages(){
   }
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();
   // Keep every crown and its exact near geometry. Only distant facet density changes.
-  distantGeometry=distantGeometry||new THREE.IcosahedronGeometry(1,0);
+  if(!distantGeometry){
+   distantGeometry=group.userData.romanStreetTrees?.farGeometry||new THREE.IcosahedronGeometry(1,0);
+   if(romanDistrictActive()){
+    first.geometry.computeBoundingBox();
+    distantGeometry.computeBoundingBox();
+    const detailedSize=first.geometry.boundingBox.getSize(new THREE.Vector3());
+    const distantSize=distantGeometry.boundingBox.getSize(new THREE.Vector3());
+    distantGeometry.scale(detailedSize.x/distantSize.x,detailedSize.y/distantSize.y,detailedSize.z/distantSize.z);
+   }
+  }
   const distant=new THREE.InstancedMesh(distantGeometry,mesh.material,count);
   distant.instanceMatrix=mesh.instanceMatrix;distant.instanceColor=mesh.instanceColor;
   distant.castShadow=mesh.castShadow;distant.receiveShadow=mesh.receiveShadow;
@@ -7666,8 +8006,9 @@ function* staticTrunkStages(){
  let geometry=null,merged=0;
  for(const sources of batches.values()){
   if(sources.length<2)continue;
-  geometry=geometry||new THREE.CylinderGeometry(.12,.27,1,7);
-  const first=sources[0],mesh=new THREE.InstancedMesh(geometry,first.material.clone(),sources.length);
+  geometry=geometry||group.userData.romanStreetTrees?.trunkGeometry||new THREE.CylinderGeometry(.12,.27,1,7);
+  const material=group.userData.romanStreetTrees?.bark||sources[0].material.clone();
+  const first=sources[0],mesh=new THREE.InstancedMesh(geometry,material,sources.length);
   mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;mesh.userData.urbanTreeTrunkBatch=true;
   for(let i=0;i<sources.length;i++){
    const source=sources[i];if(source.matrixAutoUpdate)source.updateMatrix();
@@ -7723,6 +8064,24 @@ function* staticBoxStages(){
  group.userData.staticBoxSources=merged;
 }
 
+function keepBuiltWorldMatrix(){}
+function freezeRomanPropertyMatrices(city){
+ city.updateMatrixWorld(true);
+ city.traverse(mesh=>{
+  // These hidden originals remain selectable after their static data is copied to a batch.
+  // The built city is fixed in world space, as are the existing property groups below.
+  const fixedProxy=mesh.parent===city&&!mesh.visible&&!mesh.children.length&&
+    (mesh.userData.staticBoxProxy||mesh.userData.staticTreeProxy);
+  if(!fixedProxy&&!mesh.userData.romanFixedHomeGroup&&
+     (!mesh.isInstancedMesh||mesh.children.length||!(mesh.userData.homes||mesh.userData.shops)))return;
+  // Property batches and their parents hold their world transforms for
+  // this build. Geometry, instance selection and visibility can still vary.
+  mesh.matrixAutoUpdate=false;
+  mesh.matrixWorldAutoUpdate=false;
+  mesh.matrixWorldNeedsUpdate=false;
+  mesh.updateMatrixWorld=keepBuiltWorldMatrix;
+ });
+}
 let cityBuildDepth=0;
 function* rebuildStages(){
  if(!threeReady)return;
@@ -7765,12 +8124,28 @@ function* rebuildStages(){
  if(romanDistrictActive()){
   const canopies=group.children.filter(object=>object.name==='urban-tree-crown-detail'&&object.isLOD)
    .map(lod=>lod.levels[0].object);
-  prepareLocalShadowBatches([...(residentBatches?.meshes||[]),...canopies]);
+  const homeCasters=[];
+  group.traverse(mesh=>{
+   if(mesh.isInstancedMesh&&mesh.castShadow&&mesh.userData.homes?.length&&mesh.count>=3)
+    homeCasters.push(mesh);
+  });
+  prepareLocalShadowBatches([...(residentBatches?.meshes||[]),...canopies,...homeCasters]);
  }
  yield;
  scene.add(group);
  // Near-detail failures must not undo the entire city.
- safe('Dettagli vicini',()=>updateProgressiveDetails(true));
+ if(romanDistrictActive()){
+  const gardens=new THREE.Group();
+  try{
+   yield* progressiveDetailStages(2,null,gardens);
+   group.add(gardens);
+   nearDetailGroup=gardens;nearDetailTier=2;
+   updateGardenSphereDetail(gardens);
+  }catch(err){
+   disposeCloseDetailGroup(gardens);
+   console.error('Dettagli giardini',err);errors.push('Dettagli giardini: '+err.message);
+  }
+ }else safe('Dettagli vicini',()=>updateProgressiveDetails(true));
 
  const shadowBounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity,maxY:40};
  const cover=(x,z,width,depth)=>{
@@ -7795,6 +8170,7 @@ function* rebuildStages(){
  group=previousGroup;
  try{disposeGroup();scene.remove(previousGroup)}catch(err){console.error('Pulizia scena',err)}
  group=builtGroup;group.name='city-geometry';houseMeshes=builtHouseMeshes;
+ if(romanDistrictActive())freezeRomanPropertyMatrices(group);
  $('status').textContent=errors.length
   ?"Alcuni elementi della città non sono stati caricati. Puoi riprovare."
   :`${currentCity.name} · ${selected.length.toLocaleString(window.GameI18n?.locale||'it-IT')} case · ${shopPurchases.length.toLocaleString(window.GameI18n?.locale||'it-IT')} negozi · ${publicZones().length} strutture pubbliche`;
@@ -8097,7 +8473,7 @@ function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sy
   target={x:square.x,y:0,z:square.z};
   azimuth=.68;elevation=.64;distance=340;
  }}if(!threeReady&&!makeScene())throw Error('3D engine unavailable');active=true;document.body.classList.add("city-view");if(window.matchMedia('(max-width:720px), (max-height:480px)').matches){document.body.classList.add('wide-city');const toggle=$('cityPanelToggle');if(toggle){toggle.textContent='☰ Comandi';toggle.setAttribute('aria-expanded','false');}}$('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;map.dragging.disable();map.scrollWheelZoom.disable();const built=build();const finish=()=>{updateCamera();resize();drawCityFrame();void ensureCitySquare(currentCity);void ensureRegionalCatalog(currentCity);return true;};return built?.then?built.then(finish):finish();}
-function back(){clearAvatarLabels();clearResidentFocus();active=false;document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
+function back(){clearRomeDraw();clearAvatarLabels();clearResidentFocus();active=false;document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
 function onZoom(){
  if(active||suppressMapEntry||cityEntryPromise||window.WorldSearch?.getSelectedCountry())return;
  const nearest=cityAtMapCenter();
@@ -8308,13 +8684,16 @@ function updateResidentRenderLOD(){
 function prepareLocalShadowBatches(meshes){
  const frustum=new THREE.Frustum(),projection=new THREE.Matrix4();
  const instance=new THREE.Matrix4(),world=new THREE.Matrix4(),sphere=new THREE.Sphere();
+ const box=new THREE.Box3();
  const proxies=meshes.map(source=>{
   const proxy=new THREE.InstancedMesh(source.geometry,source.material,source.instanceMatrix.count);
   proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   proxy.visible=false;proxy.castShadow=true;proxy.frustumCulled=false;
   const canopy=Boolean(source.userData.urbanTreeCanopyBatch);
-  proxy.userData.residentShadowProxy=!canopy;
+  const homes=source.userData.homes;
+  proxy.userData.residentShadowProxy=!canopy&&!homes;
   proxy.userData.canopyShadowProxy=canopy;
+  if(homes)proxy.userData.homeShadowProxy=homes[0]._romanFloors>=17?'tall homes':'other homes';
   proxy.position.copy(source.position);
   proxy.quaternion.copy(source.quaternion);
   proxy.scale.copy(source.scale);
@@ -8333,12 +8712,16 @@ function prepareLocalShadowBatches(meshes){
     if(!source.castShadow||!source.visible)continue;
     if(!geometry.boundingSphere)geometry.computeBoundingSphere();
     proxy.geometry=geometry;
+    const house=Boolean(proxy.userData.homeShadowProxy);
+    if(house&&!geometry.boundingBox)geometry.computeBoundingBox();
     let count=0;
     for(let i=0;i<source.count;i++){
      source.getMatrixAt(i,instance);
      world.multiplyMatrices(source.matrixWorld,instance);
      sphere.copy(geometry.boundingSphere).applyMatrix4(world);
-     if(frustum.intersectsSphere(sphere))proxy.setMatrixAt(count++,instance);
+     if(frustum.intersectsSphere(sphere)&&
+       (!house||frustum.intersectsBox(box.copy(geometry.boundingBox).applyMatrix4(world))))
+      proxy.setMatrixAt(count++,instance);
     }
     source.castShadow=false;
     proxy.count=count;
@@ -8385,7 +8768,23 @@ function buildResidentBatches(people){
  const dummy=new THREE.Object3D();
  const detailOwners=[];
  const detailActors=people.slice(0,detailCapacity);
- residentBatches={meshes,specs,dummy,people,detailOwners,detailActors,distant:false};
+ const view=roman?{
+  frustum:new THREE.Frustum(),projection:new THREE.Matrix4(),sphere:new THREE.Sphere(new THREE.Vector3(),1.7),
+  visibleBodies:[],visibleDetails:[],lastBodies:[],lastDetails:[],copies:[],
+  proxies:meshes.map(source=>{
+   const proxy=new THREE.InstancedMesh(source.geometry,source.material,source.instanceMatrix.count);
+   proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+   proxy.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(source.instanceMatrix.count*3),3);
+   proxy.instanceColor.setUsage(THREE.DynamicDrawUsage);
+   proxy.receiveShadow=source.receiveShadow;
+   proxy.frustumCulled=false;
+   proxy.visible=false;
+   proxy.userData.residentViewProxy=true;
+   group.add(proxy);
+   return proxy;
+  })
+ }:null;
+ residentBatches={meshes,specs,dummy,people,detailOwners,detailActors,distant:false,view};
  const skin=['#e4b28e','#b47d5e','#f1c9a2','#d99a78','#85513c','#bd805b','#f4d3b2'];
  const shirt=['#e9867c','#75b4cf','#edbf69','#9b8ac5','#75b67b','#d98049','#4c8294'];
  const hair=[0x5e4238,0x9a704c,0x33343c];
@@ -8402,6 +8801,132 @@ function buildResidentBatches(people){
   updateResidentMatrix(i);
  }
  for(const mesh of meshes){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+}
+let homeCameraFrustum=null,homeCameraProjection=null,lastHomeProjection=null,lastHomeViewSource=null;
+const homeNodesOutsideView=[],hiddenHomeNodes=[];
+const partialHomeMeshes=[],partialHomeCounts=[],fullHomeCounts=[];
+function drawCameraHomeBatches(draw){
+ homeCameraFrustum??=new THREE.Frustum();
+ homeCameraProjection??=new THREE.Matrix4();
+ lastHomeProjection??=new THREE.Matrix4();
+
+ const batches=group.userData.romanTowerBatches;
+ const homeView=group.userData.romanHomeView,source=homeView||batches;
+ homeCameraProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+ if(lastHomeViewSource!==source||!lastHomeProjection.equals(homeCameraProjection)){
+  lastHomeViewSource=source;lastHomeProjection.copy(homeCameraProjection);
+  homeCameraFrustum.setFromProjectionMatrix(homeCameraProjection);
+  homeNodesOutsideView.length=0;
+  partialHomeMeshes.length=partialHomeCounts.length=0;
+  if(homeView){
+   for(const home of homeView.homes)home.inView=homeCameraFrustum.intersectsBox(home.bounds);
+   for(const set of homeView.sets){
+    // Instanced parts share the owner's ordering across every layer in this set.
+    // Limit the draw count to the last visible owner without moving GPU data or pick IDs.
+    let count=set.areas.length;
+    while(count>0&&!set.areas[count-1].inView)count--;
+    if(count===set.areas.length)continue;
+    for(const layerGroup of set.layers.values()){
+     if(count===0)homeNodesOutsideView.push(layerGroup);
+     else for(const mesh of layerGroup.children){
+      if(mesh.isInstancedMesh&&mesh.userData.homes?.length===set.areas.length){
+       partialHomeMeshes.push(mesh);partialHomeCounts.push(count);
+      }
+     }
+    }
+   }
+  }
+  for(const mesh of batches){
+   if(!homeCameraFrustum.intersectsBox(mesh.userData.romanTowerWorldBounds))homeNodesOutsideView.push(mesh);
+  }
+ }
+ hiddenHomeNodes.length=0;
+ // Render visibility and light visibility can change independently of the camera.
+ for(const mesh of homeNodesOutsideView)if(mesh.visible)hiddenHomeNodes.push(mesh);
+ if(!hiddenHomeNodes.length&&!partialHomeMeshes.length)return draw();
+ fullHomeCounts.length=partialHomeMeshes.length;
+ for(let i=0;i<partialHomeMeshes.length;i++)fullHomeCounts[i]=partialHomeMeshes[i].count;
+ const shadowMap=renderer.shadowMap,drawShadows=shadowMap.render;
+ const show=full=>{
+  for(const mesh of hiddenHomeNodes)mesh.visible=full;
+  for(let i=0;i<partialHomeMeshes.length;i++){
+   partialHomeMeshes[i].count=full?fullHomeCounts[i]:Math.min(fullHomeCounts[i],partialHomeCounts[i]);
+  }
+ };
+ shadowMap.render=function(...args){
+  if(!shadowMap.enabled||(!shadowMap.autoUpdate&&!shadowMap.needsUpdate))return drawShadows.apply(this,args);
+  show(true);
+  try{return drawShadows.apply(this,args);}finally{show(false);}
+ };
+ show(false);
+ try{return draw();}finally{show(true);shadowMap.render=drawShadows;}
+}
+// Only compact the colour-pass instances. The original arrays remain
+// available to animation, picking and the light's separate frustum.
+function renderResidentsInCamera(render){
+ const {meshes,specs,people,detailActors,view}=residentBatches;
+ const {frustum,projection,sphere,proxies,visibleBodies,visibleDetails,lastBodies,lastDetails}=view;
+ group.updateWorldMatrix(true,false);
+ projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+ frustum.setFromProjectionMatrix(projection);
+ function collectVisible(actors,indices){
+  indices.length=0;
+  for(let index=0;index<actors.length;index++){
+   sphere.center.copy(actors[index].g.position);
+   sphere.center.y+=1;
+   sphere.center.applyMatrix4(group.matrixWorld);
+   if(frustum.intersectsSphere(sphere))indices.push(index);
+  }
+ }
+ collectVisible(people,visibleBodies);
+ collectVisible(detailActors,visibleDetails);
+ const updateSelection=(previous,visible)=>{
+  if(previous.length===visible.length&&previous.every((index,slot)=>index===visible[slot]))return false;
+  previous.length=visible.length;
+  for(let i=0;i<visible.length;i++)previous[i]=visible[i];
+  return true;
+ };
+ const bodiesChanged=updateSelection(lastBodies,visibleBodies);
+ const detailsChanged=updateSelection(lastDetails,visibleDetails);
+ const shadowMap=renderer.shadowMap,drawShadows=shadowMap.render;
+ const originals=meshes.map(mesh=>mesh.visible);
+ function showOriginals(){
+  for(let j=0;j<meshes.length;j++){meshes[j].visible=originals[j];proxies[j].visible=false;}
+ }
+ function showProxies(){
+  for(let j=0;j<meshes.length;j++){meshes[j].visible=false;proxies[j].visible=originals[j]&&proxies[j].count>0;}
+ }
+ for(let j=0;j<meshes.length;j++){
+  const source=meshes[j],proxy=proxies[j],copies=specs[j].pair?2:1;
+  proxy.geometry=source.geometry;
+  const visible=j<6?visibleBodies:visibleDetails,selectionChanged=j<6?bodiesChanged:detailsChanged;
+  const previous=view.copies[j]??(view.copies[j]={});
+  proxy.count=visible.length*copies;
+  function refresh(attribute,destination,stride,key){
+   const unchanged=previous[key]===attribute&&previous[key+'Version']===attribute.version;
+   if(!selectionChanged&&unchanged)return;
+   previous[key]=attribute;
+   previous[key+'Version']=attribute.version;
+   if(!proxy.count)return;
+   const sourceData=attribute.array,destinationData=destination.array;
+   const valuesPerActor=copies*stride;
+   for(let i=0;i<visible.length;i++){
+    const from=visible[i]*valuesPerActor,to=i*valuesPerActor;
+    for(let k=0;k<valuesPerActor;k++)destinationData[to+k]=sourceData[from+k];
+   }
+   destination.updateRange.offset=0;
+   destination.updateRange.count=proxy.count*stride;
+   destination.needsUpdate=true;
+  }
+  refresh(source.instanceMatrix,proxy.instanceMatrix,16,'matrix');
+  refresh(source.instanceColor,proxy.instanceColor,3,'colour');
+ }
+ shadowMap.render=function(...args){
+  showOriginals();
+  try{return drawShadows.apply(this,args);}finally{showProxies();}
+ };
+ showProxies();
+ try{render();}finally{showOriginals();shadowMap.render=drawShadows;}
 }
 function updateResidentMatrix(i){
  if(!residentBatches)return;

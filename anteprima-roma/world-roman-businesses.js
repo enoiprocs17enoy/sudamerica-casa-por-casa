@@ -1,7 +1,34 @@
 /* Native business identity and progression, with the actual Roma study architecture. */
 (()=>{'use strict';const factories=new WeakMap(),pavingMaterials=new WeakMap();
 function supports(city){return city?.countryCode==='IT'&&/^(rome|roma)$/i.test(city.name||'');}
-let loaded;async function load(city){if(!supports(city))return;if(!loaded)loaded=(async()=>{for(const [file,name]of [['roman-awning.js','MundoRomanAwning'],['/anteprima-roma/roman-roof.js','MundoRomanRoof'],['/anteprima-roma/game-business-models.js','MundoGameBusinesses'],['study-cinema-entry.js','MundoStudyCinemaEntry'],['/anteprima-roma/study-service-buildings.js','MundoStudyBuildings'],['/anteprima-roma/study-service-architecture.js','MundoStudyServices']]){if(window[name])continue;await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=file+'?v=rome-business17';s.onload=()=>window[name]?resolve():reject(Error('Missing '+name));s.onerror=()=>{s.remove();reject(Error('Unable to load '+file));};document.head.append(s);});}})().catch(e=>{loaded=null;throw e;});return loaded;}
+const dependencies=[
+ ['roman-awning.js','MundoRomanAwning'],['roman-roof.js','MundoRomanRoof'],
+ ['game-business-models.js','MundoGameBusinesses','rome-business23'],['study-cinema-entry.js','MundoStudyCinemaEntry','rome-business21'],
+ ['study-service-buildings.js','MundoStudyBuildings','rome-business24'],
+ ['study-service-architecture.js','MundoStudyServices']
+];
+let loaded;
+async function load(city){
+ if(!supports(city))return;
+ // These modules register factories. Their cross-references run at build time.
+ if(!loaded)loaded=Promise.allSettled(dependencies.map(([file,name,version='rome-business17'])=>{
+  if(window[name])return;
+  return new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src=file+'?v='+version;
+   script.onload=()=>{
+    if(window[name])resolve();
+    else{script.remove();reject(Error('Missing '+name));}
+   };
+   script.onerror=()=>{script.remove();reject(Error('Unable to load '+file));};
+   document.head.append(script);
+  });
+ })).then(results=>{
+  const failed=results.find(result=>result.status==='rejected');
+  if(failed)throw failed.reason;
+ }).catch(error=>{loaded=null;throw error;});
+ return loaded;
+}
 function build(T,{city,shops,progressFor,parcel,facing}){
  if(!factories.has(T))factories.set(T,window.MundoStudyServices.create(T,'rome'));const S=factories.get(T),root=new T.Group(),batches=new Map(),dummy=new T.Object3D(),white=new T.Color(),fits=[];
  const paints=[0xe6cba0,0xe9e7df,0xd9a99c,0xa0bfc3,0xaec8a4,0xd7a078,0xb4b9b7,0xc28c82];
@@ -70,7 +97,7 @@ function build(T,{city,shops,progressFor,parcel,facing}){
   return key;
  }
  function collect(mesh,matrix,shop,color){const mat=mesh.material,key=geometryKey(mesh.geometry)+':'+[mat.type,mat.color.getHex(),mat.roughness,mat.metalness,mat.transparent,mat.opacity,mat.side,mat.map?.id,mat.customProgramCacheKey(),mesh.castShadow].join(':');if(!batches.has(key))batches.set(key,{mesh,entries:[]});batches.get(key).entries.push({matrix:matrix.clone(),shop,color:color?.clone()});}
- for(const original of shops){const progress=progressFor(original),bounds=parcel(original),w=bounds.right-bounds.left,d=bounds.bottom-bounds.top,shop={...original,romanClearAccess:true,romanMarketCloth:original.business==='Supermercato'&&progress.premium,romanMarketTier:original.business==='Supermercato'&&!progress.premium?window.MundoRomanHomes.tier(progress.points):0,x:0,z:0,lz:1,left:-w/2,right:w/2,top:-d/2,bottom:d/2,progress:{...progress}};S.palette.wall=paints[progress.paintIndex]??paints[0];
+ for(const original of shops){const progress=progressFor(original),bounds=parcel(original),w=bounds.right-bounds.left,d=bounds.bottom-bounds.top,shop={...original,romanClearAccess:true,romanHotelScale:original.business==='Hotel',romanMarketCloth:original.business==='Supermercato'&&progress.premium,romanMarketTier:original.business==='Supermercato'&&!progress.premium?window.MundoRomanHomes.tier(progress.points):0,x:0,z:0,lz:1,left:-w/2,right:w/2,top:-d/2,bottom:d/2,progress:{...progress}};S.palette.wall=paints[progress.paintIndex]??paints[0];
   const built=S.business(shop),owner=built.root;owner.updateMatrixWorld(true);const box=new T.Box3().setFromObject(owner),size=box.getSize(new T.Vector3()),scale=Math.min(1,(w-.4)/size.x,(d-.4)/size.z),centre=box.getCenter(new T.Vector3());owner.scale.multiplyScalar(scale);owner.position.set(-centre.x*scale,.12,-centre.z*scale);const placed=new T.Group();placed.position.set((bounds.left+bounds.right)/2,0,(bounds.top+bounds.bottom)/2);placed.rotation.y=facing(original);placed.add(owner);
   const door=owner.getObjectByName('roman-market-hall-threshold')??
    owner.getObjectByName('roman-shop-door')??owner.getObjectByName('roman-cinema-threshold');
@@ -82,7 +109,26 @@ function build(T,{city,shops,progressFor,parcel,facing}){
   placed.traverse(m=>{if(!m.isMesh)return;if(m.isInstancedMesh){for(let i=0;i<m.count;i++){m.getMatrixAt(i,dummy.matrix);dummy.matrix.premultiply(m.matrixWorld);let color=null;if(m.instanceColor){color=new T.Color();m.getColorAt(i,color);}collect(m,dummy.matrix,original,color);}}else collect(m,m.matrixWorld,original);});
   if(!pavingMaterials.has(T))pavingMaterials.set(T,new Map());const pavingCache=pavingMaterials.get(T),pavingIndex=progress.pavingIndex??0;if(!pavingCache.has(pavingIndex)){const m=new T.MeshStandardMaterial({color:[0xd8c9af,0xc1b59d,0xcba17e][pavingIndex]??0xd8c9af,roughness:.85});window.MundoRomanGround?.paving(m,pavingIndex);pavingCache.set(pavingIndex,m);}const base=new T.Mesh(new T.BoxGeometry(w-.10,.25,d-.10),pavingCache.get(pavingIndex));base.position.set((bounds.left+bounds.right)/2,-.005,(bounds.top+bounds.bottom)/2);base.receiveShadow=true;base.updateMatrixWorld();collect(base,base.matrixWorld,original);fits.push({id:original.id,scale,tier:window.MundoRomanHomes.tier(progress.points),premium:progress.premium,approach,min:actual.min.toArray(),max:actual.max.toArray()});
  }
- for(const {mesh:source,entries}of batches.values()){const mesh=new T.InstancedMesh(source.geometry,source.material,entries.length);mesh.castShadow=source.castShadow;mesh.receiveShadow=true;mesh.userData.shops=entries.map(e=>e.shop);const hasColor=entries.some(v=>v.color);entries.forEach((e,i)=>{mesh.setMatrixAt(i,e.matrix);if(e.color)mesh.setColorAt(i,e.color);else if(hasColor)mesh.setColorAt(i,white.setHex(0xffffff));});mesh.computeBoundingSphere();root.add(mesh);}
+ // Split only dense opaque groups. The renderer can skip cells entirely
+ // outside the camera, keeping every shop, window and prop at every zoom.
+ function* spatialBatches(){
+  for(const batch of batches.values()){
+   const {geometry,material}=batch.mesh;
+   const trianglesPerPart=(geometry.index?.count??geometry.attributes.position.count)/3;
+   if(material.transparent||batch.entries.length<24||batch.entries.length*trianglesPerPart<22000){
+    yield batch;continue;
+   }
+   const cells=new Map();
+   for(const entry of batch.entries){
+    const position=entry.matrix.elements;
+    const key=Math.floor(position[12]/150)+':'+Math.floor(position[14]/150);
+    if(!cells.has(key))cells.set(key,[]);
+    cells.get(key).push(entry);
+   }
+   for(const entries of cells.values())yield {mesh:batch.mesh,entries};
+  }
+ }
+ for(const {mesh:source,entries}of spatialBatches()){const mesh=new T.InstancedMesh(source.geometry,source.material,entries.length);mesh.castShadow=source.castShadow;mesh.receiveShadow=true;mesh.userData.shops=entries.map(e=>e.shop);const hasColor=entries.some(v=>v.color);entries.forEach((e,i)=>{mesh.setMatrixAt(i,e.matrix);if(e.color)mesh.setColorAt(i,e.color);else if(hasColor)mesh.setColorAt(i,white.setHex(0xffffff));});mesh.computeBoundingSphere();root.add(mesh);}
  root.userData.romanBusinesses={count:shops.length,fits};return root;
 }
 window.MundoRomanBusinesses=Object.freeze({supports,load,build});})();

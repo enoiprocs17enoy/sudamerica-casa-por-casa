@@ -12,11 +12,24 @@ function create(renderer,options={}){
  target.samples=Math.min(2,renderer.capabilities.maxSamples||0);
  const light=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false});
  const uniforms={colour:{value:target.texture[0]},normals:{value:target.texture[1]},depth:{value:target.depthTexture},inverseProjection:{value:new T.Matrix4()},depthScale:{value:new T.Vector2()},resolution:{value:new T.Vector2()},fogRange:{value:new T.Vector2(1e6,1e7)},strength:{value:.80},radius:{value:options.radius??1.20}};
- function prepare(world){world.traverse(object=>{for(const m of Array.isArray(object.material)?object.material:[object.material]){
-  if(!m||held.has(m)||m.isRawShaderMaterial)continue;
+ function prepareMaterial(m){
+  if(!m||m.isRawShaderMaterial)return;
+  const installed=held.get(m);
+  if(installed){
+   if(m.onBeforeCompile===installed.compile&&m.customProgramCacheKey===installed.cacheKey)return;
+   // A reused region material can acquire a different coastline shader between visits.
+   // Preserve the replacement hooks when releasing the previous contact wrapper.
+   installed.release();
+  }
   const previous=m.onBeforeCompile,key=m.customProgramCacheKey,programKey=key.call(m);
-  const release=()=>{m.onBeforeCompile=previous;m.customProgramCacheKey=key;m.removeEventListener('dispose',release);held.delete(m);};held.set(m,{previous,key,release});m.addEventListener('dispose',release);
-  m.onBeforeCompile=function(shader,device){
+  const cacheKey=()=>programKey+'|surface-contact-normal-v1';
+  function release(){
+   if(m.onBeforeCompile===compile)m.onBeforeCompile=previous;
+   if(m.customProgramCacheKey===cacheKey)m.customProgramCacheKey=key;
+   m.removeEventListener('dispose',release);
+   held.delete(m);
+  }
+  function compile(shader,device){
    previous.call(this,shader,device);
    // A late tint batch can inherit an already prepared material hook.
    // Its previous hook has written this attachment; never declare it twice.
@@ -26,9 +39,11 @@ function create(renderer,options={}){
    if(hasNormal)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nvec3 cityGeometryNormal=normal;');
    const output=hasNormal?'citySurfaceNormal=vec4(normalize(cityGeometryNormal)*.5+.5,1.);':'citySurfaceNormal=vec4(0.);';
    shader.fragmentShader=shader.fragmentShader.replace(/}\s*$/,output+'\n}');
-  };
-  m.customProgramCacheKey=()=>programKey+'|surface-contact-normal-v1';m.needsUpdate=true;
- }});}
+  }
+  held.set(m,{compile,cacheKey,release});
+  m.addEventListener('dispose',release);
+  m.onBeforeCompile=compile;m.customProgramCacheKey=cacheKey;m.needsUpdate=true;
+ }
  const vertex='varying vec2 screenUV;void main(){screenUV=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:vertex,fragmentShader:`
  precision highp float;
@@ -96,15 +111,49 @@ function create(renderer,options={}){
  }`});
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2),material);quad.frustumCulled=false;scene.add(quad);
  let enabled=true,disposed=false,checkTarget=true;
- function render(world,view){
-  if(!enabled)return null;prepare(world);renderer.getDrawingBufferSize(size);if(size.x<1||size.y<1)return null;
+ function render(world,view,review){
+  if(!enabled)return null;renderer.getDrawingBufferSize(size);if(size.x<1||size.y<1)return null;
   if(target.width!==size.x||target.height!==size.y){target.setSize(size.x,size.y);uniforms.resolution.value.copy(size);const w=Math.ceil(size.x/2),h=Math.ceil(size.y/2);light.setSize(w,h);compositeUniforms.lightResolution.value.set(w,h);checkTarget=true;}
   uniforms.inverseProjection.value.copy(view.projectionMatrixInverse);uniforms.depthScale.value.set(view.near,1-view.near/view.far);
   uniforms.fogRange.value.set(world.fog?.isFog?world.fog.near:1e6,world.fog?.isFog?world.fog.far:1e7);
   renderer.setRenderTarget(target);
-  if(checkTarget){const gl=renderer.getContext?.();if(gl&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){renderer.setRenderTarget(null);dispose();return null;}checkTarget=false;}
-  renderer.render(world,view);const metrics={calls:renderer.info.render.calls+2,triangles:renderer.info.render.triangles+4};
-  quad.material=material;renderer.setRenderTarget(light);renderer.render(scene,camera);quad.material=composite;renderer.setRenderTarget(null);renderer.render(scene,camera);return metrics;
+  if(checkTarget){
+   const gl=renderer.getContext?.();
+   const complete=!gl||gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+   const depthBits=complete&&options.minimumDepthBits&&gl?.getFramebufferAttachmentParameter
+    ?gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE)
+    :null;
+   if(!complete||(Number.isInteger(depthBits)&&depthBits<options.minimumDepthBits)){
+    renderer.setRenderTarget(null);dispose();return null;
+   }
+   checkTarget=false;
+  }
+  let started=review?performance.now():0;
+  // Only teach submitted materials to emit the contact attachment. Hidden
+  // detail and offscreen buildings are prepared when they first come into view.
+  const draw=renderer.renderBufferDirect;
+  renderer.renderBufferDirect=function(camera,scene,geometry,material,object,range){
+   const source=object.material;
+   if(source===material||Array.isArray(source)&&source.includes(material))prepareMaterial(material);
+   return draw.call(this,camera,scene,geometry,material,object,range);
+  };
+  const skyOutput=world.userData?.contactSkyLinear;
+  const previousOutput=skyOutput?.value;
+  compositeUniforms.linearBackground.value=Boolean(skyOutput||options.linearBackground);
+  if(skyOutput)skyOutput.value=true;
+  try{renderer.render(world,view);}finally{
+   renderer.renderBufferDirect=draw;
+   if(skyOutput)skyOutput.value=previousOutput;
+  }
+  const metrics={calls:renderer.info.render.calls+2,triangles:renderer.info.render.triangles+4};
+  if(review)review.recordStage('Scena 3D Roma',performance.now()-started);
+  started=review?performance.now():0;
+  quad.material=material;renderer.setRenderTarget(light);renderer.render(scene,camera);
+  if(review)review.recordStage('Calcolo contatto Roma',performance.now()-started);
+  started=review?performance.now():0;
+  quad.material=composite;renderer.setRenderTarget(null);renderer.render(scene,camera);
+  if(review)review.recordStage('Composizione Roma',performance.now()-started);
+  return metrics;
  }
  function dispose(){if(disposed)return;disposed=true;enabled=false;for(const [m,saved]of held){saved.release();m.needsUpdate=true;}held.clear();target.dispose();target.depthTexture.dispose();light.dispose();material.dispose();composite.dispose();quad.geometry.dispose();}
  return {render,setEnabled(v){if(!disposed)enabled=Boolean(v);},get enabled(){return enabled;},get available(){return !disposed;},dispose};

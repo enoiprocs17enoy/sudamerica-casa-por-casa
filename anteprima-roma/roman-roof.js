@@ -16,9 +16,13 @@ function finish(material,filteredClay=true){
    vec2 joints=clamp((integralUpper-integralLower)/footprint,0.,1.);
    float cavity=1.-(1.-joints.x)*(1.-joints.y);
    float detailFade=1.-smoothstep(.18,.75,max(footprint.x,footprint.y));
+   // The color on either side of a joint converges to the same mean as
+   // the pixel starts sampling its neighbour.
+   vec2 local=fract(romanTileUV);
+   vec2 tintWeight=smoothstep(vec2(0.),footprint*.7,min(local,1.-local));
    float tileTint=fract(sin(dot(floor(romanTileUV),vec2(37.1,71.9)))*43758.5453);
    float clayLight=mix(.98,.96+.04*sin(fract(romanTileUV.x)*3.14159265),detailFade);
-   diffuseColor.rgb*=(1.-cavity*.18)*clayLight*mix(1.,.94+.12*tileTint,detailFade);
+   diffuseColor.rgb*=(1.-cavity*.18)*clayLight*mix(1.,.94+.12*tileTint,detailFade*tintWeight.x*tintWeight.y);
   `:`#include <color_fragment>
    vec2 tile=fract(romanTileUV);
    vec2 antialias=max(fwidth(romanTileUV),vec2(.006));
@@ -30,18 +34,29 @@ function finish(material,filteredClay=true){
   // Pixel-scale coppi relief complements the bounded silhouette mesh. Fade it
   // before one tile becomes subpixel, so distant roofs cannot shimmer.
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   vec2 coppiFootprint=fwidth(romanTileUV);
+   vec2 coppiDx=dFdx(romanTileUV),coppiDy=dFdy(romanTileUV);
+   vec2 coppiFootprint=abs(coppiDx)+abs(coppiDy);
    float coppiFade=1.-smoothstep(.15,.5,max(coppiFootprint.x,coppiFootprint.y));
-   vec2 coppiPhase=fract(romanTileUV);
-   float coppiHeight=(.028*sin(coppiPhase.x*3.14159265)+.006*(.5+.5*cos(coppiPhase.y*6.2831853)))*coppiFade;
    vec3 coppiX=dFdx(-vViewPosition),coppiY=dFdy(-vViewPosition);
-   vec3 coppiR1=cross(coppiY,normal),coppiR2=cross(normal,coppiX);
-   float coppiDet=dot(coppiX,coppiR1)*faceDirection;
-   vec3 coppiGradient=sign(coppiDet)*(dFdx(coppiHeight)*coppiR1+dFdy(coppiHeight)*coppiR2);
-   normal=normalize(abs(coppiDet)*normal-coppiGradient);
+   if(coppiFade>0.){
+    // Average each profile slope over the pixel, including across tile edges.
+    vec2 width=max(coppiFootprint,vec2(.0001));
+    vec2 lo=fract(romanTileUV-.5*width),hi=fract(romanTileUV+.5*width);
+    float rollSlope=.030*(sin(hi.x*3.14159265)-sin(lo.x*3.14159265))/width.x;
+    float lowLip=lo.y-smoothstep(.74,1.,lo.y),highLip=hi.y-smoothstep(.74,1.,hi.y);
+    float courseSlope=.012*(highLip-lowLip)/width.y;
+    courseSlope*=1.-smoothstep(.08,.26,coppiFootprint.y);
+    vec2 slope=vec2(rollSlope,courseSlope)*coppiFade;
+    vec3 r1=cross(coppiY,normal),r2=cross(normal,coppiX);
+    float det=dot(coppiX,r1)*faceDirection;
+    if(abs(det)>1.e-10){
+     vec3 gradient=sign(det)*(dot(slope,coppiDx)*r1+dot(slope,coppiDy)*r2);
+     normal=normalize(abs(det)*normal-gradient);
+    }
+   }
   `);
  };
- material.customProgramCacheKey=()=> filteredClay?'roman-continuous-coppi-v5-filtered':'roman-continuous-coppi-v4';
+ material.customProgramCacheKey=()=> filteredClay?'roman-continuous-coppi-v6-filtered':'roman-continuous-coppi-v6';
 }
 function finishHip(material,bakedLength=false){
  const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
