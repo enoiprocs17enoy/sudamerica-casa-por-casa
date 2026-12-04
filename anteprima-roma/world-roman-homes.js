@@ -11,7 +11,7 @@ async function load(city){
  await Promise.all(keys.map(k=>{
   if(raw.has(k))return;
   if(!pending.has(k))pending.set(k,(async()=>{
-   const response=await fetch('/anteprima-roma/assets/roman-studio/'+k+'.json.gz?v=roma-skyline-20261202');
+   const response=await fetch('/anteprima-roma/assets/roman-studio/'+k+'.json.gz?v=solai-roma-20261204');
    if(!response.ok||!response.body)throw Error('Roma model '+response.status);
    const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
    raw.set(k,await new Response(stream).json());
@@ -71,6 +71,7 @@ function templates(T){if(decoded.has(T))return decoded.get(T);const result=new M
  }
  const pane=part.role==='residentialPane',glass=pane||part.role==='glass';
  const m=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:part.roughness,metalness:part.metalness,transparent:part.transparent,opacity:part.opacity,depthWrite:!part.transparent,envMapIntensity:glass?.72:.25});m.userData.romanSurfaceRole=part.role;
+ if(part.shellCaster)m.shadowSide=T.DoubleSide;
  m.userData.romanRoofBacking=part.roofBacking===true;
  if(part.role==='roofTile')window.MundoRomanRoof?.finish(m);
  else if(part.role==='hipClay'&&data.hipCourseMeters)window.MundoRomanRoof?.finishHip(m,true);
