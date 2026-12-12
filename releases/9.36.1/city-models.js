@@ -1,0 +1,345 @@
+/* Indexed, reusable models. No editor or data for other countries is loaded. */
+(() => {
+ 'use strict';
+ let current,request;
+ function decode(bytes){
+  const length=new DataView(bytes).getUint32(0,true);
+  const {id,models,palettes,sizes,n}=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
+  let start=4+Math.ceil(length/4)*4,which=0;
+  function take(){
+   const block=new Int32Array(bytes,start,sizes[which++]);start+=block.byteLength;return block;
+  }
+  const count=sizes[0],rows=new Float32Array(count*16);
+  for(let col=0;col<16;col++){
+   const a=take(),scale=col>=3?.0001:1;
+   for(let j=0;j<count;j++)rows[j*16+col]=a[j]*scale;
+  }
+  const geometries=[];
+  for(let j=0;j<n;j++){
+   const p=take(),norm=take(),ix=take();
+   geometries.push([Float32Array.from(p,x=>x*.0001),Float32Array.from(norm,x=>x*.001),ix.length?ix:null]);
+  }
+  for(const model of Object.values(models))model.r=take();
+  if(start!==bytes.byteLength||which!==sizes.length)throw Error('Modelli incompleti');
+  return {id,models,palettes,rows,geometries};
+ }
+ function load(city){
+  const id=WorldArchitecture.forCity(city).id;
+  if(request?.id===id)return request.ready;
+  if(current?.id===id){request=null;return Promise.resolve()}
+  const job={id};request=job;
+  return job.ready=(async()=>{
+   try{
+    const response=await fetch('releases/9.36.1/models/'+id+'.bin.gz?v=profili-20261213-6');
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const bytes=await response.arrayBuffer();
+    const input=new Uint8Array(bytes);
+    const payload=input[0]===31&&input[1]===139?
+     new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(bytes);
+    const data=decode(await payload.arrayBuffer());
+    if(data.id!==id||!data.models['h/garden/1/0']||!data.rows?.length)throw Error('Invalid pack '+id);
+    if(request===job)current=data;
+   }catch(error){console.warn('Architettura locale non disponibile',id,error)}
+   finally{if(request===job)request=null}
+  })();
+ }
+ function active(city){return !!current&&current.id===WorldArchitecture.forCity(city).id}
+ function start(T,group){
+  const pack=current,{models,rows,geometries}=pack;
+  const batches=new Map(),layers=[],signs=new Map();
+  const surface=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  surface.shadowSide=T.BackSide;
+  const glass=new T.MeshLambertMaterial({vertexColors:true,transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide});
+  // One lookup table for all personalised materials, independent of geometry.
+  const height=Math.max(1,Math.ceil((homes.length+shopPurchases.length+1)/64));
+  const paintBytes=new Uint8Array(1024*height*4);
+  const finishes=new T.DataTexture(paintBytes,1024,height);
+  finishes.needsUpdate=true;
+  surface.onBeforeCompile=shader=>{
+   shader.uniforms.mcPaint={value:finishes};
+   shader.uniforms.mcHeight={value:height};
+   shader.vertexShader='attribute float mcSlot;attribute float mcRow;uniform sampler2D mcPaint;uniform float mcHeight;\n'+
+    shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+     if(mcSlot>0.5){
+      float i=mcRow+mcSlot;
+      vColor.rgb=texture2D(mcPaint,vec2((mod(i,1024.)+.5)/1024.,(floor(i/1024.)+.5)/mcHeight)).rgb;
+     }`);
+  };
+  surface.addEventListener('dispose',()=>finishes.dispose());
+  let owners=0;
+  function swatches(batch){
+   const {kind,key,model}=batch,slots=new Map();
+   if(kind==='c')return slots;
+   const [,type,,premium]=key.split('/'),pal=pack.palettes;
+   const colors=(kind==='h'?pal.house||pal[type+premium]:pal.shop||pal[type])||{};
+   for(const [field,values] of Object.entries(colors)){
+    const index=model.choices[field];
+    const main=field==='wall'||field==='plaster'||field==='facade';
+    if(index==null&&!main&&field!=='roof')continue;
+    const source=values[index??0];
+    if(source==null||slots.has(source)||slots.size>=14)continue;
+    const slot=slots.size+1;slots.set(source,slot);
+    for(const item of batch.items){
+     const choice=simulatedChoice(item.ref,kind==='h'?'house':'shop','finish:'+field,values.length);
+     let hex=values[index==null?0:choice];
+     if(item.paint&&main)hex=item.paint.wall;
+     if(item.paint&&field==='roof')hex=item.paint.roof;
+     if(item.paving!=null&&(field==='tile'||field==='paving'))hex=values[item.paving%values.length];
+     if(main)item.ref.architecturePaint=hex;
+     rgb.setHex(hex);
+     const offset=(item.row+slot)*4;
+     paintBytes[offset]=Math.round(rgb.r*255);paintBytes[offset+1]=Math.round(rgb.g*255);
+     paintBytes[offset+2]=Math.round(rgb.b*255);paintBytes[offset+3]=255;
+    }
+   }
+   for(const item of batch.items)if(item.lawn!=null){
+    rgb.setHex(item.lawn);
+    const offset=(item.row+15)*4;
+    paintBytes[offset]=Math.round(rgb.r*255);paintBytes[offset+1]=Math.round(rgb.g*255);paintBytes[offset+2]=Math.round(rgb.b*255);paintBytes[offset+3]=255;
+   }
+   return slots;
+  }
+  const stats={id:pack.id,h:0,s:0,c:0,lots:{garden:0,court:0,urban:0}};
+  const matrix=new T.Matrix4(),normal=new T.Matrix3(),point=new T.Vector3(),rgb=new T.Color();
+  const tile=new T.BoxGeometry(1,1,1);tile.computeBoundingBox();
+  const cameraBuildings=group.userData.cameraBuildings=new Map();
+  group.userData.architecture=stats;
+
+  // Combine a template only once, keeping identity and transforms per owner.
+  function compile(batch){
+   const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[]],sizes=[0,0,0,0],indices=[0,0,0,0];
+
+   for(const j of model.r){
+    const i=j*16,g=geometries[rows[i]];
+    const k=rows[i+3]<1?3:rows[i+2];
+    parts[k].push(i);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
+   }
+   for(let k=0;k<4;k++){
+    const len=sizes[k];if(!len)continue;
+    const channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
+    const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
+    let offset=0,index=0;
+    for(const i of parts[k]){
+     const [p,n,f]=geometries[rows[i]],hex=rows[i+1];
+     matrix.set(rows[i+4],rows[i+7],rows[i+10],rows[i+13],
+      rows[i+5],rows[i+8],rows[i+11],rows[i+14],
+      rows[i+6],rows[i+9],rows[i+12],rows[i+15],0,0,0,1);
+     normal.getNormalMatrix(matrix);
+     rgb.setHex(hex);
+     const channel=lawn!=null&&rows[i+14]<.35&&rgb.g>rgb.r*1.1&&rgb.g>rgb.b*1.2?15:slots.get(hex)||0;
+     const r=Math.round(rgb.r*255),green=Math.round(rgb.g*255),b=Math.round(rgb.b*255);
+     const base=offset/3;
+     for(let q=0;q<p.length;q+=3){
+      point.fromArray(p,q).applyMatrix4(matrix).toArray(pos,offset);
+      point.fromArray(n,q).applyNormalMatrix(normal);
+      norm[offset]=Math.round(127*point.x);norm[offset+1]=Math.round(127*point.y);norm[offset+2]=Math.round(127*point.z);
+      channels[offset/3]=channel;colors[offset]=r;colors[offset+1]=green;colors[offset+2]=b;offset+=3;
+     }
+     if(f){for(let q=0;q<f.length;q++)ix[index++]=base+f[q]}
+     else for(let q=0;q<p.length/3;q++)ix[index++]=base+q;
+    }
+    const geo=new T.BufferGeometry();
+    geo.setIndex(new T.BufferAttribute(ix,1));
+    geo.setAttribute('position',new T.BufferAttribute(pos,3));
+    geo.setAttribute('normal',new T.BufferAttribute(norm,3,true));
+    geo.setAttribute('color',new T.BufferAttribute(colors,3,true));
+    if(k!==3){
+     geo.setAttribute('mcSlot',new T.BufferAttribute(channels,1));
+     geo.setAttribute('mcRow',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
+    }
+    addMesh(batch,geo,k===3?glass:surface,k);
+   }
+   for(const [text,...a] of model.t){
+    if(!signs.has(text)){
+     const c=document.createElement('canvas');c.width=512;c.height=128;
+     const ctx=c.getContext('2d');ctx.fillStyle='#25413e';ctx.fillRect(0,0,512,128);
+     ctx.strokeStyle='#e2bc83';ctx.lineWidth=4;ctx.strokeRect(4,4,504,120);
+     ctx.fillStyle='#fff5de';ctx.textAlign='center';ctx.textBaseline='middle';
+     ctx.font='bold 72px Georgia, serif';ctx.fillText(text,256,64,480);
+     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+     signs.set(text,new T.MeshBasicMaterial({map,side:T.DoubleSide}));
+    }
+    const geo=new T.PlaneGeometry(1,1);
+    matrix.fromArray([...a,1]);geo.applyMatrix4(matrix);
+    addMesh(batch,geo,signs.get(text),1);
+   }
+  }
+  function addMesh(batch,geo,mat,k){
+   const mesh=new T.InstancedMesh(geo,mat,batch.items.length);
+   mesh.castShadow=k===0;mesh.receiveShadow=k!==3;mesh.frustumCulled=false;
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   mesh.userData.architectureKey=batch.key;mesh.userData.part=k;
+   if(batch.kind==='c')mesh.userData.publicZone=batch.items[0].ref;
+   else if(batch.kind==='s')mesh.userData.shops=[];
+   else{mesh.userData.homes=[];houseMeshes.push(mesh)}
+   mesh.visible=false;group.add(mesh);
+   layers.push({mesh,items:batch.items,k});
+  }
+  function place(key,ref,parcel,angle,paint,lawn,paving){
+   if(models[key+'/b']&&simulatedChoice(ref,key[0]==='h'?'house':'shop','fittings',2))key+='/b';
+   const model=models[key];if(!model)return false;
+   const kind=key[0],b=model.b;
+   const w=parcel.right-parcel.left,d=parcel.bottom-parcel.top;
+   const sx=(w-.08)/(b[3]-b[0]),sz=(d-.08)/(b[5]-b[2]),sy=Math.min(sx,sz);
+   const cx=(parcel.left+parcel.right)/2,cz=(parcel.top+parcel.bottom)/2;
+   const sign=angle? -1:1,base=kind==='c'?.145:.08;
+   const x=cx-sign*(b[0]+b[3])*.5*sx,z=cz-sign*(b[2]+b[5])*.5*sz;
+   const transform=new T.Matrix4().makeScale(sign*sx,sy,sign*sz).setPosition(x,base,z);
+   const height=sy*b[4];
+   const item={ref,transform,paint,lawn,paving,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
+   const code=kind==='c'?key+'/'+ref.block:key;
+   if(kind!=='c')ref.architectureModel=key;
+   if(!batches.has(code))batches.set(code,{model,key,kind,lawn,items:[]});
+   batches.get(code).items.push(item);stats[kind]++;
+   if(kind!=='c'){
+    ref[kind==='h'?'_romanHeight':'_romanBusinessHeight']=height;
+    // Use individual solid volumes so that the camera can still enter open courts.
+    for(const j of model.r){
+     const i=j*16;if(rows[i+2]||rows[i+3]<1)continue;
+     const width=Math.abs(rows[i+4])*sx,depth=Math.abs(rows[i+12])*sz,h=Math.abs(rows[i+8])*sy;
+     if(h<1.7||width<1.4||depth<1.4||geometries[rows[i]][0].length!==72)continue;
+     recordCameraBuilding(cameraBuildings,tile.boundingBox,{x:x+sign*rows[i+13]*sx,z:z+sign*rows[i+15]*sz,
+      y:base+rows[i+14]*sy,w:width,d:depth,height:h,rotation:0});
+    }
+   }
+   return true;
+  }
+  function* flush(){
+   let stamp=performance.now();
+   for(const b of batches.values()){
+    compile(b);
+    if(performance.now()-stamp>9){yield;stamp=performance.now()}
+   }
+   batches.clear();
+  }
+  // Preserve the saved lawn and unlocks in a dedicated street strip, outside
+  // the imported footprint. Batching keeps plants and fittings selectable.
+  const extras=new Map();
+  function garden(h,a,lawn){
+   const sign=a?-1:1,depth=7,edge=a?h.top:h.bottom;
+   const plot={...h};if(a)plot.top+=depth;else plot.bottom-=depth;
+   const district=Math.floor(h.x/136)+','+Math.floor(h.z/136);
+   function add(hex,shape,x,y,z,w,ht,d){
+    const key=shape+district;
+    if(!extras.has(key))extras.set(key,{shape,list:[]});
+    const transform=new T.Matrix4().makeScale(w,ht,d).setPosition(h.x+sign*x,.08+y,edge-sign*z);
+    extras.get(key).list.push({ref:h,transform,hex});
+   }
+   const box=(...args)=>add(args[0],'box',...args.slice(1));
+   const plant=(...args)=>add(args[0],'sphere',...args.slice(1));
+   const option=id=>gardenChoice(h,id);
+   box(lawn,0,-.105,3.5,h.right-h.left-.08,.21,6.99);
+   if(h.points<1)return plot;
+   for(const side of [-1,1])addGardenPlant(add,option('plant'),side*8.3,4,.78);
+   if(isPremiumHouse(h))for(const side of [-1,1])addGardenPlant(add,option('plant'),side*8.3,1.65,.58);
+   if(h.points>=10){
+    const type=option('path'),c=[0xead6b0,0x817671,0xbc7050,0xd3c2a8][type];
+    if(type===3)for(let i=0;i<7;i++)box(c,0,.03,.5+i,1.9,.06,.86);
+    else box(c,0,.03,3.5,1.9,.06,6.99);
+   }
+   if(h.points>=20)for(let j=0;j<7;j++){
+    const type=option('flowers'),color=[0xef7dc1,0xc33648,0xfffcde,0x9374cd][type?type:j%4];
+    plant(0x447338,3+.54*j,.23,1.25,.62,.48,.65);plant(color,3+.54*j,.47,1.25,.35,.22,.35);
+   }
+   if(h.points>=35){
+    const l=option('lamp');
+    box(0x454239,1.55,.65,1.5,.12,1.3,.12);
+    add(0xffe6a1,l===1?'sphere':'box',1.55,1.5,1.5,.34+l*.05,.43,.34+l*.05);
+   }
+   if(h.points>=50&&isPremiumHouse(h)){
+    const b=option('bench'),c=[0x94523a,0x46525c,0xcf7747,0x8e8d86][b];
+    box(c,-4,.56,4.5,2.4,1.12,1.1);box(0x333632,-4,1.15,4.5,2.1,.07,.87);
+    if(b===1||b===2)plant(c,-4,1.24,4.75,1.87,.94,.9);
+    else if(!b)box(c,-4,1.85,4.95,.58,1.5,.52);
+   }
+   if(h.points>=65){
+    box(0x594131,-1.5,.53,1.4,.15,1.06,.15);
+    box([0xba3d31,0x272829,0x93654a,0x8a99a6][option('mailbox')],-1.5,1.15,1.4,.56,.42,.42);
+   }
+   if(h.points>=80)for(const side of [-1,1]){
+    const f=option('fence'),c=[0x94613c,0x363736,0x538548,0xc0ad94][f];
+    if(f<2){
+     for(let i=0;i<15;i++)box(c,side*(1.2+i*.6),.5,.32,.1,1,.1);
+     box(c,side*5.4,.88,.32,8.52,.11,.14);
+    }else box(c,side*5.4,.4,.32,8.52,.8,.42);
+   }
+   if(h.points>=90&&isPremiumHouse(h)){
+    const v=option('patio'),shape=v%2?'round':'box',w=v===3?3.5:5,d=v===2?2.36:3.46;
+    add(0xefe6d0,shape,4.5,.11,4.3,w,.22,d);
+    add(0x409fb6,shape,4.5,.226,4.3,w-.5,.028,d-.5);
+   }
+   return plot;
+  }
+  function finishGardens(){
+   const material=new T.MeshLambertMaterial();
+   const shapes={box:tile,round:new T.CylinderGeometry(.5,.5,1,16),sphere:new T.IcosahedronGeometry(.5,0)};
+   for(const {shape,list} of extras.values()){
+    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
+    mesh.userData.homes=list.map(i=>i.ref);
+    list.forEach(({transform,hex},i)=>{mesh.setMatrixAt(i,transform);mesh.setColorAt(i,rgb.setHex(hex))});
+    mesh.receiveShadow=true;mesh.castShadow=shape!=='box';group.add(mesh);houseMeshes.push(mesh);
+   }
+   extras.clear();
+  }
+  // A city-specific permutation for each trio. Appending houses never
+  // redraws a previous owner's choice. Stored preferences always win.
+  function* houses(list){
+   let order,previous;
+   const layouts=[['garden','court','urban'],['urban','garden','court'],['court','urban','garden'],
+     ['garden','urban','court'],['urban','court','garden'],['court','garden','urban']];
+   for(const h of list){
+    if(h.id%128===0)yield;
+    const custom=window.HouseShowcase?.styleFor(h),chosen=housePaint(h);
+    const customGarden=Number.isInteger(custom?.lawn)||custom?.garden||GARDEN_CATALOG.some(c=>gardenChoices.has(scoreOverrideKey(h.cityId,h.id)+':'+c.id));
+    const slot=(h.id-1)%3;
+    if(!order||slot===0){
+     const valid=layouts.filter(a=>a[0]!==previous);
+     order=valid[simulatedChoice(h,'house','lot-order',valid.length)];
+    }
+    const shape=customGarden?'garden':order[slot];
+    previous=order[slot];stats.lots[shape]++;h.architectureLot=shape;
+    const key=['h',shape,houseTier(h.points)+1,+isPremiumHouse(h)].join('/');
+    const angle=facadeAngle(h),lawn=shape==='garden'?houseLawnColor(h):null;
+    const plot=shape==='garden'?garden(h,angle,lawn):h;
+    place(key,h,plot,angle,chosen.explicit?chosen:null,lawn);
+   }
+   finishGardens();
+   yield* flush();
+  }
+  function shops(){
+   for(const s of shopPurchases){
+    const state=shopProgressFor(s),type=s.id%24===14?14:s.id%shopStyles.length;
+    const key=['s',type,houseTier(state.points)+1,+state.premium].join('/');
+    const paint=shopProgress.get(scoreOverrideKey(s.cityId,s.id))?.paintIndex;
+    place(key,s,s,facadeAngle(s),HOUSE_PAINTS[paint],null,state.pavingIndex);
+   }
+  }
+  const frustum=new T.Frustum(),vp=new T.Matrix4(),last=new T.Matrix4();
+  let dirty=true;
+  function update(camera){
+   vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+   if(!dirty&&vp.equals(last))return;
+   dirty=false;last.copy(vp);frustum.setFromProjectionMatrix(vp);
+   for(const {mesh,items,k} of layers){
+    const refs=mesh.userData.homes||mesh.userData.shops;
+    let count=0,changed=false;
+    for(const item of items){
+     if(!frustum.intersectsSphere(item.sphere))continue;
+     const range=item.sphere.distanceToPoint(camera.position);
+     if(k===2&&range>110||k===1&&range>420)continue;
+     if(!refs||refs[count]!==item.ref){
+      if(refs)refs[count]=item.ref;
+      mesh.setMatrixAt(count,item.transform);
+      mesh.geometry.attributes.mcRow?.setX(count,item.row);
+      changed=true;
+     }
+     count++;
+    }
+    mesh.count=count;mesh.visible=count>0;
+    if(changed){mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.mcRow)mesh.geometry.attributes.mcRow.needsUpdate=true;mesh.boundingSphere=null}
+   }
+  }
+  return {houses,shops,flush,update,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
+ }
+ window.CityModels={load,active,start};
+})();

@@ -737,7 +737,7 @@ function romanDistrictPaint(h){
 }
 function housePaintIndex(h){return colorOverrides.get(scoreOverrideKey(h.cityId,h.id))??window.HouseShowcase?.styleFor(h)?.paint??(romanDistrictActive()?romanDistrictPaint(h):simulatedChoice(h,'house','paint',HOUSE_PAINTS.length));}
 function houseLawnColor(h){const chosen=window.HouseShowcase?.styleFor(h)?.lawn;return romanDistrictActive()&&!Number.isInteger(chosen)?0x5b943d:[0x84ac82,0x72a56b,0x91ad70,0x65936b][chosen??simulatedChoice(h,'house','lawn',4)];}
-function houseHasLawn(h){return (h.garden&&h.points>=1)||Number.isInteger(window.HouseShowcase?.styleFor(h)?.lawn);}
+function houseHasLawn(h){if(h.architectureLot)return h.architectureLot==='garden';return (h.garden&&h.points>=1)||Number.isInteger(window.HouseShowcase?.styleFor(h)?.lawn);}
 const simulatedShopProgressCache=new WeakMap();
 function simulatedShopProgress(shop){if(simulatedShopProgressCache.has(shop))return simulatedShopProgressCache.get(shop);const city=shop.cityId||currentCity.id,r=simulatedRandom(city,shop.id,'shop','evolution'),limits=[.18,.38,.56,.72,.84,.92,.97,1];let tier=limits.findIndex(x=>r<x);if(tier<0)tier=7;const min=HOUSE_TIERS[tier].min,max=HOUSE_TIERS[tier+1]?.min??110000,progress={points:min+Math.floor(simulatedRandom(city,shop.id,'shop','points')*(max-min)),premium:simulatedRandom(city,shop.id,'shop','premium')<.30,paintIndex:simulatedChoice(shop,'shop','paint',HOUSE_PAINTS.length),pavingIndex:simulatedChoice(shop,'shop','paving',3)};simulatedShopProgressCache.set(shop,progress);return progress;}
 
@@ -860,7 +860,7 @@ function selectCity(id,fly=false){
  window.WorldSearch?.clearCountry();
  if(next.id!==currentCity.id){$('v4Panel').hidden=true;localizedPanelRoute=null;$('cityLoadRetryNotice')?.remove();}
  if(active)back();
- currentCity=next;
+ currentCity=next;updateLocalWorks();
  if(!cityStates.has(next.id))cityStates.set(next.id,{count:next.pop,shops:Math.max(1,Math.round(next.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(next.pop/380)))});
  const state=cityStates.get(next.id);
  count=state.count;
@@ -920,181 +920,227 @@ function spiralCell(n) {
 // Every block has two rows of eight street-facing plots. All three uses
 // share one immutable urban lot plan, independently of current counts.
 const PUBLIC_STEPS=[
-  {
-    "at": 0,
-    "kind": "park",
-    "name": "Parco di quartiere",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 25,
-    "kind": "water",
-    "name": "Acquedotto e serbatoio",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 50,
-    "kind": "clinic",
-    "name": "Ambulatorio e pronto soccorso",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 80,
-    "kind": "police",
-    "name": "Stazione di polizia",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 120,
-    "kind": "fire",
-    "name": "Caserma dei pompieri",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 150,
-    "kind": "nursery",
-    "name": "Asilo e area giochi",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 180,
-    "kind": "school",
-    "name": "Scuola primaria",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 240,
-    "kind": "recycling",
-    "name": "Centro raccolta e riciclo",
-    "phase": "Primi servizi"
-  },
-  {
-    "at": 320,
-    "kind": "football",
-    "name": "Campo da calcio",
-    "phase": "Servizi di quartiere"
-  },
-  {
-    "at": 420,
-    "kind": "library",
-    "name": "Biblioteca pubblica",
-    "phase": "Servizi di quartiere"
-  },
-  {
-    "at": 550,
-    "kind": "hospital",
-    "name": "Ospedale generale",
-    "phase": "Servizi di quartiere"
-  },
-  {
-    "at": 700,
-    "kind": "townhall",
-    "name": "Municipio",
-    "phase": "Servizi di quartiere"
-  },
-  {
-    "at": 850,
-    "kind": "bus",
-    "name": "Autostazione",
-    "phase": "Servizi di quartiere"
-  },
-  {
-    "at": 1000,
-    "kind": "power",
-    "name": "Centrale elettrica di quartiere",
-    "phase": "Servizi di quartiere"
-  },
-  {
-    "at": 1150,
-    "kind": "gardens",
-    "name": "Giardini e area giochi",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 1300,
-    "kind": "mall",
-    "name": "Centro commerciale",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 1450,
-    "kind": "baseball",
-    "name": "Campo da baseball",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 1600,
-    "kind": "sports",
-    "name": "Centro sportivo",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 1800,
-    "kind": "museum",
-    "name": "Museo civico",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 2000,
-    "kind": "theatre",
-    "name": "Teatro e auditorium",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 2200,
-    "kind": "pool",
-    "name": "Piscina comunale",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 2500,
-    "kind": "stadium",
-    "name": "Stadio cittadino",
-    "phase": "Città in crescita"
-  },
-  {
-    "at": 2800,
-    "kind": "university",
-    "name": "Università e campus",
-    "phase": "Grande città"
-  },
-  {
-    "at": 3100,
-    "kind": "station",
-    "name": "Stazione ferroviaria",
-    "phase": "Grande città"
-  },
-  {
-    "at": 3400,
-    "kind": "courthouse",
-    "name": "Palazzo di giustizia",
-    "phase": "Grande città"
-  },
-  {
-    "at": 3800,
-    "kind": "waterworks",
-    "name": "Depuratore e servizi ambientali",
-    "phase": "Grande città"
-  },
-  {
-    "at": 4200,
-    "kind": "monument",
-    "name": "Piazza monumentale",
-    "phase": "Grande città"
-  },
-  {
-    "at": 4600,
-    "kind": "heliport",
-    "name": "Eliporto di soccorso",
-    "phase": "Grande città"
-  },
-  {
-    "at": 5000,
-    "kind": "botanical",
-    "name": "Orto botanico e serre",
-    "phase": "Grande città"
-  }
+ {
+  "at": 0,
+  "kind": "park",
+  "name": "Parco di quartiere",
+  "phase": "Primi servizi",
+  "whole": true
+ },
+ {
+  "at": 25,
+  "kind": "water",
+  "name": "Acquedotto e serbatoio",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 50,
+  "kind": "clinic",
+  "name": "Ambulatorio e pronto soccorso",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 80,
+  "kind": "police",
+  "name": "Stazione di polizia",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 120,
+  "kind": "fire",
+  "name": "Caserma dei pompieri",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 150,
+  "kind": "nursery",
+  "name": "Asilo e area giochi",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 180,
+  "kind": "school",
+  "name": "Scuola primaria",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 240,
+  "kind": "recycling",
+  "name": "Centro raccolta e riciclo",
+  "phase": "Primi servizi",
+  "whole": false
+ },
+ {
+  "at": 320,
+  "kind": "football",
+  "name": "Campo da calcio",
+  "phase": "Servizi di quartiere",
+  "whole": true
+ },
+ {
+  "at": 420,
+  "kind": "townhall",
+  "name": "Municipio",
+  "phase": "Servizi di quartiere",
+  "whole": false
+ },
+ {
+  "at": 550,
+  "kind": "library",
+  "name": "Biblioteca pubblica",
+  "phase": "Servizi di quartiere",
+  "whole": false
+ },
+ {
+  "at": 700,
+  "kind": "hospital",
+  "name": "Ospedale generale",
+  "phase": "Servizi di quartiere",
+  "whole": true
+ },
+ {
+  "at": 850,
+  "kind": "bus",
+  "name": "Autostazione",
+  "phase": "Servizi di quartiere",
+  "whole": false
+ },
+ {
+  "at": 1000,
+  "kind": "power",
+  "name": "Centrale elettrica di quartiere",
+  "phase": "Servizi di quartiere",
+  "whole": false
+ },
+ {
+  "at": 1150,
+  "kind": "gardens",
+  "name": "Giardini e area giochi",
+  "phase": "Città in crescita",
+  "whole": false
+ },
+ {
+  "at": 1300,
+  "kind": "waterworks",
+  "name": "Depuratore e servizi ambientali",
+  "phase": "Città in crescita",
+  "whole": true
+ },
+ {
+  "at": 1450,
+  "kind": "sports",
+  "name": "Centro sportivo",
+  "phase": "Città in crescita",
+  "whole": true
+ },
+ {
+  "at": 1600,
+  "kind": "pool",
+  "name": "Piscina comunale",
+  "phase": "Città in crescita",
+  "whole": true
+ },
+ {
+  "at": 1800,
+  "kind": "museum",
+  "name": "Museo civico",
+  "phase": "Città in crescita",
+  "whole": false
+ },
+ {
+  "at": 2000,
+  "kind": "theatre",
+  "name": "Teatro e auditorium",
+  "phase": "Città in crescita",
+  "whole": false
+ },
+ {
+  "at": 2200,
+  "kind": "tennis",
+  "name": "Sport locale",
+  "phase": "Città in crescita",
+  "whole": true
+ },
+ {
+  "at": 2500,
+  "kind": "stadium",
+  "name": "Stadio cittadino",
+  "phase": "Città in crescita",
+  "whole": true
+ },
+ {
+  "at": 2800,
+  "kind": "university",
+  "name": "Università e campus",
+  "phase": "Grande città",
+  "whole": true
+ },
+ {
+  "at": 3100,
+  "kind": "market",
+  "name": "Mercato",
+  "phase": "Grande città",
+  "whole": true
+ },
+ {
+  "at": 3400,
+  "kind": "courthouse",
+  "name": "Palazzo di giustizia",
+  "phase": "Grande città",
+  "whole": false
+ },
+ {
+  "at": 3800,
+  "kind": "fair",
+  "name": "Fiera",
+  "phase": "Grande città",
+  "whole": true
+ },
+ {
+  "at": 4200,
+  "kind": "ceremony",
+  "name": "Piazza monumentale",
+  "phase": "Grande città",
+  "whole": true
+ },
+ {
+  "at": 4600,
+  "kind": "rescue",
+  "name": "Eliporto di soccorso",
+  "phase": "Grande città",
+  "whole": true
+ },
+ {
+  "at": 5000,
+  "kind": "botanical",
+  "name": "Orto botanico e serre",
+  "phase": "Grande città",
+  "whole": true
+ }
 ];
+const localSport={"maghreb":"tennis","argentina":"basketball","japanese":"kyudo","brazil":"futsal","italy":"basketball","british":"cricket","chinese":"local","indian":"local","northamerican":"local","mexican":"local","french":"local","iberian":"local","korean":"local","gulf":"local","central":"local","southeastasian":"local","andean":"local","mediterranean":"local","eastern":"local","nordic":"local","african":"local","southernafrican":"local","oceanic":"local"};
+function updateLocalWorks(){
+ const profile=window.WorldArchitecture?.forCity(currentCity).id;
+ const diamond=['JP','VE','DO','CU','PR','NI','PA'].includes(currentCity.countryCode);
+ const field=PUBLIC_STEPS.find(s=>s.at===320);
+ field.kind=diamond?'baseball':'football';field.name=diamond?'Campo da baseball':'Campo da calcio';
+ const sport=PUBLIC_STEPS.find(s=>s.at===2200);
+ sport.kind=localSport[profile]||'local';
+ const lang=window.GameI18n?.locale?.split('-')[0];
+ sport.name=({en:'Local sport',es:'Deporte local',fr:'Sport local',de:'Lokaler Sport',pt:'Esporte local',ar:'رياضة محلية',zh:'当地运动',ja:'地域のスポーツ',id:'Olahraga lokal'})[lang]||'Sport locale';
+ PUBLIC_STEPS.find(s=>s.kind==='fair').name=({en:'Fairgrounds',es:'Recinto ferial',fr:'Parc des expositions',de:'Messegelände',pt:'Parque de exposições',ar:'أرض المعارض',zh:'展览中心',ja:'展示場',id:'Area pameran'})[lang]||'Fiera';
+}
+updateLocalWorks();
+function wholeFacility(block){
+ const i=block/PUBLIC_BLOCK_INTERVAL;
+ return (PUBLIC_STEPS[i]||PUBLIC_STEPS[(i*5+3)%PUBLIC_STEPS.length])?.whole;
+}
 const HOUSE_LOTS_PER_BLOCK=10,SHOP_LOTS_PER_BLOCK=4;
 const PUBLIC_BLOCK_INTERVAL=7;
 // Four actual lots, TWO on each row, at a short end of the same block.
@@ -1105,14 +1151,14 @@ function facilitySlots(block){
   // The central plaza owns its complete city block. Keeping private lots in
   // block zero made real squares look like small gardens beside houses and
   // shops, even though the road grid already treats this as the civic core.
-  if(block===0)return Array.from({length:LOT_COLS*LOT_ROWS},(_,slot)=>slot);
+  if(wholeFacility(block))return Array.from({length:LOT_COLS*LOT_ROWS},(_,slot)=>slot);
   const right=(Math.floor(block/PUBLIC_BLOCK_INTERVAL)%2)===1;
   const first=right?LOT_COLS-2:0;
   return [first,first+1,LOT_COLS+first,LOT_COLS+first+1];
 }
 function facilityBounds(block){
   const slots=facilitySlots(block);
-  if(slots.length!==4&&!(block===0&&slots.length===LOT_COLS*LOT_ROWS))throw Error('Invalid civic parcel');
+  if(slots.length!==4&&slots.length!==LOT_COLS*LOT_ROWS)throw Error('Invalid civic parcel');
   const parcels=slots.map(slot=>plotBounds(block,slot));
   const bb=blockBounds(block);
   const left=Math.max(bb.left,Math.min(...parcels.map(p=>p.left)));
@@ -2625,6 +2671,7 @@ function drawCityFrame(minInterval=1000/60){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
   // The entry frame is drawn before the animation loop resumes.
   const now=performance.now();
+  group.cityModels?.update(camera);
   updateRoadDetailLOD(now);
   updateShopDetailLOD(now);
   updateResidentRenderLOD();
@@ -3507,6 +3554,7 @@ function drawSpecial(zone){
   const pavingTop=.12,ground=REGIONAL_GROUND_Y;
   addBox(w,pavingTop-ground,d,x,(pavingTop+ground)/2,z,kind==='park'?0x86b77d:0xd0c7b7);
   if(kind==='park'){drawCitySquare(zone,b);return;}
+  if(group.cityModels?.civic(zone,b))return;
   if(drawCivicBuilding(zone,b))return;
 
   addBox(w-4,.16,d-4,x,.18,z,0xe5d4b8);
@@ -3561,6 +3609,7 @@ const shopStyles=[
   {name:'Mercato',walls:0xe0bca6,trim:0x9b624e,glass:0x8ed3d2}
 ];
 function drawShops(){
+ if(group.cityModels)return group.cityModels.shops();
  if(window.MundoRomanBusinesses?.supports(currentCity)){
   const built=window.MundoRomanBusinesses.build(THREE,{city:currentCity,shops:shopPurchases,progressFor:shopProgressFor,parcel:s=>plotBounds(s.block,s.slot),facing:facadeAngle});
   for(const mesh of [...built.children])group.add(mesh);group.userData.romanBusinesses=built.userData.romanBusinesses;return;
@@ -6110,6 +6159,10 @@ function* renderRomanLawns(selected){
 }
 function renderAllHouses(selected){const steps=renderHouseStages(selected);while(!steps.next().done){}}
 function* renderHouseStages(selected){
+  if(group.cityModels){
+   yield* group.cityModels.houses(selected);
+   return;
+  }
   if(window.MundoRomanHomes?.supports(currentCity)){
     yield* window.MundoRomanHomes.buildStages(THREE,{city:currentCity,homes:selected,group,pickables:houseMeshes,points:h=>h.points,premium:isPremiumHouse,paint:h=>{
       const palette=housePaint(h);
@@ -7119,6 +7172,7 @@ function addGardenPlant(add,variant,x,z,scale=1){
 
 const GARDEN_UNLOCKS=GARDEN_CATALOG.map(item=>[item.min,item.label]);
 function updateProgressiveDetails(force=false){
+ if(group?.cityModels)return;
  if(!active||!group||!camera)return;
  if(nearDetailBuild&&nearDetailBuild.owner!==group){cancelCloseDetailBuild();nearDetailTier=-1;}
  const tier=lodTier(),movement=Math.hypot(target.x-nearDetailCenter.x,target.z-nearDetailCenter.z);
@@ -7684,7 +7738,9 @@ function* rebuildStages(){
  group.userData.cityId=currentCity.id;
  const selected=homes,errors=[];
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
+ if(window.CityModels?.active(currentCity))group.cityModels=CityModels.start(THREE,group);
  safe('Strade',()=>drawRoadNetwork(selected));
+ if(group.cityModels)yield* group.cityModels.flush();
  yield;
  const before=group.children.length;
  const buildingsStarted=window.ReviewPerformance?performance.now():null;
@@ -7752,7 +7808,9 @@ function rebuildNow(){const stages=rebuildStages();while(!stages.next().done){}}
 async function rebuildResponsive(){
  if(!threeReady)return;
  const city=currentCity;
- await Promise.all([window.MundoRomanHomes?.load(city),window.MundoRomanBusinesses?.load(city)]);
+ await Promise.all([window.CityModels?.load(city),window.MundoRomanHomes?.load(city),window.MundoRomanBusinesses?.load(city)]);
+ if(city.id!==currentCity.id)return;
+ updateLocalWorks();
  cityBuildDepth++;
  // Posted tasks release the main thread without the nested-timer delay.
  const channel=typeof MessageChannel==='function'?new MessageChannel():null;
@@ -7865,6 +7923,14 @@ function showOwnerCard(h,kind='casa',selected=null){
  const locale=window.GameI18n?.locale||'it-IT';
  const format=value=>value.toLocaleString(locale);
  const addFact=text=>{const line=document.createElement('p');line.textContent=text;info.append(line);};
+ function paintFact(ref,fallback){
+  if(ref.architecturePaint==null)return addFact('🎨 Colore: '+fallback);
+  const line=document.createElement('p'),chip=document.createElement('span');
+  line.textContent='🎨 '+(window.GameI18n?.t('Colore')||'Colore')+' ';
+  chip.style.cssText='display:inline-block;width:2em;height:1em;border-radius:4px;vertical-align:middle;border:1px solid #0004';
+  chip.style.backgroundColor='#'+ref.architecturePaint.toString(16).padStart(6,'0');
+  chip.title=chip.style.backgroundColor;line.appendChild(chip);info.appendChild(line);
+ }
  if(kind==='negozio'&&selected){
   const {progress,tier,details}=shopLevelDetails(selected);
   info.append(details);
@@ -7879,7 +7945,7 @@ function showOwnerCard(h,kind='casa',selected=null){
    info.append(levelProgress);
    addFact(levelProgress.getAttribute('aria-label'));
   }
-  addFact('🎨 Colore: '+HOUSE_PAINTS[progress.paintIndex].name);
+  paintFact(selected,HOUSE_PAINTS[progress.paintIndex].name);
  }else if(kind==='persona'){
   addFact('⭐ '+format(h.points)+' punti');
  }else{
@@ -7888,8 +7954,12 @@ function showOwnerCard(h,kind='casa',selected=null){
   addFact('⭐ '+format(h.points)+' punti');
   const tr=text=>window.GameI18n?.t(text)||text;
   if(houseHasLawn(h))addFact('🌿 '+tr('Prato')+': '+tr(['Verde naturale','Verde intenso','Verde chiaro','Verde bosco'][window.HouseShowcase?.styleFor(h)?.lawn??simulatedChoice(h,'house','lawn',4)]));
-  addFact(h.points<1?tr('🌱 Decorazioni: da 1 punto'):'🌿 Giardino: '+GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante');
-  addFact('🎨 Colore: '+housePaint(h).name);
+  if(h.architectureLot){
+   const names=({it:['Giardino','Corte','Urbana'],en:['Garden','Courtyard','Urban'],es:['Jardín','Patio','Urbana'],pt:['Jardim','Pátio','Urbana'],de:['Garten','Innenhof','Stadthaus'],fr:['Jardin','Cour','Maison de ville'],ja:['庭付き','中庭付き','都市型'],zh:['花园','庭院','城市住宅'],ar:['حديقة','فناء','منزل حضري'],id:['Taman','Halaman dalam','Perkotaan']})[locale.split('-')[0]]||['Garden','Courtyard','Urban'];
+   addFact('🏡 '+names[['garden','court','urban'].indexOf(h.architectureLot)]);
+  }
+  if(!h.architectureLot||h.architectureLot==='garden')addFact(h.points<1?tr('🌱 Decorazioni: da 1 punto'):'🌿 Giardino: '+GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante');
+  paintFact(h,housePaint(h).name);
   addFact('🏗️ '+tier.name+' · '+(h._romanFloors??tier.levels)+' piani');
   addFact('🎨 Design: '+(premium?'Premium':'Gratis'));
   addFact('🏠 Casa #'+String(h.id).padStart(5,'0'));
@@ -8036,7 +8106,7 @@ function showPersonCard(person){
 }
 function showCard(h){showOwnerCard(h,'casa')}
 function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sync();const p=WorldRoads.cityPlan(currentCity,worldCityCells(),WorldAtlas);azimuth=0;elevation=1.12;distance=Math.min(3500,Math.max(360,(Math.max(p.bounds.maxX-p.bounds.minX,p.bounds.maxZ-p.bounds.minZ))*.85));
- if(window.MundoRomanHomes?.supports(currentCity)){
+ if(window.CityModels?.active(currentCity)||window.MundoRomanHomes?.supports(currentCity)){
   const square=facilityBounds(0);
   target={x:square.x,y:0,z:square.z};
   azimuth=.68;elevation=.64;distance=340;
@@ -8079,7 +8149,7 @@ function applyDemoGardenChoice(houseId,category,variant){
  if(!h||!entry||h.points<entry.min||(entry.premium&&!isPremiumHouse(h))||!Number.isInteger(variant)||variant<0||variant>=4)return;
  gardenChoices.set(scoreOverrideKey(currentCity.id,h.id)+':'+category,variant);
  selectedDemoHouseId=h.id;
- if(active){if(category==='bench'||category==='patio'||category==='path'&&romanDistrictActive())rebuild();else updateProgressiveDetails(true);}
+ if(active){if(group?.cityModels||category==='bench'||category==='patio'||category==='path'&&romanDistrictActive())rebuild();else updateProgressiveDetails(true);}
  $('status').textContent='Casa #'+h.id+' · '+entry.label+': '+entry.options[variant];
  showOwnerCard(h,'casa');
 }
@@ -9422,6 +9492,7 @@ function enter(){
   if(updatedRegion)WorldRoads.sync(true);
   await Promise.all([
    stage('Dati biomi',()=>window.WorldBiomes?.load(city)),
+   stage('Architettura locale',()=>window.CityModels?.load(city)),
    window.MundoRomanHomes?.supports(city)&&stage('Modelli case Roma',()=>window.MundoRomanHomes.load(city)),
    window.MundoRomanBusinesses?.supports(city)&&stage('Moduli attività Roma',()=>window.MundoRomanBusinesses.load(city))
   ]);
