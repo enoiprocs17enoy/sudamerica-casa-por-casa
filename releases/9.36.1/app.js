@@ -8495,25 +8495,135 @@ function updateResidentRenderLOD(){
  }
 }
 
+// A small set of indexed rings. Colours modulate the existing per-owner
+// instances. No per-person geometry, texture, accessory or extra draw.
+function residentPart(name,far=false){
+ const positions=[],colors=[],indices=[];
+ function add(x,y,z,c){
+  positions.push(x,y,z);
+  if(Array.isArray(c))colors.push(...c);else colors.push(c,c,c);
+  return positions.length/3-1;
+ }
+ function rings(n,rows,shape){
+  const first=positions.length/3;
+  for(let r=0;r<rows.length;r++){
+   const [y,rx,rz,tone,dx=0,dz=0]=rows[r];
+   for(let j=0;j<n;j++){
+    const a=2*Math.PI*j/n,s=Math.sin(a),c=Math.cos(a);
+    const v=[dx+rx*s,y,dz+rz*c,tone];
+    if(shape)shape(v,r,s,c);
+    const k=add(...v),next=k+1-(j===n-1?n:0);
+    if(r)indices.push(k-n,next-n,k,k,next-n,next);
+   }
+  }
+  const last=first+(rows.length-1)*n;
+  for(let i=1;i<n-1;i++)indices.push(first,first+i+1,first+i,last,last+i,last+i+1);
+ }
+ function bead(x,y,z,w,h,d,c,n=6){
+  const lo=add(x,y-h,z,c),hi=add(x,y+h,z,c);
+  for(let i=0;i<n;i++){
+   const a=i*2*Math.PI/n;
+   const k=add(x+w*Math.sin(a),y,z+d*Math.cos(a),c),next=i===n-1?hi+1:k+1;
+   indices.push(lo,next,k,hi,k,next);
+  }
+ }
+ if(name==='torso'){
+  // Short jacket with a ribbed waistband and sloping shoulders.
+  rings(far?6:8,far?[[-.36,.33,.23,.70],[.26,.38,.245,1],[.425,.158,.15,.84]]:[[-.36,.30,.21,.56],[-.29,.34,.24,.63],[-.265,.35,.245,1.14],
+   [.115,.38,.245,.83],[.192,.38,.245,1.55],[.29,.365,.237,.95],[.41,.21,.19,.86],[.43,.14,.13,.43]]);
+ }else if(name==='head'){
+  rings(far?6:10,far?[[-.32,.19,.17,.76],[-.1,.38,.36,1],[.14,.36,.33,1],[.32,.20,.18,.91]]:
+   [[-.34,.15,.15,.73,0,.03],[-.28,.26,.25,.93,0,.033],[-.16,.35,.331,1.04,0,.018],
+    [.005,.385,.369,1.05],[.15,.366,.347,1],[.30,.217,.207,.81]]);
+  if(!far){
+   // A narrow curved smile seated on the cheeks.
+   for(let i=-3;i<=3;i++){
+    const x=i*.032,y=-.184+.0037*i*i;
+    const z=.349-(Math.abs(x)*.307)+Math.min(0,y+.16)*.55;
+    const k=add(x,y,z+.004,[.18,.053,.058]);
+    add(x,y+.019,z+.015,[.34,.078,.09]);
+    if(i>-3)indices.push(k-2,k,k-1,k-1,k,k+1);
+   }
+  }
+ }else if(name==='hair'){
+  // The perimeter wraps beneath the back of the head and rises over the brow.
+  rings(far?6:10,[[-.014,.29,.26,.48],[.054,.423,.406,.72],[.18,.425,.39,1.05],
+   [.311,.355,.331,1.24,-.037],[.4,.16,.163,1.12,-.082]],(v,i,s,c)=>{
+    const fringe=c>.5?.034*s-.026:0;
+    if(i<2)v[1]+=.21*(c-1)+.09+fringe;
+    if(i===2)v[1]+=.075*(c-1)+.048*s;
+    if(i>1)v[2]-=.016;
+   });
+ }else if(name==='legs'){
+  rings(5,far?[[-.263,.096,.102,.68],[.43,.143,.135,.85]]:[[-.263,.096,.102,.68],[.02,.105,.112,1],[.43,.143,.135,.75]]);
+ }else if(name==='arms'){
+  rings(far?5:6,[[-.286,.065,.069,.94],[-.046,.077,.081,1],[.25,.084,.085,.86]]);
+ }else if(name==='shoes'){
+  // Sole keeps the exact lower corners used by residentSoleHeight.
+  rings(4,far?[[-.07,.105,.17,1.17],[.089,.094,.094,.84]]:[[-.07,.105,.17,1.52],[-.029,.105,.17,1.37],[.009,.105,.166,.81],[.089,.094,.094,1,0,-.063]],
+   (v,i,s,c)=>{if(far&&i===1)i=3;v[0]=.105*(s+c)*(i===3?.89:1);v[2]=(c-s)*[.17,.17,.166,.094][i]-(i===3?.063:0)});
+ }else if(name==='neck'){
+  rings(7,[[-.14,.16,.15,.75],[.085,.137,.134,.91]]);
+ }else if(name==='sleeves'){
+  rings(7,[[-.14,.105,.115,.56],[-.087,.119,.124,1.22],[-.062,.12,.128,.85],[.062,.129,.143,1],[.132,.075,.09,1.15]]);
+ }else if(name==='hands'){
+  rings(6,[[-.09,.046,.048,.8],[-.017,.09,.093,1],[.085,.067,.067,1.03]]);
+ }else if(name==='eyes'){
+  // White of the eye, graphite iris, catchlight and eyebrow in one pair.
+  // The iris and the glint replace regions of the eye surface.
+  // Joined rims keep the outlines intact when viewed from the side.
+  const white=[1,.94,.84],ink=[.017,.025,.042],shine=[1.6,1.6,1.6];
+  const rim=(x,y,z,w,h,color,previous)=>{
+   const start=positions.length/3;
+   for(let j=0;j<10;j++){
+    const a=2*Math.PI*j/10;
+    const k=add(x+w*Math.cos(a),y+h*Math.sin(a),z,color);
+    if(previous!==undefined){
+     const n=(j+1)%10;
+     indices.push(previous+j,previous+n,k,k,previous+n,start+n);
+    }
+   }
+   return start;
+  };
+  const root=rim(0,0,-.045,.055,.075,white);
+  const border=rim(0,0,.001,.061,.077,white,root);
+  rim(0,0,.017,.041,.058,white,border);
+  const iris=rim(0,0,.017,.041,.058,ink);
+  rim(-.012,.02,.031,.011,.014,ink,iris);
+  const glint=rim(-.012,.02,.031,.011,.014,shine);
+  for(let i=1;i<9;i++)indices.push(glint,glint+i,glint+i+1);
+  bead(0,.098,-.041,.056,.015,.029,[.064,.037,.026]);
+ }else if(name==='nose'){
+  bead(0,0,-.016,.049,.048,.061,[1,.87,.82]);
+ }else if(name==='ears'){
+  rings(6,[[-.097,.037,.036,.87],[0,.077,.063,[1,.79,.75]],[.082,.054,.047,1]]);
+ }else throw Error('Unknown resident part '+name);
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ g.setIndex(indices);g.computeVertexNormals();
+ return g;
+}
+
 function buildResidentBatches(people){
  const n=people.length;if(!n)return;
  const specs=[
-  {name:'torso',geo:new THREE.CylinderGeometry(.37,.43,1.02,8),y:1.12,color:'shirt'},
-  {name:'head',geo:new THREE.SphereGeometry(.38,10,8),panorama:()=>new THREE.SphereGeometry(.38,6,4),y:1.91,color:'skin',face:true},
-  {name:'hair',geo:new THREE.SphereGeometry(.39,9,6,0,Math.PI*2,0,Math.PI*.49),panorama:()=>new THREE.SphereGeometry(.39,6,4,0,Math.PI*2,0,Math.PI*.49),y:2.00,color:'hair',face:true},
-  {name:'legs',geo:new THREE.CylinderGeometry(.105,.085,.71,7),y:.40,pair:true,lateral:.17,joint:'hip',color:'trousers'},
-  {name:'arms',geo:new THREE.CapsuleGeometry(.075,.43,2,6),panorama:()=>new THREE.CapsuleGeometry(.075,.43,1,4),y:1.12,pair:true,lateral:.40,joint:'shoulder',color:'skin'},
-  {name:'shoes',geo:new THREE.BoxGeometry(.21,RESIDENT_SHOE.height,RESIDENT_SHOE.depth),y:RESIDENT_SHOE.center,pair:true,lateral:.17,joint:'hip',forward:RESIDENT_SHOE.forward,color:'shoes'},
-  {name:'neck',geo:new THREE.CylinderGeometry(.12,.14,.19,7),y:1.64,color:'skin'},
-  {name:'sleeves',geo:new THREE.CapsuleGeometry(.11,.17,2,6),y:1.37,pair:true,lateral:.40,joint:'shoulder',color:'sleeves'},
-  {name:'hands',geo:new THREE.SphereGeometry(.09,7,5),y:.83,pair:true,lateral:.40,joint:'shoulder',color:'skin'},
-  {name:'eyes',geo:new THREE.SphereGeometry(.043,7,5),y:1.96,pair:true,lateral:.135,forward:.34,color:'eyes',face:true},
-  {name:'nose',geo:new THREE.SphereGeometry(.077,7,5),y:1.86,forward:.37,color:'skin',face:true},
-  {name:'ears',geo:new THREE.SphereGeometry(.085,7,5),y:1.89,pair:true,lateral:.37,color:'skin',face:true}
+  {name:'torso',geo:residentPart('torso'),panorama:()=>residentPart('torso',true),y:1.12,color:'shirt'},
+  {name:'head',geo:residentPart('head'),panorama:()=>residentPart('head',true),y:1.91,color:'skin',face:true},
+  {name:'hair',geo:residentPart('hair'),panorama:()=>residentPart('hair',true),y:2.00,color:'hair',face:true},
+  {name:'legs',geo:residentPart('legs'),panorama:()=>residentPart('legs',true),y:.40,pair:true,lateral:.17,joint:'hip',color:'trousers'},
+  {name:'arms',geo:residentPart('arms'),panorama:()=>residentPart('arms',true),y:1.12,pair:true,lateral:.408,joint:'shoulder',color:'skin'},
+  {name:'shoes',geo:residentPart('shoes'),panorama:()=>residentPart('shoes',true),y:RESIDENT_SHOE.center,pair:true,lateral:.17,joint:'hip',forward:RESIDENT_SHOE.forward,color:'shoes'},
+  {name:'neck',geo:residentPart('neck'),y:1.64,color:'skin'},
+  {name:'sleeves',geo:residentPart('sleeves'),y:1.37,pair:true,lateral:.408,joint:'shoulder',color:'sleeves'},
+  {name:'hands',geo:residentPart('hands'),y:.83,pair:true,lateral:.408,joint:'shoulder',color:'skin'},
+  {name:'eyes',geo:residentPart('eyes'),y:1.938,pair:true,lateral:.135,forward:.34,color:'eyes',face:true},
+  {name:'nose',geo:residentPart('nose'),y:1.86,forward:.37,color:'skin',face:true},
+  {name:'ears',geo:residentPart('ears'),y:1.89,pair:true,lateral:.37,color:'skin',face:true}
  ];
  const detailCapacity=Math.min(n,120);
  const meshes=specs.map((spec,index)=>{
-  const mesh=new THREE.InstancedMesh(spec.geo,new THREE.MeshLambertMaterial({color:0xffffff}),(index<6?n:detailCapacity)*(spec.pair?2:1));
+  const mesh=new THREE.InstancedMesh(spec.geo,new THREE.MeshLambertMaterial({vertexColors:true}),(index<6?n:detailCapacity)*(spec.pair?2:1));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;
   if(spec.panorama)mesh.userData.residentGeometries=[spec.geo];
@@ -8531,9 +8641,10 @@ function buildResidentBatches(people){
  for(let i=0;i<n;i++){
   const a=people[i],id=a.home?.id??i+1;
   a.bodyScale=.94+((id*17)%13)/100;
+  a.g.position.y=residentWalkSurface(a)-residentSoleHeight(a);
   const top=i===0?v4.shirt:shirt[id%shirt.length];
   const sleeves=i!==0&&id%4===0?new THREE.Color(top).lerp(new THREE.Color(0x22313b),.46):top;
-  const colors={skin:i===0?v4.skin:skin[Math.floor(id*11/7)%skin.length],shirt:top,sleeves,hair:hair[id%hair.length],trousers:trousers[id%trousers.length],shoes:shoes[id%shoes.length],eyes:0x222b31};
+  const colors={skin:i===0?v4.skin:skin[Math.floor(id*11/7)%skin.length],shirt:top,sleeves,hair:hair[id%hair.length],trousers:trousers[id%trousers.length],shoes:shoes[id%shoes.length],eyes:0xffffff};
   a.residentColors=colors;a.detailIndex=i<detailCapacity?i:-1;
   if(a.detailIndex>=0)detailOwners[a.detailIndex]=id;
   for(let j=0;j<specs.length;j++){if(j>=6&&a.detailIndex<0)continue;const color=new THREE.Color(colors[specs[j].color]);for(let side=0;side<(specs[j].pair?2:1);side++)meshes[j].setColorAt((j<6?i:a.detailIndex)*(specs[j].pair?2:1)+side,color);}
@@ -8563,8 +8674,11 @@ function updateResidentMatrix(i){
     zz=zz*cp-down*sp;
     if(spec.name==='shoes')pitch*=.40;
    }
+   if(spec.face||spec.name==='neck')y+=a.breath||0;
+   if(spec.name==='torso')pitch=.047*(a.walkBlend||0);
    dummy.position.set(pos.x+(xx*c+zz*si)*scale,pos.y+y*scale,pos.z+(zz*c-xx*si)*scale);
-   dummy.rotation.set(pitch,yaw,0,'YXZ');dummy.scale.set(scale,scale*(spec.name==='hair'?(a.i%3===0?1.18:.88):1),scale);dummy.updateMatrix();mesh.setMatrixAt((j<6?i:a.detailIndex)*copies+k,dummy.matrix);
+   dummy.rotation.set(pitch,yaw+(spec.name==='eyes'?side*.36:0),0,'YXZ');const hair=spec.name==='hair',shirt=spec.name==='torso';
+   dummy.scale.set(scale,scale*(hair?1+(a.i%3-1)*.075:shirt?1+(a.breath||0)*1.45:1),scale);dummy.updateMatrix();mesh.setMatrixAt((j<6?i:a.detailIndex)*copies+k,dummy.matrix);
   }
  }
 }
@@ -8726,9 +8840,10 @@ function updateResidentPose(a,t,dt,moving){
  a.stepLift=Math.cos(stride)*a.walkBlend;
  a.g.position.y=residentWalkSurface(a)-residentSoleHeight(a);
  const idle=t*1.45+a.phase;
+ a.breath=.013*Math.sin(idle*1.35)*(1-a.walkBlend)+.009*Math.sin(stride*2)*a.walkBlend;
  const scan=a.pauseKind==='crossing'?Math.sin(idle*1.65)*.58:Math.sin(idle*.64)*.23;
  a.gaze=((a.gaze||0)*(1-ease))+(moving?0:scan)*ease;
- const wave=!moving&&a.pauseKind==='public'&&a.i%4===0?Math.max(0,Math.sin(idle))*.50:0;
+ const wave=!moving&&a.pauseKind==='public'&&a.i%4===0?Math.max(0,Math.sin(idle))*(1.9+.38*Math.sin(idle*6)):0;
  a.gesture=(a.gesture||0)+(wave-(a.gesture||0))*ease;
 }
 
