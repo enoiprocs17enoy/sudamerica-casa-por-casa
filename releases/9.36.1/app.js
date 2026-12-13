@@ -709,7 +709,19 @@ CITY_CATALOG.forEach((c,i)=>{
  c.pop=Math.max(1,Math.min(5000,Math.round(c.residents*.10)));
 });
 CITY_CATALOG.sort((a,b)=>b.points-a.points);
-if(window.WorldAtlas)WorldAtlas.extend(CITY_CATALOG);
+if(window.WorldAtlas){
+ WorldAtlas.extend(CITY_CATALOG);
+ const largest=new Map();
+ for(const city of CITY_CATALOG){
+  if(city.geoVerified===false||!WorldAtlas.countries.has(city.countryCode))continue;
+  const previous=largest.get(city.countryCode);
+  if(previous?.pop===5000)continue;
+  const population=city.realPopulation??0,prior=previous?.realPopulation??0;
+  if(!previous||city.pop===5000||population>prior||(population===prior&&city.id<previous.id))
+   largest.set(city.countryCode,city);
+ }
+ for(const city of largest.values())city.pop=5000;
+}
 let currentCity=CITY_CATALOG.find(c=>c.id==='ar-mar-del-plata');
 const scoreOverrides=new Map();
 // Demo-only subscription state per city and owner. No payments or backend.
