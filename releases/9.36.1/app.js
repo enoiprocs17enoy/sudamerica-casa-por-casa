@@ -2016,7 +2016,7 @@ function drawSurveyedCitySquare(profile,b){
   }
   for(const [tree,list] of [[true,gardenTrees],[false,gardenLamps]]){
    if(!list.length)continue;
-   const mesh=new THREE.InstancedMesh(streetShape(gardenKit,tree),new THREE.MeshLambertMaterial({vertexColors:true}),list.length);
+   const mesh=new THREE.InstancedMesh(streetShape(gardenKit,tree),window.CityLight.fixture(THREE,tree),list.length);
    const item=new THREE.Object3D(),color=new THREE.Color();
    list.forEach(({x,z,y,size},i)=>{
     item.position.set(b.x+x,y,b.z+z);item.rotation.y=tree?i*2.4:0;
@@ -2657,13 +2657,13 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcClock:window.CityLight.phase,ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
  uniform float ridgeStrength;
- uniform float romanSky;
+ uniform float romanSky;uniform float mcClock;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
    vec2 i=floor(p),f=fract(p);
@@ -2713,7 +2713,18 @@ function installReleaseSky(){
        color=mix(color,slope,haze*smoothstep(.015,.10,influence)*skyline);
      }
    }
-   gl_FragColor=vec4(color,1.);
+      if(mcClock<0.){
+     float band=1.-smoothstep(.0,.48,height);
+     vec3 rose=mix(vec3(.30,.37,.67),vec3(1.,.69,.45),band);
+     color=mix(rose,color*vec3(1.1,.81,.76),.34);
+   }else if(mcClock>0.){
+     vec2 stars=ray.xz/max(.12,ray.y+.56)*126.;
+     float pinpoint=smoothstep(.983,1.,hash(floor(stars)))*(1.-smoothstep(.02,.18,length(fract(stars)-.5)));
+     float disk=distance(ray,normalize(vec3(-.72,.38,.91)));
+     color=color*vec3(.11,.15,.25)+vec3(.022,.044,.108);
+     color+=vec3(.89,.93,1.)*(pinpoint*smoothstep(.04,.26,height)+1.-smoothstep(.021,.023,disk)+.17*exp(-disk*19.));
+   }
+gl_FragColor=vec4(color,1.);
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=-1000;scene.add(releaseSky);
 }
@@ -3095,6 +3106,7 @@ const walls = [0xd98972,0xb4d8b3,0xdca1ad,0x89b9df,0xc6a7de,0xe6b768,0x9bc9bd,0x
 const roofs = [0xa44d3f,0x518a70,0x627bb2,0x9d5a73,0x886b9c,0xc07943,0x4d8b8c,0x795d48,0xc66a50];
 function blendHex(a,b,amount=.5){return new THREE.Color(a).lerp(new THREE.Color(b),amount).getHex();}
 function disposeGroup() {
+  window.CityLight?.clear(group);
   if (!group) return;
   const geometries=new Set(),materials=new Set();
   group.traverse(o=>{
@@ -5832,7 +5844,7 @@ function streetLocations(edges,occupied,emit){
 // the lantern roof and tapered metal plinth. No light sources per lamp.
 function streetShape(kit,tree){
  const T=THREE,[,,style,iron,form,green]=kit;
- const xyz=[],rgb=[],index=[],color=new T.Color(),gold=0xc18a46;
+ const xyz=[],rgb=[],index=[],smooth=[],color=new T.Color(),gold=0xc18a46;
  function vertex(x,y,z,c,strength=1){
   color.setHex(c);
   xyz.push(x,y,z);rgb.push(color.r*strength,color.g*strength,color.b*strength);
@@ -5898,6 +5910,7 @@ function streetShape(kit,tree){
     const rx=tier?1.34-.18*j:.94,ry=tier?.63:low?.89:1.16;
     const y=tier?2.95+j*.58:3.26+(j===3?.85:j*.1);
     for(let i=0;i<pos.count;i++){
+     smooth.push([xyz.length/3,pos.getX(i)/rx,pos.getY(i)/ry,pos.getZ(i)/rx]);
      index.push(xyz.length/3);
      vertex(Math.sin(a)*r+pos.getX(i)*rx*(tier?1-.19*pos.getY(i):1),
       y+pos.getY(i)*ry,Math.cos(a)*r+pos.getZ(i)*rx*(tier?1-.19*pos.getY(i):1),
@@ -5910,7 +5923,13 @@ function streetShape(kit,tree){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
- geo.setIndex(index);geo.computeVertexNormals();geo.computeBoundingSphere();
+ geo.setIndex(index);geo.computeVertexNormals();
+ const v=new T.Vector3();
+ for(const [i,x,y,z] of smooth){
+  v.set(x,y,z).normalize();
+  geo.attributes.normal.setXYZ(i,v.x,v.y,v.z);
+ }
+ geo.computeBoundingSphere();
  return geo;
 }
 function dressStreets(kit,edges,occupied,top){
@@ -5922,15 +5941,16 @@ function dressStreets(kit,edges,occupied,top){
   if(tree)stats.trees++;else stats.lamps++;
  });
  const shapes=[],dummy=new THREE.Object3D(),color=new THREE.Color();
- const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+ globalThis.CityLight?.streets(THREE,group,batches);
+ const mats=[false,true].map(tree=>globalThis.CityLight?.fixture(THREE,tree)??new THREE.MeshLambertMaterial({vertexColors:true}));
  for(const {tree,points} of batches.values()){
   const id=Number(tree);
   const geo=shapes[id]??=streetShape(kit,tree);
-  const mesh=new THREE.InstancedMesh(geo,mat,points.length);
+  const mesh=new THREE.InstancedMesh(geo,mats[id],points.length);
   points.forEach(({x,z,seed},i)=>{
    dummy.position.set(x,top,z);
    dummy.rotation.y=tree?seed*Math.PI*2:0;
-   dummy.scale.set(1,tree?1+seed*.23:1,1);
+   dummy.scale.set(tree?.84+seed*.16:1,tree?.91+seed*.31:1,tree?1-seed*.13:1);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
    mesh.setColorAt(i,tree?color.setRGB(.86+.26*seed,.9+.14*seed,.88+.17*seed):color.setRGB(1,1,1));
   });
@@ -6141,6 +6161,7 @@ function drawRoadNetwork(selected){
         surfaceMaterials.set(color,stone);
       }else surfaceMaterials.set(color,color===sidewalk?walkMaterial(kit,currentCity):textured?streetSurfaceMaterial(color):new THREE.MeshLambertMaterial({color}));
     }
+    if(color===sidewalk||color===asphalt)window.CityLight.paving(surfaceMaterials.get(color));
     const surface=new THREE.InstancedMesh(surfaceGeometry,surfaceMaterials.get(color),entries.length);
     entries.forEach(({w,h,d,x,y,z},index)=>{
       surfaceTransform.position.set(x,y,z);

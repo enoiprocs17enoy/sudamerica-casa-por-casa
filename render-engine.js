@@ -223,6 +223,7 @@
     sun.intensity=keyIntensity-detailSun.intensity;
    }
   }
+  if(!roman)window.CityLight?.apply(scene,sun,hemisphere,keyIntensity,defaultDiffuseIntensity,city);
   const elapsed=lastFrame?now-lastFrame:0;
   lastFrame=now;
   // Keep visible stalls in the diagnostic window. The resolution controller

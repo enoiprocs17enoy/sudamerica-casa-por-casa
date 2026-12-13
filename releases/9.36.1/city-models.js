@@ -78,11 +78,11 @@
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
    const k=(y*n+x)*4,grain=noise(),broad=coarse(x,y),mid=fine(x,y);
    const u=x%16,v=y%16,chip=tiles[(y>>4)*8+(x>>4)];
-   const roll=32*Math.cos((u-6)*Math.PI/8);
-   bytes[k]=Math.round(134+roll+chip*42+(v===0?-65:v===1?22:0)+(u===15?-32:0)+grain*9);
-   bytes[k+1]=Math.round(128+grain*35+mid*23+broad*24);
+   const roll=42*Math.cos((u-6)*Math.PI/8);
+   bytes[k]=Math.round(130+roll+chip*49+(v===0?-77:v===1?35:v>13?-17:0)+(u===15?-32:0)+grain*9);
+   bytes[k+1]=Math.round(128+grain*39+mid*26+broad*30);
    bytes[k+2]=Math.round(128+grain*48+mid*26+broad*36);
-   bytes[k+3]=255;
+   bytes[k+3]=Math.round(128+grain*72+mid*47+broad*37);
   }
   const map=new T.DataTexture(bytes,n,n);
   map.wrapS=map.wrapT=T.RepeatWrapping;
@@ -105,7 +105,47 @@
   const finishes=new T.DataTexture(paintBytes,1024,height);
   finishes.needsUpdate=true;
   const grain=surfaceGrain(T);
+  const clock=window.CityLight?.phase||{value:0};
+  // Window colours omitted by older packs' editable swatches. Match a
+  // vertical, thin panel as well as a source finish, never the owner's tint.
+  const panes=new Set([0x567985,0x537480,0x78979a,0x779699,0x688c94,0x738f92,0x668187,
+    0x5c8484,0x5c8489,0x557582,0x5d8073,0x9b7856,0x536e91,0x789196,0x88a4a8,
+    0x91b2b1,0x779394,0xc2c3ad,0x547784,0xa3774b,0x4c8276,0x57595e,0xa6abad]);
+  for(const palette of Object.values(pack.palettes))
+   for(const field of ['glass','shoji','panes'])
+    for(const value of palette[field]||[])panes.add(value);
+  function paneType(i,hex,kind,g){
+   if(!panes.has(hex)||rows[i+14]<.58||Math.abs(rows[i+8])<.39)return 0;
+   const w=Math.hypot(rows[i+4],rows[i+6]),d=Math.hypot(rows[i+10],rows[i+12]);
+   const plane=g[0].length===12;
+   if(!plane&&(Math.min(w,d)>.235||Math.max(w,d)<.24))return 0;
+   // Stable per pane, including when instances change order in the frustum.
+   const seed=Math.abs(Math.round(rows[i+13]*17+rows[i+14]*53+rows[i+15]*71))%61;
+   return (kind==='h'?1:kind==='s'?65:129)+seed;
+  }
+  function lightPanes(shader){
+   const varying='varying vec2 mcWindow;\n';
+   shader.uniforms.mcClock=clock;
+   shader.vertexShader=varying+'attribute float mcPane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    mcWindow=vec2(0.);
+    if(mcPane>.5){
+     float seed=fract(mcPane*.015625+dot(instanceMatrix[3].xz,vec2(.073,.037)));
+     float energy=mcPane>64.?(mcPane>128.?.68:1.):smoothstep(.37,.51,seed);
+     mcWindow=vec2(1.+seed,energy);
+    }`);
+   shader.fragmentShader=varying+'uniform float mcClock;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    if(mcWindow.x>.5){
+     float seed=mcWindow.x-1.;
+     float glow=mcClock>0.?1.:mcClock<0.?.27:0.;
+     vec3 tone=mix(vec3(1.,.34,.075),vec3(1.,.72,.38),seed);
+     float reflection=smoothstep(.15,.83,normalize(vViewPosition).y);
+     totalEmissiveRadiance+=glow*mcWindow.y*tone*(.59+.38*seed)
+       +vec3(.035,.073,.106)*(.38+reflection)*(mcClock>0.?.065:1.);
+    }`);
+  }
+  glass.onBeforeCompile=lightPanes;
   surface.onBeforeCompile=shader=>{
+   lightPanes(shader);
    const varying='varying vec4 mcSurface;\n';
    shader.uniforms.mcGrain={value:grain};
    shader.uniforms.mcPaint={value:finishes};
@@ -127,10 +167,11 @@
      }`);
    shader.fragmentShader=varying+'uniform sampler2D mcGrain;\n'+
     shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-     vec3 grain=texture2D(mcGrain,mcSurface.xy).rgb-vec3(.502);
+     vec4 grain=texture2D(mcGrain,mcSurface.xy)-vec4(.502);
      float nearGround=1.-smoothstep(.15,.95,mcSurface.w);
      float mineral=mix(grain.g,grain.b,nearGround);
-     float relief=mix(mineral,grain.r,mcSurface.z);
+     float planted=step(diffuseColor.r*1.35,diffuseColor.g)*step(diffuseColor.b*1.35,diffuseColor.g);
+     float relief=mix(mix(mineral,grain.a*1.17,planted),grain.r,mcSurface.z);
      diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);`);
   };
   surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose()});
@@ -319,7 +360,7 @@
    }
    for(let k=0;k<parts.length;k++){
     const len=sizes[k];if(!len)continue;
-    const channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
+    const pane=new Uint8Array(len/3),channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
     let offset=0,index=0;
     for(const row of parts[k]){
@@ -332,6 +373,8 @@
      const channel=lawn!=null&&rows[i+14]<.35&&rgb.g>rgb.r*1.1&&rgb.g>rgb.b*1.2?15:slots.get(hex)||0;
      const r=Math.round(rgb.r*255),green=Math.round(rgb.g*255),b=Math.round(rgb.b*255);
      const base=offset/3;
+     const lamp=paneType(i,hex,batch.kind,geometries[rows[i]]);
+     if(lamp&&refs?.[row]==null)pane.fill(lamp,base,base+p.length/3);
      for(let q=0;q<p.length;q+=3){
       point.fromArray(p,q).applyMatrix4(matrix).toArray(pos,offset);
       point.fromArray(n,q).applyNormalMatrix(normal);
@@ -361,6 +404,7 @@
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     geo.setAttribute('normal',new T.BufferAttribute(norm,3,true));
     geo.setAttribute('color',new T.BufferAttribute(colors,3,true));
+    geo.setAttribute('mcPane',new T.BufferAttribute(pane,1));
     if(k!==3){
      geo.setAttribute('mcSlot',new T.BufferAttribute(channels,1));
      geo.setAttribute('mcRow',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
