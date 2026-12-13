@@ -2342,7 +2342,7 @@ function installReleaseSky(){
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=-1000;scene.add(releaseSky);
 }
-function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xb4d1e2,.000048);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
+function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xc9dced,.00152);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
 const groundGeometry=new THREE.PlaneGeometry(100000,100000,32,32).rotateX(-Math.PI/2);
 const groundPositions=groundGeometry.attributes.position,groundUV=groundGeometry.attributes.uv;
 const groundAxis=value=>Math.sign(value)*50000*Math.pow(Math.abs(value)/50000,2.4);
@@ -2561,7 +2561,7 @@ function updateCamera(){
  romanTerrainTone.value=romanLandscape?1:0;
  if(scene?.fog?.isFogExp2)scene.fog.density=romanLandscape
   ?.00058*Math.min(1,850/distance)
-  :.000048*Math.min(1,5200/distance);
+  :.00152/Math.hypot(1,distance/88);
  azimuth=Number.isFinite(azimuth)?azimuth:.72;
  elevation=clamp(Number.isFinite(elevation)?elevation:.85,.22,1.55);
  target.x=Number.isFinite(target.x)?target.x:0;

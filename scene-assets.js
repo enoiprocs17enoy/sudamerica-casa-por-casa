@@ -10,8 +10,8 @@
   ['world-geography.js','WorldGeography'],
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','9.36.1-forest1'],
-  ['world-architecture.js','WorldArchitecture','profili-20261213-10'],
-  ['city-models.js','CityModels','profili-20261213-10']
+  ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
+  ['city-models.js','CityModels','profili-20261213-11']
  ];
  let scenePromise;
 
@@ -43,9 +43,9 @@
   const geography=sceneModules.map(module=>releaseScript(...module));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=studio91','MundoVisualProfile'),
+   script('world-visual-profile.js?v=profili-20261213-11','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=profili-20261213-10','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=profili-20261213-11','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','citta-standard-20261204'))
    .catch(error=>{scenePromise=null;throw error;});

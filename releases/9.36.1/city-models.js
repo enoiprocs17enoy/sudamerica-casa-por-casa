@@ -59,6 +59,37 @@
    const transform=new T.Matrix4().makeScale(sign*sx,sy,sign*sz).setPosition(x,base,z);
    return {w,d,cx,cz,sx,sy,sz,x,z,sign,transform};
  }
+ // One repeatable, mip-filtered atlas per scene. Red is fired clay, green
+ // fine render and blue mineral ground. No image download or extra geometry.
+ function surfaceGrain(T){
+  const n=128,bytes=new Uint8Array(n*n*4);
+  let seed=217;
+  const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5;
+  function grid(side){
+   const data=Array.from({length:side*side},noise);
+   const at=(x,y)=>data[(y%side)*side+x%side];
+   return (x,y)=>{
+    x*=side/n;y*=side/n;
+    const i=x|0,j=y|0,a=x-i,b=y-j;
+    return (at(i,j)*(1-a)+at(i+1,j)*a)*(1-b)+(at(i,j+1)*(1-a)+at(i+1,j+1)*a)*b;
+   };
+  }
+  const coarse=grid(5),fine=grid(21),tiles=Array.from({length:64},noise);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const k=(y*n+x)*4,grain=noise(),broad=coarse(x,y),mid=fine(x,y);
+   const u=x%16,v=y%16,chip=tiles[(y>>4)*8+(x>>4)];
+   const roll=32*Math.cos((u-6)*Math.PI/8);
+   bytes[k]=Math.round(134+roll+chip*42+(v===0?-65:v===1?22:0)+(u===15?-32:0)+grain*9);
+   bytes[k+1]=Math.round(128+grain*35+mid*23+broad*24);
+   bytes[k+2]=Math.round(128+grain*48+mid*26+broad*36);
+   bytes[k+3]=255;
+  }
+  const map=new T.DataTexture(bytes,n,n);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+ }
  function start(T,group,city){
   const cityName=city?.name?.trim().toUpperCase();
   // Sports markings and civic plates belong to the city being viewed.
@@ -73,17 +104,36 @@
   const paintBytes=new Uint8Array(1024*height*4);
   const finishes=new T.DataTexture(paintBytes,1024,height);
   finishes.needsUpdate=true;
+  const grain=surfaceGrain(T);
   surface.onBeforeCompile=shader=>{
+   const varying='varying vec4 mcSurface;\n';
+   shader.uniforms.mcGrain={value:grain};
    shader.uniforms.mcPaint={value:finishes};
    shader.uniforms.mcHeight={value:height};
-   shader.vertexShader='attribute float mcSlot;attribute float mcRow;uniform sampler2D mcPaint;uniform float mcHeight;\n'+
+   shader.vertexShader=varying+'attribute float mcSlot;attribute float mcRow;uniform sampler2D mcPaint;uniform float mcHeight;\n'+
     shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
-     if(mcSlot>0.5){
-      float i=mcRow+mcSlot;
+     // Use the same template coordinates when the parcel turns or the camera moves.
+     float slope=abs(normal.y);
+     float tile=step(15.5,mcSlot)*step(.60,slope)*(1.-step(.996,slope));
+     float slot=mcSlot-16.*step(15.5,mcSlot);
+     vec2 plan=position.xz;
+     vec2 face=vec2(abs(normal.x)>abs(normal.z)?position.z:position.x,position.y);
+     vec2 pitch=abs(normal.x)>abs(normal.z)?position.zx:position.xz;
+     vec2 uv=mix(face,plan,step(.6,slope))*.32;
+     mcSurface=vec4(mix(uv,pitch*vec2(.39,.27),tile),tile,position.y);
+     if(slot>0.5){
+      float i=mcRow+slot;
       vColor.rgb=texture2D(mcPaint,vec2((mod(i,1024.)+.5)/1024.,(floor(i/1024.)+.5)/mcHeight)).rgb;
      }`);
+   shader.fragmentShader=varying+'uniform sampler2D mcGrain;\n'+
+    shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+     vec3 grain=texture2D(mcGrain,mcSurface.xy).rgb-vec3(.502);
+     float nearGround=1.-smoothstep(.15,.95,mcSurface.w);
+     float mineral=mix(grain.g,grain.b,nearGround);
+     float relief=mix(mineral,grain.r,mcSurface.z);
+     diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);`);
   };
-  surface.addEventListener('dispose',()=>finishes.dispose());
+  surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose()});
   let owners=0;
   function writePaint(texel){
    const offset=texel*4;
@@ -102,6 +152,8 @@
     const source=values[index??0];
     if(source==null||slots.has(source)||slots.size>=14)continue;
     const slot=slots.size+1;slots.set(source,slot);
+    // Reserve bit 4 for pitched cotto, separate from the tint index.
+    if(field==='roof'&&(pack.id==='italy'||pack.id==='brazil'))batch.clay=slot;
     // Tile highlights and shadow courses are part of the same Japanese roof.
     // Bind both to the owner's selected colour, including alternate floor plans.
     let courses;
@@ -222,7 +274,7 @@
       point.fromArray(p,q).applyMatrix4(matrix).toArray(pos,offset);
       point.fromArray(n,q).applyNormalMatrix(normal);
       norm[offset]=Math.round(127*point.x);norm[offset+1]=Math.round(127*point.y);norm[offset+2]=Math.round(127*point.z);
-      channels[offset/3]=channel;colors[offset]=r;colors[offset+1]=green;colors[offset+2]=b;offset+=3;
+      channels[offset/3]=channel===batch.clay?channel+16:channel;colors[offset]=r;colors[offset+1]=green;colors[offset+2]=b;offset+=3;
      }
      // Runs are expanded once per template into the same instanced buffers.
      if(refs?.[row]!=null){
