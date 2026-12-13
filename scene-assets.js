@@ -43,16 +43,16 @@
   const geography=sceneModules.map(module=>releaseScript(...module));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=corsie-mondo-1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=crescita-isolati-1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=corsie-mondo-1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=crescita-isolati-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','citta-standard-20261204'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }
 
- function levels(){return releaseScript('lane-levels.js','LaneLevels','corsie-mondo-1')}
+ function levels(){return releaseScript('lane-levels.js','LaneLevels','crescita-isolati-1')}
  async function centre(city){
   const q=new URLSearchParams(location.search);
   if(q.get('vista')==='alimentari'&&/^[1-8]$/.test(q.get('livello'))&&!location.pathname.endsWith('/laboratorio.html'))

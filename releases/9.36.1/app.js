@@ -6002,39 +6002,65 @@ function dressStreets(kit,edges,occupied,top,service){
  group.userData.streetKit=stats;
 }
 
-// Compute both ends from the existing grid. A civic reserve spans the
-// centre of its block, even before unlock. Such yards are pedestrian only.
+// Plan against the permanent parcels. A future civic building must never
+// cut a street in two or require the relocation of a home.
 function serviceSite(city,shops,anchor=shops.find(s=>s.id===1)||shops[0]){
  if(!anchor)return;
  const {block,col,row}=anchor,z=blockAxis(row,'z');
- const plots=shops.filter(s=>s.block===block);
- const gap=Math.min(...plots.map(p=>p.lz?p.top-z:z-p.bottom));
+ const plots=shops.filter(s=>s.block===block),reserved=facilitySlots(block);
+ if(reserved.length===LOT_COLS*LOT_ROWS)return;
+ const gap=z-plotBounds(block,0).bottom;
  const left=streetEdgeX(col-1)+STREET/2+1.2,right=streetEdgeX(col)-STREET/2-1.2;
- const through=gap>=5.8&&!facilitySlots(block).length;
- return {block,col,row,z,left,right,gap,anchor,shops:plots,through,
-  entrance:(x,mid,side)=>through&&Math.abs(mid-z)<.01&&Math.abs(x-(side>0?streetEdgeX(col-1):streetEdgeX(col)))<.01};
+ const through=reserved.length===0;
+ // -1 enters from the west, +1 from the east.
+ const entry=through?0:reserved[0]===0?1:-1;
+ const stop=through?null:entry<0?facilityBounds(block).left-.25:facilityBounds(block).right+.25;
+ const width=through?3.5:5.6;
+ return {block,col,row,z,left,right,gap,anchor,shops:plots,through,entry,stop,width,
+  entrance:(x,mid,side)=>Math.abs(mid-z)<.01&&(!entry||side===-entry)&&
+   Math.abs(x-(side>0?streetEdgeX(col-1):streetEdgeX(col)))<.01};
 }
-function servicePlan(city,shops){
- const blocks=new Map(),mouths=new Set(),sites=[];
- for(const shop of shops){
-  if(!blocks.has(shop.block))blocks.set(shop.block,[]);
-  blocks.get(shop.block).push(shop);
+function servicePlan(city,shops,houses=[],zones=[]){
+ const blocks=new Map(),mouths=new Map(),sites=[];
+ function get(block){
+  if(!blocks.has(block))blocks.set(block,{houses:[],shops:[],zone:null});
+  return blocks.get(block);
  }
+ for(const s of shops)get(s.block).shops.push(s);
+ for(const h of houses)get(h.block).houses.push(h);
+ for(const zone of zones)if(!zone.whole)get(zone.block).zone=zone;
  const key=(x,z,side)=>x+','+z+','+side;
- for(const plots of blocks.values()){
-  const site=serviceSite(city,plots);
+ for(const [block,b] of blocks){
+  const site=serviceSite(city,b.shops,b.shops[0]||b.houses[0]||{block,...spiralCell(block)});
+  if(!site||site.gap<5.8)continue;
+  const occupied=new Set();
+  for(const p of [...b.shops,...b.houses])occupied.add(p.slot);
+  const n=occupied.size+Number(!!b.zone);
+  site.count=n;site.phase=n<4?1:n<8?2:n<12?3:4;
+  site.zone=b.zone;site.occupied=occupied;
+  site.vacant=[];
+  for(let slot=0;slot<LOT_COLS*LOT_ROWS;slot++){
+   if(occupied.has(slot))continue;
+   const use=slotType(block,slot);
+   if(use!=='public')site.vacant.push({...plotPosition(block,slot),use});
+  }
   sites.push(site);
-  if(!site.through)continue;
-  mouths.add(key(streetEdgeX(site.col-1),site.z,1));
-  mouths.add(key(streetEdgeX(site.col),site.z,-1));
+  for(const side of [-1,1]){
+   const x=streetEdgeX(site.col-(side>0?1:0));
+   if(site.entrance(x,site.z,side))mouths.set(key(x,site.z,side),site.width);
+  }
  }
- return {sites,entrance:(x,z,side)=>mouths.has(key(x,z,side))};
+ return {city,sites,entrance:(x,z,side)=>mouths.get(key(x,z,side))||0};
 }
 // Reuse primitives across blocks instead of copying all their vertices.
 // Cluster by district so off-screen furniture can be culled without popping.
 function drawServicePlan(plan,kit){
  if(!plan.sites.length||!group.cityModels)return;
  const T=THREE;
+ const biome=plan.city&&globalThis.WorldBiomes?.point?.(plan.city.lat,plan.city.lng)?.biome;
+ const dry=biome===13||biome===7,cold=biome===11||biome===6;
+ const grass=dry?0xcfb47a:cold?0x9cae89:0x9aba65;
+ const groundTone=dry?0xddc18e:cold?0xb4bd9e:0xa8c570;
  const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(.5,.5,1,10);
  const crown=new T.DodecahedronGeometry(.5),shade=new T.CylinderGeometry(.11,.5,1,8);
  const cabin=new T.BoxGeometry();
@@ -6075,12 +6101,14 @@ function drawServicePlan(plan,kit){
  group.userData.serviceSite=all[0];
  group.userData.serviceSites=all;
  function draw(site,put){
-  const {left,right,z,gap,shops,block,through}=site;
+  const {left,right,z,gap,shops,block,through,phase=4,vacant=[],zone}=site;
+  const commercial=through&&phase>=3&&shops.length>0;
+  const cx=(left+right)*.5;
   const depths=new Map(shops.map(s=>[s,group.cityModels.serviceDepth(s)]));
   const road=CITY_STREET_TOP,walk=CITY_SIDEWALK_TOP,kerb=.226,half=1.75;
   const cream=0xf5ebce,iron=kit[3],red=0xad462a,leaf=kit[5],wood=0xa45b2c;
-  const stats={block,through,vehicles:[],courts:[],trees:0,bays:0,lamps:0};
-  const parking=s=>through&&[1,6,8,9,10,11].includes(+s.architectureModel.split('/')[1])&&depths.get(s)>=10.6;
+  const stats={block,through,phase,occupied:site.count,vacant:vacant.length,temporary:0,vehicles:[],courts:[],trees:0,bays:0,lamps:0};
+  const parking=s=>commercial&&[1,6,8,9,10,11].includes(+s.architectureModel.split('/')[1])&&depths.get(s)>=10.6;
   let originX=0,originZ=0,angle=0,floor=0;
   function frame(x,y,d,a=0){originX=x;originZ=d;angle=a;floor=y}
   function shape(g,color,x,y,d,w,h,l,yaw=0,roll=0,flat=false,shear=0,slope=0){
@@ -6147,14 +6175,13 @@ function drawServicePlan(plan,kit){
    }
   }
   const lamps=[],trees=[];
-  function lamp(x,d){
-   const y=Math.abs(d-z)<gap?(Math.abs(d-z)<3.5?kerb:.151):.08;
+  function lamp(x,d,y=Math.abs(d-z)<gap?(Math.abs(d-z)<3.5?kerb:.151):.08){
    if(!lampHeights.has(y))lampHeights.set(y,[]);
    lampHeights.get(y).push({x,z:d});
    lamps.push({x,z:d});
   }
-  function tree(x,d){trees.push({x,z:d,seed:rnd(x*9+d)})}
-  if(through){
+  function tree(x,d,base,scale=1){trees.push({x,z:d,base,scale,seed:rnd(x*9+d)})}
+  if(commercial){
    // Raised pedestrian crossings. The street curbs are interrupted only at
    // the two mouths. Driveways have a continuous 3.5 m clear width.
    frame(0,0,z);
@@ -6228,6 +6255,176 @@ function drawServicePlan(plan,kit){
     }
    }
   }
+  // The number of parking spaces increases with occupancy. The central
+  // strip is fixed, including for blocks without a single business.
+  const temp=phase===4&&through&&!shops.length?vacant.find(p=>p.use==='shop'):null;
+  function compactCar(x,d,a,paint){
+   frame(x,road,d,a);
+   box(iron,0,.39,0,1.66,.31,3.8);
+   for(const axle of [-1.3,1.3])box(0x282728,0,.28,axle,1.9,.56,.58);
+   box(paint,0,.74,0,1.88,.65,4.12);
+   box(0x304854,0,1.28,-.12,1.67,.53,2.52);
+   box(paint,0,1.57,-.12,1.69,.105,2.48);
+   for(const side of [-1,1]){
+    box(cream,side*.57,.76,2.075,.44,.17,.045);
+    box(red,side*.57,.76,-2.075,.44,.17,.045);
+   }
+   stats.vehicles.push({x,z:d,w:a?4.12:1.88,d:a?1.88:4.12});
+  }
+  if(!commercial){
+   const {entry,stop,width}=site;
+   const lo=entry===1?stop:left,hi=entry===-1?stop:right;
+   const w=width/2;
+   const surface=phase===1?(dry?0xc19464:0xb3885b):phase===2?0xa9a397:0x52565d;
+   frame(0,0,z);
+   const from=lo+(entry===1?0:1.3),to=hi-(entry===-1?0:1.3);
+   slab(surface,(from+to)/2,0,to-from,width,road,0,.34);
+   for(const side of [-1,1]){
+    if(entry&&side!==entry)continue;
+    const end=side<0?left:right;
+    const walkSize=streetWalkWidth(pedestrianWidth('x',site.col+(side<0?-1:0)));
+    const ramp=Math.min(.65,walkSize*.5);
+    slab(surface,end-side*.65,0,1.3,width,(walk+road)/2,0,.34,side*(walk-road));
+    slab(kit[1],end+side*(walkSize-ramp)/2,0,walkSize-ramp,width,walk,0,.34);
+    slab(kit[1],end+side*(walkSize-ramp/2),0,ramp,width,(walk+road)/2,0,.34,side*(road-walk));
+    if(phase>=3)for(let i=-2;i<=2;i++)slab(cream,end-side*2.35,i*width*.19,1.45,width*.09,road+.017);
+   }
+   const turn=entry?stop+entry*8:null;
+   if(entry){
+    // A 16 m hammerhead uses the full clear strip for a three-point turn.
+    // Keep the entire civic footprint available, including before unlock.
+    const extra=gap-w-.15;
+    for(const side of [-1,1])slab(surface,turn,side*(w+extra/2),16,extra,road,0,.33);
+    stats.turn={x:turn,z,width:16,depth:2*(gap-.15)};
+    if(zone){
+     const emergency=['fire','clinic','police'].includes(zone.kind);
+     const loading=['recycling','power','water','bus'].includes(zone.kind);
+     const paint=emergency?0xe86542:loading?0xffc248:cream;
+     for(const side of [-1,1])slab(paint,turn,side*(gap-.42),15,.18,road+.012);
+     if(emergency||loading){
+      for(let i=-3;i<=3;i++)slab(paint,stop+entry*1.35,i*1.4,1.8,.19,road+.012,.54);
+     }else{
+      for(let i=-4;i<=4;i++)slab(cream,stop+entry*1.9,i*1.12,2.3,.41,road+.012);
+     }
+    }
+   }
+   const start=entry===1?lo+16:lo,finish=entry===-1?hi-16:hi;
+   const center=(start+finish)/2,len=finish-start;
+   if(phase<3){
+    for(const side of [-1,1]){
+     slab(phase===1?0x99724e:0x918d85,center,side*.82,len-4,.39,road+.01);
+     for(let i=0;i<10;i++){
+      const seed=rnd(block*99+i+side*17);
+      slab(phase===1?0xcb9e70:0xc2bdb2,start+6+i*(len-12)/10,side*(.2+seed*1.45),
+       .4+seed*1.3,.13,road+.019,seed*.45);
+     }
+    }
+   }else if(entry){
+    for(let x=start+5;x<finish-3;x+=7)slab(cream,x,0,2.7,.1,road+.015);
+   }else{
+    for(const dx of [-60,-20,20,60]){
+     slab(cream,center+dx,0,3,.18,road+.015);
+     for(const sign of [-1,1])slab(cream,center+dx+1,sign*.36,1.45,.18,road+.015,sign*.57);
+    }
+   }
+   for(const side of [-1,1]){
+    frame(0,0,z);
+    const edge=(gap+w)*.5;
+    const access=temp&&side===(temp.lz?1:-1)?temp.x:null;
+    slab(phase>=3?kit[1]:groundTone,center,side*edge,len,gap-w,road-.035,0,.32);
+    if(phase>=3){
+     const pieces=access===null?[[start,finish]]:[[start,access-2.6],[access+2.6,finish]];
+     for(const [a,b] of pieces)slab(kit[1],(a+b)/2,side*(gap-.73),b-a,1.46,kerb,0,.13);
+     if(access!==null)slab(0x777775,access,side*edge,5.2,gap-w,road,0,.16);
+    }
+   }
+   // The light and planting grid remains stable across upgrades. The
+   // temporary driveway is reserved before placing cars or street trees.
+   for(let i=0;i<LOT_COLS;i++){
+    const x=cx+(i-3.5)*LOT_X;
+    if(x<start+6||x>finish-6)continue;
+    const side=(i+block)%2?1:-1;
+    const sideOfBay=-side,d=z+sideOfBay*(w+1.32);
+    const open=t=>!temp||temp.lx!==i||(temp.lz?1:-1)!==t;
+    if(phase===1){
+     for(const row of [-1,1])if(site.occupied.has(i+(row>0?LOT_COLS:0)))lamp(x,z+row*(w+1.34),road-.035);
+     continue;
+    }
+    if(open(side)){
+     if(phase>=3&&i%2===0)tree(x,z+side*(w+1.3),road-.035,1.16);
+     if(phase===2?i%3===0:i%2===1){
+      const offset=phase>=3?3:0;
+      lamp(x+offset,z+side*(w+1.34),road-.035);
+     }
+    }
+    if(!through||!open(sideOfBay)||(phase===2&&i%4!==1)||(phase===3&&i%2!==1))continue;
+    frame(x,road,d);slab(phase===2?0x928779:0x797977,0,0,7.4,2.58,0,0,.09);
+    if(phase>=3)for(const edge of [-3.6,3.6])slab(cream,edge,0,.095,2.44,.012);
+    stats.bays++;
+    if((i+block)%3===0)compactCar(x,d,Math.PI/2,[0x5278a4,0xbe5041,0xe4d3ad,0x457764][i%4]);
+   }
+  }
+  // Temporary lots are generated from the complement of the real
+  // allocation. A purchase atomically replaces the whole temporary use.
+  for(const p of vacant){
+   const seed=rnd(block*43+p.slot*79),sign=p.lz?1:-1;
+   const garden=phase>=3&&p.use==='shop';
+   const length=p.bottom-p.top-.1;
+   frame(p.x,0,p.z);
+   if(garden)slab(seed>.5?grass:groundTone,0,0,p.right-p.left-.1,length,.07,0,.2);
+   if(p===temp){
+    const base=z+sign*gap;
+    frame(p.x,0,base);
+    slab(0x777775,0,sign*6.7,16,13.4,road,0,.29);
+    for(const s of [-1,1]){
+     for(let i=0;i<=2;i++)slab(cream,s*5.2,sign*(1+i*2.8),5.2,.1,road+.012);
+     stats.bays+=2;
+    }
+    compactCar(p.x-5.2,base+sign*2.4,Math.PI/2,0x427284);
+    frame(p.x,.07,p.z);
+    box(kit[3],0,.31,0,13,.62,.94);
+    box(leaf,0,.86,0,13.2,.6,1.03);
+    tree(p.x+2,p.z+sign*8,.07,1.65);
+    stats.temporary++;
+   }else if(garden){
+    frame(p.x,.07,p.z);
+    const style=(block+p.slot+Math.floor(seed*5))%3;
+    const axis=style===0?0:style===1?2.45:-2.45;
+    slab(kit[1],axis,0,2.52,length,.028);
+    if(!style)shape(round,kit[1],0,.024,0,8.2,.045,8.2);
+    else slab(kit[1],0,0,10,3.2,.043);
+    for(const k of [-1,1]){
+     const lateral=style===0?k*5.45:-axis*1.95;
+     tree(p.x+lateral,p.z+k*(7.6+seed*3),.07,1.44+seed*.44);
+     box(leaf,style===0?-lateral:axis*2.7,.45,k*11,4.1,.9,1.36);
+    }
+    const seat=style===0?4.95:-axis*1.84;
+    for(const dx of [-.8,.8])box(iron,seat+dx,.25,-2.36,.1,.5,.56);
+    box(wood,seat,.51,-2.36,2.28,.1,.56);box(wood,seat,.79,-2.61,2.28,.5,.1);
+    for(const u of [seat-.6,seat+.6]){
+     for(const k of [-.5,.5])box(iron,u,.45,2.9+k,.075,.9,.075);
+     box(iron,u,.9,2.9,.075,.075,1.07);
+    }
+   }else{
+    // Use the native terrain between plants. Keep every cluster inside
+    // its future parcel so that a new arrival changes only its own lot.
+    const floor=REGIONAL_GROUND_Y;
+    frame(p.x,floor,p.z);
+    const count=dry?3:4+Math.floor(seed*3);
+    for(let i=0;i<count;i++){
+     const v=rnd(block*383+p.slot*7+i*19),r=rnd(733+block*17+p.slot*29+i*47);
+     const x=(v-.5)*12,d=((i+.3+r*.4)/count-.5)*28;
+     if(i%2===0){
+      shape(crown,dry?0x94884c:kit[5],x,.52,d,2.4+v,1.6,2.1);
+      shape(crown,dry?0x998253:0x668d37,x+1.2,.35,d+.46,1.45,1.04,1.75);
+     }else if(!dry||v>.64)tree(p.x+x,p.z+d,floor,1.16+.82*r);
+    }
+    if(phase>=2&&seed>.35){
+     for(const dx of [-6,-2,2,6])box(wood,dx,.58,sign*14.9,.15,1.16,.15);
+     for(const y of [.35,.85])box(wood,0,y,sign*14.9,12,.13,.09);
+    }
+   }
+  }
   function furniture(x,d,parasol){
    shape(round,iron,x,.39,d,.13,.78,.13);
    shape(round,0xf0cd91,x,.8,d,1.42,.09,1.42);
@@ -6265,7 +6462,7 @@ function drawServicePlan(plan,kit){
    stats.courts.push({kind,depth});
    const hasParking=parking(s);
    const terrace=[0,2,7,14].includes(kind);
-   if(through){
+   if(commercial){
     local(.151);
     for(const sign of [-1,1]){
      hedge(sign*7.75,-2.14,3.25,1.18);
@@ -6297,7 +6494,7 @@ function drawServicePlan(plan,kit){
     slab(0xc9ae8e,side*((s.right-s.x)+margin/2),(s.bottom-s.top)/2,
      margin,s.bottom-s.top,.135,0,.32);
    }
-   if(depth<2)continue;
+   if(depth<2||phase===1)continue;
    if(hasParking){
     // A six-metre manoeuvring aisle, two facing rows, separate unloading bay.
     const count=Math.min(6,Math.floor((length-5.3)/2.75)),pitch=2.75;
@@ -6410,7 +6607,7 @@ function drawServicePlan(plan,kit){
   }
   stats.trees=trees.length;stats.lamps=lamps.length;
   for(const t of trees){
-   matrix.makeScale(.62,.85,.62).setPosition(t.x,Math.abs(t.z-z)<gap?(Math.abs(t.z-z)<3.5?kerb:.151):.08,t.z);
+   matrix.makeScale(.62*t.scale,.85*t.scale,.62*t.scale).setPosition(t.x,t.base??(Math.abs(t.z-z)<gap?(Math.abs(t.z-z)<3.5?kerb:.151):.08),t.z);
    rgb.setRGB(.72+.31*t.seed,.82+.22*t.seed,.69+.13*t.seed);
    put(canopy,false);
   }
@@ -6419,7 +6616,7 @@ function drawServicePlan(plan,kit){
 }
 
 function drawRoadNetwork(selected){
-  const service=servicePlan(currentCity,shopPurchases);
+  const service=servicePlan(currentCity,shopPurchases,selected,publicZones());
   const kit=streetKits[WorldArchitecture.forCity(currentCity).id];
   const surfaceBatches=new Map();
   function roadBox(w,h,d,x,y,z,color){
@@ -6459,9 +6656,9 @@ function drawRoadNetwork(selected){
       if(!service?.entrance(x,mid,side))
         roadBox(walkWidth,walkDepth,len,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,mid,sidewalk);
       if(service?.entrance(x,mid,side)){
-        const run=(len-3.5)/2;
+        const width=service.entrance(x,mid,side),run=(len-width)/2;
         for(const sign of [-1,1]){
-          const center=mid+sign*(1.75+run/2);
+          const center=mid+sign*(width+run)/2;
           roadBox(walkWidth,walkDepth,run,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,center,sidewalk);
           roadBox(.22,.103,run,cx,.192,center,curbFace);
           roadBox(.24,.023,run,cx,.252,center,curbTop);
@@ -8914,6 +9111,18 @@ function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sy
   target={x:square.x,y:0,z:square.z};
   azimuth=.68;elevation=.64;distance=340;
   const laneQuery=new URLSearchParams(location.search);
+  if(laneQuery.get('vista')==='isolato'){
+   const sites=servicePlan(currentCity,shopPurchases,homes,publicZones()).sites;
+   const request=laneQuery.get('fase');
+   const site=sites.find(s=>request==='opera'?!s.through&&s.zone:s.phase===Number(request)&&s.through&&!s.shops.length)
+    ||sites.find(s=>s.phase===Number(request)&&s.through)||sites.find(s=>s.through&&!s.shops.length)||sites[0];
+   if(site){
+    const portrait=innerWidth<innerHeight;
+    target={x:(site.left+site.right)/2,y:0,z:site.z};
+    distance=portrait?Math.max(216,141*innerHeight/innerWidth):174;
+    azimuth=portrait?1.38:.15;elevation=1.19;
+   }
+  }
   if(laneQuery.get('vista')==='alimentari'){
    const selected=shopPurchases.find(s=>String(s.id)===laneQuery.get('negozio'));
    const lane=serviceSite(currentCity,shopPurchases,selected);
