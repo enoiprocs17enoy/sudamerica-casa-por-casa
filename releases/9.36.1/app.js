@@ -1124,7 +1124,7 @@ const PUBLIC_STEPS=[
  {
   "at": 4600,
   "kind": "rescue",
-  "name": "Eliporto di soccorso",
+  "name": "Centro di soccorso",
   "phase": "Grande città",
   "whole": true
  },
@@ -1163,6 +1163,7 @@ function updateLocalWorks(){
   field.name=(sports[lang]||sports.it)[discipline];
  }
  sport.name=({en:'Local sport',es:'Deporte local',fr:'Sport local',de:'Lokaler Sport',pt:'Esporte local',ar:'رياضة محلية',zh:'当地运动',ja:'地域のスポーツ',id:'Olahraga lokal'})[lang]||'Sport locale';
+ PUBLIC_STEPS.find(s=>s.kind==='rescue').name=({en:'Rescue centre',es:'Centro de rescate',fr:'Centre de secours',de:'Rettungszentrum',pt:'Centro de resgate',ar:'مركز الإنقاذ',zh:'救援中心',ja:'救助センター',id:'Pusat penyelamatan'})[lang]||'Centro di soccorso';
  PUBLIC_STEPS.find(s=>s.kind==='fair').name=({en:'Fairgrounds',es:'Recinto ferial',fr:'Parc des expositions',de:'Messegelände',pt:'Parque de exposições',ar:'أرض المعارض',zh:'展览中心',ja:'展示場',id:'Area pameran'})[lang]||'Fiera';
 }
 updateLocalWorks();

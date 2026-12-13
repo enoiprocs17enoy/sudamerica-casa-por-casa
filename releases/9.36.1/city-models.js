@@ -1,6 +1,7 @@
 /* Indexed, reusable models. No editor or data for other countries is loaded. */
 (() => {
  'use strict';
+ const revisions={"indian":"fcec2a64c8809c4b","northamerican":"6d840f55e1364f5d","mexican":"e94ea06d9bd82904","french":"d4474afcef220720","korean":"3a8c540c1837d1fb","gulf":"94862675e3c23fc9","central":"c70cd2648c398f45","southeastasian":"1c66fa321592561b","eastern":"f5669fa7e6311093","nordic":"5f9cecf512f1cc7c","african":"c78b609646dc91e3","southernafrican":"87489c8adbd1304f","oceanic":"1a73cd838a5a2738"};
  let current,request;
  function decode(bytes){
   const length=new DataView(bytes).getUint32(0,true);
@@ -32,8 +33,8 @@
    try{
     const root='releases/9.36.1/models/'+id;
     const [response,art]=await Promise.all([
-     fetch(root+'.bin.gz?v=profili-20261213-6'),
-     ['maghreb','argentina'].includes(id)?null:fetch(root+'.courts.json?v=profili-20261213-8')
+     fetch(root+'.bin.gz?v='+(revisions[id]||'profili-20261213-6')),
+     ['maghreb','argentina'].includes(id)?null:fetch(root+'.courts.json?v=profili-20261213-9')
     ]);
     if(!response.ok||art&&!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
     const bytes=await response.arrayBuffer();
