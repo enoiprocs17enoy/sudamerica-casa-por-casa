@@ -2189,6 +2189,15 @@ function* buildRegionalStages(houses){
  }
  markRegion('Strade esterne');
  yield;
+ function clearWoodland(x,z){
+   if(window.WorldRoads?.nearSettlement(x,z,roadPlan,40))return false;
+   let developedHere=false;
+   for(let c=Math.round((x-28)/BLOCK_X);c<=Math.round((x+28)/BLOCK_X);c++)
+    for(let r=Math.round((z-28)/BLOCK_Z);r<=Math.round((z+28)/BLOCK_Z);r++)
+     if(cleared.has(c+':'+r))developedHere=true;
+   if(developedHere||(region?region.landDistance(x,z)<35:coast&&x*east+z*south>shore-35)||roadPlan&&window.WorldRoads.distanceToRoad(x,z,roadPlan)<18)return false;
+   return true;
+ }
  const candidates=[],spacing=48,horizon=6500;
  for(let col=Math.floor(-horizon/spacing);col<=Math.ceil(horizon/spacing);col++){
   for(let row=Math.floor(-horizon/spacing);row<=Math.ceil(horizon/spacing);row++){
@@ -2196,12 +2205,7 @@ function* buildRegionalStages(houses){
    const x=(col+rnd(i+city.lng))*spacing,z=(row+rnd(i+city.lat+37))*spacing;
    const radial=Math.hypot(x,z),nearKeep=1-Math.max(0,Math.min(1,(radial-4700)/1900));
    if(radial>6500||rnd(i+1927)>nearKeep)continue;
-   if(window.WorldRoads?.nearSettlement(x,z,roadPlan,40))continue;
-   let developedHere=false;
-   for(let c=Math.round((x-28)/BLOCK_X);c<=Math.round((x+28)/BLOCK_X);c++)
-    for(let r=Math.round((z-28)/BLOCK_Z);r<=Math.round((z+28)/BLOCK_Z);r++)
-     if(cleared.has(c+':'+r))developedHere=true;
-   if(developedHere||(region?region.landDistance(x,z)<35:coast&&x*east+z*south>shore-35)||roadPlan&&window.WorldRoads.distanceToRoad(x,z,roadPlan)<18)continue;
+   if(!clearWoodland(x,z))continue;
    const gap=Math.hypot(Math.max(minX-x,0,x-maxX),Math.max(minZ-z,0,z-maxZ));
    const transition=Math.max(0,Math.min(1,gap/1500));
    const density=.16+.73*transition*transition*(3-2*transition);
@@ -2211,54 +2215,10 @@ function* buildRegionalStages(houses){
    if(rnd(i*79)>density*grove*vegetation)continue;
    const ground=terrainHeight(x,z);
    if(rnd(i+731)>1-Math.max(0,Math.min(1,(ground-650)/600)))continue;
-   candidates.push({x,z,i,aridity,y:Math.max(0,ground-.15),detailed:gap<220});
+   candidates.push({x,z,i,aridity,coldness,y:ground,detailed:gap<220});
   }
  }
- group.userData.nearForestTrees=candidates.length;
- const canopyMaterial=new THREE.MeshStandardMaterial({roughness:1});
- const barkMaterial=new THREE.MeshStandardMaterial({color:0x645039,roughness:1});
- const romanWoodland=romanDistrictActive();
- const tiles=new Map();
- for(const tree of candidates){
-  const key=romanWoodland?Math.floor(tree.x/768)+':'+Math.floor(tree.z/768):'whole';
-  if(!tiles.has(key))tiles.set(key,[]);
-  tiles.get(key).push(tree);
- }
- const crownGeometry=[new THREE.IcosahedronGeometry(1,1),new THREE.IcosahedronGeometry(1,0)];
- const trunkGeometry=new THREE.CylinderGeometry(.35,.62,1,6);
- const dummy=new THREE.Object3D(),color=new THREE.Color();
- for(const trees of tiles.values()){
-  const nearCount=trees.filter(tree=>tree.detailed).length;
-  const canopies=[nearCount,trees.length-nearCount].map((count,index)=>
-   new THREE.InstancedMesh(crownGeometry[index],canopyMaterial,count));
-  const trunks=new THREE.InstancedMesh(trunkGeometry,barkMaterial,trees.length);
-  const indices=[0,0];
-  trees.forEach(({x,z,i,y,detailed,aridity},index)=>{
-   const baseSize=rnd(i*21)<.72?3+rnd(i*21+9)*5:8+rnd(i*21+9)*5;
-   const size=baseSize*(1-aridity*.78);
-   const trunkHeight=size*.71;
-   dummy.position.set(x,y+trunkHeight*.5,z);
-   dummy.rotation.set(0,0,0);
-   dummy.scale.set(size*.20,trunkHeight,size*.20);
-   dummy.updateMatrix();trunks.setMatrixAt(index,dummy.matrix);
-   const tall=rnd(i*63)>.65,detail=detailed?0:1,canopy=canopies[detail],slot=indices[detail]++;
-   const umbrella=romanWoodland&&detailed&&rnd(i+411)>.5;
-   dummy.position.set(x,y+trunkHeight+size*(umbrella?.27:.39),z);
-   dummy.rotation.y=rnd(i*87)*Math.PI;
-   dummy.scale.set(size*(umbrella?1.09:tall?.52:.88),size*(umbrella?.43:tall?1.20:.72),size*(umbrella?1.02:tall?.52:.83));
-   dummy.updateMatrix();canopy.setMatrixAt(slot,dummy.matrix);
-   canopy.setColorAt(slot,color.setHSL(.22+rnd(i*31)*.10,.30+rnd(i*47)*.27,.21+rnd(i*12)*.16));
-  });
-  for(const mesh of [trunks,...canopies]){
-   if(!mesh.count)continue;
-   mesh.userData.regionalForest=true;
-   mesh.computeBoundingSphere();
-   mesh.castShadow=true;mesh.receiveShadow=true;
-   group.add(mesh);
-  }
-  yield;
- }
-
+ yield* WorldForest.buildLocal({group,city,region,trees:candidates,height:terrainHeight,clear:clearWoodland,randomAt:rnd,floor:REGIONAL_GROUND_Y});
  markRegion('Alberi vicini');
  yield;
  if(region&&window.WorldForest){const options={group,region,plan:roadPlan,height:terrainHeight,city,bounds:{minX,maxX,minZ,maxZ}};if(WorldForest.buildSteps)yield* WorldForest.buildSteps(options);else WorldForest.build(options);}

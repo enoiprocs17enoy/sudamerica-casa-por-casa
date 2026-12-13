@@ -102,6 +102,12 @@ const texture=new THREE.DataTexture(bytes,N,N,THREE.RGBAFormat);texture.minFilte
 let reachable=null,edgeReached=false;function flood(){if(reachable)return;reachable=new Uint8Array(N*N);if(!water){reachable.fill(1);edgeReached=true;return;}const queue=new Int32Array(N*N);let first=0,last=0;const sx=Math.max(0,Math.min(N-1,Math.floor(((bounds.minX+bounds.maxX)/2+EXTENT)/STEP))),sz=Math.max(0,Math.min(N-1,Math.floor(((bounds.minZ+bounds.maxZ)/2+EXTENT)/STEP))),start=sz*N+sx;queue[last++]=start;reachable[start]=1;while(first<last){const id=queue[first++],x=id%N,z=Math.floor(id/N);if(x===0||z===0||x===N-1||z===N-1)edgeReached=true;for(let direction=0;direction<4;direction++){const next=id+(direction===0?-1:direction===1?1:direction===2?-N:N);if(next<0||next>=N*N||Math.abs(next%N-x)>1||reachable[next]||signed[next]<45)continue;reachable[next]=1;queue[last++]=next;}}}
 function goal(start,end){flood();const dx=end.x-start.x,dz=end.z-start.z,len=Math.hypot(dx,dz)||1;let best=null,score=-Infinity;for(let z=2;z<N-2;z+=4)for(let x=2;x<N-2;x+=4){const id=z*N+x;if(!reachable[id]||signed[id]<130)continue;const px=-EXTENT+(x+.5)*STEP,pz=-EXTENT+(z+.5)*STEP,d=Math.hypot(px-start.x,pz-start.z);if(d<500||d>44000)continue;const along=((px-start.x)*dx+(pz-start.z)*dz)/len,side=Math.abs((px-start.x)*dz-(pz-start.z)*dx)/len,s=along-side*.28+d*.12;if(s>score){score=s;best={x:px,z:pz};}}return best||start;}
 function islandTargets(){flood();if(edgeReached)return null;const result=[];for(let k=0;k<8;k++){const a=k*Math.PI/4,start={x:(bounds.minX+bounds.maxX)/2,z:(bounds.minZ+bounds.maxZ)/2};result.push(goal(start,{x:start.x+Math.sin(a)*44000,z:start.z+Math.cos(a)*44000}));}return result;}
+function biomeAt(x,z){
+ if(nearRegion&&Math.max(Math.abs(x),Math.abs(z))<DETAIL_START)return nearRegion.biomeAt(x,z);
+ const n=biome.size||1;
+ const cell=v=>Math.max(0,Math.min(n-1,Math.floor((v+EXTENT)*n/(2*EXTENT))));
+ return biome.classes?.[cell(z)*n+cell(x)]||0;
+}
 function biomeValue(field,x,z){
  const blend=nearRegion?detailBlend(x,z):1;
  if(blend===0)return nearRegion.sampleBiome(field,x,z);
@@ -111,7 +117,7 @@ function biomeValue(field,x,z){
  return blend===1?value:nearRegion.sampleBiome(field,x,z)*(1-blend)+value*blend;
 }
 if(detail&&EXTENT>DETAIL_EXTENT)nearRegion=buildRegion(city,bounds,DETAIL_EXTENT,false);
-return {city,bounds,texture,biomeTexture,nearBiomeTexture:nearRegion?.biomeTexture,nearTexture:nearRegion?.texture,nearExtent:nearRegion?.extent,biome,sampleBiome:biomeValue,vegetation:(x,z)=>biomeValue('vegetation',x,z),aridity:(x,z)=>biomeValue('arid',x,z),coldness:(x,z)=>biomeValue('cold',x,z),signed,land,extent:EXTENT,size:N,step:STEP,landDistance:distance,goal,islandTargets,hasWater:water>0||!!nearRegion?.hasWater,
+return {city,bounds,texture,biomeTexture,nearBiomeTexture:nearRegion?.biomeTexture,nearTexture:nearRegion?.texture,nearExtent:nearRegion?.extent,biome,biomeAt,sampleBiome:biomeValue,vegetation:(x,z)=>biomeValue('vegetation',x,z),aridity:(x,z)=>biomeValue('arid',x,z),coldness:(x,z)=>biomeValue('cold',x,z),signed,land,extent:EXTENT,size:N,step:STEP,landDistance:distance,goal,islandTargets,hasWater:water>0||!!nearRegion?.hasWater,
  dispose(){texture.dispose();biomeTexture.dispose();nearRegion?.dispose();}};
 }
 function clipMaterial(material,region,mode='ground',sand=0xd4bd88){

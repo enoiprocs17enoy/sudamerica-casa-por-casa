@@ -168,5 +168,196 @@ function* buildSteps({group,region,plan,height,city,bounds}){
  return groves;
 }
 
-window.WorldForest={build,buildSteps,updateView};
+// The ecological raster chooses the community. These silhouettes illustrate
+// growth habits, not a botanical inventory or surveyed tree locations.
+function treeFamily(biome,profile,latitude,dry,cold,height,u){
+ if(cold>.68||biome===11)return 'scrub';
+ if(dry>.58)return 'scrub';
+ if(height>810)return 'fir';
+ if(biome===6||biome===5||biome===3)return u<.8?'fir':'broad';
+ if(biome===10)return u<.66?'scrub':'fir';
+ if(biome===12){
+  if(profile==='italy'||profile==='mediterranean'||profile==='iberian')
+   return u<.46?'stonePine':u<.68?'cypress':'olive';
+  if(profile==='maghreb')return u<.68?'olive':u<.87?'stonePine':'cypress';
+  return u<.5?'olive':'broad';
+ }
+ if(biome===7||biome===13)return u<.32?'scrub':'acacia';
+ if(biome===8||biome===9)return u<.6?'broad':'scrub';
+ if(biome===1||biome===14||biome===2)return biome===2&&u<.54?'acacia':'tropical';
+ if(Math.abs(latitude)>54)return u<.74?'fir':'broad';
+ if(biome===4){
+  if(profile==='japanese'||profile==='korean'||profile==='chinese')
+   return u<.36?'cedar':u<.55?'fir':'broad';
+  return u<.14?'fir':'broad';
+ }
+ return Math.abs(latitude)<23?'tropical':'broad';
+}
+
+// Height of the crown centre, horizontal radius, vertical radius and foliage.
+const habits={
+ broad:[.70,.41,.35,0x67963c],tropical:[.73,.46,.34,0x409749],
+ olive:[.58,.44,.31,0x91a556],acacia:[.73,.58,.21,0x95a53e],
+ stonePine:[.78,.53,.23,0x639039],cypress:[.57,.14,.49,0x497737],
+ fir:[.58,.29,.49,0x387052],cedar:[.64,.42,.39,0x497e43],
+ scrub:[.41,.51,.32,0x989856]
+};
+function treeGeometry(family,near){
+ const T=THREE,[cy,rx,ry,leaf]=habits[family];
+ const positions=[],colors=[],normals=[],tint=new T.Color(),up=new T.Vector3(0,1,0);
+ const rot=new T.Quaternion(),point=new T.Vector3(),normal=new T.Vector3();
+ const needle=family==='fir'||family==='cedar';
+ const bark=family==='olive'?0x75634d:0x735239;
+ function piece(g,x,y,z,sx,sy,sz,col,amount,rotation){
+  const pos=g.attributes.position,n=g.attributes.normal;
+  tint.setHex(col);
+  for(let i=0;i<pos.count;i++){
+   point.fromBufferAttribute(pos,i);
+   const light=amount*(.87+.28*point.y+.05*point.x);
+   point.set(point.x*sx,point.y*sy,point.z*sz);
+   normal.fromBufferAttribute(n,i).set(normal.x/sx,normal.y/sy,normal.z/sz).normalize();
+   if(rotation){point.applyQuaternion(rotation);normal.applyQuaternion(rotation)}
+   positions.push(point.x+x,point.y+y,point.z+z);
+   normals.push(normal.x,normal.y,normal.z);
+   colors.push(tint.r*light,tint.g*light,tint.b*light);
+  }
+  g.dispose();
+ }
+ function limb(x,y,z,xx,yy,zz,r,segments){
+  const direction=new T.Vector3(xx-x,yy-y,zz-z),length=direction.length();
+  rot.setFromUnitVectors(up,direction.normalize());
+  piece(new T.CylinderGeometry(.52,1,1,segments,1,true).toNonIndexed(),(x+xx)/2,(y+yy)/2,(z+zz)/2,r,length,r,bark,1,rot);
+ }
+ // Bury the base and terminate inside the crown, including on the low mesh.
+ limb(0,-.085,0,0,cy,0,near?.038:.043,near?7:4);
+ if(!near){
+  if(needle){
+   piece(new T.ConeGeometry(1,2,6).toNonIndexed(),0,cy,0,rx,ry,rx,leaf,1);
+  }else piece(new T.IcosahedronGeometry(1,0),0,cy,0,rx,ry,rx*.97,leaf,1);
+ }else if(needle){
+  for(let j=0;j<4;j++){
+   const radius=rx*(1-j*.17),bottom=cy+ry*(-1+.39*j);
+   const top=cy+ry*(j===3?1:.13+.29*j);
+   piece(new T.CylinderGeometry(j===3?0:.19,1,1,9).toNonIndexed(),0,(bottom+top)/2,0,radius,top-bottom,radius,leaf,.8+.115*j);
+  }
+ }else{
+  const narrow=family==='cypress';
+  piece(new T.IcosahedronGeometry(1,1),0,cy,0,rx*.83,ry,rx*.79,leaf,.97);
+  const lobes=narrow?6:9;
+  for(let j=0;j<lobes;j++){
+   const angle=j*2.39996,scale=.42+.14*random(j+161);
+   const x=rx*.63*Math.cos(angle),z=rx*.63*Math.sin(angle);
+   const y=cy+ry*(narrow?-.48+.92*j/5:(j%2?.28:-.24)+random(j+41)*.19);
+   if(j<4&&!narrow)limb(0,Math.max(.15,cy-ry*1.52),0,x,y,z,.024,4);
+   piece(new T.IcosahedronGeometry(1,j>=6?0:1),x,y,z,rx*scale,ry*(narrow?.41:.62),rx*scale,leaf,.87+.28*random(j+127));
+  }
+  if(!narrow)for(let j=0;j<7;j++){
+   const angle=j*2.39996+.8,offset=.36+random(j+231)*.31;
+   piece(new T.IcosahedronGeometry(1,0),rx*offset*Math.cos(angle),cy+ry*(.68+random(j+61)*.19),rx*offset*Math.sin(angle),
+    rx*.34,ry*.41,rx*.34,leaf,1.05+random(j+811)*.14);
+  }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+ geo.computeBoundingSphere();
+ return geo;
+}
+
+// Ground contact on the level terrain only. Relief receives the sun shadow.
+function treeContacts(group,feet,floor){
+ if(!feet.length)return;
+ const n=32,pixels=new Uint8Array(n*n*4);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const r=Math.hypot((x+.5)/n-.5,(y+.5)/n-.5)*2;
+  const k=(y*n+x)*4;
+  pixels[k]=39;pixels[k+1]=52;pixels[k+2]=21;
+  pixels[k+3]=Math.round(140*Math.exp(-15*r*r)+78*Math.max(0,1-r)**2);
+ }
+ const map=new THREE.DataTexture(pixels,n,n);
+ map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,
+  polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
+ const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),mat,feet.length);
+ const m=new THREE.Matrix4();
+ feet.forEach(({x,z,d},i)=>mesh.setMatrixAt(i,m.makeScale(d,1,d).setPosition(x,floor+.008,z)));
+ mesh.userData={regionalForest:true,treeContact:true};mesh.raycast=()=>{};
+ mesh.computeBoundingSphere();group.add(mesh);
+}
+
+function* buildLocal({group,city,region,trees,height,clear,randomAt,floor=-.12}){
+ const profile=window.WorldArchitecture.forCity(city).id;
+ const families={},feet=[],sets=new Map(),placed=new Map();
+ const data=group.userData;
+ const key=(x,z)=>Math.floor(x/16)*10000+Math.floor(z/16);
+ function remember(x,z){
+  const cell=key(x,z);
+  if(!placed.has(cell))placed.set(cell,[]);
+  placed.get(cell).push({x,z});
+ }
+ function separated(x,z){
+  const cell=key(x,z);
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+   const points=placed.get(cell+10000*dx+dz);
+   if(points)for(const p of points)if((p.x-x)**2+(p.z-z)**2<32)return false;
+  }
+  return true;
+ }
+ function add(x,z,y,i,aridity,coldness,near,factor){
+  const code=region?.biomeAt?.(x,z)||0;
+  const family=treeFamily(code,profile,city.lat,aridity,coldness,y,randomAt(i+411));
+  const size=(randomAt(i*21)<.72?3+randomAt(i*21+9)*5:8+randomAt(i*21+9)*5)*factor;
+  const scale=size*(family==='scrub'?.31:family==='olive'?.74:1)*(1-aridity*.5);
+  const id=family+(near?'-near':'-far');
+  if(!sets.has(id))sets.set(id,{family,near,list:[]});
+  sets.get(id).list.push({x,z,y,i,scale});
+  families[family]=(families[family]||0)+1;
+ }
+ for(const t of trees)if(t.detailed)remember(t.x,t.z);
+ let extra=0;
+ for(let j=0;j<trees.length;j++){
+  if(j&&j%4096===0)yield;
+  const {x,z,i,y,aridity,coldness,detailed}=trees[j];
+  add(x,z,y,i,aridity,coldness,detailed,1);
+  if(!detailed||aridity>.55||coldness>.65)continue;
+  const cover=region?.vegetation?.(x,z)??.6;
+  for(let n=0;n<5;n++){
+   const seed=i+491*(n+1);
+   if(randomAt(seed+17)>cover*.96)continue;
+   const angle=randomAt(seed+135)*Math.PI*2,r=7+randomAt(seed+120)*9;
+   const xx=x+r*Math.cos(angle),zz=z+r*Math.sin(angle);
+   if(!separated(xx,zz)||!clear(xx,zz))continue;
+   const yy=height(xx,zz);
+   if(Math.abs(yy-y)>2||yy>720)continue;
+   if(region&&region.vegetation(xx,zz)<.12)continue;
+   add(xx,zz,yy,seed,region?.aridity(xx,zz)||0,region?.coldness(xx,zz)||0,true,.56+randomAt(seed+111)*.30);
+   remember(xx,zz);extra++;
+  }
+ }
+ const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+ const dummy=new THREE.Object3D(),color=new THREE.Color();
+ for(const {family,near,list} of sets.values()){
+  const mesh=new THREE.InstancedMesh(treeGeometry(family,near),mat,list.length);
+  for(let j=0;j<list.length;j++){
+   if(j&&j%4096===0)yield;
+   const {x,z,y,i,scale}=list[j];
+   if(near&&y===0&&height(x+3,z)===0&&height(x-3,z)===0&&height(x,z+3)===0&&height(x,z-3)===0){
+    feet.push({x,z,d:Math.max(.6,scale*Math.max(.31,habits[family][1])*1.42)});
+   }
+   dummy.position.set(x,y===0?floor:y,z);dummy.rotation.y=randomAt(i*87)*Math.PI*2;
+   dummy.scale.set(scale,scale*(.93+.14*randomAt(i+204)),scale*(.91+.18*randomAt(i+953)));
+   dummy.updateMatrix();mesh.setMatrixAt(j,dummy.matrix);
+   const light=.78+randomAt(i+107)*.38;
+   mesh.setColorAt(j,color.setRGB(light*(.85+.30*randomAt(i+22)),light,light*(.82+.31*randomAt(i+35))));
+  }
+  mesh.userData={regionalForest:true,canopyFamily:family,near};
+  mesh.computeBoundingSphere();mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+ }
+ treeContacts(group,feet,floor);
+ data.canopyFamilies=families;data.nearForestTrees=trees.length+extra;data.companionTrees=extra;
+}
+
+window.WorldForest={build,buildSteps,updateView,buildLocal};
 })();
