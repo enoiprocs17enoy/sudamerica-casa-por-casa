@@ -64,6 +64,61 @@ function detailBlend(x,z){
  return amount*amount*(3-2*amount);
 }
 function textureDistance(value){return Math.max(-2048,Math.min(2048,value));}
+// The signed raster and its RG encoding are authoritative. Store a bounded
+// sub-cell visual correction in the spare B byte. No changes to routing,
+// masks, island tests, dry parcels or sampling from JavaScript.
+function coastByte(d,i,step){
+ const centre=d[i];
+ if(Math.abs(centre)>2.6*step||i<2*N||i>=d.length-2*N||i%N<2||i%N>N-3)return 128;
+ let sum=0;
+ for(let r=-2;r<=2;r++){
+  const t=i+r*N;
+  sum+=(r===0?6:Math.abs(r)===1?4:1)*(d[t-2]+4*d[t-1]+6*d[t]+4*d[t+1]+d[t+2]);
+ }
+ const delta=(sum/256-centre)*Math.min(1,2.6-Math.abs(centre)/step);
+ // Stay below the 15-unit road margin even on the coarse outer grid.
+ const limit=Math.min(.435*step,8);
+ return 128+Math.round(Math.max(-limit,Math.min(limit,delta))*4);
+}
+// Regional palette weights, not a local survey of geology or water depth.
+function climateWeights(region){
+ const latitude=Math.abs(region.city?.lat||0);
+ const b=region.biomeAt?.(0,0)||0;
+ const dry=region.aridity?.(0,0)||0;
+ const cool=Math.max(region.coldness?.(0,0)||0,b===6?.82:Math.min(1,Math.max(0,(latitude-44)/21)));
+ const warm=Math.max(dry,Math.min(1,Math.max(0,(36-latitude)/13)))*(1-cool);
+ return new THREE.Vector3(warm,dry,cool);
+}
+// Shared, seamless detail at three scales. One 128² texture including mips,
+// allocated only when the first region is rendered and reused on city changes.
+let landscapeTile;
+function terrainTile(){
+ if(landscapeTile)return landscapeTile;
+ const side=128,bytes=new Uint8Array(side*side*4);
+ function value(x,y,n){
+  let h=Math.imul(x%n+73,73856093)^Math.imul(y%n+19,19349663)^n;
+  h=Math.imul(h^(h>>>16),0x45d9f3b);
+  return ((h^(h>>>16))>>>0)/4294967296;
+ }
+ function noise(x,y,n){
+  const u=x*n/side,v=y*n/side,a=Math.floor(u),b=Math.floor(v),s=u-a,t=v-b;
+  const sx=s*s*(3-2*s),sy=t*t*(3-2*t);
+  return (value(a,b,n)*(1-sx)+value(a+1,b,n)*sx)*(1-sy)
+        +(value(a,b+1,n)*(1-sx)+value(a+1,b+1,n)*sx)*sy;
+ }
+ for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+  const k=4*(y*side+x);
+  bytes[k]=255*(.72*noise(x,y,7)+.28*noise(x,y,17));
+  bytes[k+1]=255*noise(x,y,31);
+  bytes[k+2]=255*value(x,y,side);
+  bytes[k+3]=255;
+ }
+ const t=landscapeTile=new THREE.DataTexture(bytes,side,side,THREE.RGBAFormat);
+ t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+ t.generateMipmaps=true;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.needsUpdate=true;
+ return t;
+}
+
 function buildRegion(city,bounds,extent,detail){
 const EXTENT=extent,STEP=2*EXTENT/N,spaceScale=bounds.spaceScale||1;
 const land=new Uint8Array(N*N),cos=Math.max(.02,Math.cos(city.lat*Math.PI/180));
@@ -84,6 +139,7 @@ for(let i=0;i<signed.length;i++){
  const value=Math.round((.5+textureDistance(signed[i])/4096)*65535);
  bytes[i*4]=value>>8;
  bytes[i*4+1]=value&255;
+ bytes[i*4+2]=water?coastByte(signed,i,STEP):128;
  bytes[i*4+3]=255;
 }
 const biomeTexture=new THREE.DataTexture(biome.tint||new Uint8Array(N*N*4),biome.size||N,biome.size||N,THREE.RGBAFormat);biomeTexture.minFilter=biomeTexture.magFilter=THREE.LinearFilter;biomeTexture.wrapS=biomeTexture.wrapT=THREE.ClampToEdgeWrapping;biomeTexture.generateMipmaps=false;biomeTexture.needsUpdate=true;
@@ -130,6 +186,7 @@ function clipMaterial(material,region,mode='ground',sand=0xd4bd88){
   uniforms.regionExtent.value=region.extent;
   uniforms.regionNearExtent.value=region.nearExtent||region.extent;
   uniforms.regionSand.value.setHex(sand);
+  uniforms.regionClimate.value.copy(climateWeights(region));
  }
  const prior=material.userData.regionOriginalCompile||material.onBeforeCompile;material.userData.regionOriginalCompile=prior;
  material.onBeforeCompile=(shader,renderer)=>{
@@ -145,12 +202,41 @@ function clipMaterial(material,region,mode='ground',sand=0xd4bd88){
  shader.vertexShader='varying vec3 regionPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nregionPosition=(modelMatrix*vec4(position,1.)).xyz;');
  shader.fragmentShader='uniform sampler2D regionLand; uniform sampler2D regionNearLand; uniform sampler2D regionBiome; uniform sampler2D regionNearBiome; uniform float regionExtent; uniform float regionNearExtent; uniform vec3 regionSand; varying vec3 regionPosition;\n'+shader.fragmentShader;
  const altitude=mode==='mountain'?'1.-smoothstep(25.,420.,regionPosition.y)':'1.';
- const code=mode==='water'?'if(regionDistance>0.)discard;':
-  'if(regionDistance<0.)discard; float grain=.95+.05*sin(regionXZ.x*.037+sin(regionXZ.y*.029)); vec4 terrainTint=mix(texture2D(regionNearBiome,regionNearUV),texture2D(regionBiome,regionUV),regionBlend); vec3 linearTint=pow(terrainTint.rgb,vec3(2.2)); float biomeInfluence='+altitude+'; diffuseColor.rgb=mix(diffuseColor.rgb,linearTint*grain,terrainTint.a*biomeInfluence); float shallowEdge=(1.-smoothstep(1.,25.,regionDistance))*biomeInfluence; diffuseColor.rgb=mix(diffuseColor.rgb,regionSand,shallowEdge);';
- const coordinates='vec2 regionXZ=regionPosition.xz; float regionBlend=regionNearExtent<regionExtent?smoothstep('+DETAIL_START+'.0,'+DETAIL_END+'.0,max(abs(regionXZ.x),abs(regionXZ.y))):1.; vec2 regionNearUV=.5+regionXZ/(2.*regionNearExtent); vec2 regionUV=.5+regionXZ/(2.*regionExtent);';
- const coastline='vec2 encodedDistance=mix(texture2D(regionNearLand,regionNearUV).rg,texture2D(regionLand,regionUV).rg,regionBlend); float regionDistance=(dot(encodedDistance,vec2(256.,1.))/257.-.5)*4096.;';
- shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+coordinates+' '+coastline+' '+code);
- };material.customProgramCacheKey=()=> 'complete-biomes-v3-'+mode;material.needsUpdate=true;
+ const code=`vec2 regionXZ=regionPosition.xz;
+float regionBlend=regionNearExtent<regionExtent?smoothstep(${DETAIL_START}.0,${DETAIL_END}.0,max(abs(regionXZ.x),abs(regionXZ.y))):1.;
+vec2 regionNearUV=.5+regionXZ/(2.*regionNearExtent);
+vec2 regionUV=.5+regionXZ/(2.*regionExtent);
+vec3 coastSample=mix(texture2D(regionNearLand,regionNearUV).rgb,texture2D(regionLand,regionUV).rgb,regionBlend);
+float regionDistance=(dot(coastSample.rg,vec2(256.,1.))/257.-.5)*4096.+(coastSample.b*255.-128.)*.25;
+vec3 broad=texture2D(terrainTileMap,regionXZ/1381.).rgb-.5;
+vec3 localGrain=texture2D(terrainTileMap,mat2(.8,.6,-.6,.8)*regionXZ/76.).rgb-.5;
+float warm=regionClimate.x,dry=regionClimate.y,cool=regionClimate.z;
+#ifdef REGIONAL_WATER
+ if(regionDistance>0.)discard;
+#else
+ if(regionDistance<=0.)discard;
+ vec4 terrainTint=mix(texture2D(regionNearBiome,regionNearUV),texture2D(regionBiome,regionUV),regionBlend);
+ vec3 linearTint=pow(terrainTint.rgb,vec3(2.2));
+ float biomeInfluence=${altitude};
+ float dapple=dot(broad,vec3(.39,.18,.08))+dot(localGrain,vec3(.14,.08,.05));
+ vec3 earth=linearTint*(1.+dapple)+vec3(.039,.017,-.014)*broad.r;
+ diffuseColor.rgb=mix(diffuseColor.rgb,earth,terrainTint.a*biomeInfluence);
+ diffuseColor.rgb*=1.+(1.-biomeInfluence)*dapple*.63;
+ float width=(19.+10.*dry-11.*cool)*(1.+broad.r*.66+localGrain.r*.24);
+ float beach=1.-smoothstep(width*.18,width,regionDistance);
+ vec3 bank=mix(regionSand,vec3(.79,.613,.35),dry);
+ bank=mix(bank,vec3(.26,.26,.23),cool);
+ float wet=1.-smoothstep(.2,2.5+localGrain.r*2.4,regionDistance);
+ bank*=1.+dapple*.64+.16*localGrain.b-.34*wet;
+ diffuseColor.rgb=mix(diffuseColor.rgb,bank,beach*biomeInfluence);
+#endif
+`;
+ shader.uniforms.regionClimate={value:climateWeights(region)};
+ shader.uniforms.terrainTileMap={value:terrainTile()};
+ shader.fragmentShader=(mode==='water'?'#define REGIONAL_WATER\n':'')+
+  'uniform vec3 regionClimate; uniform sampler2D terrainTileMap;\n'+
+  shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code);
+ };material.customProgramCacheKey=()=> 'landscape-v4-'+mode;material.needsUpdate=true;
 }
 function heightSampler(terrain,ax,az,edge){const a=terrain.attributes.position,nx=240,nz=112;return(x,z)=>{const u=az*x-ax*z,inland=ax*x+az*z-edge-160;if(Math.abs(u)>50000||inland<0||inland>48000)return 0;const au=Math.abs(u),oldU=au<=9600?u:Math.sign(u)*(9600+(au-9600)/40400*2400),t=inland<=8400?inland/8400*.7:.7+(inland-8400)/39600*.3,px=(oldU/24000+.5)*nx,pz=t*nz,ix=Math.min(nx-1,Math.max(0,Math.floor(px))),iz=Math.min(nz-1,Math.max(0,Math.floor(pz))),fx=px-ix,fz=pz-iz,id=iz*(nx+1)+ix,A=a.getY(id),B=a.getY(id+nx+1),C=a.getY(id+nx+2),D=a.getY(id+1);return Math.max(0,fx+fz<=1?A+fx*(D-A)+fz*(B-A):C+(1-fx)*(B-C)+(1-fz)*(D-C));};}
 window.WorldGeography={makeRegion,clipMaterial,heightSampler};

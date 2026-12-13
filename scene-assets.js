@@ -7,7 +7,7 @@
  const sceneModules=[
   ['world-place-kinds.js','CityPlaceKinds'],
   ['world-biomes.js','WorldBiomes','citta-standard-20261204'],
-  ['world-geography.js','WorldGeography','profili-20261213-13'],
+  ['world-geography.js','WorldGeography','profili-20261213-17'],
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','profili-20261213-13'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],

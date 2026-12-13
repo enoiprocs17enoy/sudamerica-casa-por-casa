@@ -2315,28 +2315,38 @@ function regionalWaterMaterial(clock){
    #include <color_fragment>
    vec2 swellDirection=vec2(.86,.51),crossDirection=vec2(-.33,.94),rippleDirection=vec2(.97,-.24);
    float swellPhase=dot(waveXZ,swellDirection)*.115-waterTime*.89
-     +.92*sin(dot(waveXZ,crossDirection)*.029+waterTime*.17);
+     +3.2*broad.g+1.6*localGrain.r+.92*sin(dot(waveXZ,crossDirection)*.029+waterTime*.17);
    float crossPhase=dot(waveXZ,crossDirection)*.277-waterTime*1.38
-     +.76*sin(dot(waveXZ,swellDirection)*.063-waterTime*.18);
+     +3.8*broad.b+1.3*localGrain.g+.76*sin(dot(waveXZ,swellDirection)*.063-waterTime*.18);
    float ripplePhase=dot(waveXZ,rippleDirection)*1.16-waterTime*2.42+.66*sin(swellPhase);
    float visibleSwell=1.-smoothstep(.54,2.,waterPixel*.115);
    float visibleCross=1.-smoothstep(.54,2.,waterPixel*.277);
    float visibleRipples=1.-smoothstep(.54,2.,waterPixel*1.16);
    float shimmer=sin(swellPhase)*visibleSwell*.028+sin(crossPhase)*visibleCross*.014
      +sin(ripplePhase)*visibleRipples*.006;
-   float waterDepth=max(0.,-regionDistance);
-   vec3 shallowWater=vec3(.125,.445,.50);
-   diffuseColor.rgb=mix(shallowWater,diffuseColor.rgb,smoothstep(0.,135.,waterDepth))*(1.+shimmer);
-   float surfPhase=waterDepth*.225+waterTime*1.10
-     +.49*sin(dot(waveXZ,swellDirection)*.16)+.33*cos(dot(waveXZ,crossDirection)*.08);
-   float surfBand=smoothstep(.83,.99,sin(surfPhase))*(1.-smoothstep(2.,23.,waterDepth));
-   float visibleSurf=1.-smoothstep(.45,2.3,waterPixel*.225);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.90,.93),surfBand*visibleSurf*.25);
+   // Horizontal distance to land gives a tint falloff, not bathymetry.
+   float offshore=max(0.,-regionDistance);
+   vec3 deep=mix(vec3(.015,.149,.27),vec3(.009,.22,.33),warm);
+   vec3 shelf=mix(vec3(.044,.30,.37),vec3(.027,.47,.47),warm);
+   deep=mix(deep,vec3(.016,.09,.16),cool);
+   shelf=mix(shelf,vec3(.052,.185,.21),cool);
+   vec3 edge=mix(vec3(.158,.49,.5),vec3(.246,.658,.558),warm);
+   edge=mix(edge,vec3(.143,.314,.32),cool);
+   float reach=offshore*(1.+.62*broad.r+.31*broad.g);
+   vec3 sea=mix(edge,shelf,smoothstep(0.,37.,reach));
+   sea=mix(sea,deep,smoothstep(12.,256.,reach));
+   float spark=localGrain.g*.044+localGrain.b*.025;
+   sea*=1.+broad.r*.16+broad.g*.073+shimmer+spark;
+   float crest=sin(offshore*.62+waterTime*1.14+localGrain.r*3.3+localGrain.g*.95);
+   float lace=smoothstep(.57,1.02,crest+localGrain.b*.56);
+   float wash=1.-smoothstep(.25,1.54+localGrain.r*1.6,offshore);
+   float surf=lace*(1.-smoothstep(.5,14.,offshore))*(1.-smoothstep(.6,3.,waterPixel));
+   diffuseColor.rgb=mix(sea,vec3(.80,.94,.91),(.5*surf+.58*wash)*(1.-cool*.53));
   `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
-   vec2 chop=swellDirection*cos(swellPhase)*visibleSwell*.027
-     +crossDirection*cos(crossPhase)*visibleCross*.014
+   vec2 chop=swellDirection*cos(swellPhase)*visibleSwell*.013
+     +crossDirection*cos(crossPhase)*visibleCross*.008
      +rippleDirection*cos(ripplePhase)*visibleRipples*.006;
    normal=normalize((viewMatrix*vec4(-chop.x,1.,-chop.y,0.)).xyz);
   `);
@@ -2395,7 +2405,7 @@ function* buildRegionalStages(houses){
   regionalWaterUniform={value:0};
   const material=regionalWaterMaterial(regionalWaterUniform);
   WorldGeography.clipMaterial(material,region,'water');
-  const sea=new THREE.Mesh(new THREE.PlaneGeometry(100000,100000).rotateX(-Math.PI/2),material);sea.position.y=.04;sea.userData.regionalWater=true;group.add(sea);
+  const sea=new THREE.Mesh(scene.children.find(m=>m.userData.regionalGround).geometry.clone(),material);sea.position.y=REGIONAL_GROUND_Y;sea.userData.regionalWater=true;group.add(sea);
  }
  const mountain=regionalMountain(city);
  const sky=releaseSky.material.uniforms;
