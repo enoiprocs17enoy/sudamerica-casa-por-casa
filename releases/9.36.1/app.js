@@ -6105,7 +6105,7 @@ function drawServicePlan(plan,kit){
   const commercial=through&&phase>=3&&shops.length>0;
   const cx=(left+right)*.5;
   const depths=new Map(shops.map(s=>[s,group.cityModels.serviceDepth(s)]));
-  const road=CITY_STREET_TOP,walk=CITY_SIDEWALK_TOP,kerb=.226,half=1.75;
+  const road=CITY_STREET_TOP,surface=0x474d58,kerb=.226,half=1.75;
   const cream=0xf5ebce,iron=kit[3],red=0xad462a,leaf=kit[5],wood=0xa45b2c;
   const stats={block,through,phase,occupied:site.count,vacant:vacant.length,temporary:0,vehicles:[],courts:[],trees:0,bays:0,lamps:0};
   const parking=s=>commercial&&[1,6,8,9,10,11].includes(+s.architectureModel.split('/')[1])&&depths.get(s)>=10.6;
@@ -6181,22 +6181,24 @@ function drawServicePlan(plan,kit){
    lamps.push({x,z:d});
   }
   function tree(x,d,base,scale=1){trees.push({x,z:d,base,scale,seed:rnd(x*9+d)})}
+  // One level strip runs to the exact asphalt edge of each open street.
+  // On the civic side the turning head ends before the reserved parcel.
+  const {entry,stop,width}=site;
+  const lo=entry===1?stop:left,hi=entry===-1?stop:right;
+  const west=entry===1?0:streetWalkWidth(pedestrianWidth('x',site.col-1));
+  const east=entry===-1?0:streetWalkWidth(pedestrianWidth('x',site.col));
+  const from=lo-west,to=hi+east;
+  frame(0,0,z);
+  slab(surface,(from+to)/2,0,to-from,width,road,0,.34);
+  if(phase>=3)for(const side of [-1,1]){
+   const opening=side<0?west:east;
+   if(!opening)continue;
+   const stripe=Math.min(1.55,opening-.16);
+   const x=(side<0?from:to)-side*(stripe/2+.08);
+   for(let i=-2;i<=2;i++)slab(cream,x,i*width*.19,stripe,width*.09,road+.009,0,.009);
+  }
   if(commercial){
-   // Raised pedestrian crossings. The street curbs are interrupted only at
-   // the two mouths. Driveways have a continuous 3.5 m clear width.
-   frame(0,0,z);
-   const cx=(left+right)*.5,len=right-left;
-   slab(0x52565d,cx,0,len-2.6,3.5,road,0,.34);
    for(const side of [-1,1]){
-    const end=side<0?left:right;
-    slab(0x52565d,end-side*.65,0,1.3,3.5,(walk+road)/2,0,.34,side*(walk-road));
-    for(let i=-2;i<=2;i++)slab(cream,end-side*2.35,i*.66,1.55,.32,road+.017);
-    const crossing=streetWalkWidth(pedestrianWidth('x',site.col+(side<0?-1:0)));
-    const ramp=Math.min(.65,crossing*.5);
-    slab(0x968777,end+side*(crossing-ramp)/2,0,crossing-ramp,3.5,walk,0,.34);
-    slab(0x968777,end+side*(crossing-ramp/2),0,ramp,3.5,(walk+road)/2,0,.34,side*(road-walk));
-    // Raised stone sidewalk, flush with the existing lots at both ends.
-
     let edge=left;
     for(const inset of shops.filter(s=>(s.lz?1:-1)===side&&parking(s)).sort((a,b)=>a.x-b.x)){
      const end=inset.x-3.21;
@@ -6272,23 +6274,7 @@ function drawServicePlan(plan,kit){
    stats.vehicles.push({x,z:d,w:a?4.12:1.88,d:a?1.88:4.12});
   }
   if(!commercial){
-   const {entry,stop,width}=site;
-   const lo=entry===1?stop:left,hi=entry===-1?stop:right;
    const w=width/2;
-   const surface=phase===1?(dry?0xc19464:0xb3885b):phase===2?0xa9a397:0x52565d;
-   frame(0,0,z);
-   const from=lo+(entry===1?0:1.3),to=hi-(entry===-1?0:1.3);
-   slab(surface,(from+to)/2,0,to-from,width,road,0,.34);
-   for(const side of [-1,1]){
-    if(entry&&side!==entry)continue;
-    const end=side<0?left:right;
-    const walkSize=streetWalkWidth(pedestrianWidth('x',site.col+(side<0?-1:0)));
-    const ramp=Math.min(.65,walkSize*.5);
-    slab(surface,end-side*.65,0,1.3,width,(walk+road)/2,0,.34,side*(walk-road));
-    slab(kit[1],end+side*(walkSize-ramp)/2,0,walkSize-ramp,width,walk,0,.34);
-    slab(kit[1],end+side*(walkSize-ramp/2),0,ramp,width,(walk+road)/2,0,.34,side*(road-walk));
-    if(phase>=3)for(let i=-2;i<=2;i++)slab(cream,end-side*2.35,i*width*.19,1.45,width*.09,road+.017);
-   }
    const turn=entry?stop+entry*8:null;
    if(entry){
     // A 16 m hammerhead uses the full clear strip for a three-point turn.
@@ -6310,18 +6296,9 @@ function drawServicePlan(plan,kit){
    }
    const start=entry===1?lo+16:lo,finish=entry===-1?hi-16:hi;
    const center=(start+finish)/2,len=finish-start;
-   if(phase<3){
-    for(const side of [-1,1]){
-     slab(phase===1?0x99724e:0x918d85,center,side*.82,len-4,.39,road+.01);
-     for(let i=0;i<10;i++){
-      const seed=rnd(block*99+i+side*17);
-      slab(phase===1?0xcb9e70:0xc2bdb2,start+6+i*(len-12)/10,side*(.2+seed*1.45),
-       .4+seed*1.3,.13,road+.019,seed*.45);
-     }
-    }
-   }else if(entry){
+   if(phase>=3&&entry){
     for(let x=start+5;x<finish-3;x+=7)slab(cream,x,0,2.7,.1,road+.015);
-   }else{
+   }else if(phase>=3){
     for(const dx of [-60,-20,20,60]){
      slab(cream,center+dx,0,3,.18,road+.015);
      for(const sign of [-1,1])slab(cream,center+dx+1,sign*.36,1.45,.18,road+.015,sign*.57);
@@ -6358,7 +6335,7 @@ function drawServicePlan(plan,kit){
      }
     }
     if(!through||!open(sideOfBay)||(phase===2&&i%4!==1)||(phase===3&&i%2!==1))continue;
-    frame(x,road,d);slab(phase===2?0x928779:0x797977,0,0,7.4,2.58,0,0,.09);
+    frame(x,road,d);slab(0x797977,0,0,7.4,2.58,0,0,.09);
     if(phase>=3)for(const edge of [-3.6,3.6])slab(cream,edge,0,.095,2.44,.012);
     stats.bays++;
     if((i+block)%3===0)compactCar(x,d,Math.PI/2,[0x5278a4,0xbe5041,0xe4d3ad,0x457764][i%4]);
@@ -6617,6 +6594,7 @@ function drawServicePlan(plan,kit){
 
 function drawRoadNetwork(selected){
   const service=servicePlan(currentCity,shopPurchases,selected,publicZones());
+  group.userData.serviceEntrance=service.entrance;
   const kit=streetKits[WorldArchitecture.forCity(currentCity).id];
   const surfaceBatches=new Map();
   function roadBox(w,h,d,x,y,z,color){
@@ -6653,10 +6631,11 @@ function drawRoadNetwork(selected){
     const mid=(from+to)/2,len=to-from;
     for(const side of [-1,1]){
       const cx=x+side*(w/2+.12);
-      if(!service?.entrance(x,mid,side))
+      const width=service.entrance(x,mid,side);
+      if(!width)
         roadBox(walkWidth,walkDepth,len,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,mid,sidewalk);
-      if(service?.entrance(x,mid,side)){
-        const width=service.entrance(x,mid,side),run=(len-width)/2;
+      if(width){
+        const run=(len-width)/2;
         for(const sign of [-1,1]){
           const center=mid+sign*(width+run)/2;
           roadBox(walkWidth,walkDepth,run,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,center,sidewalk);
@@ -9570,6 +9549,11 @@ function buildResidentNavigation(selected){
   for(const side of [north,south])for(let i=1;i<side.length;i++)link(side[i-1],side[i]);
   const west=node(left,(top+bottom)/2),east=node(right,(top+bottom)/2);link(north[0],west);link(west,south[0]);link(north.at(-1),east);link(east,south.at(-1));
 
+  const centerZ=blockAxis(row,'z');
+  for(const [id,edge,side] of [[west,col-1,1],[east,col,-1]]){
+   const width=group.userData.serviceEntrance?.(streetEdgeX(edge),centerZ,side);
+   if(width)nodes[id].driveway={centerZ,half:width/2};
+  }
   const court=group.userData.romanCourtRoutes?.get(cellBlockIndex(col,row));
   if(court){
    const ends=[];
@@ -9640,6 +9624,12 @@ function residentWalkSurface(a){
  const here=residentNavigation?.nodes[a.node];
  const next=a.route[0],there=residentNavigation?.nodes[next];
 
+ const driveway=here?.driveway||there?.driveway;
+ if(driveway){
+  const outside=Math.abs(a.g.position.z-driveway.centerZ)-driveway.half;
+  const step=clamp((outside+.16)/.32,0,1);
+  return CITY_STREET_TOP+(CITY_SIDEWALK_TOP-CITY_STREET_TOP)*step*step*(3-2*step);
+ }
  if(here?.surface!==undefined||there?.surface!==undefined){
   const from=here?.surface??CITY_SIDEWALK_TOP;
   if(!there||!here)return from;
