@@ -172,9 +172,29 @@
    if(pack.id==='italy'&&batch.key==='c/clinic'&&panels[1]?.[0]==='ACCETTAZIONE'){
     // Keep the Italian clinic sign above the canopy. Its small information
     // board and the entire tree move as units, including both supports.
+    // Fit both sets of columns to the actual roof planes. The four
+    // columns in each set previously had equal heights despite the pitch.
+    const porch=z=>3.77-.875*(z-5.69)/8.72-.09;
+    const shelter=z=>3.12-.251*(z-30.82)/2.75-.065;
+    function upright(i,top){
+     const base=.08,h=top-base;
+     edits.set(i,[0,base+h*.5-rows[i+14],0,h/rows[i+8]]);
+    }
     const boardShift=-6.66; // clear the street tree on the oblique approach
     for(const row of r){
      const i=row*16,x=rows[i+13],z=rows[i+15];
+     const w=rows[i+4],h=rows[i+8],t=rows[i+12];
+     if(rows[i+1]===0x55676b){
+      if(Math.abs(h-3.54)<.01&&Math.abs(w-.20)<.01)upright(i,porch(z)+.029);
+      if(z>29&&z<32.2&&x>3&&x<10.5){
+       const rail=shelter(z)-.198;
+       if(Math.abs(h-2.64)<.01)upright(i,rail);
+       if(Math.abs(w-6.4)<.01)edits.set(i,[0,rail-rows[i+14],0,1]);
+       if(Math.abs(h-.38)<.01)edits.set(i,[0,rail-2.79,0,1]);
+      }
+     }
+     if(Math.abs(z-30.82)<.01&&Math.abs(t-2.49)<.01&&Math.abs(w-.13)<.01)
+      edits.set(i,[0,shelter(z)-.061-rows[i+14],0,1,-.251*t/2.75]);
      if(x < -12.3 && x > -17.25 && z>29 && z<33.2 && rows[i+14]>1.45)edits.set(i,[-3.12,0,0,1]);
      if(Math.abs(z-3.8)<.01&&Math.abs(rows[i+4]-5)<.01)edits.set(i,[boardShift,0,34.2,1]);
     }
@@ -184,11 +204,11 @@
     wing[14]=3.63;wing[15]=21.655;
     for(const side of [-1,1])box(desk[13]+side*1.94,.58,38,.14,1.01,.14,0x3e4646);
     for(const x of [-7.75,-1.75,4.25])for(const z of [3.2,8.2]){
-     const y=4.26-(z-1.32)*.87/8.72-.052;
+     const y=porch(z)-.045;
      box(x,y,z,1.3,.12,.19,0xffdb94,true);
     }
     // Mount below the shelter beams, between crosspieces.
-    for(const x of [6.05,7.75])box(x,2.97,30.82,1.08,.16,.17,0xffdb94,true);
+    for(const x of [6.05,7.75])box(x,shelter(30.82)-.067,30.82,1.08,.16,.17,0xffdb94,true);
     for(const [x,z] of [[-10.75,23],[-2.75,23]])bollard(x,z);
     batch.dress.posts=[[13.25,17],[-17.75,24],[3.25,24],[12.25,33],[-2.25,35],[13.25,-28],[-12.75,-30]];
    }
@@ -221,19 +241,23 @@
     }
    }
   }
+  // The atlas stays at 4 MiB. Reserve its last 384 rows for up to 40
+  // larger civic templates. Thin columns need a finer footprint there.
+  let civicTile=0,smallTile=1;
   function courtyard(batch){
    if(tiles.has(batch.key))return tiles.get(batch.key);
-   const id=tiles.size+1;
-   if(id>=1024)return [0,0,0,0];
-   const {b,r}=batch.model,x0=id%32*32,z0=(id>>5)*32;
-   const sx=30/(b[3]-b[0]),sz=30/(b[5]-b[2]),tx=x0+1-b[0]*sx,tz=z0+1-b[2]*sz;
-   const coords=[sx,sz,tx,tz],heights=new Float32Array(1024);
+   const large=batch.kind==='c',id=large?civicTile++:smallTile++;
+   if(id>=(large?40:640))throw Error('Courtyard atlas capacity: '+batch.key);
+   const {b,r}=batch.model,size=large?96:32,columns=large?10:32;
+   const x0=id%columns*size,z0=(large?640:0)+Math.floor(id/columns)*size;
+   const sx=(size-2)/(b[3]-b[0]),sz=(size-2)/(b[5]-b[2]),tx=x0+1-b[0]*sx,tz=z0+1-b[2]*sz;
+   const shelves=[],coords=[sx,sz,tx,tz,shelves],heights=new Float32Array(size*size);
    tiles.set(batch.key,coords);
    function stamp(x,z,width,depth,reach,strength,lane){
     const u=x*sx+tx-.5,v=z*sz+tz-.5,rx=(width+reach)*sx,rz=(depth+reach)*sz;
-    for(let j=Math.max(z0,Math.ceil(v-rz));j<=Math.min(z0+31,v+rz);j++){
+    for(let j=Math.max(z0,Math.ceil(v-rz));j<=Math.min(z0+size-1,v+rz);j++){
      const dz=Math.max(0,Math.abs(j-v)/sz-depth)/reach;
-     for(let q=Math.max(x0,Math.ceil(u-rx));q<=Math.min(x0+31,u+rx);q++){
+     for(let q=Math.max(x0,Math.ceil(u-rx));q<=Math.min(x0+size-1,u+rx);q++){
       const dx=Math.max(0,Math.abs(q-u)/sx-width)/reach;
       const weight=Math.max(0,1-dx*dx-dz*dz),at=(j*1024+q)*4+lane;
       mask[at]=Math.max(mask[at],Math.round(strength*weight*weight));
@@ -242,29 +266,52 @@
    }
    for(const row of r){
     const i=row*16,y=rows[i+14];
-    const x=rows[i+13],z=rows[i+15],h=Math.abs(rows[i+8]);
-    if(y<.28||y-h*.5>3||h<.48||geometries[rows[i]][0].length!==72)continue;
-    const w=Math.abs(rows[i+4])*.5,d=Math.abs(rows[i+12])*.5;
+    if(y<.15||rows[i+3]<.95||geometries[rows[i]][0].length!==72)continue;
+    const edit=batch.dress.edits.get(i);
+    const x=rows[i+13]+(edit?.[0]||0),z=rows[i+15]+(edit?.[2]||0);
+    const h=Math.abs(rows[i+8]),bottom=y-h*.5;
+    const w=(Math.abs(rows[i+4])+Math.abs(rows[i+10]))*.5,d=(Math.abs(rows[i+12])+Math.abs(rows[i+6]))*.5;
+    const area=w*d;
+    // Slabs, galleries and sloping awnings reduce the visible sky. Only
+    // horizontal projectors contribute. Skip rotating blades and glazing.
+    if(h<.55&&Math.min(w,d)>.32&&area>.49&&bottom>1.7&&
+       Math.abs(rows[i+5])+Math.abs(rows[i+11])<Math.max(w,d)*.48){
+     shelves.push([x-w,x+w,z-d,z+d,bottom]);
+     if(bottom<10){
+      const radius=.56*bottom;
+      const cover=area/(area+.28*bottom*bottom);
+      stamp(x,z,Math.max(0,w-radius*.44),Math.max(0,d-radius*.44),radius+Math.min(.7,w,d),240*cover,2);
+     }
+    }
+    if(bottom<1.6&&area>.026&&area<20&&h>.065&&y<1.85){
+     // Soft contact under seating, low planters and parked vehicles.
+     const lift=Math.max(0,bottom-.1);
+     stamp(x,z,w,d,.59+.72*lift,154/(1+lift*1.35),3);
+    }
+    if(bottom>3||h<.48)continue;
     if(h>1.3&&w*d>.095){
      const u=x*sx+tx-x0-.5,v=z*sz+tz-z0-.5,rx=Math.max(.5,w*sx),rz=Math.max(.5,d*sz);
-     for(let j=Math.max(0,Math.ceil(v-rz));j<=Math.min(31,v+rz);j++)
-      for(let q=Math.max(0,Math.ceil(u-rx));q<=Math.min(31,u+rx);q++)
-       heights[j*32+q]=Math.max(heights[j*32+q],y+h*.5);
+     for(let j=Math.max(0,Math.ceil(v-rz));j<=Math.min(size-1,v+rz);j++)
+      for(let q=Math.max(0,Math.ceil(u-rx));q<=Math.min(size-1,u+rx);q++)
+       heights[j*size+q]=Math.max(heights[j*size+q],y+h*.5);
     }
     if(y-h*.5<=.58&&w*d>.02&&w*d<(b[3]-b[0])*(b[5]-b[2])*.23)
      stamp(x,z,w,d,Math.min(1.7,.74+h*.11),211,0);
    }
+   for(const a of batch.dress.boxes)if(a.y-a.h*.5<.19)
+    stamp(a.x,a.z,a.w*.5,a.d*.5,.71,168,3);
+   for(const [x,z] of batch.dress.posts||[])stamp(x,z,.17,.17,.79,190,3);
    // Estimate ground sky visibility from the local skyline, not a second
    // shadow mesh. The same template works for every owner and rotation.
-   for(let j=0;j<32;j++)for(let q=0;q<32;q++){
+   for(let j=0;j<size;j++)for(let q=0;q<size;q++){
     let obscured=0;
     for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
      if(!dx&&!dz)continue;
      let slope=0;
      for(let step=1;step<=8;step++){
       const u=q+step*dx,v=j+step*dz;
-      if(u<0||u>=32||v<0||v>=32)break;
-      slope=Math.max(slope,heights[32*v+u]/step);
+      if(u<0||u>=size||v<0||v>=size)break;
+      slope=Math.max(slope,heights[size*v+u]/step);
      }
      const d2=dx*dx/(sx*sx)+dz*dz/(sz*sz);
      obscured+=slope*slope/(slope*slope+d2);
@@ -278,7 +325,7 @@
    const varying='varying vec4 mcWindow;\n';
    shader.uniforms.mcHour=clock;
    shader.vertexShader=varying+'attribute vec3 mcPane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    mcWindow=vec4(0.);
+    mcWindow=vec4(0.,0.,mcPane.y*.0625,mcPane.z/255.);
     if(mcPane.x>254.)mcWindow.x=3.;
     else if(mcPane.x>.5){
      float seed=fract(mcPane.x*.015625+dot(instanceMatrix[3].xz,vec2(.073,.037)));
@@ -341,15 +388,25 @@
      float planted=step(diffuseColor.r*1.35,diffuseColor.g)*step(diffuseColor.b*1.35,diffuseColor.g);
      float relief=mix(mix(mineral,grain.a*1.17,planted),grain.r,mcSurface.z);
      diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);
-     float mcAccess=1.;
+     float reveal=mcWindow.x<.5?mcWindow.w*(1.-smoothstep(.0,.83,mcWindow.z)):0.;
+     float mcAccess=1.-.52*reveal;
+     diffuseColor.rgb*=1.-.15*reveal;
      if(mcSurface.w<5.){
-      vec2 yard=texture2D(mcYards,mcYard).rg;
-      mcAccess-=.68*yard.g*(1.-smoothstep(.15,5.,mcSurface.w));
-      diffuseColor.rgb*=1.-.44*nearGround*yard.r;
+      vec4 yard=texture2D(mcYards,mcYard);
+      float covered=yard.b*(1.-smoothstep(.25,3.8,mcSurface.w));
+      float enclosure=yard.g*(1.-smoothstep(.15,5.,mcSurface.w));
+      mcAccess*=(1.-.61*enclosure)*(1.-.77*covered);
+      diffuseColor.rgb*=1.-nearGround*max(.49*yard.r,.67*yard.a);
+      diffuseColor.rgb*=1.-.12*covered;
      }`);
    window.CityLight?.illuminate(shader,true);
   };
-  surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose();yards.dispose()});
+  let released=false;
+  function releaseMaps(){
+   if(released)return;
+   released=true;finishes.dispose();grain.dispose();yards.dispose();
+  }
+  surface.addEventListener('dispose',releaseMaps);
   // Screen coverage varies continuously for the trim only. An ordered
   // 4x4 coverage mask avoids sorting transparent walls and works without MSAA.
   const trim=surface.clone();
@@ -367,6 +424,42 @@
      if(mcVisible*16.<4.*lo+hi+.5)discard;
     }`);
   };
+  // Only cull a whole batch when every source solid has outward winding
+  // and a reverse edge for each edge. Camera-facing sheets, hollow meshes
+  // and transparent panels keep both sides. Cache by source geometry.
+  const closed=new Map();
+  function isSolid(g){
+   if(closed.has(g))return closed.get(g);
+   const [p,,ix]=g,edges=new Set(),ids=new Map(),vertices=[];
+   const count=ix?.length||p.length/3;
+   closed.set(g,false);
+   if(count<12||count>3072)return false;
+   for(let i=0;i<p.length;i+=3){
+    const key=p[i]+','+p[i+1]+','+p[i+2];
+    if(!ids.has(key))ids.set(key,ids.size);
+    vertices.push(ids.get(key));
+   }
+   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+   let volume=0;
+   for(let j=0;j<count;j+=3){
+    const u=ix?ix[j]:j,v=ix?ix[j+1]:j+1,w=ix?ix[j+2]:j+2;
+    a.fromArray(p,u*3);b.fromArray(p,v*3);c.fromArray(p,w*3);
+    volume+=a.dot(b.cross(c));
+    for(let k=0;k<3;k++){
+     const x=vertices[k===0?u:k===1?v:w],y=vertices[k===0?v:k===1?w:u];
+     if(x===y||edges.has(x*ids.size+y))return false;
+     edges.add(x*ids.size+y);
+    }
+   }
+   if(volume<=0)return false;
+   for(const e of edges)if(!edges.has(e%ids.size*ids.size+Math.floor(e/ids.size)))return false;
+   closed.set(g,true);return true;
+  }
+  const solidBody=surface.clone(),solidTrim=trim.clone();
+  solidBody.side=solidTrim.side=T.FrontSide;
+  solidBody.onBeforeCompile=surface.onBeforeCompile;
+  solidTrim.onBeforeCompile=trim.onBeforeCompile;
+  solidBody.addEventListener('dispose',releaseMaps);
   let owners=0;
   function writePaint(texel){
    const offset=texel*4;
@@ -511,6 +604,25 @@
   }
 
   // Combine a template only once, keeping identity and transforms per owner.
+  // The sun cache spans the whole city, including owners outside the
+  // current frustum. Keep its immutable transforms separate from picking.
+  const casters=[],depth=new T.MeshBasicMaterial();
+  depth.shadowSide=T.BackSide;
+  function solarBatch(batch,vertices,faces){
+   if(!faces.length)return;
+   const geo=new T.BufferGeometry();
+   geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+   geo.setIndex(faces);
+   const mesh=new T.InstancedMesh(geo,depth,batch.items.length);
+   for(let i=0;i<batch.items.length;i++)mesh.setMatrixAt(i,batch.items[i].transform);
+   mesh.castShadow=true;mesh.visible=false;mesh.frustumCulled=false;
+   mesh.userData.architectureKey=batch.key;mesh.userData.part=6;
+   mesh.raycast=()=>{};casters.push(mesh);group.add(mesh);
+  }
+  function sunPass(draw){
+   for(const mesh of casters)mesh.visible=true;
+   try{return draw()}finally{for(const mesh of casters)mesh.visible=false}
+  }
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
    const drawings=pack.courts?.models[batch.key];
@@ -519,7 +631,7 @@
 
    dress(batch);sources(batch);
    const {boxes,panels,edits}=batch.dress;
-   const [us,vs,uo,vo]=courtyard(batch);
+   const [us,vs,uo,vo,shelves]=courtyard(batch);
    const panelsByRow=new Map();
    for(let r=0;r<model.r.length;r++){
     if(replaced?.has(r))continue;
@@ -544,7 +656,8 @@
     const len=sizes[k];if(!len)continue;
     const pane=new Uint8Array(len),uv=k===3?null:new Uint16Array(len/3*2),channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
-    let offset=0,index=0;
+    let offset=0,index=0,solid=k!==3;
+    const sunVertices=[],sunFaces=[];
     for(const row of parts[k]){
      const i=model.r[row]*16;
      const split=panelsByRow.get(row);
@@ -554,7 +667,9 @@
      if(edit){
       matrix.elements[12]+=edit[0];matrix.elements[13]+=edit[1];matrix.elements[14]+=edit[2];
       matrix.elements[5]*=edit[3];
+      if(edit[4]!==undefined)matrix.elements[9]=edit[4];
      }
+     if(solid&&(!isSolid(geometries[rows[i]])||matrix.determinant()<=0))solid=false;
      normal.getNormalMatrix(matrix);
      rgb.setHex(hex);
      const channel=lawn!=null&&rows[i+14]<.35&&rgb.g>rgb.r*1.1&&rgb.g>rgb.b*1.2?15:slots.get(hex)||0;
@@ -562,6 +677,16 @@
      const base=offset/3;
      const lamp=paneType(i,hex,batch.kind,geometries[rows[i]]);
      const lit=lamp&&refs?.[row]==null;
+     // Store distance to a real overhanging slab in otherwise unused pane
+     // channels. The contact remains stable through orbit and instancing.
+     let overhead=Infinity;
+     const wall=!lit&&k!==3&&p.length===72&&Math.abs(rows[i+8])>=1.55;
+     if(wall){
+      const x=rows[i+13],z=rows[i+15],top=rows[i+14]+.5*Math.abs(rows[i+8]);
+      const w=.5*(Math.abs(rows[i+4])+Math.abs(rows[i+10])),d=.5*(Math.abs(rows[i+6])+Math.abs(rows[i+12]));
+      for(const [l,r,t,b,y] of shelves)if(y<overhead&&y>top-.32&&y<top+.65&&l<=x-w+.08&&r>=x+w-.08&&t<=z-d+.08&&b>=z+d-.08)
+       overhead=Math.max(top,y);
+     }
      const useX=Math.abs(rows[i+4])+Math.abs(rows[i+6])>=Math.abs(rows[i+10])+Math.abs(rows[i+12]);
      for(let q=0;q<p.length;q+=3){
       point.fromArray(p,q).applyMatrix4(matrix).toArray(pos,offset);
@@ -576,6 +701,10 @@
        pane[offset+2]=Math.round(255*Math.max(0,Math.min(1,.5+p[q+1])));
       }
       point.fromArray(n,q).applyNormalMatrix(normal);
+      if(overhead!==Infinity&&Math.abs(point.y)<.22){
+       pane[offset+1]=Math.min(255,Math.round(16*Math.max(0,overhead-pos[offset+1])));
+       pane[offset+2]=255;
+      }
       norm[offset]=Math.round(127*point.x);norm[offset+1]=Math.round(127*point.y);norm[offset+2]=Math.round(127*point.z);
       channels[offset/3]=channel===batch.clay?channel+16:channel;colors[offset]=r;colors[offset+1]=green;colors[offset+2]=b;offset+=3;
      }
@@ -594,9 +723,24 @@
       }
       if(v*3!==offset)throw Error('Vertex paint mismatch '+batch.key);
      }
+     // Keep complete structural pieces, not individual triangles. Tiny
+     // ornaments are smaller than a texel of the city-wide depth map.
+     if(k===0){
+      const w=Math.abs(rows[i+4])+Math.abs(rows[i+7])+Math.abs(rows[i+10]);
+      const h=Math.abs(rows[i+5])+Math.abs(rows[i+8])+Math.abs(rows[i+11]);
+      const d=Math.abs(rows[i+6])+Math.abs(rows[i+9])+Math.abs(rows[i+12]);
+      const area=Math.max(w*h,w*d,d*h);
+      if(!lamp&&(area>=5||w*d>=2.4&&h>.65||h>=2.8&&Math.min(w,d)>.3)){
+       const start=sunVertices.length/3;
+       for(let q=base*3;q<offset;q++)sunVertices.push(pos[q]);
+       if(f){for(let q=0;q<f.length;q++)sunFaces.push(start+f[q])}
+       else for(let q=0;q<p.length/3;q++)sunFaces.push(start+q);
+      }
+     }
      if(f){for(let q=0;q<f.length;q++)ix[index++]=base+f[q]}
      else for(let q=0;q<p.length/3;q++)ix[index++]=base+q;
     }
+    if(k===0)solarBatch(batch,sunVertices,sunFaces);
     if(k===0&&cube){
      const p=cube.attributes.position,n=cube.attributes.normal;
      for(const a of boxes){
@@ -627,7 +771,8 @@
     }
     const fine=k===1||k===2;
     if(fine)geo.setAttribute('mcCover',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
-    addMesh(batch,geo,k===3?glass:fine?trim:surface,k);
+    const mat=fine?(solid?solidTrim:trim):(solid?solidBody:surface);
+    addMesh(batch,geo,k===3?glass:mat,k);
    }
    if(drawings)for(const d of drawings)paintCourt(batch,d);
    for(let r=0;r<model.t.length;r++){
@@ -663,7 +808,7 @@
   }
   function addMesh(batch,geo,mat,k){
    const mesh=new T.InstancedMesh(geo,mat,batch.items.length);
-   mesh.castShadow=k===0;mesh.receiveShadow=k!==3;mesh.frustumCulled=false;
+   mesh.castShadow=false;mesh.receiveShadow=k!==3;mesh.frustumCulled=false;
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.userData.architectureKey=batch.key;mesh.userData.part=k;
    if(batch.kind==='c')mesh.userData.publicZone=batch.items[0].ref;
@@ -679,7 +824,12 @@
    const base=kind==='c'?.145:.08;
    const {w,d,cx,cz,sx,sy,sz,x,z,sign,transform}=fit(T,b,parcel,angle,base);
    const height=sy*b[4];
-   const item={ref,transform,paint,lawn,paving,range:0,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
+   // Use the entire verified parcel and vertical extent. A tall thin
+   // building's bounding sphere can span several adjacent streets.
+   const bounds=new T.Box3(new T.Vector3(parcel.left,base+sy*b[1],parcel.top),
+    new T.Vector3(parcel.right,base+height,parcel.bottom)).expandByScalar(.04);
+   group.userData.solarHeight=Math.max(group.userData.solarHeight||0,bounds.max.y);
+   const item={ref,transform,paint,lawn,paving,bounds,range:0,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
    const code=kind==='c'?key+'/'+ref.block:key;
    if(kind!=='c')ref.architectureModel=key;
    if(!batches.has(code))batches.set(code,{model,key,kind,lawn,items:[]});
@@ -749,7 +899,7 @@
    for(const {mesh,items,k} of layers){
     if(previous!==items){
      previous=items;inside=0;
-     for(const item of items)if(frustum.intersectsSphere(item.sphere)){
+     for(const item of items)if(frustum.intersectsBox(item.bounds)){
       item.range=item.sphere.distanceToPoint(camera.position);
       visible[inside++]=item;
      }
@@ -779,7 +929,7 @@
     if(changed){mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.mcRow)mesh.geometry.attributes.mcRow.needsUpdate=true;mesh.boundingSphere=null}
    }
   }
-  return {houses,shops,flush,update,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
+  return {houses,shops,flush,update,sunPass,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
  }
  window.CityModels={load,active,start};
 })();

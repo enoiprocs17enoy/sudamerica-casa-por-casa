@@ -97,6 +97,8 @@
       shadowMap.needsUpdate=true;
       draw([detailSun],false);
      }
+    }else if(previousCity?.cityModels?.sunPass){
+     previousCity.cityModels.sunPass(()=>draw(lights,false));
     }else draw(lights,false);
    };
   }
@@ -264,6 +266,7 @@
     sun.shadow.mapSize.set(mapSize,mapSize);
     sun.shadow.map?.setSize(mapSize,mapSize);
    }
+   cityBounds.maxY=Math.max(cityBounds.maxY,city.userData.solarHeight||0);
    fitCityShadows(cityBounds);
    renderer.shadowMap.needsUpdate=true;
    sun.shadow.needsUpdate=true;
