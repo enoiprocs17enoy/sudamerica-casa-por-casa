@@ -1,7 +1,7 @@
 /* Indexed, reusable models. No editor or data for other countries is loaded. */
 (() => {
  'use strict';
- const revisions={"indian":"fcec2a64c8809c4b","northamerican":"6d840f55e1364f5d","mexican":"e94ea06d9bd82904","french":"d4474afcef220720","korean":"3a8c540c1837d1fb","gulf":"94862675e3c23fc9","central":"c70cd2648c398f45","southeastasian":"1c66fa321592561b","eastern":"f5669fa7e6311093","nordic":"5f9cecf512f1cc7c","african":"c78b609646dc91e3","southernafrican":"87489c8adbd1304f","oceanic":"1a73cd838a5a2738"};
+ const revisions={"argentina":"67c74690618ca50c","indian":"fcec2a64c8809c4b","northamerican":"6d840f55e1364f5d","mexican":"e94ea06d9bd82904","french":"d4474afcef220720","korean":"3a8c540c1837d1fb","gulf":"94862675e3c23fc9","central":"c70cd2648c398f45","southeastasian":"1c66fa321592561b","eastern":"f5669fa7e6311093","nordic":"5f9cecf512f1cc7c","african":"c78b609646dc91e3","southernafrican":"87489c8adbd1304f","oceanic":"1a73cd838a5a2738"};
  let current,request;
  function decode(bytes){
   const length=new DataView(bytes).getUint32(0,true);
@@ -34,15 +34,15 @@
     const root='releases/9.36.1/models/'+id;
     const [response,art]=await Promise.all([
      fetch(root+'.bin.gz?v='+(revisions[id]||'profili-20261213-6')),
-     ['maghreb','argentina'].includes(id)?null:fetch(root+'.courts.json?v=profili-20261213-9')
+     fetch(root+'.courts.json?v=profili-20261213-10')
     ]);
-    if(!response.ok||art&&!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
+    if(!response.ok||!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
     const bytes=await response.arrayBuffer();
     const input=new Uint8Array(bytes);
     const payload=input[0]===31&&input[1]===139?
      new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(bytes);
     const data=decode(await payload.arrayBuffer());
-    data.courts=art?await art.json():null;
+    data.courts=await art.json();
     if(data.id!==id||!data.models['h/garden/1/0']||!data.rows?.length)throw Error('Invalid pack '+id);
     if(request===job)current=data;
    }finally{if(request===job)request=null}
@@ -85,6 +85,11 @@
   };
   surface.addEventListener('dispose',()=>finishes.dispose());
   let owners=0;
+  function writePaint(texel){
+   const offset=texel*4;
+   paintBytes[offset]=Math.round(rgb.r*255);paintBytes[offset+1]=Math.round(rgb.g*255);
+   paintBytes[offset+2]=Math.round(rgb.b*255);paintBytes[offset+3]=255;
+  }
   function swatches(batch){
    const {kind,key,model}=batch,slots=new Map();
    if(kind==='c')return slots;
@@ -97,6 +102,18 @@
     const source=values[index??0];
     if(source==null||slots.has(source)||slots.size>=14)continue;
     const slot=slots.size+1;slots.set(source,slot);
+    // Tile highlights and shadow courses are part of the same Japanese roof.
+    // Bind both to the owner's selected colour, including alternate floor plans.
+    let courses;
+    if(pack.id==='japanese'&&field==='roof'&&slots.size<=12){
+     const shade=kind==='h'?.86:.82,light=kind==='h'?.105:.23;
+     const glaze=new T.Color(kind==='h'?0xacafaa:0x9ca5a5);
+     const original=new T.Color(key.endsWith('/b')?values[0]:source);
+     const first=slots.size+1;
+     slots.set(original.clone().lerp(glaze,light).getHex(),first);
+     slots.set(original.multiplyScalar(shade).getHex(),first+1);
+     courses={glaze,light,shade,first};
+    }
     for(const item of batch.items){
      const choice=simulatedChoice(item.ref,kind==='h'?'house':'shop','finish:'+field,values.length);
      let hex=values[index==null?0:choice];
@@ -105,15 +122,16 @@
      if(item.paving!=null&&(field==='tile'||field==='paving'))hex=values[item.paving%values.length];
      if(main)item.ref.architecturePaint=hex;
      rgb.setHex(hex);
-     const offset=(item.row+slot)*4;
-     paintBytes[offset]=Math.round(rgb.r*255);paintBytes[offset+1]=Math.round(rgb.g*255);
-     paintBytes[offset+2]=Math.round(rgb.b*255);paintBytes[offset+3]=255;
+     writePaint(item.row+slot);
+     if(courses){
+      rgb.lerp(courses.glaze,courses.light);writePaint(item.row+courses.first);
+      rgb.setHex(hex).multiplyScalar(courses.shade);writePaint(item.row+courses.first+1);
+     }
     }
    }
    for(const item of batch.items)if(item.lawn!=null){
     rgb.setHex(item.lawn);
-    const offset=(item.row+15)*4;
-    paintBytes[offset]=Math.round(rgb.r*255);paintBytes[offset+1]=Math.round(rgb.g*255);paintBytes[offset+2]=Math.round(rgb.b*255);paintBytes[offset+3]=255;
+    writePaint(item.row+15);
    }
    return slots;
   }
@@ -177,20 +195,22 @@
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
    const drawings=pack.courts?.models[batch.key];
+   const vertexPaint=pack.courts?.vertexPaint,refs=vertexPaint?.refs[batch.key];
    const replaced=drawings&&new Set(drawings.map(d=>d[0]));
 
    for(let r=0;r<model.r.length;r++){
     if(replaced?.has(r))continue;
     const i=model.r[r]*16,g=geometries[rows[i]];
     const k=rows[i+3]<1?3:rows[i+2]===0&&lowSurface(i,g[0])?4:rows[i+2];
-    parts[k].push(i);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
+    parts[k].push(r);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
    }
    for(let k=0;k<parts.length;k++){
     const len=sizes[k];if(!len)continue;
     const channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
     let offset=0,index=0;
-    for(const i of parts[k]){
+    for(const row of parts[k]){
+     const i=model.r[row]*16;
      const [p,n,f]=geometries[rows[i]],hex=rows[i+1];
      rowMatrix(i);
      normal.getNormalMatrix(matrix);
@@ -203,6 +223,21 @@
       point.fromArray(n,q).applyNormalMatrix(normal);
       norm[offset]=Math.round(127*point.x);norm[offset+1]=Math.round(127*point.y);norm[offset+2]=Math.round(127*point.z);
       channels[offset/3]=channel;colors[offset]=r;colors[offset+1]=green;colors[offset+2]=b;offset+=3;
+     }
+     // Runs are expanded once per template into the same instanced buffers.
+     if(refs?.[row]!=null){
+      const runs=vertexPaint.patterns[refs[row]];
+      let v=base;
+      for(let j=0;j<runs.length;j+=2){
+       const end=v+runs[j],value=runs[j+1],slot=slots.get(value)||0;
+       rgb.setHex(value);
+       const red=Math.round(rgb.r*255),green=Math.round(rgb.g*255),blue=Math.round(rgb.b*255);
+       for(;v<end;v++){
+        channels[v]=slot;
+        colors[v*3]=red;colors[v*3+1]=green;colors[v*3+2]=blue;
+       }
+      }
+      if(v*3!==offset)throw Error('Vertex paint mismatch '+batch.key);
      }
      if(f){for(let q=0;q<f.length;q++)ix[index++]=base+f[q]}
      else for(let q=0;q<p.length/3;q++)ix[index++]=base+q;
