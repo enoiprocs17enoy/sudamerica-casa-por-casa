@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','profili-20261213-13'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','bologna-corsia-1']
+  ['city-models.js','CityModels','corsie-mondo-1']
  ];
  let scenePromise;
 
@@ -43,21 +43,20 @@
   const geography=sceneModules.map(module=>releaseScript(...module));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=bologna-livelli-1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=corsie-mondo-1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=bologna-livelli-1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=corsie-mondo-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','citta-standard-20261204'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }
 
+ function levels(){return releaseScript('lane-levels.js','LaneLevels','corsie-mondo-1')}
  async function centre(city){
-  if(city.id==='gn-3181928'&&!location.pathname.endsWith('/laboratorio.html')){
-   const q=new URLSearchParams(location.search);
-   if(q.get('vista')==='alimentari'&&/^[1-8]$/.test(q.get('livello')))
-    return releaseScript('lane-levels.js','LaneLevels','bologna-livelli-1');
-  }
+  const q=new URLSearchParams(location.search);
+  if(q.get('vista')==='alimentari'&&/^[1-8]$/.test(q.get('livello'))&&!location.pathname.endsWith('/laboratorio.html'))
+   await levels();
   if(city.id==='gn-292223')return releaseScript('burj-artwork.js','BurjArtwork','profili-20261213-15');
   if(city.id!=='gn-3169070')return;
   const dependencies=[
@@ -69,5 +68,5 @@
   await Promise.all(dependencies.map(([file,key])=>script(file+'.js?v=capitol-2',key)));
   return script('world-rome-campidoglio.js?v=capitol-1','MundoWorldCampidoglio');
  }
- window.SceneAssets=Object.freeze({load,centre});
+ window.SceneAssets=Object.freeze({load,centre,levels});
 })();

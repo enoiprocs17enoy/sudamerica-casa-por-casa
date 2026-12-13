@@ -1,4 +1,4 @@
-// Loaded only from Bologna's shop comparison link. State is local to this
+// Loaded only from a shop card or direct comparison link. State is local to this
 // view. Never put preview points, tiers or finishes in the progress maps.
 window.LaneLevels=(()=>{
  const qs=()=>new URLSearchParams(location.search);
@@ -35,16 +35,24 @@ window.LaneLevels=(()=>{
   azimuth=sign>0?Math.PI-(portrait?.48:1.03):(portrait?.48:1.03);
   elevation=portrait?1.03:.91;
  }
- function leave(){
+ function clearLink(url){
+  for(const key of ['livello','premium','negozio','vista'])url.searchParams.delete(key);
+ }
+ function leave(resetLink=false){
   if(!view)return;
+  if(resetLink){
+   const url=new URL(location.href);
+   clearLink(url);history.replaceState(history.state,'',url);
+  }
   view.language.disconnect();
   view.panel.remove();document.body.classList.remove('mc-level-test');
   view=null;
  }
- function start(site){
+ function start(site,interactive=false){
   leave();
   const q=qs();
-  if(!/^[1-8]$/.test(q.get('livello'))||q.get('vista')!=='alimentari'||site.shops.length!==4)return;
+  if(!interactive&&(!/^[1-8]$/.test(q.get('livello'))||q.get('vista')!=='alimentari'))return;
+  const initial=shopProgressFor(site.anchor);
   const panel=document.createElement('section');
   panel.id='mcShopTest';panel.dataset.i18nSkip='true';
   panel.innerHTML=`<style>
@@ -70,8 +78,8 @@ window.LaneLevels=(()=>{
   <div class="steps"></div>`;
   const select=panel.querySelector('select'),[base,premium,close]=panel.querySelectorAll('button');
   const steps=panel.querySelector('.steps');
-  const state=view={shops:site.shops,level:+q.get('livello'),premium:q.get('premium')==='1',panel};
-  const items=[1,0,2,3].map(id=>site.shops.find(s=>s.id===id));
+  const state=view={shops:site.shops,level:interactive?0:+q.get('livello'),premium:q.get('premium')==='1',panel};
+  const items=[site.anchor,...site.shops.filter(s=>s!==site.anchor)];
   function refresh(){
    for(const b of steps.children)b.setAttribute('aria-pressed',String(+b.textContent===state.level));
    base.setAttribute('aria-pressed',String(!state.premium));
@@ -83,9 +91,11 @@ window.LaneLevels=(()=>{
    const url=new URL(location.href);
    $('card').style.display='none';
    if(!level){
-    leave();url.searchParams.delete('livello');url.searchParams.delete('premium');
+    leave();clearLink(url);
    }else{
     state.level=level;state.premium=upgraded;state.busy=true;
+    url.searchParams.set('country',currentCity.countryCode);url.searchParams.set('city',currentCity.id);
+    url.searchParams.set('vista','alimentari');url.searchParams.set('negozio',site.anchor.id);
     url.searchParams.set('livello',level);url.searchParams.set('premium',upgraded?'1':'0');
     for(const node of panel.querySelectorAll('button,select'))node.disabled=true;
     refresh();
@@ -108,17 +118,25 @@ window.LaneLevels=(()=>{
    close.title=exit;close.setAttribute('aria-label',exit);
    select.setAttribute('aria-label',center);
    select.replaceChildren(...(views[lang]||views.it).flatMap((side,k)=>
-    items.map((s,i)=>new Option(side+' · '+names[i],k*4+i))));
+    items.map((s,i)=>{
+     const kind=s.id%shopStyles.length;
+     const name=s.id%24===14?'Pizzeria':names[kind<2?1-kind:kind]||window.GameI18n?.t(s.business)||s.business;
+     return new Option(side+' · '+name,k*items.length+i);
+    })));
    select.value=value;
    for(const b of steps.children)b.setAttribute('aria-label',level+' '+b.textContent);
   }
   state.language=new MutationObserver(language);
   state.language.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  select.onchange=()=>{clearResidentFocus();focus(items[+select.value%4],+select.value>=4);updateCamera()};
+  select.onchange=()=>{clearResidentFocus();focus(items[+select.value%items.length],+select.value>=items.length);updateCamera()};
   base.onclick=()=>change(state.level,false);premium.onclick=()=>change(state.level,true);
   close.onclick=()=>change(0,false);
   language();refresh();
   document.body.classList.add('mc-level-test');document.body.append(panel);
+  if(interactive){
+   clearResidentFocus();focus(site.anchor,false);updateCamera();
+   return change(houseTier(initial.points)+1,initial.premium);
+  }
  }
- return {start,leave,progress};
+ return {start,leave,progress,preview:site=>start(site,true)};
 })();

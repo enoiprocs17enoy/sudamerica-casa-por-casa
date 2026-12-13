@@ -883,6 +883,8 @@
   function serviceDepth(shop){
    const model=models[shop.architectureModel];
    if(!model)return 0;
+   // The ratio belongs to the decoded template, not to an individual lot.
+   if(model.courtRatio!==undefined)return (shop.bottom-shop.top)*model.courtRatio;
    let first=model.b[5];
    for(const row of model.r){
     const i=row*16,p=geometries[rows[i]][0];
@@ -893,7 +895,8 @@
     }
     if(top>.01)first=Math.min(first,rear);
    }
-   return Math.max(0,(shop.bottom-shop.top)*(first-model.b[2])/(model.b[5]-model.b[2]));
+   model.courtRatio=Math.max(0,(first-model.b[2])/(model.b[5]-model.b[2]));
+   return (shop.bottom-shop.top)*model.courtRatio;
   }
   function shops(){
    for(const s of shopPurchases){
