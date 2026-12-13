@@ -2312,7 +2312,7 @@ function installReleaseSky(){
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=-1000;scene.add(releaseSky);
 }
-function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xb4d1e2,.000048);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
+function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xb4d1e2,.000048);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
 const groundGeometry=new THREE.PlaneGeometry(100000,100000,32,32).rotateX(-Math.PI/2);
 const groundPositions=groundGeometry.attributes.position,groundUV=groundGeometry.attributes.uv;
 const groundAxis=value=>Math.sign(value)*50000*Math.pow(Math.abs(value)/50000,2.4);
@@ -7729,6 +7729,7 @@ function* staticBoxStages(){
 let cityBuildDepth=0;
 function* rebuildStages(){
  if(!threeReady)return;
+ if(!window.CityModels?.active(currentCity))throw Error('Missing city profile');
  roadDetailMeshes=[];lastRoadDetailUpdate=0;roadCourtCoarse=false;
  shopDetailMeshes=[];lastShopDetailUpdate=0;
  clearCloseDetails();nearDetailTier=-1;
@@ -7738,20 +7739,15 @@ function* rebuildStages(){
  group.userData.cityId=currentCity.id;
  const selected=homes,errors=[];
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
- if(window.CityModels?.active(currentCity))group.cityModels=CityModels.start(THREE,group);
+ group.cityModels=CityModels.start(THREE,group);
  safe('Strade',()=>drawRoadNetwork(selected));
  if(group.cityModels)yield* group.cityModels.flush();
  yield;
- const before=group.children.length;
  const buildingsStarted=window.ReviewPerformance?performance.now():null;
  try{yield* renderHouseStages(selected);}catch(err){console.error('Edifici',err);errors.push('Edifici: '+err.message);}
  finally{if(buildingsStarted!==null)window.ReviewPerformance.recordStage('Edifici',performance.now()-buildingsStarted);}
  yield;
- if(!houseMeshes.length){
-  // Remove partial meshes from the failed pass, then use basic, safe houses.
-  while(group.children.length>before){group.remove(group.children[group.children.length-1]);}
-  safe('Edifici di emergenza',()=>renderFallbackHouses(selected));
- }
+ if(selected.length&&!houseMeshes.length)throw Error('Empty city profile');
  const regionalStarted=window.ReviewPerformance?performance.now():null;
  try{yield* buildRegionalStages(selected);}catch(err){console.error('Paesaggio regionale',err);errors.push('Paesaggio regionale: '+err.message);}
  finally{if(regionalStarted!==null)window.ReviewPerformance.recordStage('Paesaggio regionale',performance.now()-regionalStarted);}
@@ -7958,7 +7954,7 @@ function showOwnerCard(h,kind='casa',selected=null){
    const names=({it:['Giardino','Corte','Urbana'],en:['Garden','Courtyard','Urban'],es:['Jardín','Patio','Urbana'],pt:['Jardim','Pátio','Urbana'],de:['Garten','Innenhof','Stadthaus'],fr:['Jardin','Cour','Maison de ville'],ja:['庭付き','中庭付き','都市型'],zh:['花园','庭院','城市住宅'],ar:['حديقة','فناء','منزل حضري'],id:['Taman','Halaman dalam','Perkotaan']})[locale.split('-')[0]]||['Garden','Courtyard','Urban'];
    addFact('🏡 '+names[['garden','court','urban'].indexOf(h.architectureLot)]);
   }
-  if(!h.architectureLot||h.architectureLot==='garden')addFact(h.points<1?tr('🌱 Decorazioni: da 1 punto'):'🌿 Giardino: '+GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante');
+  if(!h.architectureLot)addFact(h.points<1?tr('🌱 Decorazioni: da 1 punto'):'🌿 Giardino: '+GARDEN_CATALOG[0].options[housePlant(h)]+' · '+(premium?4:2)+' piante');
   paintFact(h,housePaint(h).name);
   addFact('🏗️ '+tier.name+' · '+(h._romanFloors??tier.levels)+' piani');
   addFact('🎨 Design: '+(premium?'Premium':'Gratis'));
@@ -8023,44 +8019,8 @@ function showOwnerCard(h,kind='casa',selected=null){
   });
   colorPicker.value=String(housePaintIndex(h));
   colorPicker.onchange=()=>applyDemoHouseColor(h.id,Number(colorPicker.value));
-  const gardenProgress=document.createElement('div');gardenProgress.className='garden-unlocks';
-  const gardenTitle=document.createElement('strong');
-  gardenTitle.textContent='🌿 Personalizza le decorazioni · 4 modelli per sblocco';
-  gardenProgress.appendChild(gardenTitle);
-  for(const item of GARDEN_CATALOG){
-   const wrap=document.createElement('div');wrap.className='garden-choice';
-   const heading=document.createElement('label');
-   heading.textContent=(h.points>=item.min&&(!item.premium||isPremiumHouse(h))?'✓ ':'🔒 ')+item.min+' punti · '+item.label+(item.premium?' · Premium':'');
-   wrap.appendChild(heading);
-   const choices=document.createElement('div');choices.className='garden-variant-grid';
-   const icons={
-    plant:['🌸','🌿','🌳','🌲'],path:['🪨','⬛','🧱','▫️'],
-    flowers:['🌼','🌹','🌻','💜'],lamp:['🏮','💡','🔆','✨'],
-    bench:['🧱','🍖','🍕','♨️'],mailbox:['📮','📫','🏠','📪'],
-    fence:['🪵','▥','🌳','🧱'],patio:['🏊','🥚','🏊‍♂️','⭕']
-   };
-   item.options.forEach((name,i)=>{
-    const btn=document.createElement('button');btn.type='button';
-    btn.className='garden-variant'+(gardenChoice(h,item.id)===i?' chosen':'');
-    btn.disabled=h.points<item.min||(item.premium&&!isPremiumHouse(h));
-    const pict=document.createElement('span');pict.className='garden-variant-icon';pict.textContent=icons[item.id][i];
-    const label=document.createElement('span');label.textContent=name;
-    btn.append(pict,label);
-    btn.title=item.label+': '+name;
-    btn.onclick=()=>applyDemoGardenChoice(h.id,item.id,i);
-    choices.appendChild(btn);
-   });
-   wrap.appendChild(choices);
-   if(item.id==='plant'){
-    const info=document.createElement('small');
-    info.textContent=h.points<1?'Casa senza piante a 0 punti.':
-     (isPremiumHouse(h)?'4 piante con Premium':'2 piante con Gratis')+' · posizioni automatiche.';
-    wrap.appendChild(info);
-   }
-   gardenProgress.appendChild(wrap);
-  }
   const designHint=document.createElement('p');designHint.textContent='Simulazione dell’abbonamento: non viene effettuato alcun pagamento.';
-  panel.append(headingDemo,hint,picker,pointsRow,designTitle,designPicker,colorTitle,colorPicker,gardenProgress,designHint);
+  panel.append(headingDemo,hint,picker,pointsRow,designTitle,designPicker,colorTitle,colorPicker,designHint);
   details.appendChild(panel);
  }
  const heading=document.createElement('strong');heading.textContent='Proprietà raggiungibili ('+props.length+')';

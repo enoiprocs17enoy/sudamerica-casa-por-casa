@@ -39,11 +39,20 @@
     const data=decode(await payload.arrayBuffer());
     if(data.id!==id||!data.models['h/garden/1/0']||!data.rows?.length)throw Error('Invalid pack '+id);
     if(request===job)current=data;
-   }catch(error){console.warn('Architettura locale non disponibile',id,error)}
-   finally{if(request===job)request=null}
+   }finally{if(request===job)request=null}
   })();
  }
  function active(city){return !!current&&current.id===WorldArchitecture.forCity(city).id}
+ function fit(T,b,parcel,angle,base){
+   const w=parcel.right-parcel.left,d=parcel.bottom-parcel.top;
+   // The plot already includes street and neighbour clearances. Fit the entire profile site.
+   const sx=w/(b[3]-b[0]),sz=d/(b[5]-b[2]),sy=Math.min(sx,sz);
+   const cx=(parcel.left+parcel.right)/2,cz=(parcel.top+parcel.bottom)/2;
+   const sign=angle?-1:1;
+   const x=cx-sign*(b[0]+b[3])*.5*sx,z=cz-sign*(b[2]+b[5])*.5*sz;
+   const transform=new T.Matrix4().makeScale(sign*sx,sy,sign*sz).setPosition(x,base,z);
+   return {w,d,cx,cz,sx,sy,sz,x,z,sign,transform};
+ }
  function start(T,group){
   const pack=current,{models,rows,geometries}=pack;
   const batches=new Map(),layers=[],signs=new Map();
@@ -177,14 +186,10 @@
   }
   function place(key,ref,parcel,angle,paint,lawn,paving){
    if(models[key+'/b']&&simulatedChoice(ref,key[0]==='h'?'house':'shop','fittings',2))key+='/b';
-   const model=models[key];if(!model)return false;
+   const model=models[key];if(!model)throw Error('Missing model '+pack.id+' '+key);
    const kind=key[0],b=model.b;
-   const w=parcel.right-parcel.left,d=parcel.bottom-parcel.top;
-   const sx=(w-.08)/(b[3]-b[0]),sz=(d-.08)/(b[5]-b[2]),sy=Math.min(sx,sz);
-   const cx=(parcel.left+parcel.right)/2,cz=(parcel.top+parcel.bottom)/2;
-   const sign=angle? -1:1,base=kind==='c'?.145:.08;
-   const x=cx-sign*(b[0]+b[3])*.5*sx,z=cz-sign*(b[2]+b[5])*.5*sz;
-   const transform=new T.Matrix4().makeScale(sign*sx,sy,sign*sz).setPosition(x,base,z);
+   const base=kind==='c'?.145:.08;
+   const {w,d,cx,cz,sx,sy,sz,x,z,sign,transform}=fit(T,b,parcel,angle,base);
    const height=sy*b[4];
    const item={ref,transform,paint,lawn,paving,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
    const code=kind==='c'?key+'/'+ref.block:key;
@@ -212,75 +217,6 @@
    }
    batches.clear();
   }
-  // Preserve the saved lawn and unlocks in a dedicated street strip, outside
-  // the imported footprint. Batching keeps plants and fittings selectable.
-  const extras=new Map();
-  function garden(h,a,lawn){
-   const sign=a?-1:1,depth=7,edge=a?h.top:h.bottom;
-   const plot={...h};if(a)plot.top+=depth;else plot.bottom-=depth;
-   const district=Math.floor(h.x/136)+','+Math.floor(h.z/136);
-   function add(hex,shape,x,y,z,w,ht,d){
-    const key=shape+district;
-    if(!extras.has(key))extras.set(key,{shape,list:[]});
-    const transform=new T.Matrix4().makeScale(w,ht,d).setPosition(h.x+sign*x,.08+y,edge-sign*z);
-    extras.get(key).list.push({ref:h,transform,hex});
-   }
-   const box=(...args)=>add(args[0],'box',...args.slice(1));
-   const plant=(...args)=>add(args[0],'sphere',...args.slice(1));
-   const option=id=>gardenChoice(h,id);
-   box(lawn,0,-.105,3.5,h.right-h.left-.08,.21,6.99);
-   if(h.points<1)return plot;
-   for(const side of [-1,1])addGardenPlant(add,option('plant'),side*8.3,4,.78);
-   if(isPremiumHouse(h))for(const side of [-1,1])addGardenPlant(add,option('plant'),side*8.3,1.65,.58);
-   if(h.points>=10){
-    const type=option('path'),c=[0xead6b0,0x817671,0xbc7050,0xd3c2a8][type];
-    if(type===3)for(let i=0;i<7;i++)box(c,0,.03,.5+i,1.9,.06,.86);
-    else box(c,0,.03,3.5,1.9,.06,6.99);
-   }
-   if(h.points>=20)for(let j=0;j<7;j++){
-    const type=option('flowers'),color=[0xef7dc1,0xc33648,0xfffcde,0x9374cd][type?type:j%4];
-    plant(0x447338,3+.54*j,.23,1.25,.62,.48,.65);plant(color,3+.54*j,.47,1.25,.35,.22,.35);
-   }
-   if(h.points>=35){
-    const l=option('lamp');
-    box(0x454239,1.55,.65,1.5,.12,1.3,.12);
-    add(0xffe6a1,l===1?'sphere':'box',1.55,1.5,1.5,.34+l*.05,.43,.34+l*.05);
-   }
-   if(h.points>=50&&isPremiumHouse(h)){
-    const b=option('bench'),c=[0x94523a,0x46525c,0xcf7747,0x8e8d86][b];
-    box(c,-4,.56,4.5,2.4,1.12,1.1);box(0x333632,-4,1.15,4.5,2.1,.07,.87);
-    if(b===1||b===2)plant(c,-4,1.24,4.75,1.87,.94,.9);
-    else if(!b)box(c,-4,1.85,4.95,.58,1.5,.52);
-   }
-   if(h.points>=65){
-    box(0x594131,-1.5,.53,1.4,.15,1.06,.15);
-    box([0xba3d31,0x272829,0x93654a,0x8a99a6][option('mailbox')],-1.5,1.15,1.4,.56,.42,.42);
-   }
-   if(h.points>=80)for(const side of [-1,1]){
-    const f=option('fence'),c=[0x94613c,0x363736,0x538548,0xc0ad94][f];
-    if(f<2){
-     for(let i=0;i<15;i++)box(c,side*(1.2+i*.6),.5,.32,.1,1,.1);
-     box(c,side*5.4,.88,.32,8.52,.11,.14);
-    }else box(c,side*5.4,.4,.32,8.52,.8,.42);
-   }
-   if(h.points>=90&&isPremiumHouse(h)){
-    const v=option('patio'),shape=v%2?'round':'box',w=v===3?3.5:5,d=v===2?2.36:3.46;
-    add(0xefe6d0,shape,4.5,.11,4.3,w,.22,d);
-    add(0x409fb6,shape,4.5,.226,4.3,w-.5,.028,d-.5);
-   }
-   return plot;
-  }
-  function finishGardens(){
-   const material=new T.MeshLambertMaterial();
-   const shapes={box:tile,round:new T.CylinderGeometry(.5,.5,1,16),sphere:new T.IcosahedronGeometry(.5,0)};
-   for(const {shape,list} of extras.values()){
-    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
-    mesh.userData.homes=list.map(i=>i.ref);
-    list.forEach(({transform,hex},i)=>{mesh.setMatrixAt(i,transform);mesh.setColorAt(i,rgb.setHex(hex))});
-    mesh.receiveShadow=true;mesh.castShadow=shape!=='box';group.add(mesh);houseMeshes.push(mesh);
-   }
-   extras.clear();
-  }
   // A city-specific permutation for each trio. Appending houses never
   // redraws a previous owner's choice. Stored preferences always win.
   function* houses(list){
@@ -290,7 +226,7 @@
    for(const h of list){
     if(h.id%128===0)yield;
     const custom=window.HouseShowcase?.styleFor(h),chosen=housePaint(h);
-    const customGarden=Number.isInteger(custom?.lawn)||custom?.garden||GARDEN_CATALOG.some(c=>gardenChoices.has(scoreOverrideKey(h.cityId,h.id)+':'+c.id));
+    const customGarden=Number.isInteger(custom?.lawn)||Object.keys(custom?.garden||{}).length>0||GARDEN_CATALOG.some(c=>gardenChoices.has(scoreOverrideKey(h.cityId,h.id)+':'+c.id));
     const slot=(h.id-1)%3;
     if(!order||slot===0){
      const valid=layouts.filter(a=>a[0]!==previous);
@@ -300,10 +236,8 @@
     previous=order[slot];stats.lots[shape]++;h.architectureLot=shape;
     const key=['h',shape,houseTier(h.points)+1,+isPremiumHouse(h)].join('/');
     const angle=facadeAngle(h),lawn=shape==='garden'?houseLawnColor(h):null;
-    const plot=shape==='garden'?garden(h,angle,lawn):h;
-    place(key,h,plot,angle,chosen.explicit?chosen:null,lawn);
+    place(key,h,h,angle,chosen.explicit?chosen:null,lawn);
    }
-   finishGardens();
    yield* flush();
   }
   function shops(){
