@@ -52,5 +52,17 @@
   return scenePromise;
  }
 
- window.SceneAssets=Object.freeze({load});
+ async function centre(city){
+  if(city.id==='gn-292223')return releaseScript('burj-artwork.js','BurjArtwork','profili-20261213-15');
+  if(city.id!=='gn-3169070')return;
+  const dependencies=[
+   ['roman-facade','MundoRomanFacade'],['roman-roof','MundoRomanRoof'],
+   ['roman-materials','MundoRomanMaterials'],['rome-campidoglio-profile','MundoRomeCampidoglioProfile'],
+   ['rome-campidoglio-fountain','MundoRomeCampidoglioFountain'],['rome-campidoglio-palace','MundoRomeCampidoglioPalace'],
+   ['rome-campidoglio-wings','MundoRomeCampidoglioWings']
+  ];
+  await Promise.all(dependencies.map(([file,key])=>script(file+'.js?v=capitol-2',key)));
+  return script('world-rome-campidoglio.js?v=capitol-1','MundoWorldCampidoglio');
+ }
+ window.SceneAssets=Object.freeze({load,centre});
 })();

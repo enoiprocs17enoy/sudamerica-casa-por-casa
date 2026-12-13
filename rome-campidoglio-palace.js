@@ -44,7 +44,7 @@ function build(T,{root,fountain,part,mat}){
  }
  for(const [y,h,d]of [[5.05,.30,9.02],[10.75,.22,8.98],[16.8,.42,9.4],[17.18,.24,9.8]])box(stone,0,y,centreZ,43,h,d);
  // A low hipped roof is recessed behind the parapet, not a hovering red slab.
- const points=[[-21,0,-4.5],[21,0,-4.5],[21,0,4.5],[-21,0,4.5],[-16,1.35,0],[16,1.35,0]],indices=[0,1,5,0,5,4,1,2,5,2,3,4,2,4,5,3,0,4],roofGeometry=new T.BufferGeometry();
+ const points=[[-21,0,-4.5],[21,0,-4.5],[21,0,4.5],[-21,0,4.5],[-16,1.35,0],[16,1.35,0]],indices=[0,5,1,0,4,5,1,5,2,2,4,3,2,5,4,3,4,0],roofGeometry=new T.BufferGeometry();
  roofGeometry.setAttribute('position',new T.Float32BufferAttribute(indices.flatMap(i=>points[i]),3));roofGeometry.computeVertexNormals();const roofMesh=new T.Mesh(roofGeometry,mat(roof));roofMesh.position.set(0,17.30,centreZ);roofMesh.castShadow=roofMesh.receiveShadow=true;g.add(roofMesh);
  for(let i=0;i<=42;i++){
   const x=-20.5+i*41/42;put('baluster',stone,x,17.30,front+.16,1,.94,1);

@@ -1468,6 +1468,15 @@ function fitSquareToParcel(profile,b){
   const a=ring[i-1],c=ring[i];
   if(Math.hypot(c.x-a.x,c.z-a.z)>.1){const angle=Math.atan2(c.z-a.z,c.x-a.x);angles.push(-angle,Math.PI/2-angle);}
  }
+ // Keep the mapped Cordonata axis parallel to one of the block's streets.
+ // Fit the whole surveyed plan with a single scale so the trapezoid stays intact.
+ const approach=profile.source==='https://www.openstreetmap.org/way/23055100'
+  ?profile.walkwayDetails?.find(path=>path.source==='https://www.openstreetmap.org/way/999270650'):null;
+ if(approach?.points?.length>=2){
+  const [inner,outer]=approach.points;
+  const heading=Math.atan2(outer.z-inner.z,outer.x-inner.x);
+  angles.splice(0,angles.length,-heading,Math.PI/2-heading);
+ }
  let best;
  for(const angle of angles){const ca=Math.cos(angle),sa=Math.sin(angle),points=root.map(p=>({x:p.x*ca-p.z*sa,z:p.x*sa+p.z*ca}));
  const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minZ=Math.min(...points.map(p=>p.z)),maxZ=Math.max(...points.map(p=>p.z));
@@ -1487,6 +1496,130 @@ function squareArrivalAzimuth(profile,bounds){
  // A façade's local +Z points into the square. Face it from the square at a slight angle.
  return -(fit.angle+front.bearing)+.20;
 }
+// Special centres are loaded by scene-assets only after choosing the city.
+// Fixtures outside the surveyed polygon describe the game's surrounding block.
+function burjPromenade(profile,fit,b,plazaTop,box,bench){
+ const anchor=profile.adjacentLandmarks?.find(p=>p.id==='node:8176574723'&&p.model==='wings-of-mexico');
+ if(!anchor||!profile.reviewed||profile.source!=='https://www.openstreetmap.org/way/907184769')return;
+ const q=fit.point(anchor);
+ if(!Number.isFinite(q.x+q.z)||Math.abs(q.x)+3>b.width/2||Math.abs(q.z)+3>b.depth/2)return;
+ // The artwork is on the outer apron. Its location is mapped. The bronze,
+ // frame, height, stairs and facing toward the square are illustrative.
+ if(q.x>fit.width/2){
+  const sculpture=window.BurjArtwork?.build(THREE);
+  if(sculpture){
+   sculpture.position.set(b.x+q.x,plazaTop,b.z+q.z);
+   sculpture.rotation.y=-Math.PI/2;
+   sculpture.userData={source:anchor.source,sourceId:anchor.id,model:anchor.model,
+    name:anchor.name,location:'mapped',appearance:'stylized',squareFeatureIDs:[anchor.id],bearing:'illustrative'};
+   group.add(sculpture);
+  }
+ }
+ if((b.width-fit.width)/2<24||b.depth<72)return;
+ const kit=streetKits.gulf;
+ const palms=[],lights=[];
+ const outer=b.width/2-13;
+ for(const side of [-1,1]){
+  const x=outer*side;
+  for(const end of [-1,1]){
+   const z=end*20;
+   // Open, slatted shade over a pair of benches. Clear of the sign, routes
+   // and the mapped plaza. The central line of sight is left open.
+   for(const across of [-1,1]){
+    for(const along of [-1,0,1]){
+     const px=x+across*2.85,pz=z+along*6;
+     box(0xe5cc9d,px,plazaTop+.18,pz,.74,.36,.74);
+     box(0xb99c74,px,plazaTop+2.21,pz,.38,3.7,.38);
+     box(0x916340,px,plazaTop+4.18,pz,.76,.24,.76);
+    }
+    box(0x78442f,x+across*2.85,plazaTop+4.46,z,.42,.32,13.4);
+    bench(x+side*1.77,z+across*3,-side*Math.PI/2,1,plazaTop);
+    palms.push([x+across*6.45,z-end*5.5],[x+across*6.45,z+end*5.5]);
+   }
+   for(let j=-10;j<=10;j++)box(0xb87341,x,plazaTop+4.74,z+j*.65,7.44,.24,.27);
+   lights.push([x-side*7,end*9],[x+side*7,end*32]);
+  }
+ }
+ for(const [tree,list] of [[true,palms],[false,lights]]){
+  const mesh=new THREE.InstancedMesh(streetShape(kit,tree),new THREE.MeshLambertMaterial({vertexColors:true}),list.length);
+  const dummy=new THREE.Object3D();
+  list.forEach(([x,z],i)=>{
+   dummy.position.set(b.x+x,plazaTop,b.z+z);dummy.rotation.y=i*2.4;
+   dummy.scale.set(1,tree?1.32+rnd(i)*.27:1,1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+  });
+  mesh.name=tree?'burj-apron-palms':'burj-apron-lamps';
+  mesh.userData.placement='stylized-outside-survey';
+  mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);
+ }
+ group.userData.burjApron={placement:'stylized-outside-survey',shade:4,palms:palms.length,lights:lights.length};
+}
+
+// Keep the individual openings and pane transforms. Submit one set of
+// instances per glass finish instead of a separate draw for every window.
+function prepareCapitol(root,profile){
+ root.userData.squareFeatureIDs=profile.landmarks.filter(f=>root.userData.squareModels.includes(f.model)).map(f=>f.id);
+ const groups=new Map();
+ root.updateMatrixWorld(true);
+ root.traverse(p=>{
+  if(!p.isMesh||p.isInstancedMesh||p.geometry.type!=='BoxGeometry'||p.material.userData.romanSurfaceRole!=='glass')return;
+  if(!groups.has(p.material))groups.set(p.material,[]);
+  groups.get(p.material).push(p);
+ });
+ const inverse=root.matrixWorld.clone().invert(),matrix=new THREE.Matrix4();
+ for(const [material,panes] of groups){
+  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material,panes.length);
+  panes.forEach((p,i)=>{
+   const {width,height,depth}=p.geometry.parameters;
+   matrix.multiplyMatrices(inverse,p.matrixWorld).scale(new THREE.Vector3(width,height,depth));
+   mesh.setMatrixAt(i,matrix);p.removeFromParent();p.geometry.dispose();
+  });
+  mesh.name='campidoglio-windows';mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh);
+ }
+}
+
+// A decorative stone finish for the simulated square, with no new paths,
+// landmarks or elevation. The mapped polygon itself clips the finish.
+function burjStone(material,geometry,b,outline,fit){
+ const canvas=document.createElement('canvas');
+ canvas.width=1024;canvas.height=512;
+ const ctx=canvas.getContext('2d');
+ ctx.setTransform(1024/b.width,0,0,512/b.depth,512,256);
+ ctx.fillStyle='#eddbba';ctx.fillRect(-b.width/2,-b.depth/2,b.width,b.depth);
+ ctx.beginPath();
+ outline.map(fit.point).forEach(({x,z},i)=>i?ctx.lineTo(x,z):ctx.moveTo(x,z));
+ ctx.closePath();ctx.lineJoin='round';
+ for(const [width,color] of [[5,'#b49874'],[4.4,'#ecdaba'],[2.2,'#ac875b'],[1.6,'#d0b38b']]){
+  ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+ }
+ const ring=(r,color,width)=>{
+  ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+ };
+ const star=(r,color,stroke,w)=>{
+  ctx.beginPath();
+  for(let i=0;i<16;i++){
+   const j=i*Math.PI/8,l=i%2?r*.69:r;
+   ctx.lineTo(l*Math.cos(j),l*Math.sin(j));
+  }
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke();
+ };
+ ctx.translate(-7,0);
+ ring(16,'#a88863',.20);ring(15.15,'#cbad81',.92);ring(14.36,'#fffae5',.34);
+ for(let i=0;i<24;i++){
+  ctx.rotate(Math.PI/12);ctx.save();ctx.translate(12.32,0);
+  star(1.42,'#c9ad84','#ae895f',.18);ctx.restore();
+ }
+ ring(10.54,'#af8352',.23);
+ star(10,'#c7ab82','#906746',.23);star(8.65,'#efdebf','#fff2d6',.32);
+ ctx.rotate(Math.PI/8);
+ star(5.65,'#ba9064','#977445',.22);star(4.44,'#e5cda6','#ffedc8',.22);
+ ring(1.7,'#926d47',.27);
+ const uv=[],p=geometry.attributes.position;
+ for(let i=0;i<p.count;i++)uv.push(.5+p.getX(i)/b.width,.5+p.getY(i)/b.depth);
+ geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=2;
+ material.map=map;material.color.setHex(0xffffff);material.userData.ornament='illustrative';
+}
+
 function drawSurveyedCitySquare(profile,b){
  const fit=fitSquareToParcel(profile,b),root=profile.outline,scale=fit.scale;
  const capitol=window.MundoWorldCampidoglio&&profile.source==='https://www.openstreetmap.org/way/23055100'&&
@@ -1497,7 +1630,7 @@ function drawSurveyedCitySquare(profile,b){
  const raisedPaving=Number.isFinite(raisedPavingMeters)?Math.max(0,raisedPavingMeters)*scale:0;
  const pavingTop=raisedPaving?plazaTop+raisedPaving:.42;
  const campidoglio=capitol?window.MundoWorldCampidoglio?.build(THREE,profile,fit,b,pavingTop):null;
- if(campidoglio)group.add(campidoglio);
+ if(campidoglio){prepareCapitol(campidoglio,profile);group.add(campidoglio);}
  const clearDetail=(x,z,r=0)=>!detailPlan||detailPlan.clear(x,z,r);
  const project=p=>{const q=fit.point(p);return new THREE.Vector2(q.x,-q.z);};
  const surfaceBatches=new Map(),batches=new Map(),dummy=new THREE.Object3D(),geometries={box:new THREE.BoxGeometry(1,1,1),round:new THREE.CylinderGeometry(.5,.5,1,12),leaf:new THREE.IcosahedronGeometry(1,1),ring:new THREE.TorusGeometry(.35,.045,6,16)};
@@ -1522,6 +1655,7 @@ function drawSurveyedCitySquare(profile,b){
   if(raised)for(const ring of rings)border(ring,0xd9cebb,.145,.12,y-.020);
  };
  // Use a distinct surrounding pavement so the mapped square does not read as the whole parcel.
+ const burj=profile.reviewed&&profile.source==='https://www.openstreetmap.org/way/907184769';
  const promenadeColor=profile.reviewed&&profile.continuousPaving?0xb6afa3:profile.stone||0xc8bcaa;
  box(promenadeColor,0,.22,0,b.width-.50,.22,b.depth-.50,0,false);
  for(const side of [-1,1]){
@@ -1767,7 +1901,7 @@ function drawSurveyedCitySquare(profile,b){
    const size=Math.min(1,scale,distance/(2.18*benchRadius));
    // Unrecorded bearings follow nearby rows of mapped seats.
    const angle=Number.isFinite(seat.bearing)?seat.bearing-fit.angle:
-    nearest&&distance<=5*scale?Math.atan2(z-nearest.z,nearest.x-x):-fit.angle;
+    nearest&&(distance<=5*scale||burj)?Math.atan2(z-nearest.z,nearest.x-x):-fit.angle;
    const ca=Math.cos(angle),sa=Math.sin(angle);
    const onRoute=segments.some(({a,b,radius})=>{
     // Clip each centerline against the bench footprint padded by the painted path radius.
@@ -1800,6 +1934,7 @@ function drawSurveyedCitySquare(profile,b){
   }
  }
  group.userData.squareMappedSeats=mappedSeats;
+ if(currentCity.id==="gn-292223")burjPromenade(profile,fit,b,plazaTop,box,bench);
  // Furnish terraces in the free space around generated outlines.
  const gap=(b.depth-fit.depth)/2;
  if(gap>12&&!profile.realGeometry&&!profile.openStoneSquare)for(const side of [-1,1]){
@@ -1838,9 +1973,10 @@ function drawSurveyedCitySquare(profile,b){
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
   const material=new THREE.MeshStandardMaterial({color:surface.color,roughness:surface.kind==='water'?.27:.88,metalness:surface.kind==='water'?.12:0,side:THREE.DoubleSide});
   if(surface.kind==='stone'){
-   if(capitol)window.MundoRomanGround?.paving(material,3);
+   if(capitol&&window.MundoRomanGround)window.MundoRomanGround.paving(material,3);
    else if(typeof applyStreetTexture==='function')applyStreetTexture(material,false);
   }
+  if(burj&&surface.kind==='stone'&&surface.y===pavingTop)burjStone(material,geometry,b,root,fit);
   if(capitol&&surface.kind==='stone')window.MundoRomanGround?.softenShadow(THREE,material);
   const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.position.set(b.x,surface.y,b.z);mesh.receiveShadow=true;mesh.castShadow=false;
   mesh.userData.citySquare={name:profile.name,documented:Boolean(profile.documented),source:profile.source||null,realGeometry:Boolean(profile.realGeometry),localDesign:Boolean(profile.localDesign)};group.add(mesh);
@@ -1848,6 +1984,9 @@ function drawSurveyedCitySquare(profile,b){
  for(const batch of batches.values()){
   const mesh=new THREE.InstancedMesh(geometries[batch.type],new THREE.MeshStandardMaterial({color:batch.color,roughness:.83}),batch.parts.length);
   batch.parts.forEach((p,i)=>{dummy.position.set(b.x+p.x,p.y,b.z+p.z);dummy.rotation.set(0,p.angle,0);dummy.scale.set(p.w,p.h,p.d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+  if(burj&&!batch.casts&&batch.color===promenadeColor){
+   mesh.material.dispose();mesh.material=walkMaterial(streetKits.gulf,currentCity);
+  }
   if(capitol&&!batch.casts&&batch.color===promenadeColor){
    window.MundoRomanGround?.civicApron(mesh.material,new THREE.Vector4(b.x,b.z,b.width/2-.25,b.depth/2-.25));
    window.MundoRomanShadowFilter?.finish(THREE,mesh.material);
@@ -5760,7 +5899,11 @@ function drawRoadNetwork(selected){
 
   for(const zone of publicZones()){
     const first=group.children.length;drawSpecial(zone);
-    for(const mesh of group.children.slice(first))mesh.userData.publicZone=zone;
+    for(const mesh of group.children.slice(first)){
+     mesh.userData.publicZone=zone;
+     if(mesh.name==='campidoglio-civic-architecture'||mesh.name==='burj-plaza-bronze')
+      mesh.traverse(child=>{if(child.isMesh)child.userData.publicZone=zone});
+    }
   }
   drawShops();
 
@@ -8895,7 +9038,9 @@ function openSquareDetailPanel(focusHeading=true){
  if(profile.geometryAttribution)sourceLink(references,profile.geometryTerms,profile.geometryAttribution);
  if(profile.reference!==profile.source)sourceLink(references,profile.reference,profile.layoutEvidence==='schematic-from-design'?'Relazione del progettista':'Fonte della piazza');
  if(references.childElementCount)body.append(references);
- const adjacent=profile.contextSurfaces?.length?profile.adjacentLandmarks||[]:[];
+ const adjacent=profile.contextSurfaces?.length?profile.adjacentLandmarks||[]:
+  (profile.adjacentLandmarks||[]).filter(f=>f.id==='node:8176574723').map(f=>({...f,
+    status:renderedFeatures.has(f.id)?'reference-model':'needs-model',evidence:{position:'mapped-point'}}));
  const features=[...(profile.landmarks||[]),...adjacent];
  for(const feature of features){
   const mappedSurface=feature.model==='mapped-water-surface'||feature.evidence?.shape==='mapped-surface';
@@ -9367,6 +9512,7 @@ function enter(){
   await Promise.all([
    stage('Dati biomi',()=>window.WorldBiomes?.load(city)),
    stage('Architettura locale',()=>window.CityModels?.load(city)),
+   stage('Piazza centrale',()=>window.SceneAssets?.centre?.(city)),
    window.MundoRomanHomes?.supports(city)&&stage('Modelli case Roma',()=>window.MundoRomanHomes.load(city)),
    window.MundoRomanBusinesses?.supports(city)&&stage('Moduli attività Roma',()=>window.MundoRomanBusinesses.load(city))
   ]);
