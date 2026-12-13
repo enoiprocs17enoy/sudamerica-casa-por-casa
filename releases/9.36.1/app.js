@@ -4,7 +4,121 @@ const $=id=>{const live=document.getElementById(id);if(live)return live;if(!owne
 const map=L.map('map',{zoomSnap:.25,zoomDelta:.5,minZoom:1,maxZoom:19,maxBounds:[[-85.05,-180],[85.05,180]],maxBoundsViscosity:.8,preferCanvas:true}).setView([15,0],2);
 // Accurate Natural Earth / GSHHG land outlines (offline bundled). No guessed
 // continent polygon and no dependency on an external atlas download.
-const geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
+// Terrain tint from RESOLVE 2017 and Beck et al. 2023, transformed to
+// EPSG:3857. See GEOGRAPHY_SOURCES.md for the source data and CC BY licences.
+const WorldMapArt=(()=>{
+ const style=document.createElement('style');
+ style.textContent=`
+ #map.leaflet-container{background:radial-gradient(ellipse at 50% 44%,#b4e8e4,#8bcbd9 76%,#80bfd3)}
+ #map .south-city-pin span{background:#ff8748;box-shadow:0 1px 3px #50251a99,0 3px 9px #163c4759}
+ #map .south-city-pin.active-city span{background:#7027ad;border-color:#fff;box-shadow:0 0 0 3px #ffcb36,0 2px 9px #352150a6}
+ .mc-atlas-name{pointer-events:none;position:absolute;white-space:nowrap;display:block;font:700 12px/16px Arial,sans-serif;color:#1b3842;text-shadow:0 0 4px white,0 0 3px white;-webkit-text-stroke:3px #fffef1;paint-order:stroke fill}
+ .active-city .mc-atlas-name{color:#531691}
+ @media(min-width:721px) and (max-width:1040px){body.game-hub .hub-search-area{left:calc(50% + 50px);width:min(515px,calc(100% - 402px))}}
+ `;
+ document.head.append(style);
+ const image=new Image();
+ let ready=false,pattern,context;
+ // Reuse Leaflet's projected path and canvas. The renderer is moved by
+ // Leaflet during a gesture. Reanchor the texture on the next rasterization.
+ const Land=L.Canvas.extend({
+  _fillStroke(ctx,layer){
+   if(!ready)return L.Canvas.prototype._fillStroke.call(this,ctx,layer);
+   const p=map.getPixelOrigin(),s=map.options.crs.scale(map.getZoom())/image.naturalWidth;
+   if(context!==ctx){context=ctx;pattern=ctx.createPattern(image,'no-repeat')}
+   if(!pattern?.setTransform)return L.Canvas.prototype._fillStroke.call(this,ctx,layer);
+   pattern.setTransform(new DOMMatrix([s,0,0,s,-p.x,-p.y]));
+   ctx.save();
+   ctx.strokeStyle='#d5fff2';ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.stroke();
+   ctx.fillStyle=pattern;ctx.fill('evenodd');
+   ctx.strokeStyle='#528475';ctx.lineWidth=.85;ctx.stroke();
+   ctx.restore();
+  }
+ });
+ const renderer=new Land();
+ image.onload=()=>{
+  if(!window.DOMMatrix)return;
+  ready=true;
+  if(renderer._map)renderer._redraw();
+  map.attributionControl?.addAttribution('<a href="GEOGRAPHY_SOURCES.md" target="_blank" rel="noopener">RESOLVE · Beck et al.</a>');
+ };
+ image.decoding='async';image.src='releases/9.36.1/atlas-tint-1.webp';
+ const measure=document.createElement('canvas').getContext('2d');
+ let frame,focus;
+ function schedule(){
+  if(!frame)frame=requestAnimationFrame(label);
+ }
+ function label(){
+  frame=0;
+  if(!measure||!cityMarkers.size)return;
+  const country=window.WorldSearch?.getSelectedCountry(),size=map.getSize();
+  const origin=map.getContainer().getBoundingClientRect();
+  const blocks=[],list=[];
+  for(const el of document.querySelectorAll('.hub-brand,.hub-search-area,.hub-tools,.hub-launch,.hub-privacy-link,#v4Nav,#earthControls,#status,.leaflet-control-attribution')){
+   const r=el.getBoundingClientRect();
+   if(r.width&&r.height)blocks.push([r.left-origin.x,r.top-origin.y,r.right-origin.x,r.bottom-origin.y]);
+  }
+  for(const marker of cityMarkers.values()){
+   const el=marker.getElement(),city=marker.mcCity;
+   if(!el||!city)continue;
+   const {x,y}=map.latLngToContainerPoint(marker.getLatLng());
+   blocks.push([x-11,y-11,x+11,y+11]);
+   list.push({x,y,el,city});
+  }
+  const clear=(l,t,r,b)=>l>=6&&r<=size.x-6&&t>=6&&b<=size.y-6&&!blocks.some(([a,c,d,e])=>l<d+5&&r>a-5&&t<e+5&&b>c-5);
+  // A country centred on a capital can hide the only pin. Keep the
+  // tooltip close to its anchor, or defer to the country in the status bar.
+  const badge=focus?.getElement();
+  if(badge){
+   // The screen rectangle may still be interpolating between zooms.
+   const {x:bx,y:by}=map.layerPointToContainerPoint(L.DomUtil.getPosition(badge));
+   const width=badge.offsetWidth,height=badge.offsetHeight;
+   let found=false;
+   for(let radius=0;radius<=96&&!found;radius+=12){
+    for(let i=0;i<(radius?16:1);i++){
+     const dx=Math.round(radius*Math.cos(i*Math.PI/8)),dy=Math.round(radius*Math.sin(i*Math.PI/8));
+     const l=bx+dx,t=by+dy,r=l+width,b=t+height;
+     if(!clear(l,t,r,b))continue;
+     blocks.push([l,t,r,b]);
+     badge.style.marginLeft=dx+'px';badge.style.marginTop=dy+'px';found=true;break;
+    }
+   }
+   badge.style.visibility=found?'':'hidden';
+  }
+  list.sort((a,b)=>Number(b.city.id===currentCity.id)-Number(a.city.id===currentCity.id)||(b.city.realPopulation||b.city.points)-(a.city.realPopulation||a.city.points));
+  let free=Math.min(24,Math.ceil(size.x*size.y/34500));
+  measure.font='700 12px Arial,sans-serif';
+  for(const {x,y,el,city} of list){
+   let pos;
+   if(free&&x>8&&x<size.x-8&&y>8&&y<size.y-8&&(!country||city.countryCode===country)){
+    const w=Math.ceil(measure.measureText(city.name).width)+4;
+    for(const [u,v] of [[17,-8],[-17-w,-8],[-w/2,-34],[-w/2,18]]){
+     const l=x+u,t=y+v,r=l+w,b=t+16;
+     if(!clear(l,t,r,b))continue;
+     blocks.push([l,t,r,b]);pos=[u+13,v+11];free--;break;
+    }
+   }
+   let name=el.querySelector('.mc-atlas-name');
+   if(!pos){name?.remove();continue}
+   if(!name){
+    name=document.createElement('b');name.className='mc-atlas-name';
+    name.dir='auto';name.textContent=city.name;name.setAttribute('aria-hidden','true');
+    el.append(name);
+   }
+   name.style.left=pos[0]+'px';name.style.top=pos[1]+'px';
+  }
+ }
+ map.on('resize',schedule);
+ map.on('tooltipopen tooltipclose',e=>{
+  if(e.tooltip.options.className!=='world-country-label')return;
+  if(e.type==='tooltipopen')focus=e.tooltip;
+  else if(focus===e.tooltip)focus=null;
+  schedule();
+ });
+ return {renderer,schedule};
+})();
+
+const geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{renderer:WorldMapArt.renderer,style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
 // South American demo cities. Geographic markers use real coordinates;
 // each 3D city is a separately generated virtual city, not satellite imagery.
 const CITY_CATALOG=[
@@ -839,7 +953,7 @@ function refreshCityMarkers(){
     title:city.name+' · '+(window.GameI18n?.country(city.countryCode,city.country)||city.country)}).bindTooltip(
      tooltip,{direction:'top'});
    marker.on('click',()=>selectCity(city.id,true));
-   cityMarkers.set(city.id,marker);
+   marker.mcCity=city;cityMarkers.set(city.id,marker);
   }
   const markerLocale=window.GameI18n?.locale||'it';
   if(marker.casaLocale!==markerLocale){const tooltip=document.createElement('span');tooltip.textContent=city.name+' · '+city.residents.toLocaleString(markerLocale)+' abitanti virtuali';marker.setTooltipContent(tooltip);marker.options.title=city.name+' · '+(window.GameI18n?.country(city.countryCode,city.country)||city.country);marker.casaLocale=markerLocale;}
@@ -852,6 +966,7 @@ function refreshCityMarkers(){
   }
  }
  for(const [id,marker] of cityMarkers)if(!visibleIds.has(id)){cities.removeLayer(marker);cityMarkers.delete(id);}
+ WorldMapArt.schedule();
 }
 map.on('zoomend moveend',refreshCityMarkers);
 function updateCitySelection(){
