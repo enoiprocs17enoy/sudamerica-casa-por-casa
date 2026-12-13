@@ -30,13 +30,18 @@
   const job={id};request=job;
   return job.ready=(async()=>{
    try{
-    const response=await fetch('releases/9.36.1/models/'+id+'.bin.gz?v=profili-20261213-6');
-    if(!response.ok)throw Error('HTTP '+response.status);
+    const root='releases/9.36.1/models/'+id;
+    const [response,art]=await Promise.all([
+     fetch(root+'.bin.gz?v=profili-20261213-6'),
+     ['maghreb','argentina'].includes(id)?null:fetch(root+'.courts.json?v=profili-20261213-8')
+    ]);
+    if(!response.ok||art&&!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
     const bytes=await response.arrayBuffer();
     const input=new Uint8Array(bytes);
     const payload=input[0]===31&&input[1]===139?
      new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(bytes);
     const data=decode(await payload.arrayBuffer());
+    data.courts=art?await art.json():null;
     if(data.id!==id||!data.models['h/garden/1/0']||!data.rows?.length)throw Error('Invalid pack '+id);
     if(request===job)current=data;
    }finally{if(request===job)request=null}
@@ -53,7 +58,10 @@
    const transform=new T.Matrix4().makeScale(sign*sx,sy,sign*sz).setPosition(x,base,z);
    return {w,d,cx,cz,sx,sy,sz,x,z,sign,transform};
  }
- function start(T,group){
+ function start(T,group,city){
+  const cityName=city?.name?.trim().toUpperCase();
+  // Sports markings and civic plates belong to the city being viewed.
+  const civicTitle=text=>cityName?text.replace(/\b(CHICAGO|MUMBAI|DUBAI|LONDON|PARIS)\b/g,()=>cityName):text;
   const pack=current,{models,rows,geometries}=pack;
   const batches=new Map(),layers=[],signs=new Map();
   const surface=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -114,25 +122,76 @@
   const cameraBuildings=group.userData.cameraBuildings=new Map();
   group.userData.architecture=stats;
 
+  // Paint only the sports surfaces present in this city. Drawing coordinates
+  // are in metres, with the original profile transform and texture orientation.
+  const courts=new Map();
+  function paintCourt(batch,[ref,id,dims,uv]){
+   if(!courts.has(id)){
+    const [width,height,commands]=pack.courts.paint[id];
+    const c=document.createElement('canvas'),s=Math.min(1,1280/Math.max(width,height));
+    c.width=Math.round(width*s);c.height=Math.round(height*s);
+    const ctx=c.getContext('2d');
+    for(const [op,...values] of commands){
+     switch(op){
+      case 'setTransform':ctx.setTransform(...values.map((v,i)=>v*(i%2?c.height/height:c.width/width)));break;
+      case 'fillStyle':case 'strokeStyle':case 'font':case 'textAlign':
+      case 'lineWidth':case 'lineCap':case 'lineJoin':ctx[op]=values[0];break;
+      case 'beginPath':case 'closePath':case 'moveTo':case 'lineTo':case 'arc':
+      case 'quadraticCurveTo':case 'ellipse':case 'setLineDash':case 'scale':
+      case 'fillRect':case 'strokeRect':case 'fill':case 'stroke':
+      case 'save':case 'restore':case 'rotate':case 'translate':ctx[op](...values);break;
+      case 'fillText':
+       if(values[0]==='CHICAGO')ctx.fillText(civicTitle(values[0]),values[1],values[2],43);
+       else ctx.fillText(...values);
+       break;
+      case 'roundRect':(ctx.roundRect||ctx.rect).call(ctx,...values);break;
+      default:throw Error('Unknown civic paint command '+op);
+     }
+    }
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    courts.set(id,new T.MeshLambertMaterial({map}));
+   }
+   const geo=dims.length===2?new T.PlaneGeometry(...dims):new T.BoxGeometry(...dims);
+   if(uv)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+   if(ref<0)matrix.fromArray([...batch.model.t[-ref-1].slice(1),1]);
+   else rowMatrix(batch.model.r[ref]*16);
+   geo.applyMatrix4(matrix);
+   addMesh(batch,geo,courts.get(id),4);
+  }
+  function rowMatrix(i){
+   return matrix.set(rows[i+4],rows[i+7],rows[i+10],rows[i+13],
+    rows[i+5],rows[i+8],rows[i+11],rows[i+14],
+    rows[i+6],rows[i+9],rows[i+12],rows[i+15],0,0,0,1);
+  }
+  // Rasterising the underside of paving into the sun map creates diagonal
+  // bands at grazing angles. Keep the receiver, exclude only low geometry.
+  function lowSurface(i,p){
+   if(rows[i+14]>.34)return false;
+   for(let q=0;q<p.length;q+=3)
+    if(rows[i+5]*p[q]+rows[i+8]*p[q+1]+rows[i+11]*p[q+2]+rows[i+14]>.34)return false;
+   return true;
+  }
+
   // Combine a template only once, keeping identity and transforms per owner.
   function compile(batch){
-   const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[]],sizes=[0,0,0,0],indices=[0,0,0,0];
+   const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
+   const drawings=pack.courts?.models[batch.key];
+   const replaced=drawings&&new Set(drawings.map(d=>d[0]));
 
-   for(const j of model.r){
-    const i=j*16,g=geometries[rows[i]];
-    const k=rows[i+3]<1?3:rows[i+2];
+   for(let r=0;r<model.r.length;r++){
+    if(replaced?.has(r))continue;
+    const i=model.r[r]*16,g=geometries[rows[i]];
+    const k=rows[i+3]<1?3:rows[i+2]===0&&lowSurface(i,g[0])?4:rows[i+2];
     parts[k].push(i);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
    }
-   for(let k=0;k<4;k++){
+   for(let k=0;k<parts.length;k++){
     const len=sizes[k];if(!len)continue;
     const channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
     let offset=0,index=0;
     for(const i of parts[k]){
      const [p,n,f]=geometries[rows[i]],hex=rows[i+1];
-     matrix.set(rows[i+4],rows[i+7],rows[i+10],rows[i+13],
-      rows[i+5],rows[i+8],rows[i+11],rows[i+14],
-      rows[i+6],rows[i+9],rows[i+12],rows[i+15],0,0,0,1);
+     rowMatrix(i);
      normal.getNormalMatrix(matrix);
      rgb.setHex(hex);
      const channel=lawn!=null&&rows[i+14]<.35&&rgb.g>rgb.r*1.1&&rgb.g>rgb.b*1.2?15:slots.get(hex)||0;
@@ -158,7 +217,11 @@
     }
     addMesh(batch,geo,k===3?glass:surface,k);
    }
-   for(const [text,...a] of model.t){
+   if(drawings)for(const d of drawings)paintCourt(batch,d);
+   for(let r=0;r<model.t.length;r++){
+    if(replaced?.has(-r-1))continue;
+    const [label,...a]=model.t[r];
+    const text=batch.kind==='c'?civicTitle(label):label;
     if(!signs.has(text)){
      const c=document.createElement('canvas');c.width=512;c.height=128;
      const ctx=c.getContext('2d');ctx.fillStyle='#25413e';ctx.fillRect(0,0,512,128);

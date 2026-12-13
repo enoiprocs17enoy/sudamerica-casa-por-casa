@@ -104,7 +104,7 @@
   maxRatio=Math.min(renderer.getPixelRatio(),1.5);
   renderer.setPixelRatio(maxRatio);
   // PCFSoft in r152 ignores shadow.radius; PCF applies the intended penumbra.
-  renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   // A bright, soft mobile-game grade: the cached sun still defines form,
@@ -168,7 +168,7 @@
   c.left=left-22;c.right=right+22;c.bottom=bottom-22;c.top=top+22;
   c.near=Math.max(1,distance-maxDepth-50);c.far=distance-minDepth+70;
   const texel=Math.max((c.right-c.left)/sun.shadow.mapSize.x,(c.top-c.bottom)/sun.shadow.mapSize.y);
-  sun.shadow.normalBias=Math.min(.65,Math.max(.035,texel*.65));
+  sun.shadow.normalBias=Math.min(.65,Math.max(.035,texel*1.12));
   sun.shadow.bias=-Math.max(.00014,texel*.35/Math.max(1,c.far-c.near));
   c.updateProjectionMatrix();sun.target.updateMatrixWorld();
  }

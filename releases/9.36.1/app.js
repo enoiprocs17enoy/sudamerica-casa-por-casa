@@ -1133,6 +1133,23 @@ function updateLocalWorks(){
  const sport=PUBLIC_STEPS.find(s=>s.at===2200);
  sport.kind=localSport[profile]||'local';
  const lang=window.GameI18n?.locale?.split('-')[0];
+ // The saved key is shared, but the first municipal sports ground is regional.
+ const discipline=({northamerican:0,chinese:0,mediterranean:0,indian:1,gulf:1,french:2,korean:3,southeastasian:3,andean:4,eastern:5,oceanic:6})[profile];
+ if(!diamond&&discipline!=null){
+  const sports={
+   it:['Campi da basket','Campo da cricket','Campi da pétanque','Campi da badminton','Campi da ecuavóley','Campi da pallamano','Campi da netball'],
+   en:['Basketball courts','Cricket ground','Pétanque courts','Badminton courts','Ecuavóley courts','Handball courts','Netball courts'],
+   es:['Canchas de baloncesto','Campo de críquet','Pistas de petanca','Pistas de bádminton','Canchas de ecuavóley','Canchas de balonmano','Canchas de netball'],
+   pt:['Quadras de basquete','Campo de críquete','Pistas de petanca','Quadras de badminton','Quadras de ecuavóley','Quadras de handebol','Quadras de netball'],
+   fr:['Terrains de basket','Terrain de cricket','Terrains de pétanque','Terrains de badminton','Terrains d’ecuavóley','Terrains de handball','Terrains de netball'],
+   de:['Basketballplätze','Cricketplatz','Pétanqueplätze','Badmintonplätze','Ecuavóleyplätze','Handballplätze','Netballplätze'],
+   ja:['バスケットボールコート','クリケット場','ペタンクコート','バドミントンコート','エクアボレーコート','ハンドボールコート','ネットボールコート'],
+   zh:['篮球场','板球场','法式滚球场','羽毛球场','厄瓜多尔排球场','手球场','无板篮球场'],
+   ar:['ملاعب كرة السلة','ملعب الكريكيت','ملاعب البيتانك','ملاعب الريشة الطائرة','ملاعب الكرة الطائرة الإكوادورية','ملاعب كرة اليد','ملاعب كرة الشبكة'],
+   id:['Lapangan basket','Lapangan kriket','Lapangan pétanque','Lapangan bulu tangkis','Lapangan ecuavóley','Lapangan bola tangan','Lapangan netball']
+  };
+  field.name=(sports[lang]||sports.it)[discipline];
+ }
  sport.name=({en:'Local sport',es:'Deporte local',fr:'Sport local',de:'Lokaler Sport',pt:'Esporte local',ar:'رياضة محلية',zh:'当地运动',ja:'地域のスポーツ',id:'Olahraga lokal'})[lang]||'Sport locale';
  PUBLIC_STEPS.find(s=>s.kind==='fair').name=({en:'Fairgrounds',es:'Recinto ferial',fr:'Parc des expositions',de:'Messegelände',pt:'Parque de exposições',ar:'أرض المعارض',zh:'展览中心',ja:'展示場',id:'Area pameran'})[lang]||'Fiera';
 }
@@ -3552,7 +3569,7 @@ function drawSpecial(zone){
   const b=facilityBounds(zone.block),{x,z,width:w,depth:d}=b,kind=zone.kind;
   assertInsideParcel('Edificio pubblico '+kind,x,z,w,d,b);
   const pavingTop=.12,ground=REGIONAL_GROUND_Y;
-  addBox(w,pavingTop-ground,d,x,(pavingTop+ground)/2,z,kind==='park'?0x86b77d:0xd0c7b7);
+  if(kind==='park')addBox(w,pavingTop-ground,d,x,(pavingTop+ground)/2,z,0x86b77d);
   if(kind==='park'){drawCitySquare(zone,b);return;}
   if(group.cityModels?.civic(zone,b))return;
   if(drawCivicBuilding(zone,b))return;
@@ -5429,23 +5446,6 @@ function drawRoadNetwork(selected){
       const w=vWidth(c),len=z1-z0,z=(z0+z1)/2;
       roadBox(w,asphaltDepth,len,x,ay,z,asphalt);
       curbV(x,z0,z1,w);
-      if(streetWalkWidth(baseStreetWidth('x',c))>2&&Math.abs(c)<=3&&Math.abs(r)<=4){
-        for(const side of [-1,1]){
-          if(romanDistrictActive()&&(Math.abs(c)>1||Math.abs(r)>1)){
-            const slot=side<0?1.38:3.62;
-            const seed=(c+11)*179+(r+11)*31+511+side;
-            const tx=x+side*(w/2+streetWalkWidth(w)-.43),tz=z0+len*slot/5;
-            addTree(tx,tz,seed,.96,false,true);
-            roadBox(.78,.035,.78,tx,walkTop+.002,tz,0x847664);
-            roadBox(.62,.023,.62,tx,walkTop+.012,tz,0x615746);
-          }
-          for(let tree=1;tree<=4;tree++){
-            const seed=(c+11)*179+(r+11)*31+tree*13+side;
-            const rhythm=romanDistrictActive()?rnd(seed*37+9)-.5:0;
-            addTree(x+side*(w/2+streetWalkWidth(w)-.43),z0+len*(tree+(tree>1&&tree<4?rhythm*.56:0))/5,seed,1.22*(1+rhythm*.24),seed%8===0,true);
-          }
-        }
-      }
       if(isAvenueV(c))for(let t=z0+hWidth(r-1)/2+6;t<z1-hWidth(r)/2-5;t+=20)
         mark(.16,laneThickness,5,x,streetTop-.002+laneThickness/2,t,lane);
       junctions.add(`${c},${r-1}`);junctions.add(`${c},${r}`);
@@ -5454,17 +5454,6 @@ function drawRoadNetwork(selected){
       const w=hWidth(r),len=x1-x0,x=(x0+x1)/2;
       roadBox(len,asphaltDepth,w,x,ay,z,asphalt);
       curbH(z,x0,x1,w);
-      if(streetWalkWidth(baseStreetWidth('z',r))>2&&Math.abs(c)<=3&&Math.abs(r)<=4){
-        for(const side of [-1,1]){
-          for(let tree=1;tree<=7;tree++){
-            const tx=x0+len*tree/8;
-            const tz=z+side*(w/2+streetWalkWidth(w)-.43);
-            const seed=(c+9)*163+(r+9)*29+tree*11+side;
-            const rhythm=romanDistrictActive()?rnd(seed*37+9)-.5:0;
-            addTree(tx+len*(tree>1&&tree<7?rhythm*.56:0)/8,tz,seed,1.14*(1+rhythm*.24),seed%8===0,true);
-          }
-        }
-      }
       if(isAvenueH(r))for(let t=x0+vWidth(c-1)/2+6;t<x1-vWidth(c)/2-5;t+=20)
         mark(5,laneThickness,.16,t,streetTop-.002+laneThickness/2,z,lane);
       junctions.add(`${c-1},${r}`);junctions.add(`${c},${r}`);
@@ -5594,262 +5583,12 @@ function drawRoadNetwork(selected){
     group.add(mesh);
   }
 
-  // Landscaped courts use the space between the two rows of parcels.
-  const greenBlocks=new Set(selected.map(h=>h.blockIndex));
-  for(const sh of shopPurchases)greenBlocks.add(sh.block);
-  const furniture=new Map();
-  const cube=new THREE.BoxGeometry(1,1,1),foliage=new THREE.IcosahedronGeometry(.5,1);
-  const farCourtFoliage=romanDistrictActive()?new THREE.IcosahedronGeometry(.5,0):null;
-  if(farCourtFoliage){
-    const p=farCourtFoliage.attributes.position,n=farCourtFoliage.attributes.normal;
-    for(let i=0;i<p.count;i++)n.setXYZ(i,2*p.getX(i),2*p.getY(i),2*p.getZ(i));
-    for(const geo of [foliage,farCourtFoliage]){
-      const positions=geo.attributes.position,colors=new Float32Array(positions.count*3);
-      for(let i=0;i<positions.count;i++){
-        const tone=geo===foliage?.72+.36*(positions.getY(i)+.5):1;
-        colors.fill(tone,i*3,i*3+3);
-      }
-      geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    }
-  }
-  const basin=new THREE.CylinderGeometry(.5,.5,1,28),transform=new THREE.Object3D();
-  const courtBasinRim=romanDistrictActive()?new THREE.TorusGeometry(.5,.035,6,28).rotateX(-Math.PI/2):null;
-  const courtFountains=[];
-  const courtRamps=new Map();
-  function courtRamp(side){
-    if(courtRamps.has(side))return courtRamps.get(side);
-    const geometry=new THREE.BoxGeometry(1,1,1),vertices=geometry.attributes.position;
-    const base=REGIONAL_GROUND_Y-.01;
-    const low=(.11-base)/(CITY_SIDEWALK_TOP-base)-.5;
-    for(let i=0;i<vertices.count;i++){
-      if(vertices.getY(i)>.49&&vertices.getX(i)*side<0)vertices.setY(i,low);
-    }
-    geometry.computeVertexNormals();
-    courtRamps.set(side,geometry);
-    return geometry;
-  }
-  function romanCourtCrown(add,x,z,top,seed,streetCourt=false){
-    const umbrella=seed%3===0;
-    const spread=(umbrella?.98:.56)*(streetCourt?1.38:1);
-    const width=streetCourt?1.18:1;
-    const middle=top+(umbrella?2.36:2.26);
-    add(0x507942,x,middle+.18,z,1.58*width,umbrella?1.73:2.08,1.62*width,foliage);
-    for(let i=0;i<5;i++){
-      const angle=i*Math.PI*2/5+seed*.29;
-      const tint=[0x527a3b,0x69954b,0x5d873e,0x719b52,0x466e39][i];
-      add(tint,x+Math.cos(angle)*spread,middle+(i%2)*.14,z+Math.sin(angle)*spread,
-        (umbrella?1.48:1.23)*width,umbrella?.94:1.45,(umbrella?1.45:1.20)*width,foliage);
-    }
-  }
-  for(const block of greenBlocks){
-    const {col,row}=spiralCell(block),{x,z}=blockCenter(col,row);
-    const theme=Math.floor(rnd(block*73+5)*4);
-    const square=block%13===0;
-    const top=.11;
-    const width=square?51:132,depth=square?7.2:3.4;
-    if(!decorationAllowed(x,z,width,depth))continue;
-    const add=(color,px,y,pz,w,h,d,geometry=cube)=>{
-      const paving=y<top;
-      const section=paving?'paving':romanDistrictActive()&&geometry===foliage
-        ? 'court:'+block : Math.floor(col/2)+':'+Math.floor(row/2);
-      const key=geometry.id+':'+section;
-      if(!furniture.has(key))furniture.set(key,{geometry,parts:[],paving,col,row});
-      furniture.get(key).parts.push({color,x:px,y,z:pz,w,h,d});
-    };
-
-    if(romanDistrictActive()&&block!==0){
-      const center=blockAxis(col,'x');
-      const offset=(LOT_COLS/2-2.5)*LOT_X-4.4;
-      for(const side of [-1,1]){
-        const index=side<0?row-1:row,width=pedestrianWidth('z',index);
-        const walk=streetWalkWidth(width);
-        if(walk<3)continue;
-        // Put the bed on the property side, leaving at least 2.1 m toward the curb.
-        const pz=streetEdgeZ(index)-side*(width/2+walk-.52);
-        const base=CITY_SIDEWALK_TOP;
-        const shopFront=shopPurchases.some(shop=>shop.block===block&&
-          (shop.slot<LOT_COLS?-1:1)===side);
-        const positions=[center-offset];
-        // The added bed sits between tree positions and between lot doors.
-        const extra=center+LOT_X*1.75;
-        const civic=block%PUBLIC_BLOCK_INTERVAL===0&&facilityBounds(block);
-        if(shopFront&&(!civic||extra+1.69<civic.left||extra-1.69>civic.right))positions.push(extra);
-        for(const px of positions){
-          add(0xb39c80,px,base+.14,pz,3.3,.28,.66);
-          add(0xdac6a5,px,base+.29,pz,3.38,.06,.70);
-          add(0x706447,px,base+.327,pz,3.18,.032,.55);
-          const leaves=[0x4d713e,0x597c3c,0x6a8c46];
-          const flowers=[[0xc96b89,0xe89ebe],[0xe0a44c,0xf4cb72],[0xb478af,0xcb9cc6],[0xd47468,0xe99d81]][theme];
-          for(let i=0;i<5;i++){
-            const tx=px+(i-2)*.61;
-            const height=.39+(i%3)*.035;
-            const shift=i%2?.055:-.055;
-            add(leaves[(i+theme)%3],tx,base+.343+height/2,pz+shift,.73,height,.52,foliage);
-            add(flowers[i%2],tx+.09,base+.343+height+.052,pz+shift,.31,.17,.27,foliage);
-          }
-        }
-      }
-    }
-    if(romanDistrictActive()&&!square){
-      const base=HOME_LAWN_TOP-.006;
-      const masonry=theme%2?0xa57455:0xb78f70;
-      const parts=[],garden=[];
-      for(let section=-4;section<=4;section++){
-        const px=x+section*15;
-        if(!decorationAllowed(px,z,13.4,8.4))continue;
-        parts.push({color:0xc2a48a,x:px,y:base+.034,z,w:13.4,h:.070,d:8.4});
-        if((section+theme+6)%3===0){
-          for(const dx of [-3.6,3.6])for(const dz of [-1.6,1.6]){
-            parts.push({color:0x8c644b,x:px+dx,y:base+1.314,z:z+dz,w:.22,h:2.49,d:.22});
-          }
-          for(const dz of [-1.6,1.6]){
-            parts.push({color:masonry,x:px,y:base+2.55,z:z+dz,w:8.1,h:.28,d:.31});
-          }
-          for(const dx of [-3.6,-2.4,-1.2,0,1.2,2.4,3.6]){
-            parts.push({color:0xad7754,x:px+dx,y:base+2.73,z,w:.26,h:.18,d:3.88});
-          }
-        }else{
-          parts.push({color:masonry,x:px,y:base+.26,z,w:11.2,h:.39,d:2.9});
-          parts.push({color:0x66573d,x:px,y:base+.46,z,w:10.8,h:.04,d:2.58});
-          for(const offset of [-3.6,0,3.6]){
-            garden.push({color:offset?0x627742:0x758650,x:px+offset,y:base+.80,z,w:2.7,h:.72,d:2.1});
-          }
-        }
-      }
-      if(parts.length){
-        furniture.set('rear-court:'+block,{geometry:cube,parts,paving:false,col,row,permanent:true});
-        furniture.set('rear-garden:'+block,{geometry:farCourtFoliage,parts:garden,paving:false,col,row,permanent:true});
-      }
-      continue;
-    }
-    const stone=[0xc5b5a5,0xc9a891,0xbdb7a9,0xc6bb9e][theme];
-    const pavingDepth=top-REGIONAL_GROUND_Y+.01;
-    add(stone,x,top-pavingDepth/2,z,width,pavingDepth,depth);
-    if(romanDistrictActive())for(const side of [-1,1]){
-      add(0xc4b398,x,top-.019,z+side*(depth/2-.155),width-.04,.058,.27);
-    }
-    if(romanDistrictActive()&&!square){
-      const bounds=blockBounds(block),pathZ=z+.76,pathWidth=1.84,rampLength=1.66;
-      for(const side of [-1,1]){
-        const end=side<0?bounds.left:bounds.right;
-        const start=x+side*width/2;
-        const span=(end-start)*side;
-        if(span<rampLength||!decorationAllowed((start+end)/2,pathZ,span,pathWidth))continue;
-        const landingEnd=end+side*.03,bridgeEnd=landingEnd-side*rampLength;
-        add(0xcbbba1,(start+bridgeEnd)/2,top-pavingDepth/2,pathZ,span+.03-rampLength,pavingDepth,pathWidth);
-        const base=top-pavingDepth,landingDepth=CITY_SIDEWALK_TOP-base;
-        add(0xcbbba1,(bridgeEnd+landingEnd)/2,base+landingDepth/2,pathZ,rampLength,landingDepth,pathWidth,courtRamp(side));
-        const routes=group.userData.romanCourtRoutes??=new Map();
-        const endpoints=routes.get(block)??{};
-        endpoints[side]={landingEnd,bridgeEnd,pathZ,top};
-        routes.set(block,endpoints);
-      }
-    }
-    if(square){
-      add(0xa39987,x,top+.19,z,3.6,.40,3.6,basin);
-      add(0x409bac,x,top+.397,z,3.25,.04,3.25,basin);
-      if(courtBasinRim)add(0xd0bea1,x,top+.418,z,3.42,1.7,3.42,courtBasinRim);
-      if(courtBasinRim)courtFountains.push({x,y:top,z});
-      add(0xc5bba6,x,top+.66,z,.42,.53,.42,basin);
-      add(0x74c5ce,x,top+.98,z,.84,.17,.84,basin);
-      for(const side of [-1,1]){
-        urbanBench(add,x+side*4.25,z+1.42,top,1);
-        urbanBench(add,x+side*4.25,z-1.42,top,-1);
-        for(const offset of (romanDistrictActive()?[9,13,17,22]:[9,17,22])){
-          const px=x+side*offset;
-          add(0x817865,px,top+.08,z,2.2,.17,2.2);
-          add(0x785239,px,top+.96,z,.25,1.64,.25);
-          if(romanDistrictActive())romanCourtCrown(add,px,z,top,block+offset+side);
-          else add(offset===17?0xac57af:0x5a914d,px,top+2.35,z,2.22,1.88,2.22,foliage);
-        }
-      }
-    }else{
-      for(const offset of [-48,-24,0,24,48]){
-        const px=x+offset;
-        if(romanDistrictActive())urbanBench(add,px,z-1.05,top,-1);
-        else urbanBench(add,px,z+.78,top,1);
-        if(romanDistrictActive()){
-          const bx=px+13,bz=z-.99;
-          add(0xb9a98c,bx,top+.15,bz,7.4,.30,1.42);
-          add(0x687047,bx,top+.318,bz,7.17,.036,1.24);
-          for(let tuft=-4;tuft<=4;tuft++){
-            const tx=bx+tuft*.74;
-            const size=.77+.12*rnd(block*17+tuft+11);
-            const shift=tuft%2?.09:-.07;
-            add(tuft%2?0x487540:0x648f45,tx,top+.55,bz+shift,size,.49,1.02,foliage);
-            if(tuft%2===0){
-              const bloom=theme%2?0xcf6388:tuft===0?0xe7ba52:0xb172a7;
-              add(bloom,tx+.07,top+.85,bz+shift,.48,.28,.54,foliage);
-            }
-          }
-        }
-        if(theme===0||theme===2||(romanDistrictActive()&&Math.abs(offset)===24)){
-          const plantX=px+4.2,plantZ=z-(romanDistrictActive()?1:.35);
-          add(0x92816e,plantX,top+.16,plantZ,1.55,.33,1.55);
-          if(romanDistrictActive())add(0x79533f,plantX,top+1.485,plantZ,.22,2.37,.22);
-          else add(0x79533f,plantX,top+1.16,plantZ,.22,1.72,.22);
-          if(romanDistrictActive())romanCourtCrown(add,plantX,plantZ,top+.65,block+offset,true);
-          else add(theme===0?0x669750:0x9e68ab,plantX,top+2.45,plantZ,1.86,1.9,1.86,foliage);
-        }else{
-          const plantX=px+4.2,plantZ=z-(romanDistrictActive()?1:.43);
-          add(0x978d77,plantX,top+.14,plantZ,4.3,.29,1.3);
-          for(let flower=-2;flower<=2;flower++){
-            const color=theme===1?[0xc46b98,0xefbf68,0xe1a9be][(flower+2)%3]:0x5b8d59;
-            add(color,plantX+flower*.74,top+.43,plantZ,.68,.52,.86,foliage);
-          }
-        }
-      }
-    }
-  }
-  if(courtFountains.length&&window.MundoRomanWater){
-    const arc=new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(.40,1.057,0),new THREE.Vector3(.58,1.05,0),new THREE.Vector3(.78,.417,0));
-    const geometry=new THREE.TubeGeometry(arc,8,.021,5,false);
-    const material=new THREE.MeshStandardMaterial({color:0x9bd6de,roughness:.36});
-    window.MundoRomanWater.finishStream(material);
-    const jets=new THREE.InstancedMesh(geometry,material,courtFountains.length*4);
-    jets.name='rome-court-fountain-streams';
-    const pose=new THREE.Object3D();
-    courtFountains.forEach(({x,y,z},index)=>{
-      pose.position.set(x,y,z);
-      for(let arm=0;arm<4;arm++){
-        pose.rotation.y=arm*Math.PI/2;
-        pose.updateMatrix();
-        jets.setMatrixAt(index*4+arm,pose.matrix);
-      }
-    });
-    jets.computeBoundingSphere();
-    group.add(jets);
-  }
-  const furnitureMaterial=new THREE.MeshLambertMaterial(),furnitureColor=new THREE.Color();
-  const courtStone=romanDistrictActive()?new THREE.MeshLambertMaterial():null;
-  const courtLeaves=farCourtFoliage?new THREE.MeshLambertMaterial({vertexColors:true}):null;
-  if(courtStone)window.MundoRomanGround?.paving(courtStone);
-  for(const {geometry,parts,paving,col,row,permanent} of furniture.values()){
-    const surface=paving&&courtStone?courtStone:geometry===foliage&&courtLeaves?courtLeaves:furnitureMaterial;
-    const mesh=new THREE.InstancedMesh(geometry,surface,parts.length);
-    parts.forEach(({color,x,y,z,w,h,d},i)=>{
-      transform.position.set(x,y,z);
-      transform.scale.set(w,h,d);
-      transform.updateMatrix();
-      mesh.setMatrixAt(i,transform.matrix);
-      mesh.setColorAt(i,furnitureColor.setHex(color));
-    });
-    mesh.computeBoundingSphere();
-    mesh.receiveShadow=true;
-    mesh.castShadow=!paving;
-    if(farCourtFoliage&&geometry===foliage)mesh.userData.courtFoliageGeometries=[foliage,farCourtFoliage];
-    if(permanent)mesh.userData.romanRearCourt=true;
-    if(!paving&&!permanent)markUrbanFixtureChunk(mesh,col,row);
-    group.add(mesh);
-  }
   for(const zone of publicZones()){
     const first=group.children.length;drawSpecial(zone);
     for(const mesh of group.children.slice(first))mesh.userData.publicZone=zone;
   }
   drawShops();
-  try{drawReservedBillboards(selected)}catch(e){console.warn("Cartelloni ignorati:",e)}
-  // Street-level variation is generated alongside the road hierarchy.
+
 }
 // Fixed visual identities make adjacent districts legible from above.
 // Building ownership and plot coordinates are unaffected by these themes.
@@ -7739,7 +7478,7 @@ function* rebuildStages(){
  group.userData.cityId=currentCity.id;
  const selected=homes,errors=[];
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
- group.cityModels=CityModels.start(THREE,group);
+ group.cityModels=CityModels.start(THREE,group,currentCity);
  safe('Strade',()=>drawRoadNetwork(selected));
  if(group.cityModels)yield* group.cityModels.flush();
  yield;
@@ -7752,7 +7491,7 @@ function* rebuildStages(){
  try{yield* buildRegionalStages(selected);}catch(err){console.error('Paesaggio regionale',err);errors.push('Paesaggio regionale: '+err.message);}
  finally{if(regionalStarted!==null)window.ReviewPerformance.recordStage('Paesaggio regionale',performance.now()-regionalStarted);}
  yield;
- safe('Vita urbana',()=>drawCityLife(selected));
+
  yield;
  safe('Strutture pubbliche',()=>renderMilestones());
  yield;
