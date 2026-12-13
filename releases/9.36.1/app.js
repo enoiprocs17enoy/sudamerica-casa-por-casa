@@ -5326,7 +5326,208 @@ function markUrbanFixtureChunk(mesh,col,row){
   roadDetailMeshes.push(mesh);
 }
 
+// Stylistic streetscape presets. They describe the simulation, not surveyed assets.
+// Pavement bond and stone, lantern, hardware, crown, summer foliage.
+const streetKits={
+ italy:['setts',0xe0c5a5,'lantern',0x353934,'plane',0x86a637],
+ maghreb:['border',0xe5bd89,'pierced',0x613a28,'olive',0xa3b161],
+ brazil:['mosaic',0xe2dbbf,'disc',0x295a58,'fan',0x529e3e],
+ argentina:['panel',0xe3c7b5,'globe',0x254437,'plane',0x68a240],
+ japanese:['brick',0xc6bdb0,'box',0x413b32,'layer',0x578945],
+ korean:['border',0xcec4b8,'disc',0x3d4749,'plane',0x85a743],
+ chinese:['panel',0xb7b6ac,'box',0x623e32,'layer',0x648f46],
+ northamerican:['slab',0xd1c9bd,'globe',0x253d39,'plane',0x76a044],
+ british:['slab',0xc7bdae,'lantern',0x273b35,'plane',0x709741],
+ mexican:['border',0xdcaa8f,'lantern',0x3b4141,'olive',0x7d9a45],
+ indian:['brick',0xe0b595,'disc',0x30504c,'fan',0x5d923d],
+ french:['slab',0xe2d1b3,'lantern',0x293d41,'plane',0x86ad4b],
+ central:['brick',0xc9bbad,'disc',0x40474a,'plane',0x779c3d],
+ iberian:['mosaic',0xe3d7c0,'lantern',0x2d3934,'olive',0x829e40],
+ southeastasian:['border',0xd2c5ad,'disc',0x344746,'fan',0x478f46],
+ mediterranean:['panel',0xe5d6b3,'globe',0x36505a,'olive',0x92a754],
+ gulf:['border',0xedd4ac,'pierced',0x725441,'fan',0x7c9a46],
+ african:['brick',0xd1b293,'disc',0x3f4540,'olive',0x7f9d44],
+ southernafrican:['panel',0xdac6a9,'globe',0x384343,'plane',0x649b4a],
+ eastern:['setts',0xc3b7ab,'lantern',0x39464d,'layer',0x567d40],
+ nordic:['slab',0xc2bdb2,'disc',0x384550,'layer',0x52805a],
+ oceanic:['panel',0xe1ceae,'disc',0x305453,'olive',0x7b9d65],
+ andean:['setts',0xcba988,'lantern',0x3e3734,'olive',0x86994e]
+};
+function walkMaterial(kit,city){
+ const [bond,stone]=kit;
+ // One small mipmapped texture per active city, continuous across instanced
+ // segments. Use the same coordinates on corners to avoid texture seams.
+ const canvas=document.createElement('canvas');
+ canvas.width=canvas.height=256;
+ const ctx=canvas.getContext('2d');
+ const tone=new THREE.Color(stone);
+ ctx.fillStyle='#'+tone.clone().multiplyScalar(.56).getHexString();
+ ctx.fillRect(0,0,256,256);
+ const [nx,ny]={brick:[14,21],slab:[6,8],panel:[10,10],mosaic:[32,32],border:[12,12],setts:[16,21]}[bond];
+ const sx=256/nx,sy=256/ny;
+ const rio=bond==='mosaic'&&city.countryCode==='BR'&&/^rio de janeiro$/i.test(city.name);
+ for(let j=0;j<ny;j++)for(let i=-1;i<nx;i++){
+  const k=(i+nx)%nx,half=(bond==='brick'||bond==='setts'||bond==='slab')&&j%2?.5:0;
+  let brightness=.88+rnd(j*79+k+7)*.23;
+  if(bond==='border'&&(j%6===0||k%6===0))brightness*=j%6===0&&k%6===0?.37:.72;
+  if(bond==='mosaic'){
+   const stripe=rio?j+4*Math.sin(k*Math.PI/16):(k+j);
+   if(Math.cos(stripe*Math.PI/8)>.78)brightness*=.36;
+  }
+  if(bond==='panel'&&(j%5===0||k%5===0))brightness*=.83;
+  ctx.fillStyle='#'+tone.clone().multiplyScalar(brightness).getHexString();
+  ctx.fillRect((i+half)*sx+.48,j*sy+.48,sx-.96,sy-.96);
+ }
+ const map=new THREE.CanvasTexture(canvas);
+ map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
+ map.anisotropy=2;
+ const mat=new THREE.MeshStandardMaterial({map,roughness:.89});
+ mat.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
+   '#include <uv_vertex>\nvMapUv=(modelMatrix*instanceMatrix*vec4(position,1.)).xz*.25;');
+ };
+ mat.customProgramCacheKey=()=>'city-stone-paving-1';
+ return mat;
+}
+
+// Coordinates in the local sidewalk frame. The first 1.35 m at the curb
+// stay clear for the walking path. Keep away from crossings and lot centres.
+function streetLocations(edges,occupied,emit){
+ for(const {vertical,c,r} of edges){
+  const axis=vertical?'x':'z',w=pedestrianWidth(axis,vertical?c:r),walk=streetWalkWidth(w);
+  if(walk<2.5)continue;
+  const normal=vertical?streetEdgeX(c):streetEdgeZ(r),mid=vertical?blockAxis(r,'z'):blockAxis(c,'x');
+  for(const side of [-1,1]){
+   const col=vertical&&side>0?c+1:c,row=!vertical&&side>0?r+1:r;
+   if(!occupied.has(col+','+row))continue;
+   const limit=vertical?1:3;
+   for(let j=-limit;j<=limit;j++){
+    const tree=walk>=3.4&&(vertical?j!==0:(j+side)%2===0);
+    if(walk<3.4&&j%2)continue;
+    const cross=normal+side*(w/2+(tree?1.88:1.72));
+    const along=mid+j*(vertical?23:LOT_X);
+    const x=vertical?cross:along,z=vertical?along:cross;
+    emit(tree,x,z,rnd(x*171+z*109));
+   }
+  }
+ }
+}
+
+// One geometry per fixture and active kit. Rings share vertices, including
+// the lantern roof and tapered metal plinth. No light sources per lamp.
+function streetShape(kit,tree){
+ const T=THREE,[,,style,iron,form,green]=kit;
+ const xyz=[],rgb=[],index=[],color=new T.Color(),gold=0xc18a46;
+ function vertex(x,y,z,c,strength=1){
+  color.setHex(c);
+  xyz.push(x,y,z);rgb.push(color.r*strength,color.g*strength,color.b*strength);
+ }
+ function lathe(n,rings){
+  let start=xyz.length/3;
+  for(let i=0;i<rings.length;i++){
+   const [y,r,c]=rings[i];
+   for(let j=0;j<n;j++){
+    const a=2*Math.PI*(j+.5)/n;
+    vertex(r*Math.sin(a),y,r*Math.cos(a),c);
+    const k=start+i*n+j,l=start+i*n+(j+1)%n;
+    if(i){
+     if(rings[i-1][1])index.push(k-n,l-n,k);
+     if(r)index.push(l-n,l,k);
+    }
+   }
+  }
+ }
+ if(!tree){
+  const n=style==='box'?4:5;
+  lathe(n,[[0,.165,iron],[.16,.165,iron],[.24,.124,iron],[.62,.105,iron],
+   [.68,.103,gold],[.72,.071,iron],[3.3,.05,iron],[3.44,.125,iron]]);
+  const glass=0xffe6a8;
+  if(style==='globe'){
+   lathe(8,[[3.42,.11,iron],[3.51,.21,glass],[3.67,.27,glass],[3.84,.21,glass],[3.95,0,glass]]);
+  }else if(style==='disc'){
+   lathe(8,[[3.42,.09,iron],[3.55,.29,glass],[3.63,.37,glass],[3.66,.405,iron],[3.74,.39,iron],[3.82,0,iron]]);
+  }else{
+   const sides=style==='box'?4:style==='lantern'?4:6;
+   const lower=style==='box'?.31:.21,upper=style==='pierced'?.235:.31;
+   lathe(sides,[[3.42,.095,iron],[3.50,lower+.025,iron],[3.56,lower+.015,iron],
+    [3.58,lower,glass],[4.02,upper,glass],[4.05,upper+.055,iron],[4.11,upper+.055,iron],
+    [style==='box'?4.17:4.34,.046,iron],[style==='box'?4.20:4.45,0,gold]]);
+   // Dark vertical glazing bars at the glass corners.
+   for(let j=0;j<sides;j++){
+    const a=(j+.5)*Math.PI*2/sides,start=xyz.length/3;
+    for(const [y,r] of [[3.55,lower],[4.06,upper]])for(const t of [-.08,0,.08]){
+     vertex((r+.009)*Math.sin(a+t),y,(r+.009)*Math.cos(a+t),iron);
+    }
+    for(let i=start;i<start+2;i++)index.push(i,i+1,i+3,i+1,i+4,i+3);
+   }
+  }
+ }else{
+  const bark=0x714832;
+  lathe(7,[[0,.50,iron],[.058,.50,iron],[.06,.43,0x64513c],[.044,0,0x594431]]);
+  lathe(5,[[.044,.146,bark],[.25,.115,bark],[3.67,.073,bark]]);
+  if(form==='fan'){
+   // Folded palm fronds rise at the central rib and bend at the tips.
+   for(let j=0;j<12;j++){
+    const a=j*2.400,k=xyz.length/3,h=4.14+j%3*.25,r=1.42-j%3*.16;
+    for(const [rad,side,y,v] of [[0,0,3.54,.56],[r*.58,-.38,h-.28,.8],[r*.58,0,h,1.34],[r*.58,.38,h-.28,1],[r,0,h-1.10,1.1]]){
+     vertex(rad*Math.sin(a)+side*Math.cos(a),y,rad*Math.cos(a)-side*Math.sin(a),green,v);
+    }
+    xyz.push(...xyz.slice(-15));rgb.push(...rgb.slice(-15));
+    for(const [a,b,c] of [[0,1,2],[0,2,3],[1,4,2],[2,4,3]])index.push(k+a,k+b,k+c,k+5+c,k+5+b,k+5+a);
+   }
+  }else{
+   const geo=new T.IcosahedronGeometry(1,0),pos=geo.attributes.position;
+   const low=form==='olive',tier=form==='layer';
+   for(let j=0;j<4;j++){
+    const a=j*2.4,r=j===3?0:tier?.16:.50;
+    const rx=tier?1.34-.18*j:.94,ry=tier?.63:low?.89:1.16;
+    const y=tier?2.95+j*.58:3.26+(j===3?.85:j*.1);
+    for(let i=0;i<pos.count;i++){
+     index.push(xyz.length/3);
+     vertex(Math.sin(a)*r+pos.getX(i)*rx*(tier?1-.19*pos.getY(i):1),
+      y+pos.getY(i)*ry,Math.cos(a)*r+pos.getZ(i)*rx*(tier?1-.19*pos.getY(i):1),
+      green,.79+j*.12+.37*pos.getY(i));
+    }
+   }
+   geo.dispose();
+  }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+ geo.setIndex(index);geo.computeVertexNormals();geo.computeBoundingSphere();
+ return geo;
+}
+function dressStreets(kit,edges,occupied,top){
+ const batches=new Map(),stats={trees:0,lamps:0};
+ streetLocations(edges,occupied,(tree,x,z,seed)=>{
+  const key=Number(tree)+'/'+Math.floor((x+184)/368)+'/'+Math.floor((z+184)/368);
+  if(!batches.has(key))batches.set(key,{tree,points:[]});
+  batches.get(key).points.push({x,z,seed});
+  if(tree)stats.trees++;else stats.lamps++;
+ });
+ const shapes=[],dummy=new THREE.Object3D(),color=new THREE.Color();
+ const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+ for(const {tree,points} of batches.values()){
+  const id=Number(tree);
+  const geo=shapes[id]??=streetShape(kit,tree);
+  const mesh=new THREE.InstancedMesh(geo,mat,points.length);
+  points.forEach(({x,z,seed},i)=>{
+   dummy.position.set(x,top,z);
+   dummy.rotation.y=tree?seed*Math.PI*2:0;
+   dummy.scale.set(1,tree?1+seed*.23:1,1);
+   dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+   mesh.setColorAt(i,tree?color.setRGB(.86+.26*seed,.9+.14*seed,.88+.17*seed):color.setRGB(1,1,1));
+  });
+  mesh.userData.streetKit=tree?'trees':'lamps';
+  mesh.castShadow=mesh.receiveShadow=true;mesh.raycast=()=>{};
+  mesh.computeBoundingSphere();group.add(mesh);
+ }
+ group.userData.streetKit=stats;
+}
+
 function drawRoadNetwork(selected){
+  const kit=streetKits[WorldArchitecture.forCity(currentCity).id];
   const surfaceBatches=new Map();
   function roadBox(w,h,d,x,y,z,color){
     const key=color+':'+Math.floor(x/480)+':'+Math.floor(z/480);
@@ -5510,6 +5711,7 @@ function drawRoadNetwork(selected){
       }
     }
   }
+  dressStreets(kit,roadEdges.values(),occupied,walkTop);
   const surfaceGeometry=new THREE.BoxGeometry(1,1,1);
   const surfaceMaterials=new Map();
   const surfaceTransform=new THREE.Object3D();
@@ -5522,7 +5724,7 @@ function drawRoadNetwork(selected){
         window.MundoRomanGround?.paving(stone);
         stone.userData.romanSidewalk=true;
         surfaceMaterials.set(color,stone);
-      }else surfaceMaterials.set(color,textured?streetSurfaceMaterial(color):new THREE.MeshLambertMaterial({color}));
+      }else surfaceMaterials.set(color,color===sidewalk?walkMaterial(kit,currentCity):textured?streetSurfaceMaterial(color):new THREE.MeshLambertMaterial({color}));
     }
     const surface=new THREE.InstancedMesh(surfaceGeometry,surfaceMaterials.get(color),entries.length);
     entries.forEach(({w,h,d,x,y,z},index)=>{
