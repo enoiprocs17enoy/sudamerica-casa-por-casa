@@ -5956,9 +5956,11 @@ function streetShape(kit,tree){
  geo.computeBoundingSphere();
  return geo;
 }
-function dressStreets(kit,edges,occupied,top){
+function dressStreets(kit,edges,occupied,top,service){
  const batches=new Map(),stats={trees:0,lamps:0};
  streetLocations(edges,occupied,(tree,x,z,seed)=>{
+  if(service&&Math.abs(z-service.z)<.1&&
+     ((x<service.left&&x>streetEdgeX(service.col-1))||(x>service.right&&x<streetEdgeX(service.col))))z+=6.5;
   const key=Number(tree)+'/'+Math.floor((x+184)/368)+'/'+Math.floor((z+184)/368);
   if(!batches.has(key))batches.set(key,{tree,points:[]});
   batches.get(key).points.push({x,z,seed});
@@ -6000,7 +6002,358 @@ function dressStreets(kit,edges,occupied,top){
  group.userData.streetKit=stats;
 }
 
+// A through lane is possible only between two intact rows of private lots.
+// Book the strip before the streets, then fit each shop after model selection.
+function serviceSite(city,shops){
+ if(city.id!=='gn-3181928')return;
+ const anchor=shops.find(s=>s.id===1);
+ if(!anchor||facilitySlots(anchor.block).length)return;
+ const {block,col,row}=anchor;
+ const z=blockAxis(row,'z'),plots=Array.from({length:LOT_COLS*2},(_,s)=>plotBounds(block,s));
+ const gap=Math.min(...plots.map(p=>p.lz?p.top-z:z-p.bottom));
+ if(gap<5.8)return;
+ const left=streetEdgeX(col-1)+STREET/2+1.2,right=streetEdgeX(col)-STREET/2-1.2;
+ return {block,col,row,z,left,right,gap,anchor,shops:shops.filter(s=>s.block===block),
+  entrance:(x,mid,side)=>Math.abs(mid-z)<.01&&Math.abs(x-(side>0?streetEdgeX(col-1):streetEdgeX(col)))<.01};
+}
+
+function drawServiceSite(site,kit){
+ const {left,right,z,gap,shops,block,anchor}=site,T=THREE;
+ const depths=new Map(shops.map(s=>[s,group.cityModels.serviceDepth(s)]));
+ const road=CITY_STREET_TOP,walk=CITY_SIDEWALK_TOP,kerb=.226,half=1.75;
+ const cream=0xf5ebce,iron=0x28403f,red=0xad462a,leaf=0x497638,wood=0xa45b2c;
+ const stats={block,vehicles:[],courts:[],trees:0,bays:0,lamps:0};
+ const ground={p:[],n:[],c:[],i:[]},objects={p:[],n:[],c:[],i:[]};
+ const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(.5,.5,1,10);
+ const crown=new T.DodecahedronGeometry(.5),shade=new T.CylinderGeometry(.11,.5,1,8);
+ const cabin=new T.BoxGeometry();
+ const corners=cabin.attributes.position;
+ for(let i=0;i<corners.count;i++){
+  if(corners.getY(i)>0)corners.setXYZ(i,corners.getX(i)*.88,.5,corners.getZ(i)*.75-.04);
+ }
+ cabin.computeVertexNormals();
+ const disc=new T.CylinderGeometry(.46,.46,.075,20).rotateX(Math.PI/2);
+ const point=new T.Vector3(),rgb=new T.Color(),matrix=new T.Matrix4(),normal=new T.Matrix3();
+ let originX=0,originZ=0,angle=0,floor=0;
+ function frame(x,y,d,a=0){originX=x;originZ=d;angle=a;floor=y}
+ function shape(g,color,x,y,d,w,h,l,yaw=0,roll=0,flat=false,shear=0){
+  const dst=flat?ground:objects,start=dst.p.length/3,cs=Math.cos(angle),sn=Math.sin(angle);
+  matrix.makeRotationFromEuler(new T.Euler(0,angle+yaw,roll,'YXZ'));
+  matrix.scale(point.set(w,h,l));matrix.elements[1]+=shear;
+  matrix.setPosition(originX+x*cs+d*sn,floor+y,originZ+d*cs-x*sn);
+  normal.getNormalMatrix(matrix);rgb.setHex(color);
+  const a=g.attributes;
+  for(let i=0;i<a.position.count;i++){
+   point.fromBufferAttribute(a.position,i).applyMatrix4(matrix);
+   dst.p.push(point.x,point.y,point.z);
+   point.fromBufferAttribute(a.normal,i).applyNormalMatrix(normal);
+   dst.n.push(point.x,point.y,point.z);
+   dst.c.push(rgb.r,rgb.g,rgb.b);
+  }
+  if(g.index)for(const i of g.index.array)dst.i.push(start+i);
+  else for(let i=0;i<a.position.count;i++)dst.i.push(start+i);
+ }
+ function box(...args){shape(cube,...args)}
+ function slab(color,x,d,w,l,top,yaw=0,thick=.03,shear=0){
+  shape(cube,color,x,top-thick/2,d,w,thick,l,yaw,0,true,shear);
+ }
+ function mark(color,x,d,w,l,yaw=0){slab(color,x,d,w,l,.016,yaw,.016)}
+ function hedge(x,d,w,l){
+  box(0xc38963,x,.18,d,w,.36,l);
+  box(leaf,x,.54,d,w-.08,.46,l-.05);
+  for(let j=0;j<Math.ceil(w/1.1);j++)shape(crown,j%2?0x689542:0x63913c,
+   x+w*((j+.5)/Math.ceil(w/1.1)-.5),.78,d,Math.min(w,1.36),.59,l);
+ }
+ function bench(x,d){
+  for(const dx of [-.78,.78]){
+   box(iron,x+dx,.23,d,.09,.46,.54);
+   box(iron,x+dx,.67,d-.26,.08,.51,.08);
+  }
+  for(const dz of [-.18,0,.18])box(wood,x,.475,d+dz,2.1,.07,.155);
+  for(const y of [.64,.84])box(wood,x,y,d-.21,2.1,.15,.06);
+ }
+ function vehicle(x,y,d,a,color,van=false){
+  frame(x,y,d,a);
+  const len=van?5.12:4.08,body=van?1.98:1.82,glass=0x294956;
+  stats.vehicles.push({x,z:d,w:a?len:body,d:a?body:len,van});
+  slab(0x484749,0,0,body+.12,len-.1,.01,0,.01);
+  box(0x282e34,0,.36,0,body-.42,.32,len-.38);
+  box(color,0,.695,0,body,.58,len);
+  box(color,0,.985,len*.5-.53,body-.08,.105,.94);
+  if(van){
+   box(color,0,1.55,-.94,1.98,1.16,3.2);
+   for(const side of [-1,1]){
+    box(0x348073,side*.995,1.25,-.94,.016,.32,3.12);
+    box(0x657377,side*.48,1.4,-2.548,.925,1.36,.028);
+    box(color,side*.48,1.4,-2.566,.88,1.27,.018);
+   }
+  }
+  const cy=van?1.41:1.27,cz=van?1.07:-.23,cl=van?1.02:2.43;
+  shape(van?cube:cabin,glass,0,cy,cz,body-.17,van?.86:.61,cl);
+  box(iron,0,.787,len/2+.015,.84,.19,.04);
+  for(const sign of [-1,1]){
+   box(color,sign*(body/2+.036),1.08,cz+cl*.36,.19,.13,.2);
+   if(!van)box(iron,sign*(body/2+.013),.872,cz,.03,.046,.2);
+  }
+  box(color,0,van?1.88:1.6,van?cz:cz-.1,van?body-.11:body-.31,.105,van?cl-.07:cl*.77);
+  for(const s of [-1,1]){
+   if(van)for(const dz of [-cl*.48,cl*.48])box(color,s*(body/2-.078),cy,cz+dz,.065,.86,.085);
+   else shape(cube,color,s*.787,cy,cz-.15,.055,.625,.102,0,s*.16);
+   box(iron,0,.445,s*len*.5,body-.13,.15,.085);
+   box(cream,0,.57,s*(len*.5+.013),.46,.125,.032);
+   for(const t of [-1,1]){
+    box(s>0?0xffefc6:0xcb2823,t*(body/2-.27),.795,s*(len*.5+.01),.365,.174,.04);
+    const axle=t*len*.316;
+    shape(round,0x202126,s*(body/2-.075),.325,axle,.65,.235,.65,0,Math.PI/2);
+    shape(round,0x9ea5a4,s*(body/2+.05),.325,axle,.375,.034,.375,0,Math.PI/2);
+   }
+  }
+ }
+ const lamps=[],trees=[];
+ function lamp(x,d){lamps.push({x,z:d})}
+ function tree(x,d){trees.push({x,z:d,seed:rnd(x*9+d)})}
+ // Raised pedestrian crossings. The street curbs are interrupted only at
+ // the two mouths. Driveways have a continuous 3.5 m clear width.
+ frame(0,0,z);
+ const cx=(left+right)*.5,len=right-left;
+ slab(0x52565d,cx,0,len-2.6,3.5,road,0,.34);
+ for(const side of [-1,1]){
+  const end=side<0?left:right;
+  slab(0x52565d,end-side*.65,0,1.3,3.5,(walk+road)/2,0,.34,side*(walk-road));
+  for(let i=-2;i<=2;i++)slab(cream,end-side*2.35,i*.66,1.55,.32,road+.017);
+  const crossing=streetWalkWidth(pedestrianWidth('x',site.col+(side<0?-1:0)));
+  const ramp=Math.min(.65,crossing*.5);
+  slab(0x968777,end+side*(crossing-ramp)/2,0,crossing-ramp,3.5,walk,0,.34);
+  slab(0x968777,end+side*(crossing-ramp/2),0,ramp,3.5,(walk+road)/2,0,.34,side*(road-walk));
+  // Raised stone sidewalk, flush with the existing lots at both ends.
+  slab(0xccb598,cx,side*(gap+half)/2,len,gap-half,.135,0,.32);
+  const inset=anchor;
+  if(side===(inset.lz?1:-1)&&depths.get(inset)>=10.6){
+   for(const [a,b] of [[left,inset.x-3.21],[inset.x+3.21,right]])
+    slab(0xdac6a7,(a+b)/2,side*(gap-.75),b-a,1.5,kerb,0,.105);
+  }else slab(0xdac6a7,cx,side*(gap-.75),len,1.5,kerb,0,.105);
+  for(let i=0;i<8;i++){
+   const x=blockAxis(site.col,'x')+(i-3.5)*LOT_X;
+   const shop=shops.find(s=>s.lx===i&&(s.lz?1:-1)===side);
+   if(shop){
+    slab(0xbfab8c,x,side*(gap+half)/2,20.44,gap-half,.151,0,.024);
+    continue;
+   }
+   const d=side*3.1;
+   const bay=i%2!==(side>0?0:1);
+   if(bay)for(const j of [-1,1])slab(0xbfa482,x+j*7.0625,d,6.325,2.62,kerb,0,.105);
+   else slab(0xbfa482,x,d,20.45,2.62,kerb,0,.105);
+   if(!bay){
+    slab(cream,x,side*1.83,20.45,.16,kerb+.018);
+    frame(x,kerb,z+d);hedge(0,0,6.1,1.04);bench(5.1,0);
+    tree(x-6,z+d);lamp(x+8,z+d);
+   }else{
+    frame(x,kerb,z+d);hedge(-6.7,0,3.3,1.25);hedge(6.7,0,3.3,1.25);
+    frame(x,road,z+d);slab(0x777677,0,0,7.8,2.7,0,0,.065);
+    for(const dx of [-3.76,3.76])slab(cream,dx,0,.105,2.38,.019);
+    stats.bays++;
+    if(i!==5)vehicle(x,road,z+d,Math.PI/2,[0x416688,0xb54732,0xc0b898,0x587a70][(i+(side>0?1:0))%4]);
+    tree(x+4.65,z+d);lamp(x-4.45,z+d);
+   }
+   frame(0,0,z);
+  }
+ }
+ for(const offset of [-73,-41,-11,21,52,73]){
+  const x=cx+offset;
+  slab(cream,x,0,2.95,.205,road+.02);
+  for(const side of [-1,1])slab(cream,x+1.03,side*.36,1.5,.205,road+.02,side*.57);
+ }
+ // The lane runs west to east. Give way at the exit, with a no-entry sign
+ // facing approaching traffic. The opposite end carries a blue arrow.
+ for(const s of [-1,1]){
+  const x=s>0?right-1:left+1;
+  frame(x,.135,z+s*2.7,s*Math.PI/2);
+  box(iron,0,1.18,0,.085,2.36,.085);
+  if(s>0){
+   shape(disc,0xb32e23,0,2.34,0,1,1,1);
+   box(cream,0,2.34,.056,.64,.19,.05);
+  }else{
+   box(0x1e5297,0,2.34,0,.83,.94,.085);
+   box(cream,0,2.32,.05,.11,.59,.03);
+   for(const sign of [-1,1])shape(cube,cream,sign*.091,2.5,.055,.105,.32,.034,0,sign*.73);
+  }
+ }
+ function furniture(x,d,parasol){
+  shape(round,iron,x,.39,d,.13,.78,.13);
+  shape(round,0xf0cd91,x,.8,d,1.42,.09,1.42);
+  for(const sign of [-1,1]){
+   const sx=x+sign*1.14;
+   for(const dx of [-.2,.2])box(iron,sx+dx,.23,d,.06,.46,.54);
+   box(red,sx,.46,d,.52,.085,.56);
+   box(red,sx+sign*.24,.72,d,.075,.49,.56);
+  }
+  if(parasol){
+   shape(round,wood,x,1.7,d,.08,1.85,.08);
+   shape(shade,parasol,x,2.64,d,3.54,.56,3.54);
+   shape(round,cream,x,2.35,d,3.54,.118,3.54);
+  }
+ }
+ function carts(x,d){
+  for(const sign of [-1,1]){
+   for(const k of [-1.4,1.4])box(iron,x+sign*.68,.48,d+k,.07,.96,.08);
+   box(iron,x+sign*.68,.96,d,.085,.07,2.84);
+  }
+  for(let i=0;i<4;i++){
+   const t=d+.84-i*.54;
+   for(const sign of [-1,1]){
+    box(iron,x+sign*.294,.45,t,.055,.9,.06);
+    shape(round,iron,x+sign*.294,.11,t,.22,.07,.22,0,Math.PI/2);
+   }
+   box(0xa6b2ab,x,.58,t+.2,.61,.41,.42);box(red,x,.915,t,.7,.07,.08);
+  }
+ }
+ for(const s of shops){
+  const side=s.lz?1:-1,start=z+side*gap,dir=side>0?0:Math.PI;
+  const depth=depths.get(s),kind=+s.architectureModel.split('/')[1];
+  const local=(y=.08)=>frame(s.x,y,start,dir);
+  const x=u=>s.x+side*u,d=v=>start+side*v;
+  stats.courts.push({kind,depth});
+  const loading=kind===1;
+  local(.151);
+  for(const sign of [-1,1]){
+   hedge(sign*7.75,-2.14,3.25,1.18);
+   if(sign===1)lamp(x(sign*5.25),d(-2.14));
+   else tree(x(sign*5.25),d(-2.14));
+  }
+  if(loading&&depth>=10.6){
+   slab(0x777775,0,-(gap-half)/2,6.42,gap-half,.03);
+   for(const u of [-2.97,2.97])slab(cream,u,-2.14,.11,3.6,.049);
+   // Blue parking sign at the actual driveway.
+   box(iron,3.65,1.25,-2,.088,2.5,.088);
+   box(0x225b98,3.65,2.42,-2,.96,1.16,.09);
+   for(const t of [-1,1]){
+    box(cream,3.65-t*.184,2.42,-2+t*.055,.102,.76,.035);
+    box(cream,3.65+t*.184,2.60,-2+t*.055,.102,.40,.035);
+    for(const y of [2.46,2.76])box(cream,3.65,y,-2+t*.055,.30,.092,.035);
+   }
+  }
+  local();
+  const length=depth-.6;
+  // A paved path on the exposed gable connects both shopfronts to the lane.
+  if(s.lx===LOT_COLS-1){
+   const margin=right-s.right;
+   slab(0xc9ae8e,side*((s.right-s.x)+margin/2),(s.bottom-s.top)/2,
+    margin,s.bottom-s.top,.135,0,.32);
+  }
+  if(depth<2)continue;
+  if(loading&&length>=10){
+   // A six-metre manoeuvring aisle, two facing rows, separate unloading bay.
+   const count=Math.min(6,Math.floor((length-5.3)/2.75)),pitch=2.75;
+   slab(0x777775,0,length/2,17.4,length,.035,0,.06);
+   local(.115);
+   for(const sign of [-1,1]){
+    const center=sign*5.95;
+    for(let i=0;i<=count;i++)mark(cream,center,1+i*pitch,5.08,.105);
+    mark(cream,sign*8.46,1+count*pitch/2,.095,count*pitch);
+    for(let i=0;i<count;i++){
+     const v=1+(i+.5)*pitch;
+     stats.bays++;
+     box(0xb9b5a8,sign*8.04,.074,v,.18,.148,1.66);
+     if((i+(sign>0?1:0))%3===1)continue;
+     vehicle(x(center),.115,d(v),sign*side*Math.PI/2,[0xd3be91,0x457390,0x99392a,0xe3e6dc,0x396963,0x4b5565][(i+(sign>0?2:0))%6]);
+     local(.115);
+    }
+    hedge(sign*9.39,length*.48,.86,length*.91);
+   }
+   const back=length-2;
+   for(const t of [-1.61,1.61])mark(0xffc45c,3.85,back+t,6.45,.12);
+   for(const u of [.68,7.02])mark(0xffc45c,u,back,.12,3.24);
+   vehicle(x(3.83),.115,d(back),side*Math.PI/2,0xf2eee3,true);
+   local(.115);carts(-6.76,back);
+   for(const u of [-7.64,-5.88])box(iron,u,1.38,back,.095,2.76,.115);
+   box(0x34615c,-6.76,2.77,back,2.23,.14,3.56);
+   for(let i=0;i<3;i++){
+    box(wood,-4,.09+i*.46,back,1.3,.17,1.1);
+    box(0xaf6b33,-4,.3+i*.46,back,1.2,.29,1.01);
+   }
+   for(const sign of [-1,1]){
+    lamp(x(sign*8.96),d(length-.38));
+    if(count>=3)lamp(x(sign*8.72),d(1+pitch*2));
+   }
+   if(/^s\/1\/[12]\//.test(s.architectureModel)){
+    local();
+    const u=2.02;
+    box(iron,u,1.28,depth-.048,1.94,2.56,.102);
+    for(const side of [-1,1]){
+     box(0x4c8276,u+side*.435,1.22,depth-.112,.84,2.33,.044);
+     box(0x283e45,u+side*.435,1.72,depth-.144,.60,.63,.03);
+     box(cream,u+side*.097,1.06,depth-.179,.042,.32,.067);
+    }
+    box(0x2a554d,u,2.67,depth-.53,2.4,.15,1.06);
+   }
+  }else if(kind===3||loading){
+   hedge(0,length-.62,15,1);
+   if(length>=5){
+    for(const sign of [-1,1]){
+     bench(sign*5.3,length*.46);
+     tree(x(sign*8.3),d(length*.52));
+    }
+    if(length>=8){
+     for(const u of [-2,2])furniture(u,3.1,false);
+     // A covered book exchange in the reading garden.
+     if(kind===3){
+      const v=length-1.8;
+      box(wood,0,1.04,v,2.4,2.08,.43);
+      for(const row of [0,1,2]){
+       box(iron,0,.49+row*.48,v-.23,2.13,.415,.04);
+       for(let j=0;j<12;j++){
+        const h=.24+.055*((row+j)%4);
+        box([red,cream,0x45736a,0xc99746][(j+row*3)%4],(j-5.5)*.167,
+         .285+row*.48+h/2,v-.287,.14,h,.11);
+       }
+      }
+      box(0x35615a,0,2.12,v,2.62,.12,.84);
+     }
+    }
+   }
+  }else if(length>5){
+   // Terracotta terraces. The centre path links the service lane to the
+   // dining rooms and the tables move back as the shop expands.
+   const rows=Math.max(1,Math.floor((length-1.6)/4.5));
+   for(const sign of [-1,1]){
+    slab(0xb66e4d,sign*5.25,length/2,7.27,length-.46,.041,0,.065);
+    for(let i=1;i<length-.5;i++)slab(0xd58d68,sign*5.25,i,7.25,.04,.05,0,.014);
+    hedge(sign*9.37,length/2,.82,length-.6);
+    local(.121);
+    for(let i=0;i<rows;i++){
+     const v=(i+.5)*length/rows;
+     furniture(sign*5.16,v,i%2?0xf0d79a:kind===2?0xb34a31:0x337363);
+    }
+    local();
+    if(length>9)lamp(x(sign*1.31),d(length*.6));
+   }
+  }
+ }
+ for(const [data,cast] of [[ground,false],[objects,true]]){
+  const geo=new T.BufferGeometry();
+  for(const [key,array] of [['position',data.p],['normal',data.n],['color',data.c]])
+   geo.setAttribute(key,new T.Float32BufferAttribute(array,3));
+  geo.setIndex(data.i);
+  const mat=new T.MeshLambertMaterial({vertexColors:true});
+  CityLight.paving(mat);
+  const mesh=new T.Mesh(geo,mat);
+  mesh.name=cast?'service-furniture':'service-paving';
+  mesh.receiveShadow=true;mesh.castShadow=cast;mesh.raycast=()=>{};group.add(mesh);
+ }
+ for(const shape of [cube,crown,shade,round,cabin,disc])shape.dispose();
+ stats.trees=trees.length;stats.lamps=lamps.length;
+ const canopy=new T.InstancedMesh(streetShape(kit,true),CityLight.fixture(T,true),trees.length);
+ for(const [i,t] of trees.entries()){
+  canopy.setMatrixAt(i,matrix.makeScale(.62,.85,.62).setPosition(t.x,Math.abs(t.z-z)<gap?(Math.abs(t.z-z)<3.5?kerb:.151):.08,t.z));
+  canopy.setColorAt(i,rgb.setRGB(.72+.31*t.seed,.82+.22*t.seed,.69+.13*t.seed));
+ }
+ canopy.name='service-trees';canopy.castShadow=canopy.receiveShadow=true;canopy.raycast=()=>{};group.add(canopy);
+ group.courtLamps(lamps,.08);
+ group.userData.serviceSite=stats;
+}
+
 function drawRoadNetwork(selected){
+  const service=serviceSite(currentCity,shopPurchases);
   const kit=streetKits[WorldArchitecture.forCity(currentCity).id];
   const surfaceBatches=new Map();
   function roadBox(w,h,d,x,y,z,color){
@@ -6037,7 +6390,18 @@ function drawRoadNetwork(selected){
     const mid=(from+to)/2,len=to-from;
     for(const side of [-1,1]){
       const cx=x+side*(w/2+.12);
-      roadBox(walkWidth,walkDepth,len,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,mid,sidewalk);
+      if(!service?.entrance(x,mid,side))
+        roadBox(walkWidth,walkDepth,len,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,mid,sidewalk);
+      if(service?.entrance(x,mid,side)){
+        const run=(len-3.5)/2;
+        for(const sign of [-1,1]){
+          const center=mid+sign*(1.75+run/2);
+          roadBox(walkWidth,walkDepth,run,x+side*(w/2+walkWidth/2),walkTop-walkDepth/2,center,sidewalk);
+          roadBox(.22,.103,run,cx,.192,center,curbFace);
+          roadBox(.24,.023,run,cx,.252,center,curbTop);
+        }
+        continue;
+      }
       roadBox(.22,.103,len,cx,.192,mid,curbFace);
       roadBox(.24,.023,len,cx,.252,mid,curbTop);
     }
@@ -6185,7 +6549,7 @@ function drawRoadNetwork(selected){
       }
     }
   }
-  dressStreets(kit,roadEdges.values(),occupied,walkTop);
+  dressStreets(kit,roadEdges.values(),occupied,walkTop,service);
   const surfaceGeometry=new THREE.BoxGeometry(1,1,1);
   const surfaceMaterials=new Map();
   const surfaceTransform=new THREE.Object3D();
@@ -6243,6 +6607,7 @@ function drawRoadNetwork(selected){
     }
   }
   drawShops();
+  if(service)drawServiceSite(service,kit);
 
 }
 // Fixed visual identities make adjacent districts legible from above.
@@ -8464,6 +8829,15 @@ function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sy
   const square=facilityBounds(0);
   target={x:square.x,y:0,z:square.z};
   azimuth=.68;elevation=.64;distance=340;
+  if(currentCity.id==='gn-3181928'&&new URLSearchParams(location.search).get('vista')==='alimentari'){
+   const lane=serviceSite(currentCity,shopPurchases);
+   if(lane){
+    const portrait=innerWidth<innerHeight;
+    target={x:lane.anchor.x-2,y:1,z:lane.z-11};
+    distance=portrait?Math.max(62,34*innerHeight/innerWidth):51;
+    azimuth=portrait?.48:1.03;elevation=portrait?1.03:.91;
+   }
+  }
  }}if(!threeReady&&!makeScene())throw Error('3D engine unavailable');active=true;document.body.classList.add("city-view");if(window.matchMedia('(max-width:720px), (max-height:480px)').matches){document.body.classList.add('wide-city');const toggle=$('cityPanelToggle');if(toggle){toggle.textContent='☰ Comandi';toggle.setAttribute('aria-expanded','false');}}$('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;map.dragging.disable();map.scrollWheelZoom.disable();const built=build();const finish=()=>{updateCamera();resize();drawCityFrame();void ensureCitySquare(currentCity);void ensureRegionalCatalog(currentCity);return true;};return built?.then?built.then(finish):finish();}
 function back(){clearAvatarLabels();clearResidentFocus();active=false;document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
 function onZoom(){

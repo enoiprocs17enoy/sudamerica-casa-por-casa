@@ -878,6 +878,23 @@
    }
    yield* flush();
   }
+  // Distance from the back lot line to the first piece above the slab,
+  // measured on the selected level, premium variant and orientation.
+  function serviceDepth(shop){
+   const model=models[shop.architectureModel];
+   if(!model)return 0;
+   let first=model.b[5];
+   for(const row of model.r){
+    const i=row*16,p=geometries[rows[i]][0];
+    let top=-Infinity,rear=Infinity;
+    for(let n=0;n<p.length;n+=3){
+     top=Math.max(top,rows[i+14]+p[n]*rows[i+5]+p[n+1]*rows[i+8]+p[n+2]*rows[i+11]);
+     rear=Math.min(rear,rows[i+15]+p[n]*rows[i+6]+p[n+1]*rows[i+9]+p[n+2]*rows[i+12]);
+    }
+    if(top>.01)first=Math.min(first,rear);
+   }
+   return Math.max(0,(shop.bottom-shop.top)*(first-model.b[2])/(model.b[5]-model.b[2]));
+  }
   function shops(){
    for(const s of shopPurchases){
     const state=shopProgressFor(s),type=s.id%24===14?14:s.id%shopStyles.length;
@@ -929,7 +946,7 @@
     if(changed){mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.mcRow)mesh.geometry.attributes.mcRow.needsUpdate=true;mesh.boundingSphere=null}
    }
   }
-  return {houses,shops,flush,update,sunPass,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
+  return {houses,shops,flush,update,sunPass,serviceDepth,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
  }
  window.CityModels={load,active,start};
 })();
