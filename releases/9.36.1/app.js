@@ -1436,7 +1436,8 @@ const shopPurchases=[];
 const shopProgress=new Map();
 function shopProgressFor(shop){
  const defaults=simulatedShopProgress(shop),manual=shopProgress.get(scoreOverrideKey(shop.cityId||currentCity.id,shop.id));
- return manual?{...defaults,...manual}:defaults;
+ const value=manual?{...defaults,...manual}:defaults;
+ return window.LaneLevels?.progress(shop,value)??value;
 }
 function facadeAngle(plot){return plot.lz===0?Math.PI:0}
 function shopLot(id){
@@ -8832,6 +8833,7 @@ function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sy
   if(currentCity.id==='gn-3181928'&&new URLSearchParams(location.search).get('vista')==='alimentari'){
    const lane=serviceSite(currentCity,shopPurchases);
    if(lane){
+    window.LaneLevels?.start(lane);
     const portrait=innerWidth<innerHeight;
     target={x:lane.anchor.x-2,y:1,z:lane.z-11};
     distance=portrait?Math.max(62,34*innerHeight/innerWidth):51;
@@ -8839,7 +8841,7 @@ function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sy
    }
   }
  }}if(!threeReady&&!makeScene())throw Error('3D engine unavailable');active=true;document.body.classList.add("city-view");if(window.matchMedia('(max-width:720px), (max-height:480px)').matches){document.body.classList.add('wide-city');const toggle=$('cityPanelToggle');if(toggle){toggle.textContent='☰ Comandi';toggle.setAttribute('aria-expanded','false');}}$('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;map.dragging.disable();map.scrollWheelZoom.disable();const built=build();const finish=()=>{updateCamera();resize();drawCityFrame();void ensureCitySquare(currentCity);void ensureRegionalCatalog(currentCity);return true;};return built?.then?built.then(finish):finish();}
-function back(){clearAvatarLabels();clearResidentFocus();active=false;document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
+function back(){window.LaneLevels?.leave();clearAvatarLabels();clearResidentFocus();active=false;document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
 function onZoom(){
  if(active||suppressMapEntry||cityEntryPromise||window.WorldSearch?.getSelectedCountry())return;
  const nearest=cityAtMapCenter();

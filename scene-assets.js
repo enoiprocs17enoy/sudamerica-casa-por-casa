@@ -43,9 +43,9 @@
   const geography=sceneModules.map(module=>releaseScript(...module));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=bologna-corsia-1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=bologna-livelli-1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=bologna-corsia-1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=bologna-livelli-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','citta-standard-20261204'))
    .catch(error=>{scenePromise=null;throw error;});
@@ -53,6 +53,11 @@
  }
 
  async function centre(city){
+  if(city.id==='gn-3181928'&&!location.pathname.endsWith('/laboratorio.html')){
+   const q=new URLSearchParams(location.search);
+   if(q.get('vista')==='alimentari'&&/^[1-8]$/.test(q.get('livello')))
+    return releaseScript('lane-levels.js','LaneLevels','bologna-livelli-1');
+  }
   if(city.id==='gn-292223')return releaseScript('burj-artwork.js','BurjArtwork','profili-20261213-15');
   if(city.id!=='gn-3169070')return;
   const dependencies=[
