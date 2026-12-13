@@ -134,6 +134,23 @@
      diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);`);
   };
   surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose()});
+  // Screen coverage varies continuously for the trim only. An ordered
+  // 4x4 coverage mask avoids sorting transparent walls and works without MSAA.
+  const trim=surface.clone();
+  trim.onBeforeCompile=shader=>{
+   surface.onBeforeCompile(shader);
+   shader.vertexShader='attribute float mcCover;varying float mcVisible;\n'+
+    shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     mcVisible=mcCover;`);
+   shader.fragmentShader='varying float mcVisible;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    if(mcVisible<1.){
+     vec2 cell=mod(floor(gl_FragCoord.xy),4.);
+     vec2 a=mod(cell,2.),b=floor(cell*.5);
+     float lo=2.*abs(a.x-a.y)+a.y;
+     float hi=2.*abs(b.x-b.y)+b.y;
+     if(mcVisible*16.<4.*lo+hi+.5)discard;
+    }`);
+  };
   let owners=0;
   function writePaint(texel){
    const offset=texel*4;
@@ -243,6 +260,39 @@
    return true;
   }
 
+  // Keep the broad faces of thin rectangular panels at every distance.
+  // Partition the original indices so near views never draw a face twice.
+  // A row with painted vertices must retain its original vertex order.
+  const panels=new Map();
+  function panel(i,g){
+   const [p,n,f]=g;
+   if(p.length!==72||f?.length!==36)return;
+   const x=Math.hypot(rows[i+4],rows[i+5],rows[i+6]);
+   const y=Math.hypot(rows[i+7],rows[i+8],rows[i+9]);
+   const z=Math.hypot(rows[i+10],rows[i+11],rows[i+12]);
+   const thin=Math.min(x,y,z),long=Math.max(x,y,z),middle=x+y+z-thin-long;
+   if(thin>.21||middle<.37||thin*2.35>middle||long*middle<.6)return;
+   const axis=thin===x?0:thin===y?1:2;
+   let variants=panels.get(g);
+   if(!variants)panels.set(g,variants=[]);
+   if(variants[axis])return variants[axis];
+   const wide=[[],[],[]],edge=[[],[],[]];
+   for(let j=0;j<24;j+=4){
+    const target=Math.abs(n[3*j+axis])===1?wide:edge;
+    const start=target[0].length/3;
+    for(let v=j*3;v<j*3+12;v++){
+     if(Math.abs(p[v])!==.5)return;
+     target[0].push(p[v]);target[1].push(n[v]);
+    }
+    for(let v=j*1.5;v<j*1.5+6;v++){
+     if(f[v]<j||f[v]>=j+4)return;
+     target[2].push(f[v]-j+start);
+    }
+   }
+   if(wide[2].length!==12)return;
+   return variants[axis]={wide,edge};
+  }
+
   // Combine a template only once, keeping identity and transforms per owner.
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
@@ -250,10 +300,21 @@
    const vertexPaint=pack.courts?.vertexPaint,refs=vertexPaint?.refs[batch.key];
    const replaced=drawings&&new Set(drawings.map(d=>d[0]));
 
+   const panelsByRow=new Map();
    for(let r=0;r<model.r.length;r++){
     if(replaced?.has(r))continue;
     const i=model.r[r]*16,g=geometries[rows[i]];
-    const k=rows[i+3]<1?3:rows[i+2]===0&&lowSurface(i,g[0])?4:rows[i+2];
+    let k=rows[i+3]<1?3:rows[i+2]===0&&lowSurface(i,g[0])?4:rows[i+2];
+    if(k===1){
+     const split=refs?.[r]==null&&panel(i,g);
+     if(g[0].length===12&&g[2]?.length===6)k=4;
+     else if(split){
+      panelsByRow.set(r,split);
+      parts[4].push(r);sizes[4]+=24;indices[4]+=12;
+      parts[1].push(r);sizes[1]+=48;indices[1]+=24;
+      continue;
+     }
+    }
     parts[k].push(r);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
    }
    for(let k=0;k<parts.length;k++){
@@ -263,7 +324,8 @@
     let offset=0,index=0;
     for(const row of parts[k]){
      const i=model.r[row]*16;
-     const [p,n,f]=geometries[rows[i]],hex=rows[i+1];
+     const split=panelsByRow.get(row);
+     const [p,n,f]=split?(k===4?split.wide:split.edge):geometries[rows[i]],hex=rows[i+1];
      rowMatrix(i);
      normal.getNormalMatrix(matrix);
      rgb.setHex(hex);
@@ -303,7 +365,9 @@
      geo.setAttribute('mcSlot',new T.BufferAttribute(channels,1));
      geo.setAttribute('mcRow',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
     }
-    addMesh(batch,geo,k===3?glass:surface,k);
+    const fine=k===1||k===2;
+    if(fine)geo.setAttribute('mcCover',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
+    addMesh(batch,geo,k===3?glass:fine?trim:surface,k);
    }
    if(drawings)for(const d of drawings)paintCourt(batch,d);
    for(let r=0;r<model.t.length;r++){
@@ -321,7 +385,7 @@
     }
     const geo=new T.PlaneGeometry(1,1);
     matrix.fromArray([...a,1]);geo.applyMatrix4(matrix);
-    addMesh(batch,geo,signs.get(text),1);
+    addMesh(batch,geo,signs.get(text),5);
    }
   }
   function addMesh(batch,geo,mat,k){
@@ -342,7 +406,7 @@
    const base=kind==='c'?.145:.08;
    const {w,d,cx,cz,sx,sy,sz,x,z,sign,transform}=fit(T,b,parcel,angle,base);
    const height=sy*b[4];
-   const item={ref,transform,paint,lawn,paving,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
+   const item={ref,transform,paint,lawn,paving,range:0,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
    const code=kind==='c'?key+'/'+ref.block:key;
    if(kind!=='c')ref.architectureModel=key;
    if(!batches.has(code))batches.set(code,{model,key,kind,lawn,items:[]});
@@ -400,19 +464,36 @@
    }
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),last=new T.Matrix4();
+  const visible=[];
   let dirty=true;
   function update(camera){
    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    if(!dirty&&vp.equals(last))return;
    dirty=false;last.copy(vp);frustum.setFromProjectionMatrix(vp);
+   // All layers of one template share the same ordered set of owners.
+   // Test the frustum and compute the range once per owner, not once per layer.
+   let previous,inside=0;
    for(const {mesh,items,k} of layers){
+    if(previous!==items){
+     previous=items;inside=0;
+     for(const item of items)if(frustum.intersectsSphere(item.sphere)){
+      item.range=item.sphere.distanceToPoint(camera.position);
+      visible[inside++]=item;
+     }
+    }
     const refs=mesh.userData.homes||mesh.userData.shops;
-    let count=0,changed=false;
-    for(const item of items){
-     if(!frustum.intersectsSphere(item.sphere))continue;
-     const range=item.sphere.distanceToPoint(camera.position);
-     if(k===2&&range>110||k===1&&range>420)continue;
-     if(!refs||refs[count]!==item.ref){
+    const cover=mesh.geometry.attributes.mcCover;
+    const end=k===2?124:460,span=k===2?28:80;
+    let count=0,changed=false,coverageChanged=false;
+    for(let n=0;n<inside;n++){
+     const item=visible[n];
+     if(cover){
+      const range=item.range;
+      if(range>=end)continue;
+      const t=Math.min(1,(end-range)/span),alpha=Math.fround(t*t*(3-2*t));
+      if(cover.array[count]!==alpha){cover.array[count]=alpha;coverageChanged=true}
+     }
+     if(refs?refs[count]!==item.ref:mesh.instanceMatrix.version===0){
       if(refs)refs[count]=item.ref;
       mesh.setMatrixAt(count,item.transform);
       mesh.geometry.attributes.mcRow?.setX(count,item.row);
@@ -421,6 +502,7 @@
      count++;
     }
     mesh.count=count;mesh.visible=count>0;
+    if(coverageChanged)cover.needsUpdate=true;
     if(changed){mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.mcRow)mesh.geometry.attributes.mcRow.needsUpdate=true;mesh.boundingSphere=null}
    }
   }

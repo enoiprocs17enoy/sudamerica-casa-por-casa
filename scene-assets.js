@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','9.36.1-forest1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','profili-20261213-11']
+  ['city-models.js','CityModels','profili-20261213-12']
  ];
  let scenePromise;
 
