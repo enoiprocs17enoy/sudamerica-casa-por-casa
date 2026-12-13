@@ -27,7 +27,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   ja:['光','夜明け','午後','夜'],zh:['光照','黎明','下午','夜晚']
  };
  const hours=['dawn','day','night'],icons=['🌅','☀️','🌙'];
- const phase={value:0},pools={value:null},extent={value:1};
+ const phase={value:0};
  let hour='day',control,lights,oldScene,oldCity,lastPhase;
  const halos=new WeakMap(),environment=new Map(),weights={value:{x:0,y:0}},wind={value:{x:0,y:0}};
  let fromX=0,fromY=0,started=-Infinity,motion;
@@ -86,7 +86,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    lights.temp=sun.color.clone();
    mount();
   }
-  // Keep the existing cached shadow direction. Switching hour never rebuilds geometry.
+  // The shadow camera switches direction once, at the midpoint of the fade.
   tick();
   const {x:dawn,y:night}=weights.value,day=1-dawn-night;
   const ambient=day+.68*dawn+.065*night;
@@ -97,33 +97,32 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
      if(mat?.isMeshStandardMaterial)environment.set(mat,mat.userData.environmentIntensity??.22);
     };
     scene.traverse(o=>Array.isArray(o.material)?o.material.forEach(add):add(o.material));
-    oldCity=city;
+    install(city);oldCity=city;
    }
    for(const [mat,intensity] of environment)mat.envMapIntensity=intensity*ambient;
    lastPhase=ambient;
-   if(halos.has(city))halos.get(city).visible=day<1;
+   for(const halo of halos.get(city)||[])halo.visible=day<1;
    function tint(target,base,morning,dark){
     target.copy(base).multiplyScalar(day);
     if(dawn)target.add(lights.temp.setHex(morning).multiplyScalar(dawn));
     if(night)target.add(lights.temp.setHex(dark).multiplyScalar(night));
    }
-   tint(sun.color,lights.sun,0xffaf70,0xb5ccff);
+   tint(sun.color,lights.sun,0xffae74,0xb5ccff);
    tint(sky.color,lights.sky,0xffe6ec,0x9caeff);
    tint(sky.groundColor,lights.ground,0xf9aa8b,0x8378a3);
    if(lights.fog)tint(scene.fog.color,lights.fog,0xffccad,0x232e50);
   }
-  sun.intensity=key*(day+.94*dawn+.205*night);
+  // Fade the key through the horizon before the single shadow refit.
+  const blend=Math.min(1,Math.abs(dawn-.5)*5);
+  sun.intensity=key*(1.58*day+2.09*dawn+.024*night)*blend;
   sky.intensity=fill*(day+.78*dawn+.42*night);
-  if(lights.bounce)lights.bounce.intensity=.28*day+.19*dawn+.067*night;
+  if(lights.bounce)lights.bounce.intensity=.05*day+.038*dawn+.018*night;
  }
- // Map the actual lamp bases once per build. One small shared texture for paving
- // and asphalt, irrespective of street count. No per-lamp scene lights.
  function streets(T,group,batches,top,style){
   const centers=[];
   const h=style==='disc'?3.59:style==='globe'?3.68:3.80;
-  let reach=16;
   for(const {tree,points} of batches.values())if(!tree)for(const {x,z} of points)
-   {reach=Math.max(reach,Math.abs(x)+10,Math.abs(z)+10);centers.push(x,top+h,z)}
+   {source(group,x,top+h,z,2);centers.push(x,top+h,z)}
   // One additive draw, occluded by real buildings. Never pick or cast shadows.
   if(centers.length){
    const geo=new T.BufferGeometry();
@@ -149,33 +148,137 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    });
    const halo=new T.Points(geo,mat);
    halo.visible=false;halo.raycast=()=>{};halo.renderOrder=2;
-   group.add(halo);halos.set(group,halo);
+   group.add(halo);if(!halos.has(group))halos.set(group,[]);halos.get(group).push(halo);
   }
-  const size=reach>260?1024:512,scale=size/(2*reach);
-  const c=document.createElement('canvas');c.width=c.height=size;
-  const ctx=c.getContext('2d');ctx.fillStyle='black';ctx.fillRect(0,0,size,size);
-  const stamp=document.createElement('canvas');stamp.width=stamp.height=64;
-  const g=stamp.getContext('2d'),gradient=g.createRadialGradient(32,32,0,32,32,32);
-  for(const [x,a] of [[0,1],[.22,.78],[.55,.29],[.85,.038],[1,0]])gradient.addColorStop(x,'rgba(255,255,255,'+a+')');
-  g.fillStyle=gradient;g.fillRect(0,0,64,64);
-  for(const {tree,points} of batches.values())if(!tree)for(const {x,z} of points)
-   ctx.drawImage(stamp,(x+reach-7)*scale,(z+reach-7)*scale,14*scale,14*scale);
-  const map=new T.CanvasTexture(c);map.flipY=false;
-  group.userData.mcPools=map;pools.value=map;extent.value=2*reach;
+ }
+ // The grid indexes sources, not brightness. Every fragment, including kerbs
+ // and road markings, evaluates the same continuous falloff in world metres.
+ const fields=new WeakMap(),data={value:null},grid={value:{x:0,y:0,z:0,w:0}},scale={value:1};
+ const radii=[3.5,7,9,5.75,5,5];
+ function source(group,x,y,z,kind){
+  if(!(y>0&&y<radii[kind]+1))return;
+  let f=fields.get(group);
+  if(!f)fields.set(group,f={points:[]});
+  f.points.push(Math.round(x*8)/8,Math.round(y*8)/8,Math.round(z*8)/8,kind);
+ }
+ function install(group){
+  const f=fields.get(group);
+  if(!f){data.value=null;grid.value={x:0,y:0,z:0,w:0};return}
+  if(!f.map){
+   const start=performance.now(),p=f.points;
+   let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+   for(let i=0;i<p.length;i+=4){
+    x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);
+    z0=Math.min(z0,p[i+2]);z1=Math.max(z1,p[i+2]);
+   }
+   x0=Math.floor((x0-9)/6);z0=Math.floor((z0-9)/6);
+   const w=Math.floor((x1+9)/6)-x0+1,h=Math.floor((z1+9)/6)-z0+1;
+   const cursor=new Uint32Array(w*h);
+   function scan(bytes){
+    for(let i=0;i<p.length;i+=4){
+     const x=p[i],z=p[i+2],kind=p[i+3],r=radii[kind];
+     for(let v=Math.floor((z-r)/6);v<=Math.floor((z+r)/6);v++){
+      const dz=z-(6*v+3),b=Math.max(0,Math.abs(dz)-3);
+      for(let u=Math.floor((x-r)/6);u<=Math.floor((x+r)/6);u++){
+       const dx=x-(6*u+3),a=Math.max(0,Math.abs(dx)-3);
+       if(a*a+b*b>=r*r)continue;
+       const cell=(v-z0)*w+u-x0,at=cursor[cell]++*4;
+       if(bytes){
+        bytes[at]=128+8*dx;bytes[at+1]=8*p[i+1];bytes[at+2]=128+8*dz;bytes[at+3]=kind;
+       }
+      }
+     }
+    }
+   }
+   scan(null);
+   let count=w*h,max=0;
+   for(const n of cursor){count+=n;max=Math.max(n,max)}
+   const height=Math.ceil(count/2048),bytes=new Uint8Array(8192*height);
+   let offset=w*h;
+   for(let i=0;i<w*h;i++){
+    const n=cursor[i];
+    bytes[4*i]=offset;bytes[4*i+1]=offset>>8;bytes[4*i+2]=offset>>16;bytes[4*i+3]=n;
+    cursor[i]=offset;offset+=n;
+   }
+   scan(bytes);
+   f.map=new THREE.DataTexture(bytes,2048,height);
+   f.map.needsUpdate=true;
+   f.bounds={x:x0,y:z0,z:w,w:h};
+   group.userData.mcFieldMetrics={sources:p.length/4,max,bytes:bytes.length,ms:Math.round(performance.now()-start)};
+   f.points=null;
+  }
+  grid.value=f.bounds;data.value=f.map;scale.value=1/f.map.image.height;
+ }
+ function illuminate(s,architecture=false){
+  Object.assign(s.uniforms,{mcGrid:grid,mcLights:data,mcTexel:scale,mcLightPhase:weights});
+  const v='varying highp vec3 mcWorld;\n';
+  s.vertexShader=v+s.vertexShader.replace('#include <project_vertex>',`
+   vec4 lampVertex=vec4(transformed,1.);
+   #ifdef USE_INSTANCING
+    lampVertex=instanceMatrix*lampVertex;
+   #endif
+   mcWorld=(modelMatrix*lampVertex).xyz;
+   #include <project_vertex>`);
+  s.fragmentShader=v+`uniform highp sampler2D mcLights;
+   uniform highp vec4 mcGrid;
+   uniform highp float mcTexel;
+   uniform vec2 mcLightPhase;
+   vec4 mcRecord(highp float i){
+    return floor(texture2D(mcLights,vec2((mod(i,2048.)+.5)/2048.,(floor(i/2048.)+.5)*mcTexel))*255.+.5);
+   }
+   float mcRadiance(vec3 n){
+    highp vec2 cell=floor(mcWorld.xz/6.);
+    highp vec2 slot=cell-mcGrid.xy;
+    if(any(lessThan(slot,vec2(0.)))||any(greaterThanEqual(slot,mcGrid.zw)))return 0.;
+    vec4 head=mcRecord(slot.y*mcGrid.z+slot.x);
+    highp float indexLight=dot(head.rgb,vec3(1.,256.,65536.));
+    vec3 local=vec3(mcWorld.xz-cell*6.-3.,mcWorld.y).xzy;
+    float sum=0.;
+    for(int k=0;k<48;k++){
+     if(float(k)>=head.a)break;
+     vec4 lamp=mcRecord(indexLight+float(k));
+     vec3 toLight=(lamp.xyz-vec3(128.,0.,128.))*.125-local;
+     float r=dot(toLight,toLight);
+     float incidence=max(0.,dot(n,toLight))*inversesqrt(max(.002,r));
+     float power=lamp.w<.5?1.64:lamp.w<1.5?12.:lamp.w<2.5?18.:lamp.w<3.5?4.7:lamp.w<4.5?1.45:2.9;
+     float radius2=lamp.w<.5?12.:lamp.w<1.5?49.:lamp.w<2.5?81.:lamp.w<3.5?33.:25.;
+     float fade=max(0.,1.-r/radius2);
+     if(lamp.w>.5&&lamp.w<3.5)fade*=fade;
+     if(lamp.w==1.)fade*=smoothstep(0.,.45,toLight.y);
+     if(lamp.w>=4.)fade*=smoothstep(-.15,.85,toLight.y);
+     sum+=incidence*power*fade/(r+(lamp.w<.5?1.:lamp.w<2.5?3.:1.9));
+    }
+    return sum;
+   }\n`+s.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    float mcPower=dot(mcLightPhase,vec2(.34,1.));
+    if(mcPower>0.&&mcWorld.y<14.){
+     float light=mcRadiance(inverseTransformDirection(normal,viewMatrix));
+     totalEmissiveRadiance+=vec3(2.86,1.48,.57)*mcPower*light*(.018+diffuseColor.rgb);
+    }`);
+  // Cortili irradiance and response, with the game's cached directional
+  // shadow replacing the fixed diorama's precomputed sun visibility.
+  s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+   float access=${architecture?'mcAccess':'1.'};
+   float openness=.106+.894*access;
+   vec3 midSky=vec3(.37,.45,.65)*openness+vec3(.119,.067,.039);
+   vec3 earlySky=vec3(.30,.28,.52)*openness+vec3(.093,.046,.039);
+   vec3 lateSky=vec3(.053,.102,.287)*openness+vec3(.011,.015,.048);
+   vec3 mcSky=midSky+(earlySky-midSky)*mcLightPhase.x+(lateSky-midSky)*mcLightPhase.y;
+   float up=inverseTransformDirection(normal,viewMatrix).y;
+   reflectedLight.indirectDiffuse=diffuseColor.rgb*mcSky*(.69+.31*up);
+   reflectedLight.directDiffuse*=.76+.24*access;
+  `).replace('#include <tonemapping_fragment>',`
+   vec3 mcRadiant=max(gl_FragColor.rgb,vec3(0.));
+   vec3 mcFilm=sqrt(mcRadiant*1.22/(mcRadiant*.61+vec3(.86)));
+   gl_FragColor.rgb=mcFilm;
+  `).replace('#include <encodings_fragment>','');
  }
  function paving(mat){
   if(mat.userData.mcStreet)return;
   mat.userData.mcStreet=true;
   const compile=mat.onBeforeCompile,prior=mat.customProgramCacheKey();
-  mat.customProgramCacheKey=()=>prior+'-light1';
-  mat.onBeforeCompile=function(s,r){
-   compile.call(this,s,r);
-   Object.assign(s.uniforms,{mcHour:weights,mcPool:pools,mcExtent:extent});
-   const v='varying vec2 mcStreetPosition;\n';
-   s.vertexShader=v+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmcStreetPosition=(modelMatrix*instanceMatrix*vec4(position,1.)).xz;');
-   s.fragmentShader=v+'uniform sampler2D mcPool;uniform float mcExtent;uniform vec2 mcHour;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-    '#include <emissivemap_fragment>\nif(mcHour.x+mcHour.y>0.){float q=texture2D(mcPool,mcStreetPosition/mcExtent+.5).r;totalEmissiveRadiance+=vec3(.95,.49,.185)*q*dot(mcHour,vec2(.34,1.))*(.34+diffuseColor.rgb);}');
-  };
+  mat.customProgramCacheKey=()=>prior+'-light2';
+  mat.onBeforeCompile=function(s,r){compile.call(this,s,r);illuminate(s)};
  }
  function fixture(T,tree){
   const mat=new T.MeshLambertMaterial({vertexColors:true});
@@ -186,12 +289,19 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     s.vertexShader=v+'uniform vec2 mcWind;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
      float seed=fract(dot(instanceMatrix[3].xz,vec2(.031,.041)));
      mcLeaf=vec3(position.x+.43*position.y,position.z+.63*position.y,seed);
+     if(position.y>2.65){
+      float crown=smoothstep(2.65,4.2,position.y);
+      transformed.xz+=crown*(seed-.5)*vec2(.31,-.23);
+      transformed.y+=crown*.18*sin(seed*19.+position.z*2.);
+     }
      transformed.xz+=mcWind*clamp(.015*(position.y-2.),0.,.077)*(.72+.28*seed);`);
     s.fragmentShader=v+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
      if(diffuseColor.g>diffuseColor.r*1.14){
-      vec2 uv=mcLeaf.xy*20.;
+      vec2 uv=mcLeaf.xy*14.;
       float grain=fract(52.982*fract(dot(floor(uv),vec2(.06711,.00584))));
       float near=1.-smoothstep(.38,1.42,length(fwidth(uv)));
+      float fleck=fract(52.982*fract(dot(floor(uv*.31),vec2(.06711,.00584))));
+      diffuseColor.rgb*=1.+(fleck-.5)*.49*(1.-smoothstep(.8,2.5,length(fwidth(uv))));
       diffuseColor.rgb*=1.+near*(grain-.5)*.81;
       if(mcLeaf.z>.83)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.56,.117),near*smoothstep(.92,.98,grain));
      }`);
@@ -201,13 +311,14 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    s.fragmentShader='uniform vec2 mcHour;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
     '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(4.,2.15,.68)*smoothstep(.72,.96,vColor.r)*(.045+dot(mcHour,vec2(.48,1.)));');
   };
+  paving(mat);
   return mat;
  }
  function clear(group){
-  const map=group?.userData.mcPools;
-  if(map&&map===pools.value)pools.value=null;
-  map?.dispose();
+  const map=fields.get(group)?.map;
+  if(map&&map===data.value)install(null);
+  map?.dispose();fields.delete(group);
   environment.clear();oldCity=null;
  }
- return {phase,weights,apply,fixture,streets,paving,clear};
+ return {phase,weights,apply,fixture,streets,paving,clear,source,illuminate};
 })();

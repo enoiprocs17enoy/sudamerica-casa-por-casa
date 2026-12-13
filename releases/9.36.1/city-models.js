@@ -123,8 +123,7 @@
    const seed=Math.abs(Math.round(rows[i+13]*17+rows[i+14]*53+rows[i+15]*71))%61;
    return (kind==='h'?1:kind==='s'?65:129)+seed;
   }
-  // One 32 px tile per distinct template. Ground contact and spill are stamped
-  // once at compile time. No per-house textures or runtime light lists.
+  // Local occlusion only. Direct light is evaluated in world space.
   const mask=new Uint8Array(1024*1024*4),yards=new T.DataTexture(mask,1024,1024);
   yards.magFilter=yards.minFilter=T.LinearFilter;
   const tiles=new Map();
@@ -132,11 +131,10 @@
   // Reserve only clear, grounded corners. Do not put posts in garage entrances.
   function dress(batch){
    const {r,b,t}=batch.model;
-   const boxes=[],bulbs=[],panels=t.map(v=>v.slice()),edits=new Map();
-   batch.dress={boxes,bulbs,panels,edits};
+   const boxes=[],panels=t.map(v=>v.slice()),edits=new Map();
+   batch.dress={boxes,panels,edits};
    function box(x,y,z,w,h,d,color,lit=false){
     boxes.push({x,y,z,w,h,d,color,lit});
-    if(lit)bulbs.push([x,z]);
    }
    function bollard(x,z){
     let floor=-1;
@@ -174,21 +172,53 @@
    if(pack.id==='italy'&&batch.key==='c/clinic'&&panels[1]?.[0]==='ACCETTAZIONE'){
     // Keep the Italian clinic sign above the canopy. Its small information
     // board and the entire tree move as units, including both supports.
+    const boardShift=-6.66; // clear the street tree on the oblique approach
     for(const row of r){
      const i=row*16,x=rows[i+13],z=rows[i+15];
      if(x < -12.3 && x > -17.25 && z>29 && z<33.2 && rows[i+14]>1.45)edits.set(i,[-3.12,0,0,1]);
-     if(Math.abs(z-3.8)<.01&&Math.abs(rows[i+4]-5)<.01)edits.set(i,[-4.32,0,34.2,1]);
+     if(Math.abs(z-3.8)<.01&&Math.abs(rows[i+4]-5)<.01)edits.set(i,[boardShift,0,34.2,1]);
     }
     const [main,desk,wing]=panels;
     main[14]=8.115;main[15]=.62;main[6]=.89;
-    desk[13]-=4.32;desk[15]+=34.2;
+    desk[13]+=boardShift;desk[15]+=34.2;
     wing[14]=3.63;wing[15]=21.655;
     for(const side of [-1,1])box(desk[13]+side*1.94,.58,38,.14,1.01,.14,0x3e4646);
-    for(const x of [-10.75,-1.75,4.25]){
-     const z=8.2,y=4.26-(z-1.32)*.87/8.72-.052;
+    for(const x of [-7.75,-1.75,4.25])for(const z of [3.2,8.2]){
+     const y=4.26-(z-1.32)*.87/8.72-.052;
      box(x,y,z,1.3,.12,.19,0xffdb94,true);
     }
-    for(const [x,z] of [[-10.75,23],[-2.75,23],[13.25,17],[12.25,33]])bollard(x,z);
+    // Mount below the shelter beams, between crosspieces.
+    for(const x of [6.05,7.75])box(x,2.97,30.82,1.08,.16,.17,0xffdb94,true);
+    for(const [x,z] of [[-10.75,23],[-2.75,23]])bollard(x,z);
+    batch.dress.posts=[[13.25,17],[-17.75,24],[3.25,24],[12.25,33],[-2.25,35],[13.25,-28],[-12.75,-30]];
+   }
+  }
+  // Collect light positions once from the same dressed geometry and transforms
+  // used by the renderer. Group adjacent mullions into a single window source.
+  function sources(batch){
+   if(!window.CityLight?.source)return;
+   const lamps=[],seen=new Set();
+   for(const a of batch.dress.boxes)if(a.lit)lamps.push([a.x,a.y,a.z,a.y<1.6?0:1,0]);
+   for(const a of batch.dress.panels)if(a[14]<5.5)lamps.push([a[13],a[14],a[15],3,0]);
+   for(const row of batch.model.r){
+    const i=row*16,x=rows[i+13],y=rows[i+14],z=rows[i+15];
+    if(y<.6||y>4)continue;
+    const seed=paneType(i,rows[i+1],batch.kind,geometries[rows[i]]);
+    if(!seed)continue;
+    const cell=Math.round(x/2.5)+','+Math.round(z/2.5);
+    if(seen.has(cell))continue;
+    seen.add(cell);lamps.push([x,y,z,seed<=64?4:5,seed]);
+   }
+   for(const {transform} of batch.items){
+    const m=transform.elements;
+    if(batch.dress.posts)group.courtLamps?.(batch.dress.posts.map(([x,z])=>({
+     x:x*m[0]+m[12],z:z*m[10]+m[14]
+    })),m[13]+.08*m[5],batch.items[0].ref);
+    for(const [x,y,z,kind,seed] of lamps){
+     const u=seed*.015625+m[12]*.073+m[14]*.037;
+     if(kind===4&&u-Math.floor(u)<.36)continue;
+     window.CityLight.source(group,x*m[0]+m[12],(y-(kind===1?.085:0))*m[5]+m[13],z*m[10]+m[14],kind);
+    }
    }
   }
   function courtyard(batch){
@@ -197,7 +227,7 @@
    if(id>=1024)return [0,0,0,0];
    const {b,r}=batch.model,x0=id%32*32,z0=(id>>5)*32;
    const sx=30/(b[3]-b[0]),sz=30/(b[5]-b[2]),tx=x0+1-b[0]*sx,tz=z0+1-b[2]*sz;
-   const coords=[sx,sz,tx,tz];
+   const coords=[sx,sz,tx,tz],heights=new Float32Array(1024);
    tiles.set(batch.key,coords);
    function stamp(x,z,width,depth,reach,strength,lane){
     const u=x*sx+tx-.5,v=z*sz+tz-.5,rx=(width+reach)*sx,rz=(depth+reach)*sz;
@@ -213,16 +243,34 @@
    for(const row of r){
     const i=row*16,y=rows[i+14];
     const x=rows[i+13],z=rows[i+15],h=Math.abs(rows[i+8]);
-    if(y<5&&paneType(i,rows[i+1],batch.kind,geometries[rows[i]]))
-     stamp(x,z,0,0,batch.kind==='h'?3.2:4.7,batch.kind==='h'?102:188,1);
-    if(y<.28||y-h*.5>.58||h<.48||geometries[rows[i]][0].length!==72)continue;
+    if(y<.28||y-h*.5>3||h<.48||geometries[rows[i]][0].length!==72)continue;
     const w=Math.abs(rows[i+4])*.5,d=Math.abs(rows[i+12])*.5;
-    if(w*d>.02&&w*d<(b[3]-b[0])*(b[5]-b[2])*.23)
+    if(h>1.3&&w*d>.095){
+     const u=x*sx+tx-x0-.5,v=z*sz+tz-z0-.5,rx=Math.max(.5,w*sx),rz=Math.max(.5,d*sz);
+     for(let j=Math.max(0,Math.ceil(v-rz));j<=Math.min(31,v+rz);j++)
+      for(let q=Math.max(0,Math.ceil(u-rx));q<=Math.min(31,u+rx);q++)
+       heights[j*32+q]=Math.max(heights[j*32+q],y+h*.5);
+    }
+    if(y-h*.5<=.58&&w*d>.02&&w*d<(b[3]-b[0])*(b[5]-b[2])*.23)
      stamp(x,z,w,d,Math.min(1.7,.74+h*.11),211,0);
    }
-   for(const [x,z] of batch.dress.bulbs)stamp(x,z,0,0,3.8,235,1);
-   for(const panel of batch.dress.panels)if(panel[14]<8)
-    stamp(panel[13],panel[15],0,0,5.8,228,1);
+   // Estimate ground sky visibility from the local skyline, not a second
+   // shadow mesh. The same template works for every owner and rotation.
+   for(let j=0;j<32;j++)for(let q=0;q<32;q++){
+    let obscured=0;
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+     if(!dx&&!dz)continue;
+     let slope=0;
+     for(let step=1;step<=8;step++){
+      const u=q+step*dx,v=j+step*dz;
+      if(u<0||u>=32||v<0||v>=32)break;
+      slope=Math.max(slope,heights[32*v+u]/step);
+     }
+     const d2=dx*dx/(sx*sx)+dz*dz/(sz*sz);
+     obscured+=slope*slope/(slope*slope+d2);
+    }
+    mask[4*((z0+j)*1024+x0+q)+1]=Math.round(255*obscured/8);
+   }
    yards.needsUpdate=true;
    return coords;
   }
@@ -293,12 +341,13 @@
      float planted=step(diffuseColor.r*1.35,diffuseColor.g)*step(diffuseColor.b*1.35,diffuseColor.g);
      float relief=mix(mix(mineral,grain.a*1.17,planted),grain.r,mcSurface.z);
      diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);
+     float mcAccess=1.;
      if(mcSurface.w<5.){
       vec2 yard=texture2D(mcYards,mcYard).rg;
-      diffuseColor.rgb*=1.-.41*nearGround*yard.r;
-      float spill=dot(mcHour,vec2(.34,1.))*yard.g*(1.-smoothstep(.25,5.,mcSurface.w));
-      totalEmissiveRadiance+=vec3(1.36,.63,.24)*spill*(.054+diffuseColor.rgb);
+      mcAccess-=.68*yard.g*(1.-smoothstep(.15,5.,mcSurface.w));
+      diffuseColor.rgb*=1.-.44*nearGround*yard.r;
      }`);
+   window.CityLight?.illuminate(shader,true);
   };
   surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose();yards.dispose()});
   // Screen coverage varies continuously for the trim only. An ordered
@@ -405,6 +454,7 @@
     }
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     courts.set(id,new T.MeshLambertMaterial({map}));
+    window.CityLight?.paving(courts.get(id));
    }
    const geo=dims.length===2?new T.PlaneGeometry(...dims):new T.BoxGeometry(...dims);
    if(uv)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
@@ -467,7 +517,7 @@
    const vertexPaint=pack.courts?.vertexPaint,refs=vertexPaint?.refs[batch.key];
    const replaced=drawings&&new Set(drawings.map(d=>d[0]));
 
-   dress(batch);
+   dress(batch);sources(batch);
    const {boxes,panels,edits}=batch.dress;
    const [us,vs,uo,vo]=courtyard(batch);
    const panelsByRow=new Map();

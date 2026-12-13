@@ -2019,6 +2019,7 @@ function drawSurveyedCitySquare(profile,b){
    const mesh=new THREE.InstancedMesh(streetShape(gardenKit,tree),window.CityLight.fixture(THREE,tree),list.length);
    const item=new THREE.Object3D(),color=new THREE.Color();
    list.forEach(({x,z,y,size},i)=>{
+    if(!tree)window.CityLight.source(group,b.x+x,y+3.68,b.z+z,2);
     item.position.set(b.x+x,y,b.z+z);item.rotation.y=tree?i*2.4:0;
     item.scale.set(1,size,1);item.updateMatrix();mesh.setMatrixAt(i,item.matrix);
     if(tree)mesh.setColorAt(i,color.setRGB(.84+.29*rnd(i+5),.87+.28*rnd(i+25),.8+.28*rnd(i+45)));
@@ -5928,16 +5929,16 @@ function streetShape(kit,tree){
      index.push(u,u+3,b,b,u+3,b+3);
     }
    }
-   for(let j=0;j<4;j++){
-    const a=j*2.4,r=j===3?0:tier?.16:.50;
-    const rx=tier?1.34-.18*j:.94,ry=tier?.63:low?.89:1.16;
-    const y=tier?2.95+j*.58:3.26+(j===3?.85:j*.1);
+   for(let j=0;j<(tier?4:5);j++){
+    const a=j*2.38,r=j===4?0:tier?.16:.64;
+    const rx=tier?1.34-.18*j:.82+.055*Math.cos(3.1*j),ry=tier?.63:low?.82:1.01;
+    const y=tier?2.95+j*.58:3.22+(j===4?1.01:.21*Math.sin(a)+.11*j);
     for(let i=0;i<pos.count;i++){
      smooth.push([xyz.length/3,pos.getX(i)/rx,pos.getY(i)/ry,pos.getZ(i)/rx]);
      index.push(xyz.length/3);
      vertex(Math.sin(a)*r+pos.getX(i)*rx*(tier?1-.19*pos.getY(i):1),
       y+pos.getY(i)*ry,Math.cos(a)*r+pos.getZ(i)*rx*(tier?1-.19*pos.getY(i):1),
-      green,.79+j*.12+.37*pos.getY(i));
+      green,.74+j*.118+.39*pos.getY(i));
     }
    }
    geo.dispose();
@@ -5966,6 +5967,20 @@ function dressStreets(kit,edges,occupied,top){
  const shapes=[],dummy=new THREE.Object3D(),color=new THREE.Color();
  globalThis.CityLight?.streets(THREE,group,batches,top,kit[2]);
  const mats=[false,true].map(tree=>globalThis.CityLight?.fixture(THREE,tree)??new THREE.MeshLambertMaterial({vertexColors:true}));
+ // Civic courtyards reuse the local lantern and material.
+ if(globalThis.CityLight)group.courtLamps=(points,y,zone)=>{
+  const geometry=shapes[0]??=streetShape(kit,false);
+  const mesh=new THREE.InstancedMesh(geometry,mats[0],points.length);
+  const m=new THREE.Matrix4();
+  // Use the same attribute layout as the road instances sharing this program.
+  points.forEach(({x,z},i)=>{
+   mesh.setMatrixAt(i,m.makeTranslation(x,y,z));
+   mesh.setColorAt(i,color.setRGB(1,1,1));
+  });
+  mesh.castShadow=mesh.receiveShadow=true;mesh.userData.publicZone=zone;
+  mesh.name='court-lamps';mesh.computeBoundingSphere();group.add(mesh);
+  CityLight.streets(THREE,group,[{tree:false,points}],y,kit[2]);
+ };
  for(const {tree,points} of batches.values()){
   const id=Number(tree);
   const geo=shapes[id]??=streetShape(kit,tree);
@@ -5974,7 +5989,7 @@ function dressStreets(kit,edges,occupied,top){
    dummy.position.set(x,top,z);
    dummy.rotation.y=tree?seed*Math.PI*2:0;
    const slim=tree&&kit[4]==='plane'&&seed<.18;
-   dummy.scale.set(slim?.52:tree?.79+seed*.21:1,slim?1.57:tree?.93+seed*.35:1,slim?.53:tree?1-seed*.19:1);
+   dummy.scale.set(slim?.52:tree?.79+seed*.21:1,slim?1.57:tree?1.02+seed*.39:1,slim?.53:tree?1-seed*.19:1);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
    mesh.setColorAt(i,tree?color.setRGB(.58+.62*seed,.8+.32*seed,.85+.4*(1-seed)):color.setRGB(1,1,1));
   });
@@ -6185,7 +6200,7 @@ function drawRoadNetwork(selected){
         surfaceMaterials.set(color,stone);
       }else surfaceMaterials.set(color,color===sidewalk?walkMaterial(kit,currentCity):textured?streetSurfaceMaterial(color):new THREE.MeshLambertMaterial({color}));
     }
-    if(color===sidewalk||color===asphalt)window.CityLight.paving(surfaceMaterials.get(color));
+    window.CityLight.paving(surfaceMaterials.get(color));
     const surface=new THREE.InstancedMesh(surfaceGeometry,surfaceMaterials.get(color),entries.length);
     entries.forEach(({w,h,d,x,y,z},index)=>{
       surfaceTransform.position.set(x,y,z);
@@ -6212,6 +6227,7 @@ function drawRoadNetwork(selected){
     });
     mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();
+    window.CityLight.paving(mesh.material);
     mesh.userData.roadDetailChunk={x:(chunk.cx+.5)*markSize,z:(chunk.cz+.5)*markSize};
     mesh.visible=false;
     roadDetailMeshes.push(mesh);
