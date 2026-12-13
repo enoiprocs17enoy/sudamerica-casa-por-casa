@@ -1684,17 +1684,18 @@ function drawSurveyedCitySquare(profile,b){
  }
  // Distribute the flower budget around each bed rather than filling only the first edge.
  const lawns=(profile.surfaces||[]).filter(surface=>!profile.realGeometry&&surface.kind==='lawn'&&surface.rings?.[0]?.length>3);
- let blooms=0;const perBed=Math.max(1,Math.min(24,Math.floor(100/Math.max(1,lawns.length))));
+ if(lawns.length)geometries.flower=new THREE.IcosahedronGeometry(1,0);
+ let blooms=0;const perBed=Math.max(1,Math.min(90,Math.floor(254/Math.max(1,lawns.length))));
  for(const surface of lawns){
   const ring=surface.rings[0],points=ring.map(fit.point),centre=points.reduce((p,q)=>({x:p.x+q.x/points.length,z:p.z+q.z/points.length}),{x:0,z:0});
   const lengths=[];let perimeter=0;for(let i=1;i<points.length;i++){const length=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);lengths.push(length);perimeter+=length;}
-  if(perimeter<2)continue;const count=Math.min(perBed,Math.max(1,Math.floor(perimeter/1.4)));
-  for(let flower=0;flower<count&&blooms<100;flower++){
+  if(perimeter<2)continue;const count=Math.min(perBed,Math.max(1,Math.floor(perimeter/.94)));
+  for(let flower=0;flower<count&&blooms<254;flower++){
    let distance=(flower+.5)*perimeter/count,edge=0;while(edge<lengths.length-1&&distance>lengths[edge])distance-=lengths[edge++];
    const a=points[edge],c=points[edge+1],t=distance/Math.max(.001,lengths[edge]),x=(a.x+(c.x-a.x)*t)*.93+centre.x*.07,z=(a.z+(c.z-a.z)*t)*.93+centre.z*.07;
    if(!clearDetail(x,z,.35))continue;
-   put('leaf',0x567d3e,x,.75,z,.24,.18,.24);
-   for(let petal=0;petal<4;petal++){const angle=petal*Math.PI/2;put('leaf',[0xe5aecf,0xf1cd7a,0xe9dbca][blooms%3],x+Math.sin(angle)*.085,.95,z+Math.cos(angle)*.085,.09,.055,.09);}
+   put('flower',0x567d3e,x,.83,z,.48,.32,.48);
+   for(let petal=0;petal<4;petal++){const angle=petal*Math.PI/2;put('flower',[0xf25079,0xffbb38,0xf3edfa,0xbb5abc][Math.floor(blooms/5)%4],x+Math.sin(angle)*.15,1.10,z+Math.cos(angle)*.15,.17,.14,.17);}
    blooms++;
   }
  }
@@ -1814,10 +1815,13 @@ function drawSurveyedCitySquare(profile,b){
  const seats=(profile.benches||[]).filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z));
  if(!profile.realGeometry)for(const seat of seats){
   const {x,z}=fit.point(seat);
-  bench(x,z,fit.angle+(Number(seat.bearing)||0));
+  bench(x,z,(Number(seat.bearing)||0)-fit.angle,1,mappedGround(x,z)??pavingTop);
  }
+ const gardenKit=profile.localDesign&&!profile.realGeometry?streetKits[WorldArchitecture.forCity(currentCity).id]:null;
+ const gardenTrees=[],gardenLamps=[];
  const lamp=(x,z)=>{
   if(!clearDetail(x,z,.35))return;
+  if(gardenKit){gardenLamps.push({x,z,y:plazaTop,size:1});return;}
   put('round',0x314b48,x,(4.38+plazaTop)/2,z,.13,4.38-plazaTop,.13);
   put('round',0x425b51,x,plazaTop+.15,z,.34,.30,.34);
   box(0x314b48,x,4.53,z,.52,.10,.52);box(0xffdda0,x,4.32,z,.32,.34,.32);box(0x314b48,x,4.08,z,.45,.09,.45);
@@ -1861,6 +1865,9 @@ function drawSurveyedCitySquare(profile,b){
   if(ground===null||!clearDetail(x,z,1.65*treeScale))continue;
   const size=(.79+rnd(x*43+z*31+17)*.46)*treeScale;
   const isPalm=palmCity&&p.leafType!=='broadleaved'&&p.leafType!=='needleleaved';
+  if(gardenKit){
+   gardenTrees.push({x,z,y:mappedGround(x,z)??plazaTop,size:1.08+size*.35});continue;
+  }
   if(p.mapped)mappedTrees.push({x,z,size,radius:(isPalm?.11:.125)*size});
   const crownY=height=>ground+(height-plazaTop)*size;
   const tree=(type,color,dx,height,dz,w,h,d,angle=0)=>put(type,color,x+dx*size,crownY(height),z+dz*size,w*size,h*size,d*size,angle);
@@ -1880,6 +1887,31 @@ function drawSurveyedCitySquare(profile,b){
     tree('leaf',[0x517b3e,0x67894a,0x789952][(lobe+i)%3],Math.sin(a)*.56,3.75+(lobe%3)*.36,Math.cos(a)*.48,.76,.85,.73,a);
    }
   }
+ }
+ if(gardenKit){
+  for(const pos of profile.accents||[]){
+   const {x,z}=fit.point(pos);
+   put('round',gardenKit[1],x,pavingTop+.28,z,1.13,.56,1.13);
+   put('round',gardenKit[3],x,pavingTop+.57,z,1.19,.10,1.19);
+   put('flower',0x578737,x,pavingTop+.76,z,.59,.37,.59);
+   for(let j=0;j<9;j++){
+    const angle=j*2.4,r=j*.052;
+    put('flower',[0xf75177,0xf19ed4,0xffd251][j%3],x+r*Math.cos(angle),pavingTop+1.06-r*r,z+r*Math.sin(angle),.19,.16,.19);
+   }
+  }
+  for(const [tree,list] of [[true,gardenTrees],[false,gardenLamps]]){
+   if(!list.length)continue;
+   const mesh=new THREE.InstancedMesh(streetShape(gardenKit,tree),new THREE.MeshLambertMaterial({vertexColors:true}),list.length);
+   const item=new THREE.Object3D(),color=new THREE.Color();
+   list.forEach(({x,z,y,size},i)=>{
+    item.position.set(b.x+x,y,b.z+z);item.rotation.y=tree?i*2.4:0;
+    item.scale.set(1,size,1);item.updateMatrix();mesh.setMatrixAt(i,item.matrix);
+    if(tree)mesh.setColorAt(i,color.setRGB(.84+.29*rnd(i+5),.87+.28*rnd(i+25),.8+.28*rnd(i+45)));
+   });
+   mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();
+   mesh.name=tree?'garden-trees':'garden-lamps';mesh.userData.placement='provisional';group.add(mesh);
+  }
+  group.userData.provisionalGarden={trees:gardenTrees.length,lamps:gardenLamps.length,benches:placedBenches.length};
  }
  group.userData.squareMappedTrees=mappedTrees;
  const mappedSeats=[];
@@ -1952,14 +1984,8 @@ function drawSurveyedCitySquare(profile,b){
   const fountain=fit.point(profile.fountain),radius=Math.min(profile.workInProgress?5.4:3.2,profile.fountain.radius*scale);
   if(radius>1.25&&clearDetail(fountain.x,fountain.z,radius)){
    const {x,z}=fountain;
-   put('round',0xd9cebb,x,.63,z,radius*2,.42,radius*2);
-   put('round',0x319bb5,x,.85,z,radius*1.82,.035,radius*1.82,0,false);
-   put('round',0xd9cebb,x,1.02,z,.76,.37,.76);
-   put('round',0x74cedb,x,1.35,z,.12,.34,.12,0,false);
-   for(let i=0;i<8;i++){
-    const angle=i*Math.PI/4;
-    put('round',0x74cedb,x+Math.sin(angle)*radius*.57,.98,z+Math.cos(angle)*radius*.57,.055,.24,.055,0,false);
-   }
+   const feature=gardenFountain(THREE,streetKits[WorldArchitecture.forCity(currentCity).id],radius);
+   feature.position.set(b.x+x,pavingTop,b.z+z);group.add(feature);
   }
  }
  if(!profile.realGeometry)for(const side of [-1,1]){
@@ -2001,6 +2027,131 @@ function drawSurveyedCitySquare(profile,b){
  }
  group.userData.squareFit={angle:fit.angle,width:fit.width,depth:fit.depth,scale:fit.scale};
  addCitySquareNameSign(profile,b);return true;
+}
+
+// Plan game furniture in the same local coordinates as the provisional paths.
+// Preserve every mapped plaza. The city variant fixes the starting positions.
+function arrangeGarden(plan,width,depth){
+ const paths=plan.walkwayDetails,kept=[];
+ function clearsPath(x,z,r){
+  for(const path of paths){
+   const ps=path.points;
+   for(let j=1;j<ps.length;j++){
+    const a=ps[j-1],b=ps[j],dx=b.x-a.x,dz=b.z-a.z;
+    const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+    if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<(path.widthMeters/2+r+.24)**2)return false;
+   }
+  }
+  return true;
+ }
+ function onLawn(x,z,pad){
+  for(const area of beds)if(Math.abs(x-area.x)<area.rx+pad&&Math.abs(z-area.z)<area.rz+pad)return true;
+  return false;
+ }
+ function place(p,r,vertical,seat){
+  const shift=seat?[0,1.8,-1.8,3.8,-3.8,6,-6,9,-9]:[0,2.4,-2.4,4.6,-4.6];
+  for(const amount of shift){
+   const x=p.x+(vertical?0:amount),z=p.z+(vertical?amount:0);
+   if(Math.abs(x)>width/2-3.8||Math.abs(z)>depth/2-3.8)continue;
+   if(!clearsPath(x,z,r))continue;
+   if(seat&&onLawn(x,z,1.25))continue;
+   if(kept.some(k=>(k.x-x)**2+(k.z-z)**2<(k.r+r+.88)**2))continue;
+   kept.push({x,z,r});return {...p,x,z};
+  }
+ }
+ const beds=plan.surfaces.map(s=>{
+  const xs=s.rings[0].map(p=>p.x),zs=s.rings[0].map(p=>p.z);
+  const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+  return {x:(x0+x1)/2,z:(z0+z1)/2,rx:(x1-x0)/2,rz:(z1-z0)/2};
+ });
+ // Keep the beds, move the outer row away from the border and line seats
+ // along the unplanted strips. Ground level is resolved after the parcel fit.
+ const trees=[];
+ for(const point of plan.trees){
+  const outer=Math.abs(point.x)>width*.39;
+  const p=outer?{...point,x:Math.sign(point.x)*width*.436}:point;
+  const q=place(p,1.56,true,false);
+  if(q)trees.push(q);
+ }
+ // Fill the wide ends of each lawn, never the crossing or perimeter path.
+ for(const bed of beds){
+  const shift=Math.min(bed.rx*.62,10);
+  for(const direction of [-1,1]){
+   const x=bed.x+shift*direction,z=bed.z;
+   if(!clearsPath(x,z,1.56)||kept.some(k=>(k.x-x)**2+(k.z-z)**2<(k.r+2.44)**2))continue;
+   kept.push({x,z,r:1.56});trees.push({x,z});
+  }
+ }
+ const benches=[],accents=[];
+ // Four open seating bays on the diagonals. The long axes remain open
+ // for the garden walks, including where the fountain is off-centre.
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const a=Math.atan2(-sx,-sz),r=plan.fountain.radius+5.25;
+  const x=plan.fountain.x+sx*r/Math.SQRT2,z=plan.fountain.z+sz*r/Math.SQRT2;
+  const point=(side,back)=>({x:x+Math.cos(a)*side-Math.sin(a)*back,z:z-Math.sin(a)*side-Math.cos(a)*back});
+  const cluster=[{x,z,r:1.15},{...point(-2.28,0),r:.72},{...point(2.28,0),r:.72},{...point(4.5,4.2),r:1.55}];
+  if(cluster.some(p=>!clearsPath(p.x,p.z,p.r)||onLawn(p.x,p.z,p.r+.28)||
+    kept.some(k=>Math.hypot(p.x-k.x,p.z-k.z)<k.r+p.r+.25)))continue;
+  kept.push(...cluster);benches.push({x,z,bearing:a});
+  accents.push(cluster[1],cluster[2]);trees.push(cluster[3]);
+ }
+ for(const point of plan.benches){
+  const vertical=Math.abs(point.bearing)===Math.PI/2;
+  const p={...point};
+  if(vertical)p.x=Math.sign(p.x)*width*(Math.abs(p.x)>width*.25?.457:.125);
+  else if(Math.abs(p.x)>0)p.x=Math.sign(p.x)*width*.115;
+  const q=place(p,1.15,vertical,true);
+  if(q)benches.push(q);
+ }
+ return {...plan,trees,benches,accents};
+}
+
+// A two-material fountain for provisional plazas only. No particle system,
+// additional lighting or per-frame updates. All heights relative to paving.
+function gardenFountain(T,kit,radius){
+ const root=new T.Group();root.name='provisional-fountain';
+ const [,stone,style,metal]=kit;
+ const classic=style==='lantern'||style==='globe',geometric=style==='box'||style==='pierced';
+ const sides=geometric?8:32,top=classic?3.16:geometric?1.98:2.55;
+ const water=0x44b7cc,foam=0xa7edee,lip=0xf5dfb8;
+ const bowls=[[],[]],tint=new T.Color(),v=new T.Vector3(),n=new T.Vector3();
+ function merge(index,g,color,angle=0){
+  const pos=g.attributes.position,norm=g.attributes.normal;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  for(let i=0;i<pos.count;i++){
+   v.fromBufferAttribute(pos,i);n.fromBufferAttribute(norm,i);tint.setHex(color);
+   bowls[index].push(v.x*c-v.z*s,v.y,v.z*c+v.x*s,n.x*c-n.z*s,n.y,n.z*c+n.x*s,tint.r,tint.g,tint.b);
+  }
+  g.dispose();
+ }
+ function lathe(index,color,profile,n=sides){
+  const g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),n);
+  merge(index,g.toNonIndexed(),color);g.dispose();
+ }
+ const r=radius;
+ lathe(0,stone,[[r,0],[r,.12],[r-.18,.20],[r-.18,.52]]);
+ lathe(0,lip,[[r-.18,.52],[r-.06,.56],[r-.06,.70],[r-.13,.74],[r-.52,.74],[r-.55,.66],[r-.55,.49]]);
+ lathe(1,water,[[r-.55,.54],[.74,.54]]);
+ lathe(0,stone,[[.74,.54],[.74,.68],[.54,.8],[.31,1.15],[.31,top-.62],[.55,top-.50],[1.44,top-.26],[1.53,top-.12]]);
+ lathe(0,lip,[[1.53,top-.12],[1.55,top],[1.34,top],[1.30,top-.14]]);
+ lathe(1,water,[[1.32,top-.066],[.17,top-.066]]);
+ lathe(0,metal,[[.17,top-.066],[.17,top+.13],[.10,top+.19]]);
+ lathe(1,foam,[[.10,top+.19],[.068,top+.61],[.12,top+.74],[.01,top+.82]],10);
+ for(let i=0;i<8;i++){
+  const a=(i+.5)*Math.PI/4;
+  const p=new T.QuadraticBezierCurve3(new T.Vector3(1.25,top-.052,0),new T.Vector3(1.98,top+.84,0),new T.Vector3(2.35,.54,0));
+  const g=new T.TubeGeometry(p,9,geometric?.055:.039,5,false);
+  merge(1,g.toNonIndexed(),i%2?foam:0x7ddedc,a);g.dispose();
+  const ripple=new T.TorusGeometry(.24,.026,4,12).rotateX(Math.PI/2).translate(2.35,.55,0);
+  merge(1,ripple.toNonIndexed(),foam,a);ripple.dispose();
+ }
+ bowls.forEach((arr,i)=>{
+  const geometry=new T.BufferGeometry(),buffer=new T.InterleavedBuffer(new Float32Array(arr),9);
+  ['position','normal','color'].forEach((name,j)=>geometry.setAttribute(name,new T.InterleavedBufferAttribute(buffer,3,j*3)));
+  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:i?.22:.83}));
+  mesh.name=i?'garden-water':'garden-stone';mesh.castShadow=!i;mesh.receiveShadow=true;root.add(mesh);
+ });
+ return root;
 }
 
 function drawCitySquare(zone,b){
@@ -2055,7 +2206,7 @@ function drawCitySquare(zone,b){
   if((i+variant)%2===0)benches.push({x:side*w*.335,z,bearing:side*Math.PI/2});
  }
  for(const side of [-1,1])for(let i=0;i<3;i++)benches.push({x:-w*.16+i*w*.16,z:side*d*.365,bearing:side<0?0:Math.PI});
- return drawSurveyedCitySquare({...profile,outline,surfaces,walkwayDetails:footRoutes,trees,benches,fountain,base:'paving'},b);
+ return drawSurveyedCitySquare(arrangeGarden({...profile,outline,surfaces,walkwayDetails:footRoutes,trees,benches,fountain,base:'paving'},w,d),b);
 }
 
 function publicZones(){
@@ -5901,7 +6052,7 @@ function drawRoadNetwork(selected){
     const first=group.children.length;drawSpecial(zone);
     for(const mesh of group.children.slice(first)){
      mesh.userData.publicZone=zone;
-     if(mesh.name==='campidoglio-civic-architecture'||mesh.name==='burj-plaza-bronze')
+     if(mesh.name==='campidoglio-civic-architecture'||mesh.name==='burj-plaza-bronze'||mesh.name==='provisional-fountain')
       mesh.traverse(child=>{if(child.isMesh)child.userData.publicZone=zone});
     }
   }
