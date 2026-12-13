@@ -105,7 +105,7 @@
   const finishes=new T.DataTexture(paintBytes,1024,height);
   finishes.needsUpdate=true;
   const grain=surfaceGrain(T);
-  const clock=window.CityLight?.phase||{value:0};
+  const clock=window.CityLight?.weights||{value:{x:0,y:0}};
   // Window colours omitted by older packs' editable swatches. Match a
   // vertical, thin panel as well as a source finish, never the owner's tint.
   const panes=new Set([0x567985,0x537480,0x78979a,0x779699,0x688c94,0x738f92,0x668187,
@@ -123,36 +123,156 @@
    const seed=Math.abs(Math.round(rows[i+13]*17+rows[i+14]*53+rows[i+15]*71))%61;
    return (kind==='h'?1:kind==='s'?65:129)+seed;
   }
+  // One 32 px tile per distinct template. Ground contact and spill are stamped
+  // once at compile time. No per-house textures or runtime light lists.
+  const mask=new Uint8Array(1024*1024*4),yards=new T.DataTexture(mask,1024,1024);
+  yards.magFilter=yards.minFilter=T.LinearFilter;
+  const tiles=new Map();
+  // Add small fixtures to the template, never a mesh per lamp or per resident.
+  // Reserve only clear, grounded corners. Do not put posts in garage entrances.
+  function dress(batch){
+   const {r,b,t}=batch.model;
+   const boxes=[],bulbs=[],panels=t.map(v=>v.slice()),edits=new Map();
+   batch.dress={boxes,bulbs,panels,edits};
+   function box(x,y,z,w,h,d,color,lit=false){
+    boxes.push({x,y,z,w,h,d,color,lit});
+    if(lit)bulbs.push([x,z]);
+   }
+   function bollard(x,z){
+    let floor=-1;
+    for(const row of r){
+     const i=row*16;
+     if(Math.abs(x-rows[i+13])>.38+.5*(Math.abs(rows[i+4])+Math.abs(rows[i+7])+Math.abs(rows[i+10]))||
+        Math.abs(z-rows[i+15])>.38+.5*(Math.abs(rows[i+6])+Math.abs(rows[i+9])+Math.abs(rows[i+12])))continue;
+     const h=(Math.abs(rows[i+5])+Math.abs(rows[i+8])+Math.abs(rows[i+11]))*.5,y=rows[i+14];
+     if(y-h>1.75)continue;
+     if(y+h>.21)return;
+     // Only use broad horizontal plot surfaces, never a step or bed border.
+     if(geometries[rows[i]][0].length!==72||Math.abs(rows[i+4])<3||Math.abs(rows[i+12])<3)return;
+     floor=Math.max(floor,y+h);
+    }
+    if(floor<0)return;
+    box(x,floor+.37,z,.19,.74,.19,0x423930);
+    box(x,floor+.84,z,.21,.20,.21,0xffdb94,true);
+    box(x,floor+.97,z,.26,.06,.26,0x403936);
+   }
+   if((batch.kind==='s'||batch.key.startsWith('h/garden/'))&&b[3]-b[0]>11&&b[5]-b[2]>10){
+    const gap=batch.kind==='h'?3.25:2;
+    for(const side of [-1,1])bollard(side<0?b[0]+gap:b[3]-gap,b[5]-2.35);
+   }
+   // The portico fascia and its lettering share their top edge.
+   if(pack.id==='italy'&&batch.kind==='s')for(const a of panels){
+    if(Math.abs(a[6]-.51)>.01||Math.abs(a[15])<13.9)continue;
+    for(const row of r){
+     const i=row*16;
+     if(Math.abs(rows[i+13]-a[13])>.01||Math.abs(rows[i+14]-a[14])>.01||
+        Math.abs(rows[i+15]-a[15])>.17||Math.abs(rows[i+8]-.63)>.01||
+        Math.abs(rows[i+4]-Math.abs(a[1])-.14)>.015)continue;
+     edits.set(i,[0,-.116,0,1.37]);a[6]*=1.37;a[14]-=.116;break;
+    }
+   }
+   if(pack.id==='italy'&&batch.key==='c/clinic'&&panels[1]?.[0]==='ACCETTAZIONE'){
+    // Keep the Italian clinic sign above the canopy. Its small information
+    // board and the entire tree move as units, including both supports.
+    for(const row of r){
+     const i=row*16,x=rows[i+13],z=rows[i+15];
+     if(x < -12.3 && x > -17.25 && z>29 && z<33.2 && rows[i+14]>1.45)edits.set(i,[-3.12,0,0,1]);
+     if(Math.abs(z-3.8)<.01&&Math.abs(rows[i+4]-5)<.01)edits.set(i,[-4.32,0,34.2,1]);
+    }
+    const [main,desk,wing]=panels;
+    main[14]=8.115;main[15]=.62;main[6]=.89;
+    desk[13]-=4.32;desk[15]+=34.2;
+    wing[14]=3.63;wing[15]=21.655;
+    for(const side of [-1,1])box(desk[13]+side*1.94,.58,38,.14,1.01,.14,0x3e4646);
+    for(const x of [-10.75,-1.75,4.25]){
+     const z=8.2,y=4.26-(z-1.32)*.87/8.72-.052;
+     box(x,y,z,1.3,.12,.19,0xffdb94,true);
+    }
+    for(const [x,z] of [[-10.75,23],[-2.75,23],[13.25,17],[12.25,33]])bollard(x,z);
+   }
+  }
+  function courtyard(batch){
+   if(tiles.has(batch.key))return tiles.get(batch.key);
+   const id=tiles.size+1;
+   if(id>=1024)return [0,0,0,0];
+   const {b,r}=batch.model,x0=id%32*32,z0=(id>>5)*32;
+   const sx=30/(b[3]-b[0]),sz=30/(b[5]-b[2]),tx=x0+1-b[0]*sx,tz=z0+1-b[2]*sz;
+   const coords=[sx,sz,tx,tz];
+   tiles.set(batch.key,coords);
+   function stamp(x,z,width,depth,reach,strength,lane){
+    const u=x*sx+tx-.5,v=z*sz+tz-.5,rx=(width+reach)*sx,rz=(depth+reach)*sz;
+    for(let j=Math.max(z0,Math.ceil(v-rz));j<=Math.min(z0+31,v+rz);j++){
+     const dz=Math.max(0,Math.abs(j-v)/sz-depth)/reach;
+     for(let q=Math.max(x0,Math.ceil(u-rx));q<=Math.min(x0+31,u+rx);q++){
+      const dx=Math.max(0,Math.abs(q-u)/sx-width)/reach;
+      const weight=Math.max(0,1-dx*dx-dz*dz),at=(j*1024+q)*4+lane;
+      mask[at]=Math.max(mask[at],Math.round(strength*weight*weight));
+     }
+    }
+   }
+   for(const row of r){
+    const i=row*16,y=rows[i+14];
+    const x=rows[i+13],z=rows[i+15],h=Math.abs(rows[i+8]);
+    if(y<5&&paneType(i,rows[i+1],batch.kind,geometries[rows[i]]))
+     stamp(x,z,0,0,batch.kind==='h'?3.2:4.7,batch.kind==='h'?102:188,1);
+    if(y<.28||y-h*.5>.58||h<.48||geometries[rows[i]][0].length!==72)continue;
+    const w=Math.abs(rows[i+4])*.5,d=Math.abs(rows[i+12])*.5;
+    if(w*d>.02&&w*d<(b[3]-b[0])*(b[5]-b[2])*.23)
+     stamp(x,z,w,d,Math.min(1.7,.74+h*.11),211,0);
+   }
+   for(const [x,z] of batch.dress.bulbs)stamp(x,z,0,0,3.8,235,1);
+   for(const panel of batch.dress.panels)if(panel[14]<8)
+    stamp(panel[13],panel[15],0,0,5.8,228,1);
+   yards.needsUpdate=true;
+   return coords;
+  }
   function lightPanes(shader){
-   const varying='varying vec2 mcWindow;\n';
-   shader.uniforms.mcClock=clock;
-   shader.vertexShader=varying+'attribute float mcPane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    mcWindow=vec2(0.);
-    if(mcPane>.5){
-     float seed=fract(mcPane*.015625+dot(instanceMatrix[3].xz,vec2(.073,.037)));
-     float energy=mcPane>64.?(mcPane>128.?.68:1.):smoothstep(.37,.51,seed);
-     mcWindow=vec2(1.+seed,energy);
+   const varying='varying vec4 mcWindow;\n';
+   shader.uniforms.mcHour=clock;
+   shader.vertexShader=varying+'attribute vec3 mcPane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    mcWindow=vec4(0.);
+    if(mcPane.x>254.)mcWindow.x=3.;
+    else if(mcPane.x>.5){
+     float seed=fract(mcPane.x*.015625+dot(instanceMatrix[3].xz,vec2(.073,.037)));
+     float energy=mcPane.x>64.?(mcPane.x>128.?.79:1.):smoothstep(.29,.44,seed);
+     mcWindow=vec4(1.+seed,energy,mcPane.yz/255.);
     }`);
-   shader.fragmentShader=varying+'uniform float mcClock;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-    if(mcWindow.x>.5){
-     float seed=mcWindow.x-1.;
-     float glow=mcClock>0.?1.:mcClock<0.?.27:0.;
-     vec3 tone=mix(vec3(1.,.34,.075),vec3(1.,.72,.38),seed);
-     float reflection=smoothstep(.15,.83,normalize(vViewPosition).y);
-     totalEmissiveRadiance+=glow*mcWindow.y*tone*(.59+.38*seed)
-       +vec3(.035,.073,.106)*(.38+reflection)*(mcClock>0.?.065:1.);
+   shader.fragmentShader=varying+'uniform vec2 mcHour;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    if(mcWindow.x>2.5)totalEmissiveRadiance+=vec3(4.,2.,.65)*dot(mcHour,vec2(.34,1.));
+    else if(mcWindow.x>.5){
+     float seed=mcWindow.x-1.,u=mcWindow.z,v=mcWindow.w;
+     float edge=min(min(u,1.-u),min(v,1.-v));
+     float frame=smoothstep(.002,.063,edge);
+     float split=1.-smoothstep(.009,.025,abs(u-.5));
+     float detail=1.-smoothstep(.045,.17,max(fwidth(u),fwidth(v)));
+     float shade=mix(.81,frame*(1.-.84*split),detail);
+     vec3 view=normalize(vViewPosition);
+     float angle=dot(view,vec3(.38,.26,.24));
+     float ref=smoothstep(.02,.84,v+.26*u+.17*angle);
+     ref+=.51*detail*(1.-smoothstep(.0,.13,abs(v+.36*u-.56-angle*.56)));
+     vec3 tint=mix(vec3(.37,.694,1.),vec3(.94,.59,.41),mcHour.x);
+     float warm=step(.51,fract(seed*7.));
+     float curtain=mix(1.,.51+.49*smoothstep(.17,.28,min(u,1.-u)),warm*detail);
+     float slats=1.+.11*cos(38.*u)*detail*warm;
+     vec3 temp=mix(vec3(1.27,.46,.115),vec3(1.14,.86,.54),seed);
+     float glow=smoothstep(.24*seed,.74+.21*seed,mcHour.y)+mcHour.x*(.19+.38*warm);
+     totalEmissiveRadiance+=shade*(tint*(.015+.23*ref)*(1.-mcHour.y)
+       +temp*glow*mcWindow.y*(.66+.63*v)*curtain*slats);
+     diffuseColor.rgb*=.39+.72*shade;
     }`);
   }
   glass.onBeforeCompile=lightPanes;
   surface.onBeforeCompile=shader=>{
    lightPanes(shader);
-   const varying='varying vec4 mcSurface;\n';
+   const varying='varying vec4 mcSurface;varying vec2 mcYard;\n';
+   shader.uniforms.mcYards={value:yards};
    shader.uniforms.mcGrain={value:grain};
    shader.uniforms.mcPaint={value:finishes};
    shader.uniforms.mcHeight={value:height};
-   shader.vertexShader=varying+'attribute float mcSlot;attribute float mcRow;uniform sampler2D mcPaint;uniform float mcHeight;\n'+
+   shader.vertexShader=varying+'attribute vec2 mcYardUV;attribute float mcSlot;attribute float mcRow;uniform sampler2D mcPaint;uniform float mcHeight;\n'+
     shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
      // Use the same template coordinates when the parcel turns or the camera moves.
+     mcYard=mcYardUV;
      float slope=abs(normal.y);
      float tile=step(15.5,mcSlot)*step(.60,slope)*(1.-step(.996,slope));
      float slot=mcSlot-16.*step(15.5,mcSlot);
@@ -165,16 +285,22 @@
       float i=mcRow+slot;
       vColor.rgb=texture2D(mcPaint,vec2((mod(i,1024.)+.5)/1024.,(floor(i/1024.)+.5)/mcHeight)).rgb;
      }`);
-   shader.fragmentShader=varying+'uniform sampler2D mcGrain;\n'+
+   shader.fragmentShader=varying+'uniform sampler2D mcYards,mcGrain;\n'+
     shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
      vec4 grain=texture2D(mcGrain,mcSurface.xy)-vec4(.502);
      float nearGround=1.-smoothstep(.15,.95,mcSurface.w);
      float mineral=mix(grain.g,grain.b,nearGround);
      float planted=step(diffuseColor.r*1.35,diffuseColor.g)*step(diffuseColor.b*1.35,diffuseColor.g);
      float relief=mix(mix(mineral,grain.a*1.17,planted),grain.r,mcSurface.z);
-     diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);`);
+     diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);
+     if(mcSurface.w<5.){
+      vec2 yard=texture2D(mcYards,mcYard).rg;
+      diffuseColor.rgb*=1.-.41*nearGround*yard.r;
+      float spill=dot(mcHour,vec2(.34,1.))*yard.g*(1.-smoothstep(.25,5.,mcSurface.w));
+      totalEmissiveRadiance+=vec3(1.36,.63,.24)*spill*(.054+diffuseColor.rgb);
+     }`);
   };
-  surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose()});
+  surface.addEventListener('dispose',()=>{finishes.dispose();grain.dispose();yards.dispose()});
   // Screen coverage varies continuously for the trim only. An ordered
   // 4x4 coverage mask avoids sorting transparent walls and works without MSAA.
   const trim=surface.clone();
@@ -341,6 +467,9 @@
    const vertexPaint=pack.courts?.vertexPaint,refs=vertexPaint?.refs[batch.key];
    const replaced=drawings&&new Set(drawings.map(d=>d[0]));
 
+   dress(batch);
+   const {boxes,panels,edits}=batch.dress;
+   const [us,vs,uo,vo]=courtyard(batch);
    const panelsByRow=new Map();
    for(let r=0;r<model.r.length;r++){
     if(replaced?.has(r))continue;
@@ -358,9 +487,12 @@
     }
     parts[k].push(r);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
    }
+   // Append boxes to the solid pass, using one indexed cube for all profiles.
+   const cube=boxes.length?new T.BoxGeometry(1,1,1):null;
+   sizes[0]+=boxes.length*72;indices[0]+=boxes.length*36;
    for(let k=0;k<parts.length;k++){
     const len=sizes[k];if(!len)continue;
-    const pane=new Uint8Array(len/3),channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
+    const pane=new Uint8Array(len),uv=k===3?null:new Uint16Array(len/3*2),channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
     let offset=0,index=0;
     for(const row of parts[k]){
@@ -368,15 +500,31 @@
      const split=panelsByRow.get(row);
      const [p,n,f]=split?(k===4?split.wide:split.edge):geometries[rows[i]],hex=rows[i+1];
      rowMatrix(i);
+     const edit=edits.get(i);
+     if(edit){
+      matrix.elements[12]+=edit[0];matrix.elements[13]+=edit[1];matrix.elements[14]+=edit[2];
+      matrix.elements[5]*=edit[3];
+     }
      normal.getNormalMatrix(matrix);
      rgb.setHex(hex);
      const channel=lawn!=null&&rows[i+14]<.35&&rgb.g>rgb.r*1.1&&rgb.g>rgb.b*1.2?15:slots.get(hex)||0;
      const r=Math.round(rgb.r*255),green=Math.round(rgb.g*255),b=Math.round(rgb.b*255);
      const base=offset/3;
      const lamp=paneType(i,hex,batch.kind,geometries[rows[i]]);
-     if(lamp&&refs?.[row]==null)pane.fill(lamp,base,base+p.length/3);
+     const lit=lamp&&refs?.[row]==null;
+     const useX=Math.abs(rows[i+4])+Math.abs(rows[i+6])>=Math.abs(rows[i+10])+Math.abs(rows[i+12]);
      for(let q=0;q<p.length;q+=3){
       point.fromArray(p,q).applyMatrix4(matrix).toArray(pos,offset);
+      if(uv){
+       const j=offset/3*2;
+       uv[j]=Math.round(64*(us*pos[offset]+uo));
+       uv[j+1]=Math.round(64*(vs*pos[offset+2]+vo));
+      }
+      if(lit){
+       pane[offset]=lamp;
+       pane[offset+1]=Math.round(255*Math.max(0,Math.min(1,.5+p[q+(useX?0:2)])));
+       pane[offset+2]=Math.round(255*Math.max(0,Math.min(1,.5+p[q+1])));
+      }
       point.fromArray(n,q).applyNormalMatrix(normal);
       norm[offset]=Math.round(127*point.x);norm[offset+1]=Math.round(127*point.y);norm[offset+2]=Math.round(127*point.z);
       channels[offset/3]=channel===batch.clay?channel+16:channel;colors[offset]=r;colors[offset+1]=green;colors[offset+2]=b;offset+=3;
@@ -399,13 +547,31 @@
      if(f){for(let q=0;q<f.length;q++)ix[index++]=base+f[q]}
      else for(let q=0;q<p.length/3;q++)ix[index++]=base+q;
     }
+    if(k===0&&cube){
+     const p=cube.attributes.position,n=cube.attributes.normal;
+     for(const a of boxes){
+      const base=offset/3;rgb.setHex(a.color);
+      for(const q of cube.index.array)ix[index++]=base+q;
+      for(let q=0;q<24;q++){
+       const x=a.x+p.getX(q)*a.w,z=a.z+p.getZ(q)*a.d;
+       pos[offset]=x;pos[offset+1]=a.y+p.getY(q)*a.h;pos[offset+2]=z;
+       norm[offset]=127*n.getX(q);norm[offset+1]=127*n.getY(q);norm[offset+2]=127*n.getZ(q);
+       colors[offset]=255*rgb.r;colors[offset+1]=255*rgb.g;colors[offset+2]=255*rgb.b;
+       if(a.lit)pane[offset]=255;
+       uv[(base+q)*2]=Math.round(64*(us*x+uo));uv[(base+q)*2+1]=Math.round(64*(vs*z+vo));
+       offset+=3;
+      }
+     }
+     cube.dispose();
+    }
     const geo=new T.BufferGeometry();
     geo.setIndex(new T.BufferAttribute(ix,1));
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     geo.setAttribute('normal',new T.BufferAttribute(norm,3,true));
     geo.setAttribute('color',new T.BufferAttribute(colors,3,true));
-    geo.setAttribute('mcPane',new T.BufferAttribute(pane,1));
+    geo.setAttribute('mcPane',new T.BufferAttribute(pane,3));
     if(k!==3){
+     geo.setAttribute('mcYardUV',new T.BufferAttribute(uv,2,true));
      geo.setAttribute('mcSlot',new T.BufferAttribute(channels,1));
      geo.setAttribute('mcRow',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
     }
@@ -416,20 +582,33 @@
    if(drawings)for(const d of drawings)paintCourt(batch,d);
    for(let r=0;r<model.t.length;r++){
     if(replaced?.has(-r-1))continue;
-    const [label,...a]=model.t[r];
+    const [label,...a]=panels[r];
     const text=batch.kind==='c'?civicTitle(label):label;
-    if(!signs.has(text)){
-     const c=document.createElement('canvas');c.width=512;c.height=128;
-     const ctx=c.getContext('2d');ctx.fillStyle='#25413e';ctx.fillRect(0,0,512,128);
-     ctx.strokeStyle='#e2bc83';ctx.lineWidth=4;ctx.strokeRect(4,4,504,120);
-     ctx.fillStyle='#fff5de';ctx.textAlign='center';ctx.textBaseline='middle';
-     ctx.font='bold 72px Georgia, serif';ctx.fillText(text,256,64,480);
-     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
-     signs.set(text,new T.MeshBasicMaterial({map,side:T.DoubleSide}));
+    // A tall backing bitmap on a long fascia selects illegibly small mip levels.
+    // Quantise aspect ratios so repeated labels continue to share the same texture.
+    const ratio=Math.hypot(a[0],a[1],a[2])/Math.max(.01,Math.hypot(a[4],a[5],a[6]));
+    const w=ratio>9?1024:512,h=ratio>16?64:ratio>9?80:ratio>5?80:128;
+    const signKey=text+'/'+w+'x'+h;
+    if(!signs.has(signKey)){
+     const c=document.createElement('canvas');c.width=w;c.height=h;
+     const ctx=c.getContext('2d');ctx.fillStyle='#10363b';ctx.fillRect(0,0,w,h);
+     ctx.strokeStyle='#e2bc83';ctx.lineWidth=2;ctx.strokeRect(2,2,w-4,h-4);
+     ctx.fillStyle='#fff9e6';ctx.textAlign='center';ctx.textBaseline='middle';
+     ctx.font='bold '+Math.floor(h*.88)+'px Arial, sans-serif';ctx.fillText(text,w/2,h*.54,w-18);
+     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+     const print=new T.MeshBasicMaterial({map,side:T.DoubleSide});
+     print.onBeforeCompile=s=>{
+      s.uniforms.mcHour=clock;
+      s.fragmentShader='uniform vec2 mcHour;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+       vec2 faceUV=vec2(gl_FrontFacing?vMapUv.x:1.-vMapUv.x,vMapUv.y);
+       diffuseColor*=texture2D(map,faceUV);
+       diffuseColor.rgb*=1.+.44*dot(mcHour,vec2(.34,1.));`);
+     };
+     signs.set(signKey,print);
     }
     const geo=new T.PlaneGeometry(1,1);
     matrix.fromArray([...a,1]);geo.applyMatrix4(matrix);
-    addMesh(batch,geo,signs.get(text),5);
+    addMesh(batch,geo,signs.get(signKey),5);
    }
   }
   function addMesh(batch,geo,mat,k){

@@ -2657,13 +2657,13 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcClock:window.CityLight.phase,ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcHour:window.CityLight.weights,ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
  uniform float ridgeStrength;
- uniform float romanSky;uniform float mcClock;
+ uniform float romanSky;uniform vec2 mcHour;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
    vec2 i=floor(p),f=fract(p);
@@ -2713,16 +2713,19 @@ function installReleaseSky(){
        color=mix(color,slope,haze*smoothstep(.015,.10,influence)*skyline);
      }
    }
-      if(mcClock<0.){
+      vec3 daySky=color;
+   if(mcHour.x>0.){
      float band=1.-smoothstep(.0,.48,height);
      vec3 rose=mix(vec3(.30,.37,.67),vec3(1.,.69,.45),band);
-     color=mix(rose,color*vec3(1.1,.81,.76),.34);
-   }else if(mcClock>0.){
+     color+=mcHour.x*(mix(rose,daySky*vec3(1.1,.81,.76),.34)-daySky);
+   }
+   if(mcHour.y>0.){
      vec2 stars=ray.xz/max(.12,ray.y+.56)*126.;
      float pinpoint=smoothstep(.983,1.,hash(floor(stars)))*(1.-smoothstep(.02,.18,length(fract(stars)-.5)));
      float disk=distance(ray,normalize(vec3(-.72,.38,.91)));
-     color=color*vec3(.11,.15,.25)+vec3(.022,.044,.108);
-     color+=vec3(.89,.93,1.)*(pinpoint*smoothstep(.04,.26,height)+1.-smoothstep(.021,.023,disk)+.17*exp(-disk*19.));
+     vec3 night=daySky*vec3(.11,.15,.25)+vec3(.022,.044,.108);
+     night+=vec3(.89,.93,1.)*(pinpoint*smoothstep(.04,.26,height)+1.-smoothstep(.021,.023,disk)+.17*exp(-disk*19.));
+     color+=mcHour.y*(night-daySky);
    }
 gl_FragColor=vec4(color,1.);
  }`});
@@ -5892,6 +5895,14 @@ function streetShape(kit,tree){
   const bark=0x714832;
   lathe(7,[[0,.50,iron],[.058,.50,iron],[.06,.43,0x64513c],[.044,0,0x594431]]);
   lathe(5,[[.044,.146,bark],[.25,.115,bark],[3.67,.073,bark]]);
+  // Three planted clusters inside the existing tree ring. Keep the 1.35 m lane.
+  for(let i=0;i<3;i++){
+   const a=i*2.094,x=.30*Math.cos(a),z=.30*Math.sin(a),v=xyz.length/3;
+   vertex(x,.315,z,i===0?0xffbd36:0x9ab447);
+   for(let j=0;j<4;j++)vertex(x+.186*Math.cos(j*Math.PI/2),.158,z+.186*Math.sin(j*Math.PI/2),0x6a8c32);
+   vertex(x,.038,z,0x3e5628);
+   for(let j=0;j<4;j++)index.push(v,v+1+(j+1)%4,v+j+1,v+5,v+j+1,v+1+(j+1)%4);
+  }
   if(form==='fan'){
    // Folded palm fronds rise at the central rib and bend at the tips.
    for(let j=0;j<12;j++){
@@ -5905,6 +5916,18 @@ function streetShape(kit,tree){
   }else{
    const geo=new T.IcosahedronGeometry(1,0),pos=geo.attributes.position;
    const low=form==='olive',tier=form==='layer';
+   // Short forks disappear inside the lower crowns.
+   for(let j=0;j<3;j++){
+    const a=2.4*j,v=xyz.length/3;
+    for(let i=0;i<6;i++){
+     const rad=i>2?.58:0,t=i*2.0944;
+     vertex(rad*Math.sin(a)+.061*Math.cos(t),i>2?3.16:2.08+.07*j,rad*Math.cos(a)+.061*Math.sin(t),bark);
+    }
+    for(let i=0;i<3;i++){
+     const u=v+i,b=v+(i+1)%3;
+     index.push(u,u+3,b,b,u+3,b+3);
+    }
+   }
    for(let j=0;j<4;j++){
     const a=j*2.4,r=j===3?0:tier?.16:.50;
     const rx=tier?1.34-.18*j:.94,ry=tier?.63:low?.89:1.16;
@@ -5941,7 +5964,7 @@ function dressStreets(kit,edges,occupied,top){
   if(tree)stats.trees++;else stats.lamps++;
  });
  const shapes=[],dummy=new THREE.Object3D(),color=new THREE.Color();
- globalThis.CityLight?.streets(THREE,group,batches);
+ globalThis.CityLight?.streets(THREE,group,batches,top,kit[2]);
  const mats=[false,true].map(tree=>globalThis.CityLight?.fixture(THREE,tree)??new THREE.MeshLambertMaterial({vertexColors:true}));
  for(const {tree,points} of batches.values()){
   const id=Number(tree);
@@ -5950,9 +5973,10 @@ function dressStreets(kit,edges,occupied,top){
   points.forEach(({x,z,seed},i)=>{
    dummy.position.set(x,top,z);
    dummy.rotation.y=tree?seed*Math.PI*2:0;
-   dummy.scale.set(tree?.84+seed*.16:1,tree?.91+seed*.31:1,tree?1-seed*.13:1);
+   const slim=tree&&kit[4]==='plane'&&seed<.18;
+   dummy.scale.set(slim?.52:tree?.79+seed*.21:1,slim?1.57:tree?.93+seed*.35:1,slim?.53:tree?1-seed*.19:1);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
-   mesh.setColorAt(i,tree?color.setRGB(.86+.26*seed,.9+.14*seed,.88+.17*seed):color.setRGB(1,1,1));
+   mesh.setColorAt(i,tree?color.setRGB(.58+.62*seed,.8+.32*seed,.85+.4*(1-seed)):color.setRGB(1,1,1));
   });
   mesh.userData.streetKit=tree?'trees':'lamps';
   mesh.castShadow=mesh.receiveShadow=true;mesh.raycast=()=>{};
