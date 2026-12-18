@@ -209,7 +209,7 @@ function houseLogin(){
 }
 function guestHub(done,count){
   const current=game.matches[game.slot];
-  const stats='<div class="points"><b>'+game.votes+' voti</b><b>'+game.xp+' EXP</b><b>'+game.xp/2+' crediti</b></div>';
+  const stats='<div class="points"><b>'+game.votes+(game.votes===1?' voto':' voti')+'</b><b>'+game.xp+' EXP</b><b>'+game.xp/2+' crediti</b></div>';
   const tabs=[['vote',done?'Podio':'Vota'],['draw','Tabellone'],['rewards','Premi']].map(([key,title])=>
     button(key,title,tab===key?'chosen':'')).join('');
   let content='';
