@@ -49,19 +49,15 @@ progress{width:100%;accent-color:#16654f}
  #sim>.row:first-child button{padding:9px}
 }
 
-/* Mondiali inside the playable world */
-body.playing{overflow:hidden;background:#a5dce1}
-#worldHub{position:fixed;inset:0;width:100%;height:100%;border:0}
+/* Dedicated game screen */
+body.playing{overflow:hidden}
 .playing main{padding:0!important}
 .playing main>:not(#sim){display:none}
-.playing #sim{position:fixed;inset:0;z-index:2;display:grid;align-items:center;padding:80px 0 106px 3vw;margin:0;pointer-events:none;color:#153a34;font-size:15px;line-height:1.4}
-.cup-window{pointer-events:auto;background:#fffdf5;border-radius:24px;width:min(410px,94vw);max-height:calc(100dvh - 186px);box-shadow:0 12px 42px #082c3a45,0 1px 5px #16393133;overflow:hidden;display:flex;flex-direction:column;border:1px solid #fff9}
 .cup-window>*{flex-shrink:0}
 .cup-head{display:flex;align-items:center;gap:12px;padding:13px 17px;background:linear-gradient(115deg,#113e38,#1a665a);color:white}
 .cup-head svg{width:58px;flex-shrink:0}
 .cup-head strong{font-size:1.18rem;line-height:1.2}
 .cup-head small{margin:0 0 4px;letter-spacing:.1em;color:#ffdc84;font-size:10px;font-weight:800}
-.playing #sim .fold{background:#ffffff14;border-color:#ffffff60;color:white;padding:6px 9px;margin-left:auto;white-space:nowrap;min-height:40px;font-size:13px}
 .points,.tabs{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;align-items:center}
 .points{background:#e2eee4;padding:10px 0;font-size:14px}
 .points b+b{border-left:1px solid #b5cfc4}
@@ -69,7 +65,6 @@ body.playing{overflow:hidden;background:#a5dce1}
 .playing #sim .tabs button,.playing #sim .skip,.playing #sim .leave{background:transparent;border:0;min-height:40px;font-size:14px;padding:6px 4px}
 .playing #sim .tabs .chosen,.playing #sim .primary,.playing #sim .resume{color:#193931;background:#ffd35f;border-color:#ecbe48}
 .playing #sim .primary{width:100%;margin-top:5px}
-.playing #sim .leave{border-top:1px solid #dfe4d8;border-radius:0;color:#44655c}
 .cup-body{padding:16px 20px;overflow:auto;overscroll-behavior:contain;flex:0 1 auto}
 .cup-body p{margin:4px 0 12px}
 .playing #sim h2{font-size:1.2rem;margin:0}
@@ -84,27 +79,18 @@ body.playing{overflow:hidden;background:#a5dce1}
 .playing #sim .versus .flag{font-size:2rem}
 .versus b{background:#fff;border-radius:20px;padding:5px 18px;font-size:14px;margin-top:auto}
 .ladder div{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #dfe4d8}
-.playing #sim .resume,.folded .cup-window{display:none}
-.playing #sim.folded .resume{display:block;position:fixed;top:92px;left:20px;pointer-events:auto;box-shadow:0 4px 15px #123b3840;border-radius:24px}
 @media(max-width:740px){
- .playing #sim{padding:122px 0 calc(86px + env(safe-area-inset-bottom));justify-content:center}
- .cup-window{max-height:calc(100dvh - 208px - env(safe-area-inset-bottom))}
  .cup-head{padding:10px 12px;gap:8px}
  .cup-head svg{width:44px}
  .cup-head strong{font-size:1rem}
  .cup-body{padding:12px 16px}
  .tabs{padding:8px 10px 0}
- .playing #sim.folded .resume{top:128px;left:12px}
 }
 @media(max-height:720px){
- .playing #sim{padding:8px 0;justify-content:center}
- .cup-window{max-height:calc(100dvh - 16px)}
  .cup-head svg{width:38px}
  .points{padding:5px 0}
 }
 @media(max-height:740px) and (orientation:portrait){
- .playing #sim{padding:clamp(64px,18dvh,118px) 0 80px}
- .cup-window{max-height:calc(100dvh - clamp(64px,18dvh,118px) - 80px)}
  .cup-head{padding:7px 10px}
  .cup-head svg{width:34px}
  .playing #sim .tabs button,.playing #sim .leave{min-height:34px}
@@ -115,14 +101,8 @@ body.playing{overflow:hidden;background:#a5dce1}
  .playing #sim select{padding:7px;margin:2px 0 6px}
  .playing #sim .primary{min-height:40px;padding:7px}
 }
-@media(max-height:440px){
- .cup-window{overflow:auto}
- .cup-body{overflow:visible;flex-shrink:0}
- .cup-head{position:sticky;top:0}
-}
+
 @media(max-height:630px) and (orientation:portrait){
- .playing #sim{padding-top:119px}
- .cup-window{max-height:calc(100dvh - 199px)}
  .cup-body .intro,.cup-body progress{display:none}
  .cup-body .row{margin-bottom:5px}
  .playing #sim label{font-size:13px}
@@ -145,7 +125,6 @@ body.playing{overflow:hidden;background:#a5dce1}
 }
 
 /* Ballot: equal emphasis and one target per dish, including the picture. */
-.cup-page.playing #sim .cup-window:has(.ballot){width:min(510px,96vw)}
 .dish-photo{
  position:relative;display:block;flex:none;aspect-ratio:1;width:min(100%,165px);
  overflow:hidden;background:white;border-radius:12px;
@@ -179,7 +158,6 @@ body.playing{overflow:hidden;background:#a5dce1}
 .cup-window:has(.ballot) .cup-body{padding:10px 12px}
 @media(max-height:890px){
  .duel .dish-photo{width:min(100%,17dvh)}
- .cup-window:has(.ballot) .points{display:none}
  .cup-page.playing #sim .dish-card{gap:7px}
 }
 @media(max-width:420px){
@@ -188,8 +166,6 @@ body.playing{overflow:hidden;background:#a5dce1}
  .dish-country{font-size:15px}
 }
 @media(max-height:790px){
- .cup-page.playing #sim:has(.ballot){padding-block:8px}
- .cup-page.playing #sim .cup-window:has(.ballot){max-height:calc(100dvh - 16px)}
  .cup-window:has(.ballot) .house-id{display:none}
 }
 @media(max-height:625px){
@@ -207,7 +183,6 @@ body.playing{overflow:hidden;background:#a5dce1}
 /* Each pair of fixtures leads to one match in the following round. */
 .cup-page #sim .bracket{padding:0;background:transparent;color:var(--ink);border-radius:0;position:relative}
 .cup-window:has(.bracket) .cup-body{padding-top:0;position:relative}
-.cup-page.playing #sim .cup-window:has(.bracket){width:min(590px,96vw)}
 .board-head{position:sticky;top:0;z-index:1;background:var(--cream);padding:10px 0;border-bottom:1px solid var(--rule)}
 .board-head .row{font-size:14px;font-weight:800;margin-bottom:8px}
 .stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
@@ -255,12 +230,10 @@ body.playing{overflow:hidden;background:#a5dce1}
  .contender{grid-template-columns:54px minmax(0,1fr) auto;gap:8px;padding:5px 8px}
 }
 @media(max-height:650px){
- .cup-page.playing #sim:has(.bracket,#proposal){padding-block:6px}
- .cup-page.playing #sim .cup-window:has(.bracket,#proposal){max-height:calc(100dvh - 12px)}
  .board-head{position:static}
 }
 .cup-page #sim .board-head h2{color:var(--grape)}
-.cup-window:has(#proposal) :is(.points,.house-id,.tabs){display:none}
+.cup-window:has(#proposal) :is(.points,.house-id){display:none}
 #proposal h2{margin-bottom:8px}
 #proposal .note{margin:4px 0 8px}
 #proposal .row{flex-wrap:nowrap}
@@ -269,10 +242,7 @@ body.playing{overflow:hidden;background:#a5dce1}
 #proposalError:empty{display:none}
 #proposal input[type=file]::file-selector-button{border:none;background:var(--lav);color:var(--grape);font:inherit;font-weight:800;border-radius:8px;padding:4px}
 .cup-window:has(.bracket) .points{display:none}
-@media(min-width:741px) and (min-height:721px){
- .cup-page.playing #sim:has(.bracket){padding-block:95px 115px}
- .cup-page.playing #sim .cup-window:has(.bracket){max-height:calc(100dvh - 210px)}
-}
+
 @media(max-height:780px){
  .cup-window:has(#proposal) .cup-body{padding-block:8px}
  #proposal .note{font-size:13px}
@@ -349,4 +319,45 @@ body:has(.tree-dialog[open]){overflow:hidden}
  .tree-top{padding-block:3px}
  .tree-hint{display:none}
  .tree-tools{padding-block:3px}
+}
+
+.playing #sim{position:fixed;inset:0;display:flex;font-size:16px;line-height:1.4}
+.cup-page.playing #sim .cup-window{
+ width:100%;height:100%;display:flex;flex-direction:column;border:0;border-radius:0;
+ background:radial-gradient(#58159a10 1px,transparent 1.5px) center/20px 20px,var(--cream);
+ padding-bottom:env(safe-area-inset-bottom)
+}
+.cup-head{padding:calc(8px + env(safe-area-inset-top)) max(12px,50% - 510px) 8px;gap:10px}
+.cup-head svg{width:46px}
+.cup-head small{margin:0}
+.cup-page.playing #sim .exit{margin-left:auto;background:#ffffff18;color:white;border-color:#fff8;padding:6px 12px}
+.tabs,.cup-body{width:100%;margin-inline:auto}
+.tabs{max-width:760px;gap:6px;padding:10px 10px 6px}
+.cup-page.playing #sim .tabs button{font-size:16px;min-height:44px}
+.cup-body{flex:1;min-height:0;max-width:620px;padding:20px 14px}
+.cup-window:has(.bracket) .cup-body{max-width:1050px}
+.cup-window:has(.ballot) .cup-body{max-width:760px}
+.duel .dish-photo{width:min(100%,30dvh,270px)}
+.fixture[data-ballot],.tree-node[data-ballot]{cursor:pointer;border-color:#df9400}
+.cup-page #sim .vote-match,.tree-node[data-ballot] .tree-caption{color:var(--ink);background:var(--honey)}
+.cup-page #sim .vote-match{width:100%;border:0;border-radius:0;padding:6px}
+.fixture[data-ballot]:hover,.tree-node[data-ballot]:hover{outline:3px solid var(--purple)}
+.match-dialog{width:min(720px,96vw);max-width:96vw;max-height:96dvh;padding:clamp(10px,2vw,22px);border:2px solid var(--purple);border-radius:22px;text-align:center;background:var(--cream);color:var(--ink)}
+.match-dialog::backdrop{background:#200644aa}
+.match-dialog .cancel{margin-top:16px;width:100%}
+.match-dialog .question{margin-block:10px 16px}
+.vote-notice{position:fixed;bottom:5%;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;background:var(--night);color:white;padding:10px 16px;border-radius:16px;font-weight:800;pointer-events:none}
+.tree-hint{height:calc(54px + env(safe-area-inset-bottom));overflow:auto;overflow-wrap:anywhere}
+@media(min-width:740px){
+ .stages{grid-template-columns:repeat(6,1fr)}
+ .points{padding-inline:max(10px,50% - 360px)}
+}
+@media(max-height:650px){
+ .cup-head{padding-block:4px}
+ .cup-head svg{width:32px}
+ .tabs{padding-block:4px}
+ .cup-window .points,.cup-window .house-id{display:none}
+ .duel .dish-photo{width:min(100%,22dvh)}
+ .match-dialog .question{margin-block:3px}
+ .match-dialog .cancel{margin-top:7px}
 }

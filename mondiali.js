@@ -135,6 +135,9 @@ function fixtureData(round,slot){
   const previous=game.history[round-2]??(round-1===game.round?game.matches:[]);
   return {m,previous};
 }
+function votable(round,m){
+  return signedIn&&(mode==='guest'||mode==='preview')&&round===game.round&&m&&!m.winner;
+}
 function bracketMatch(round,slot){
   const {m,previous}=fixtureData(round,slot);
   const participant=(side,n)=>{
@@ -149,13 +152,15 @@ function bracketMatch(round,slot){
   };
   const status=m?.winner?(round===6?'🏆 Campione':'✓ Passa')+' · '+m.winner.name:
     (m?'Da votare':'In attesa');
-  return '<article class="fixture" id="match-'+slot+'"><div class="match-heading">'+
+  const action=votable(round,m)?' data-ballot="'+slot+'"':'';
+  return '<article class="fixture"'+action+' id="match-'+slot+'"><div class="match-heading">'+
     (round===6?'Finale':'Sfida '+(slot+1))+'</div>'+participant('a',0)+participant('b',1)+
-    '<div class="verdict">'+status+(m?.reason?'<small>'+m.reason+'</small>':'')+'</div></article>';
+    (action?'<button class="vote-match" aria-label="Vota la sfida '+(slot+1)+'">Vota questa sfida →</button>':
+    '<div class="verdict">'+status+(m?.reason?'<small>'+m.reason+'</small>':'')+'</div>')+'</article>';
 }
 // Lay out both halves from the outside in. Each parent sits midway
 // between its two feeders, including the two semifinals at centre height.
-function fullBracket(){
+function fullBracket(sheet){
   const stride=320, pitch=160, width=11*stride, height=16*pitch+90;
   const centre={x:width/2,y:90+8*pitch};
   function position(r,i){
@@ -187,15 +192,17 @@ function fullBracket(){
           '<b>'+(wins?'✓ ':'')+((n?m?.right:m?.left)??'–')+'</b></span>';
       };
       const title=rounds[r]+(r===6?'':' · '+(i+1));
-      nodes+='<div class="tree-node'+(r===6?' tree-final':'')+'" style="left:'+x+'px;top:'+y+'px">'+
-        '<div class="tree-caption">'+title+'</div>'+side(0)+side(1)+'</div>';
+      const action=votable(r,m)?' data-ballot="'+i+'"':'';
+      nodes+='<div class="tree-node'+(r===6?' tree-final':'')+'"'+action+' style="left:'+x+'px;top:'+y+'px">'+
+        '<div class="tree-caption">'+title+(action?' · Vota':'')+'</div>'+side(0)+side(1)+'</div>';
     }
   }
   const centrepiece='<div class="tree-prize" style="left:'+centre.x+'px;top:'+(centre.y-116)+'px">'+trophy+
     '<strong>Mondiali dei sapori</strong></div>'+
     (champion?'<div class="tree-champion" style="left:'+centre.x+'px;top:'+(centre.y+120)+'px">Campione'+dishLabel(champion)+'</div>':'');
-  return '<div class="tree-sheet" style="width:'+width+'px;height:'+height+'px">'+
-    '<svg class="tree-lines" width="'+width+'" height="'+height+'" aria-hidden="true">'+paths+'</svg>'+nodes+centrepiece+'</div>';
+  sheet.style.width=width+'px';
+  sheet.style.height=height+'px';
+  sheet.innerHTML='<svg class="tree-lines" width="'+width+'" height="'+height+'" aria-hidden="true">'+paths+'</svg>'+nodes+centrepiece;
 }
 
 function openTree(){
@@ -203,13 +210,14 @@ function openTree(){
   dialog.className='tree-dialog';
   dialog.setAttribute('aria-label','Tabellone completo dei Mondiali');
   dialog.innerHTML='<div class="tree-top"><strong>Tabellone completo</strong><button data-view="close" autofocus>Chiudi ×</button></div>'+
-    '<div class="tree-view" tabindex="0" aria-label="Trascina per spostarti. Usa due dita o i tasti più e meno per lo zoom.">'+fullBracket()+'</div>'+
+    '<div class="tree-view" tabindex="0" aria-label="Trascina per spostarti. Usa due dita o i tasti più e meno per lo zoom."><div class="tree-sheet"></div></div>'+
     '<div class="tree-tools"><button data-view="less" aria-label="Riduci">−</button><button data-view="more" aria-label="Ingrandisci">+</button>'+
     '<button data-view="fit">Tutto</button><button data-view="final">🏆 Finale</button></div>'+
-    '<div class="tree-hint">Tocca una sfida per ingrandirla. Trascina per spostarti.</div>';
+    '<div class="tree-hint" role="status">'+(game.matches.some(m=>votable(game.round,m))?'Tocca una sfida dorata per votare.':'Tocca una sfida per ingrandirla.')+' Trascina per spostarti.</div>';
   document.body.append(dialog);
   dialog.showModal();
   const view=dialog.querySelector('.tree-view'),sheet=view.firstElementChild;
+  fullBracket(sheet);
   const w=sheet.offsetWidth,h=sheet.offsetHeight;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   let scale=1,fit=1,x=0,y=0;
@@ -247,13 +255,14 @@ function openTree(){
     return {x:e.clientX-rect.left-rect.width/2,y:e.clientY-rect.top-rect.height/2};
   }
   const fingers=new Map();
-  let tap=null;
+  let tap=null,selection=null;
   function gesture(){
     const [a,b]=fingers.values();
     return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:{...a,d:1};
   }
   view.onpointerdown=e=>{
     if(e.button!==0)return;
+    selection=null;
     view.setPointerCapture(e.pointerId);
     const p=point(e);
     fingers.set(e.pointerId,p);
@@ -269,8 +278,15 @@ function openTree(){
   };
   view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
     if(!fingers.delete(e.pointerId))return;
-    if(e.type==='pointerup'&&tap?.node)focusMatch(tap.node);
+    selection=e.type==='pointerup'?tap?.node:null;
+    if(selection&&!selection.hasAttribute('data-ballot')){focusMatch(selection);selection=null;}
     tap=null;
+  };
+  // Wait for the touch-generated click so it cannot land on a dish underneath.
+  view.onclick=()=>{
+    if(!selection)return;
+    openBallot(Number(selection.dataset.ballot));
+    selection=null;
   };
   view.addEventListener('wheel',e=>{
     e.preventDefault();
@@ -411,12 +427,59 @@ function voting(){
       '<p class="match-outcome">Vince '+m.winner.name+' · '+Math.max(m.left,m.right)+' a '+Math.min(m.left,m.right)+
       (m.reason?' · '+m.reason:'')+'</p>'+
       (m.choice?'<p class="earned">+'+m.xp+' EXP · +'+m.xp/2+' crediti</p>':'')+
-      button('next',game.slot+1<game.matches.length?'Prossimo incontro':game.round===6?'Vai al podio':'Vai al turno successivo','primary');
+      button('next',game.matches.some(item=>!item.winner)?'Prossimo incontro':game.round===6?'Vai al podio':'Vai al turno successivo','primary');
   }
+  return ballot(m);
+}
+function ballot(m){
   const card=(d,key)=>'<button type="button" class="dish-card" data-do="'+key+'" aria-label="Vota '+d.name+', '+country.of(d.code)+'">'+
     dishLabel(d)+'<span class="vote-action">Vota</span></button>';
   return '<div class="ballot"><p class="question">Quale piatto preferisci?</p>'+
     '<div class="duel">'+card(m.a,'a')+card(m.b,'b')+'</div></div>';
+}
+// Keep the bracket mounted behind the ballot so pan and zoom survive a vote.
+function openBallot(slot){
+  const round=game.round,m=game.matches[slot];
+  if(!votable(round,m)||app.querySelector('.match-dialog'))return;
+  const dialog=document.createElement('dialog');
+  dialog.className='match-dialog';
+  dialog.setAttribute('aria-labelledby','match-title');
+  dialog.innerHTML='<h2 id="match-title">'+rounds[round]+' · Sfida '+(slot+1)+'</h2>'+
+    ballot(m)+button('cancel','← Torna al tabellone','cancel');
+  app.append(dialog);
+  dialog.onclose=()=>dialog.remove();
+  dialog.onclick=e=>{
+    e.stopPropagation();
+    const key=e.target.closest('button')?.dataset.do;
+    if(key==='cancel'){dialog.close();return;}
+    if(key!=='a'&&key!=='b')return;
+    if(mode==='preview'&&!owner()){checkSession();return;}
+    if(game.matches[slot]!==m||!votable(round,m))return;
+    const scroll=app.querySelector('.cup-body').scrollTop;
+    play(m,m[key]);
+    const next=game.matches.findIndex(item=>!item.winner);
+    if(next===-1){
+      advance();
+      game.boardRound=round;
+    }else if(game.matches[game.slot].winner)game.slot=next;
+    dialog.close();
+    guestHub(game.round===7,game.history.flat().length+game.matches.filter(item=>item.winner).length);
+    app.querySelector('.cup-body').scrollTop=scroll;
+    const tree=document.querySelector('.tree-dialog[open]');
+    const message='✓ Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti';
+    if(tree){
+      fullBracket(tree.querySelector('.tree-sheet'));
+      tree.querySelector('.tree-hint').textContent=message;
+    }else{
+      const notice=document.createElement('div');
+      notice.className='vote-notice';
+      notice.setAttribute('role','status');
+      notice.textContent=message;
+      app.append(notice);
+      setTimeout(()=>notice.remove(),3000);
+    }
+  };
+  dialog.showModal();
 }
 function controls(){
   if(!game.round&&game.proposal?.state==='pending'){
@@ -429,45 +492,8 @@ function controls(){
     '<p class="note">Le qualificazioni generano voti casuali. Nelle eliminatorie puoi provare un 5–5 con soli voti nazionali o uno 0–0. A parità irrisolta il gestore simulato sorteggia il vincitore.</p>';
   return html+'<div class="row">'+button('advance',game.round?'Simula turno':'Simula qualificazioni','primary')+button('all','Simula tutto il Mondiale','gold')+'</div>';
 }
-let tab='vote',mapFrame=null;
+let tab='vote';
 const trophy=document.querySelector('header svg').outerHTML;
-function fold(hidden){
-  app.classList.toggle('folded',hidden);
-
-  app.querySelector(hidden?'[data-do=open]':'[data-do=fold]').focus({preventScroll:true});
-}
-function setHub(active){
-  document.body.classList.toggle('playing',active);
-  if(!active){
-    mapFrame?.remove();
-    mapFrame=null;
-    app.classList.remove('folded');
-    tab='vote';
-    return;
-  }
-  if(mapFrame)return;
-  // Mount the official game only during play. The ballot stays in this page.
-  mapFrame=document.createElement('iframe');
-  mapFrame.id='worldHub';
-  mapFrame.title='MundoCity · Mappa e navigazione';
-  mapFrame.src='./?lang=it';
-
-  mapFrame.onload=()=>{
-    const doc=mapFrame.contentDocument;
-    if(!doc)return;
-    // Keep the real search, map and dock clickable with the panel open.
-    const minimize=()=>app.classList.add('folded');
-    doc.addEventListener('pointerdown',minimize,true);
-    doc.addEventListener('focusin',minimize);
-    const link=doc.querySelector('a[href="mondiali.html"]');
-    link?.addEventListener('click',e=>{
-      e.preventDefault();
-      doc.querySelector('.hub-drawer-close')?.click();
-      fold(false);
-    });
-  };
-  document.body.prepend(mapFrame);
-}
 // Three 6 × 4 sheets in the original catalog order, independent of the draw.
 const photoIndex=new Map(catalog.map((dish,i)=>[dish.name,i]));
 function photo(d){
@@ -494,7 +520,7 @@ function houseLogin(){
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
 function guestHub(done,count){
-  const current=game.matches[game.slot];
+
   const stats='<div class="points"><b>'+game.votes+(game.votes===1?' voto':' voti')+'</b><b>'+game.xp+' EXP</b><b>'+game.xp/2+' crediti</b></div>';
   const tabs=[['vote',done?'Podio':'Vota'],['draw','Tabellone'],['rewards','Premi']].map(([key,title])=>
     button(key,title,tab===key?'chosen':'')).join('');
@@ -515,17 +541,17 @@ function guestHub(done,count){
   }else{
     content='<div class="row"><h2>'+rounds[game.round]+'</h2><span class="meta">'+(game.round?'Incontro '+(game.slot+1)+' di '+game.matches.length:'')+'</span></div>'+
       '<progress aria-label="Incontri conclusi" max="63" value="'+count+'"></progress>'+voting();
-    if(game.round&&(!current.winner||game.slot+1<game.matches.length)){
+    if(game.round&&game.matches.some(m=>!m.winner)){
       content+=button('advance',game.round===6?'Simula la finale':'Simula il resto del turno','skip');
     }
   }
-  app.innerHTML=button('open','🏆 Mondiali · '+(signedIn?rounds[game.round]:'Accesso'),'resume')+
+  app.innerHTML=
     '<div class="cup-window" role="region" aria-label="Mondiali">'+
     '<div class="cup-head">'+trophy+'<div><small>'+(mode==='preview'?'ANTEPRIMA':'OSPITE')+' · SIMULAZIONE</small><strong>Mondiali dei sapori</strong></div>'+
-    button('fold','Mappa','fold')+'</div>'+
+    (mode==='preview'?button('return','← Comandi','exit'):button('back','Esci','exit'))+'</div>'+
     (signedIn?'<div class="house-id">Casa '+game.house.number+' · '+game.house.city+' · '+country.of(game.home)+'</div>'+stats+
     '<div class="tabs">'+tabs+'</div>':'')+'<div class="cup-body" aria-live="polite">'+content+'</div>'+
-    (mode==='preview'?button('return','← Torna ai comandi','leave'):button('back','← Ingressi Mondiali','leave'))+'</div>';
+    '</div>';
   if(signedIn&&tab==='vote'&&!game.round&&$('food')){
     $('food').value=game.dish??0;
   }
@@ -541,7 +567,7 @@ function podium(){
 }
 function draw(){
   document.querySelector('.tree-dialog[open]')?.close();
-  setHub(mode==='guest'||mode==='preview');
+  document.body.classList.toggle('playing',mode==='guest'||mode==='preview');
   if(!mode){
     signedIn=false;
     app.innerHTML='<div class="grid roles"><div class="panel"><h2>Ospite</h2><p>Vota il tuo piatto preferito e segui i tuoi premi fino alla finale.</p>'+
@@ -612,6 +638,8 @@ app.addEventListener('keydown',e=>{
   }
 });
 app.addEventListener('click',async e=>{
+  const fixture=e.target.closest('.fixture[data-ballot]');
+  if(fixture){openBallot(Number(fixture.dataset.ballot));return;}
   const target=e.target.closest('button[data-do]');
   if(!target)return;
   const action=target.dataset.do;
@@ -639,7 +667,7 @@ app.addEventListener('click',async e=>{
     return;
   }
   if(action==='draw')game.boardRound=null;
-  if(!['fold','open'].includes(action))tab='vote';
+  tab='vote';
   switch(action){
     case 'nominate':
       if(signedIn&&!game.round&&!game.proposal)tab='nominate';
@@ -648,8 +676,6 @@ app.addEventListener('click',async e=>{
       if(mode!=='dev'||!owner()||game.proposal?.state!=='pending')return;
       if(action==='approve')acceptProposal();else game.proposal.state='rejected';
       break;
-    case 'fold':fold(true);return;
-    case 'open':fold(false);return;
     case 'vote':case 'draw':case 'rewards':tab=action;break;
     case 'back':mode='';game=create();break;
     case 'guest':mode='guest';game=create();signedIn=false;break;
@@ -685,8 +711,9 @@ app.addEventListener('click',async e=>{
       play(m,m[action]);break;
     }
     case 'next':
-      if(game.slot+1===game.matches.length)advance();
-      else game.slot++;
+      const next=game.matches.findIndex(m=>!m.winner);
+      if(next===-1)advance();
+      else game.slot=next;
       break;
     case 'advance':advance();break;
     case 'all':while(game.round<7)advance();break;
@@ -702,11 +729,11 @@ app.addEventListener('click',async e=>{
     default:return;
   }
   draw();
-  if(mapFrame&&['a','b','next','qualify'].includes(action)){
+  if(signedIn&&['a','b','next','qualify'].includes(action)){
     const focus=app.querySelector('.question,.voted,.crown h2');
     if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true});}
   }
-  if(!mapFrame)app.scrollIntoView({block:'start'});
+  if(!document.body.classList.contains('playing'))app.scrollIntoView({block:'start'});
 });
 $('rules').onclick=()=>{$('guida').open=true;};
 draw();
