@@ -278,3 +278,75 @@ body.playing{overflow:hidden;background:#a5dce1}
  #proposal .note{font-size:13px}
  #sim #proposal :is(input,select){margin:3px 0 7px;padding:7px}
 }
+
+/* Full-screen tournament tree. Keep the hub and the round list in place underneath. */
+.cup-page #sim .tree-open{
+ width:100%;margin:0 0 9px;background:var(--night);color:white;border-color:var(--grape);
+ min-height:44px;font-size:16px;padding:8px;
+}
+.cup-page #sim .tree-open::before{content:"⤢";margin-right:8px;font-size:20px;line-height:1}
+body:has(.tree-dialog[open]){overflow:hidden}
+.tree-dialog[open]{
+ display:flex;flex-direction:column;position:fixed;inset:0;width:100vw;height:100dvh;
+ max-width:none;max-height:none;margin:0;padding:0;border:none;color:var(--ink);
+ background:var(--cream);overflow:hidden;
+}
+.tree-top,.tree-tools{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.tree-top{
+ background:var(--night);color:white;justify-content:space-between;
+ padding:calc(8px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
+}
+.tree-top strong{font-size:clamp(17px,3vw,23px);font-weight:950}
+.tree-dialog button{
+ background:var(--lav);color:var(--grape);font-weight:900;min-width:46px;min-height:45px;
+ border:1px solid #ccb5f0;padding:6px 12px;border-radius:13px;font-size:16px;cursor:pointer;
+}
+.tree-dialog button:disabled{opacity:.5;cursor:default}
+.tree-dialog button[data-view=final],.tree-top button{background:var(--honey);border-color:#f4ad00;color:var(--ink)}
+.tree-tools{justify-content:center;padding:8px 4px 4px;border-top:1px solid #cdb8ed}
+.tree-tools button:nth-child(-n+2){font-size:26px;line-height:1}
+.tree-hint{text-align:center;padding:4px 12px max(10px,env(safe-area-inset-bottom));font-size:14px;font-weight:750}
+.tree-view{
+ flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;
+ -webkit-user-select:none;overscroll-behavior:contain;cursor:grab;
+ background:radial-gradient(#58159a14 1px,transparent 1.5px) center/20px 20px,#f5efff;
+}
+.tree-view:active{cursor:grabbing}
+.tree-view:focus-visible{outline-offset:-3px}
+.tree-sheet{position:absolute;top:50%;left:50%;transform-origin:0 0;will-change:transform}
+.tree-lines{position:absolute;inset:0;fill:none;stroke-width:7;stroke-linejoin:round;pointer-events:none}
+.tree-lines .pending{stroke:#ad95cb;stroke-dasharray:12 6}
+.tree-lines .played{stroke:#7026c5}
+.tree-lines .gold{stroke:#ed9b00;stroke-width:11}
+.tree-title,.tree-node,.tree-prize,.tree-champion{position:absolute;width:262px;transform:translate(-50%,-50%);text-align:center}
+.tree-title{top:43px;background:var(--night);color:white;font-size:26px;font-weight:950;border-radius:15px;padding:8px 0}
+.tree-node{
+ height:144px;border-radius:14px;border:3px solid var(--purple);overflow:hidden;
+ background:white;box-shadow:0 4px 0 #4e0a9340;cursor:zoom-in;
+}
+.tree-node *{pointer-events:none}
+.tree-caption{background:var(--night);color:white;font-size:16px;font-weight:900;height:26px;line-height:26px}
+.tree-side{
+ display:grid;grid-template-columns:46px minmax(0,1fr) 48px;align-items:center;gap:6px;
+ height:56px;padding:4px 5px;text-align:left;line-height:1.04;
+}
+.tree-side+.tree-side{border-top:1px solid #cdbde2}
+.tree-side.unknown{display:flex;justify-content:center;color:#695a7b;font-size:16px;font-weight:750}
+.tree-side.wins{background:#ffea94}
+.tree-side .dish-photo{width:46px}
+.tree-side .dish-label{gap:2px;align-items:start}
+.tree-side .dish-label strong{font-size:16px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tree-side .dish-country{font-size:12px;gap:4px;line-height:1;flex-wrap:nowrap;white-space:nowrap;max-width:100%;overflow:hidden;justify-content:start}
+.tree-side .dish-country img{width:18px;height:13px;flex:none}
+.tree-side b{font-size:19px;text-align:center;white-space:nowrap}
+.tree-final{border-color:#f2a500;box-shadow:0 0 0 4px var(--purple)}
+.tree-prize{transform:translate(-50%,-100%);font-size:28px;color:var(--grape);line-height:1.2}
+.tree-prize svg{display:block;width:170px;margin:0 auto 15px}
+.tree-champion{transform:translateX(-50%);background:var(--night);padding:16px;border-radius:24px;color:var(--sun);font-weight:950;font-size:26px;overflow-wrap:anywhere}
+.tree-champion .dish-photo{margin:12px auto}
+.tree-champion .dish-label strong,.tree-champion .dish-country{color:white}
+@media(max-height:500px){
+ .tree-top{padding-block:3px}
+ .tree-hint{display:none}
+ .tree-tools{padding-block:3px}
+}

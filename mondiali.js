@@ -130,9 +130,13 @@ function result(m){
     (m.choice?'<small>Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti</small>':'')+'</div>';
 }
 // Adjacent winners feed the same slot in the next round.
-function bracketMatch(round,slot){
+function fixtureData(round,slot){
   const m=(game.history[round-1]??(round===game.round?game.matches:[]))[slot];
   const previous=game.history[round-2]??(round-1===game.round?game.matches:[]);
+  return {m,previous};
+}
+function bracketMatch(round,slot){
+  const {m,previous}=fixtureData(round,slot);
   const participant=(side,n)=>{
     const from=2*slot+n;
     const d=m?.[side]??previous[from]?.winner;
@@ -149,6 +153,157 @@ function bracketMatch(round,slot){
     (round===6?'Finale':'Sfida '+(slot+1))+'</div>'+participant('a',0)+participant('b',1)+
     '<div class="verdict">'+status+(m?.reason?'<small>'+m.reason+'</small>':'')+'</div></article>';
 }
+// Lay out both halves from the outside in. Each parent sits midway
+// between its two feeders, including the two semifinals at centre height.
+function fullBracket(){
+  const stride=320, pitch=160, width=11*stride, height=16*pitch+90;
+  const centre={x:width/2,y:90+8*pitch};
+  function position(r,i){
+    if(r===6)return centre;
+    const half=32/2**r;
+    const column=i<half?r-1:11-r;
+    return {x:(column+.5)*stride,y:90+(i%half+.5)*pitch*2**(r-1)};
+  }
+  const champion=game.history[5]?.[0].winner;
+  let paths='',nodes='';
+  for(let r=1;r<=6;r++){
+    const half=32/2**r;
+    for(let i=0;i<2*half;i++){
+      const {x,y}=position(r,i);
+      if(i===0||i===half)nodes+='<div class="tree-title" style="left:'+x+'px">'+rounds[r]+'</div>';
+      const {m,previous}=fixtureData(r,i);
+      if(r<6){
+        const parent=position(r+1,Math.floor(i/2));
+        const bend=(x+parent.x)/2;
+        const toY=parent.y+(r===5?0:i%2?24:-24);
+        const kind=!m?.winner?'pending':m.winner===champion?'gold':'played';
+        paths+='<path class="'+kind+'" d="M'+x+' '+y+' H'+bend+' V'+toY+' H'+parent.x+'"/>';
+      }
+      const side=n=>{
+        const d=m?.[n?'b':'a']??previous[2*i+n]?.winner;
+        if(!d)return '<span class="tree-side unknown">'+(r===1?'Da qualificare':'Vincitore sfida '+(2*i+n+1))+'</span>';
+        const wins=m?.winner===d;
+        return '<span class="tree-side'+(wins?' wins':'')+'">'+dishLabel(d)+
+          '<b>'+(wins?'✓ ':'')+((n?m?.right:m?.left)??'–')+'</b></span>';
+      };
+      const title=rounds[r]+(r===6?'':' · '+(i+1));
+      nodes+='<div class="tree-node'+(r===6?' tree-final':'')+'" style="left:'+x+'px;top:'+y+'px">'+
+        '<div class="tree-caption">'+title+'</div>'+side(0)+side(1)+'</div>';
+    }
+  }
+  const centrepiece='<div class="tree-prize" style="left:'+centre.x+'px;top:'+(centre.y-116)+'px">'+trophy+
+    '<strong>Mondiali dei sapori</strong></div>'+
+    (champion?'<div class="tree-champion" style="left:'+centre.x+'px;top:'+(centre.y+120)+'px">Campione'+dishLabel(champion)+'</div>':'');
+  return '<div class="tree-sheet" style="width:'+width+'px;height:'+height+'px">'+
+    '<svg class="tree-lines" width="'+width+'" height="'+height+'" aria-hidden="true">'+paths+'</svg>'+nodes+centrepiece+'</div>';
+}
+
+function openTree(){
+  const dialog=document.createElement('dialog');
+  dialog.className='tree-dialog';
+  dialog.setAttribute('aria-label','Tabellone completo dei Mondiali');
+  dialog.innerHTML='<div class="tree-top"><strong>Tabellone completo</strong><button data-view="close" autofocus>Chiudi ×</button></div>'+
+    '<div class="tree-view" tabindex="0" aria-label="Trascina per spostarti. Usa due dita o i tasti più e meno per lo zoom.">'+fullBracket()+'</div>'+
+    '<div class="tree-tools"><button data-view="less" aria-label="Riduci">−</button><button data-view="more" aria-label="Ingrandisci">+</button>'+
+    '<button data-view="fit">Tutto</button><button data-view="final">🏆 Finale</button></div>'+
+    '<div class="tree-hint">Tocca una sfida per ingrandirla. Trascina per spostarti.</div>';
+  document.body.append(dialog);
+  dialog.showModal();
+  const view=dialog.querySelector('.tree-view'),sheet=view.firstElementChild;
+  const w=sheet.offsetWidth,h=sheet.offsetHeight;
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  let scale=1,fit=1,x=0,y=0;
+  function paint(){
+    const dx=Math.max(0,(w*scale-view.clientWidth)/2+12);
+    const dy=Math.max(0,(h*scale-view.clientHeight)/2+12);
+    x=clamp(x,-dx,dx);
+    y=clamp(y,-dy,dy);
+    sheet.style.transform='translate('+x+'px,'+y+'px) scale('+scale+') translate(-50%,-50%)';
+    dialog.querySelector('[data-view=less]').disabled=scale<=fit;
+    dialog.querySelector('[data-view=more]').disabled=scale>=2.5;
+  }
+  function reset(){
+    fit=Math.max(.01,Math.min((view.clientWidth-24)/w,(view.clientHeight-24)/h));
+    scale=fit;x=y=0;paint();
+  }
+  // Coordinates use the viewport centre as the origin. Preserve the point
+  // under the fingers while translating and zooming in one gesture.
+  function zoom(next,from={x:0,y:0},to=from){
+    const value=clamp(next,fit,2.5);
+    x=to.x-(from.x-x)*value/scale;
+    y=to.y-(from.y-y)*value/scale;
+    scale=value;
+    if(scale===fit)x=y=0;
+    paint();
+  }
+  function focusMatch(node){
+    scale=Math.min(1.6,(view.clientWidth-36)/node.offsetWidth,(view.clientHeight-30)/node.offsetHeight);
+    x=(w/2-node.offsetLeft)*scale;
+    y=(h/2-node.offsetTop)*scale;
+    paint();
+  }
+  function point(e){
+    const rect=view.getBoundingClientRect();
+    return {x:e.clientX-rect.left-rect.width/2,y:e.clientY-rect.top-rect.height/2};
+  }
+  const fingers=new Map();
+  let tap=null;
+  function gesture(){
+    const [a,b]=fingers.values();
+    return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:{...a,d:1};
+  }
+  view.onpointerdown=e=>{
+    if(e.button!==0)return;
+    view.setPointerCapture(e.pointerId);
+    const p=point(e);
+    fingers.set(e.pointerId,p);
+    tap=fingers.size===1?{...p,node:e.target.closest('.tree-node')}:null;
+  };
+  view.onpointermove=e=>{
+    if(!fingers.has(e.pointerId))return;
+    const before=gesture(),p=point(e);
+    if(tap&&Math.hypot(tap.x-p.x,tap.y-p.y)>5)tap=null;
+    fingers.set(e.pointerId,p);
+    const after=gesture();
+    zoom(scale*after.d/before.d,before,after);
+  };
+  view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
+    if(!fingers.delete(e.pointerId))return;
+    if(e.type==='pointerup'&&tap?.node)focusMatch(tap.node);
+    tap=null;
+  };
+  view.addEventListener('wheel',e=>{
+    e.preventDefault();
+    zoom(scale*Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-180,180)*.002),point(e));
+  },{passive:false});
+  dialog.onclick=e=>{
+    switch(e.target.dataset.view){
+      case 'close':dialog.close();break;
+      case 'more':zoom(scale*1.6);break;
+      case 'less':zoom(scale/1.6);break;
+      case 'fit':reset();break;
+      case 'final':focusMatch(sheet.querySelector('.tree-final'));break;
+    }
+  };
+  dialog.onkeydown=e=>{
+    switch(e.key){
+      case 'ArrowLeft':x+=80;break;
+      case 'ArrowRight':x-=80;break;
+      case 'ArrowUp':y+=80;break;
+      case 'ArrowDown':y-=80;break;
+      case '+':case '=':zoom(scale*1.6);break;
+      case '-':zoom(scale/1.6);break;
+      case 'Home':reset();break;
+      default:return;
+    }
+    e.preventDefault();paint();
+  };
+  reset();
+  const observer=new ResizeObserver(reset);
+  observer.observe(view);
+  dialog.onclose=()=>{observer.disconnect();dialog.remove();};
+}
+
 function record(){
   const round=game.boardRound??Math.min(6,Math.max(1,game.round));
   const count=game.history.flat().length+game.matches.filter(m=>m.winner).length;
@@ -166,7 +321,7 @@ function record(){
     pairs.push('<div class="pairing">'+content+'</div>');
   }
   return '<section class="bracket" aria-label="Tabellone del Mondiale"><div class="board-head"><div class="row"><h2>Tabellone</h2>'+
-    '<span>'+count+' / 63 incontri</span></div><div class="stages">'+buttons+'</div></div>'+
+    '<span>'+count+' / 63 incontri</span></div>'+button('tree','Vedi tutto il tabellone','tree-open')+'<div class="stages">'+buttons+'</div></div>'+
     (game.round?'':'<p>Al termine delle qualificazioni scoprirai i 64 piatti in gara.</p>')+
     (round===1&&game.round?'<details><summary>'+game.seeds.length+' teste di serie · '+game.extra+' integrazioni dal catalogo</summary>'+
       game.seeds.map(label).join(' • ')+'</details>':'')+
@@ -382,9 +537,10 @@ function podium(){
     const medals=[m.winner.code===game.home?'Oro':'',silver.code===game.home?'Argento':''].filter(Boolean);
     html+='<p>Medaglie nazionali · '+(medals.join(' e ')||'Nessuna')+'</p>';
   }
-  return html;
+  return html+button('tree','Vedi tutto il tabellone','tree-open');
 }
 function draw(){
+  document.querySelector('.tree-dialog[open]')?.close();
   setHub(mode==='guest'||mode==='preview');
   if(!mode){
     signedIn=false;
@@ -466,6 +622,7 @@ app.addEventListener('click',async e=>{
     finally{target.disabled=false;}
     return;
   }
+  if(action==='tree'){openTree();return;}
   if(action==='stage'){
     game.boardRound=Number(target.dataset.round);
     const board=target.closest('.bracket');
