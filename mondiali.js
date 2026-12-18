@@ -797,19 +797,42 @@ function podium(){
   }
   return html+button('tree','Vedi tutto il tabellone','tree-open');
 }
+const categories=[
+  {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case con EXP e crediti simulati.',
+    games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'}]},
+  {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
+    games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
+];
+function gameMenu(){
+  const category=categories.find(c=>location.hash==='#'+c.id);
+  if(!category){
+    return '<h2>Scegli una categoria</h2><div class="grid game-categories">'+categories.map(c=>
+      '<a class="panel category-link" href="#'+c.id+'"><span aria-hidden="true">'+c.icon+'</span>'+
+      '<strong>'+c.name+'</strong><span>'+c.description+'</span><b>Vedi i giochi →</b></a>').join('')+'</div>';
+  }
+  return '<a class="categories-back" href="#minigiochi">← Tutte le categorie</a>'+
+    '<h2>'+category.name+'</h2><p>Scegli a cosa giocare</p><div class="game-list game-list-'+category.id+'">'+
+    category.games.map(g=>button(g.action,'<span class="game-art">'+g.images.map(i=>photo(catalog[i])).join('')+
+      '</span><span class="game-info"><strong>'+g.title+'</strong><span>'+g.description+'</span>'+
+      '<b>Gioca →</b></span>','game-tile')).join('')+'</div>'+
+    (category.id==='competitivi'?button('dev','Sviluppatore · Mondiali','wide'):'');
+}
+function showMenu(){
+  mode='';
+  game=create();
+  draw();
+  window.scrollTo(0,0);
+  const heading=app.querySelector('h2');
+  heading.tabIndex=-1;
+  heading.focus({preventScroll:true});
+}
 function draw(){
   document.querySelector('.tree-dialog[open]')?.close();
   document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo');
   if(mode==='solo')return soloScreen();
   if(!mode){
     signedIn=false;
-    app.innerHTML='<div class="grid game-categories"><div class="panel"><h2>Giochi competitivi</h2>'+
-      '<div class="solo-art">'+photo(catalog[0])+photo(catalog[3])+'</div><h3>Mondiali dei sapori</h3>'+
-      '<p>Vota insieme alle case virtuali. Prova la corsa alla coppa con EXP e crediti simulati.</p>'+
-      button('guest','Entra come ospite','primary')+'</div>'+
-      '<div class="panel"><h2>Giochi per svago</h2><div class="solo-art">'+photo(catalog[6])+photo(catalog[1])+'</div>'+
-      '<h3>Il mio torneo dei sapori</h3><p>Gioca da solo. Scegli il tuo piatto preferito fino alla finale, senza punti o classifiche.</p>'+
-      button('solo','Gioca da solo','gold')+'</div></div>'+button('dev','Sviluppatore · Mondiali','wide');
+    app.innerHTML=gameMenu();
     return;
   }
   const dev=mode==='dev',done=game.round===7;
@@ -930,9 +953,12 @@ app.addEventListener('click',async e=>{
       if(action==='approve')acceptProposal();else game.proposal.state='rejected';
       break;
     case 'home':case 'archive':case 'vote':case 'draw':case 'rewards':tab=action;break;
-    case 'back':mode='';game=create();break;
-    case 'solo':mode='solo';game=create();signedIn=false;break;
-    case 'guest':mode='guest';game=create();signedIn=false;break;
+    case 'back':
+      if(history.state?.gameEntry){history.back();return;}
+      showMenu();return;
+    case 'solo':case 'guest':
+      history.pushState({gameEntry:action},'',location.href);
+      mode=action;game=create();signedIn=false;break;
     case 'preview':mode='preview';signedIn=false;break;
     case 'return':mode='dev';break;
     case 'sample':
@@ -1000,11 +1026,18 @@ app.addEventListener('click',async e=>{
   }
   if(!document.body.classList.contains('playing'))app.scrollIntoView({block:'start'});
 });
-$('rules').onclick=()=>{$('guida').open=true;};
-if(location.hash==='#svago')mode='solo';
+$('rules').onclick=e=>{e.preventDefault();$('guida').open=true;$('guida').scrollIntoView();};
+window.addEventListener('popstate',()=>{
+  if(location.hash==='#guida')return;
+  if(history.state?.gameEntry&&['guest','solo'].includes(history.state.gameEntry)){
+    signedIn=false;mode=history.state.gameEntry;game=create();draw();
+  }else showMenu();
+});
+const developerLink=location.hash==='#sviluppatore';
+if(developerLink)history.replaceState(null,'','#competitivi');
+if(history.state?.gameEntry)history.replaceState(null,'',location.href);
 draw();
-if(location.hash==='#sviluppatore'){
-  history.replaceState(null,'',location.pathname+location.search);
+if(developerLink){
   app.querySelector('[data-do=dev]').click();
 }
 })();
