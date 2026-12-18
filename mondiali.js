@@ -137,7 +137,7 @@ function fixtureData(round,slot,source=game){
   return {m,previous};
 }
 function votable(round,m){
-  return signedIn&&(mode==='guest'||mode==='preview')&&round===game.round&&m&&!m.winner;
+  return signedIn&&(mode==='guest'||mode==='preview'||mode==='solo')&&round===game.round&&m&&!m.winner;
 }
 function bracketMatch(round,slot){
   const {m,previous}=fixtureData(round,slot);
@@ -162,17 +162,18 @@ function bracketMatch(round,slot){
 // Lay out both halves from the outside in. Each parent sits midway
 // between its two feeders, including the two semifinals at centre height.
 function fullBracket(sheet,source=game){
-  const stride=320, pitch=160, width=11*stride, height=16*pitch+90;
-  const centre={x:width/2,y:90+8*pitch};
+  const first=source.first||1, columns=13-2*first;
+  const stride=320, pitch=160, width=columns*stride, height=Math.max(1060,2**(5-first)*pitch+90);
+  const centre={x:width/2,y:(height+90)/2};
   function position(r,i){
     if(r===6)return centre;
     const half=32/2**r;
-    const column=i<half?r-1:11-r;
-    return {x:(column+.5)*stride,y:90+(i%half+.5)*pitch*2**(r-1)};
+    const column=i<half?r-first:columns-1-(r-first);
+    return {x:(column+.5)*stride,y:centre.y+(i%half+.5-half/2)*pitch*2**(r-first)};
   }
   const champion=source.history[5]?.[0].winner;
   let paths='',nodes='';
-  for(let r=1;r<=6;r++){
+  for(let r=first;r<=6;r++){
     const half=32/2**r;
     for(let i=0;i<2*half;i++){
       const {x,y}=position(r,i);
@@ -190,7 +191,7 @@ function fullBracket(sheet,source=game){
         if(!d)return '<span class="tree-side unknown">'+(r===1?'Da qualificare':'Vincitore sfida '+(2*i+n+1))+'</span>';
         const wins=m?.winner===d;
         return '<span class="tree-side'+(wins?' wins':'')+'">'+dishLabel(d)+
-          '<b>'+(wins?'✓ ':'')+((n?m?.right:m?.left)??'–')+'</b></span>';
+          '<b>'+(wins?'✓ ':'')+(source.first?'':((n?m?.right:m?.left)??'–'))+'</b></span>';
       };
       const title=rounds[r]+(r===6?'':' · '+(i+1));
       const action=votable(r,m)?' data-ballot="'+i+'"':'';
@@ -199,7 +200,7 @@ function fullBracket(sheet,source=game){
     }
   }
   const centrepiece='<div class="tree-prize" style="left:'+centre.x+'px;top:'+(centre.y-116)+'px">'+trophy+
-    '<strong>Mondiali dei sapori</strong></div>'+
+    '<strong>'+(source.first?'Il mio torneo':'Mondiali dei sapori')+'</strong></div>'+
     (champion?'<div class="tree-champion" style="left:'+centre.x+'px;top:'+(centre.y+120)+'px">Campione'+dishLabel(champion)+'</div>':'');
   sheet.style.width=width+'px';
   sheet.style.height=height+'px';
@@ -360,13 +361,13 @@ function nomination(){
 }
 function nominationForm(){
   const choices=regions.map(code=>'<option value="'+code+'">'+country.of(code)+'</option>').join('');
-  return '<form id="proposal"><h2>Proponi un piatto</h2><p>Una candidatura per casa. Il voto si esprime a parte.</p>'+
+  return '<form id="proposal">'+(mode==='solo'?'<h2>Aggiungi un piatto</h2>':'<h2>Proponi un piatto</h2><p>Una candidatura per casa. Il voto si esprime a parte.</p>')+
     '<label>Nome del piatto<input name="dish" maxlength="48" required placeholder="Es. Arancini"></label>'+
     '<label>Paese del piatto<select name="region" required><option value="">Scegli il Paese</option>'+choices+'</select></label>'+
     '<label>Foto facoltativa<input type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label>'+
     '<p class="note">Foto fino a 5 MB, visibile solo in questa scheda. Senza foto usiamo un’icona.</p>'+
-    '<p class="note">'+(mode==='preview'?'Torna ai comandi per verificare la proposta.':'In questa simulazione la verifica è automatica.')+'</p>'+
-    '<p role="alert" id="proposalError"></p><div class="row"><button class="primary" type="submit">Invia candidatura</button>'+button('vote','Annulla')+'</div></form>';
+    '<p class="note">'+(mode==='solo'?'Solo per il tuo torneo.':mode==='preview'?'Torna ai comandi per verificare la proposta.':'In questa simulazione la verifica è automatica.')+'</p>'+
+    '<p role="alert" id="proposalError"></p><div class="row"><button class="primary" type="submit">'+(mode==='solo'?'Aggiungi':'Invia candidatura')+'</button>'+button('vote','Annulla')+'</div></form>';
 }
 function acceptProposal(){
   game.proposal.state='approved';
@@ -383,14 +384,14 @@ app.addEventListener('submit',async e=>{
   if(e.target.id!=='proposal')return;
   e.preventDefault();
   const form=e.target;
-  if(!signedIn||game.round||game.proposal||!['guest','preview'].includes(mode))return;
+  if(!signedIn||game.round||game.proposal||!['guest','preview','solo'].includes(mode))return;
   const data=new FormData(form);
   const name=data.get('dish').normalize('NFC').trim().replace(/\s+/gu,' ');
   const code=data.get('region'),file=data.get('picture'),error=$('proposalError');
   if(!regions.includes(code)||!/^\p{L}[\p{L}\p{M}\p{N} ’'()-]{1,47}$/u.test(name)||normalized(name).length<2){
     error.textContent='Scrivi un nome valido e scegli il Paese del piatto.';return;
   }
-  if(catalog.some(d=>normalized(d.name)===normalized(name))){
+  if(catalog.concat(game.extras||[]).some(d=>normalized(d.name)===normalized(name))){
     error.textContent='Questo piatto è già nel catalogo. Puoi votarlo senza proporlo di nuovo.';return;
   }
   let image;
@@ -408,6 +409,11 @@ app.addEventListener('submit',async e=>{
     }finally{submit.disabled=false;}
     if(!form.isConnected||game.proposal)return;
     image=URL.createObjectURL(file);
+  }
+  if(mode==='solo'){
+    game.extras.push({name,code,image,state:'approved'});
+    if(game.extras.length>game.size)game.size*=2;
+    tab='vote';draw();return;
   }
   game.proposal={name,code,image,state:'pending'};
   if(mode==='guest')acceptProposal();
@@ -568,17 +574,21 @@ function openBallot(slot){
     if(mode==='preview'&&!owner()){checkSession();return;}
     if(game.matches[slot]!==m||!votable(round,m))return;
     const scroll=app.querySelector('.cup-body').scrollTop;
-    play(m,m[key]);
-    const next=game.matches.findIndex(item=>!item.winner);
-    if(next===-1){
-      advance();
-      game.boardRound=round;
-    }else if(game.matches[game.slot].winner)game.slot=next;
+    if(mode==='solo')pickSolo(m,m[key]);
+    else{
+      play(m,m[key]);
+      const next=game.matches.findIndex(item=>!item.winner);
+      if(next===-1){
+        advance();
+        game.boardRound=round;
+      }else if(game.matches[game.slot].winner)game.slot=next;
+    }
     dialog.close();
-    guestHub(game.round===7,game.history.flat().length+game.matches.filter(item=>item.winner).length);
+    if(mode==='solo')soloScreen();
+    else guestHub(game.round===7,game.history.flat().length+game.matches.filter(item=>item.winner).length);
     app.querySelector('.cup-body').scrollTop=scroll;
     const tree=document.querySelector('.tree-dialog[open]');
-    const message='✓ Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti';
+    const message=mode==='solo'?'✓ '+m.winner.name+(game.round===7?' è il tuo campione!':' passa il turno'):'✓ Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti';
     if(tree){
       fullBracket(tree.querySelector('.tree-sheet'));
       tree.querySelector('.tree-hint').textContent=message;
@@ -637,10 +647,101 @@ function houseLogin(){
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login','Entra nel Mondiale','primary')+
+    '<div id="codeError" role="alert"></div>'+button('login',mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
+// Solo tournaments live in this tab, independently of competitive house data.
+const soloGames=new Map();
+function newSolo(house){
+  return {house,round:0,history:[],matches:[],extras:[],size:16,steps:[]};
+}
+function startSolo(){
+  const entries=shuffle([...game.extras,...shuffle(catalog).slice(0,game.size-game.extras.length)]);
+  game.first=7-Math.log2(game.size);
+  game.round=game.first-1;
+  game.history=Array.from({length:game.round},()=>[]);
+  pair(entries);
+}
+function pickSolo(m,choice){
+  if(!m||m.winner||!game.matches.includes(m))return;
+  game.steps.push({round:game.round,slot:game.matches.indexOf(m)});
+  m.winner=choice;
+  const next=game.matches.findIndex(item=>!item.winner);
+  if(next>=0){game.slot=next;return;}
+  game.history.push(game.matches);
+  pair(game.matches.map(item=>item.winner));
+}
+function undoSolo(){
+  const last=game.steps.pop();
+  if(!last)return;
+  if(last.round!==game.round){
+    game.round=last.round;
+    game.matches=game.history.pop();
+  }
+  game.slot=last.slot;
+  delete game.matches[last.slot].winner;
+}
+function soloSetup(){
+  const sizes=[8,16,32,64].map(size=>'<button data-do="size" data-size="'+size+'" aria-pressed="'+(size===game.size)+'" '+(size<game.extras.length?'disabled':'')+'>'+size+'</button>').join('');
+  return '<div class="arena">'+trophy+'<div><small>GIOCHI PER SVAGO</small><h2>Il mio torneo dei sapori</h2>Solo le tue scelte decidono chi passa.</div></div>'+
+    '<h3>Quanti piatti vuoi in gara?</h3><div class="sizes">'+sizes+'</div>'+
+    '<p>'+(game.size-1)+' sfide · Nessun punto o premio</p>'+
+    button('startSolo','Inizia il torneo','primary')+
+    '<p class="note">I tuoi piatti entrano sempre in gara. Gli altri vengono estratti a sorte. La partita resta in questa scheda fino al ricaricamento.</p>'+
+    (game.extras.length<64?button('nominate','＋ Aggiungi un piatto','wide'):'')+
+    game.extras.map((d,i)=>'<div class="recap">'+dishLabel(d)+'<button data-do="removeDish" data-index="'+i+'">Rimuovi</button></div>').join('')+
+    '<div class="solo-art" aria-hidden="true">'+[0,6,3,33].map(i=>photo(catalog[i])).join('')+'</div>';
+}
+function soloScreen(){
+  let content;
+  if(!signedIn)content=houseLogin();
+  else if(tab==='nominate')content=nominationForm();
+  else if(!game.round)content=soloSetup();
+  else{
+    const last=game.steps.at(-1);
+    const previous=last&&(game.history[last.round-1]||game.matches)[last.slot].winner;
+    const finished=game.round===7;
+    content=button('tree','Tabellone completo','tree-open')+
+      (finished?'<div class="celebrate">'+trophy+'<h2>Il tuo piatto campione</h2><div>'+dishLabel(previous)+'</div></div>'+
+        button('replay','Gioca ancora','primary'):
+        '<div class="row"><h2>'+rounds[game.round]+'</h2><strong>Sfida '+(game.steps.length+1)+' di '+(game.size-1)+'</strong></div>'+
+        '<progress aria-label="Scelte fatte" max="'+(game.size-1)+'" value="'+game.steps.length+'"></progress>'+ballot(game.matches[game.slot]))+
+      (last?button('undo','↶ Annulla la scelta di '+previous.name,'wide'):'')+
+      button('configure','Cambia torneo','skip');
+  }
+  app.innerHTML='<div class="cup-window solo"><div class="cup-head">'+trophy+
+    '<div><small>GIOCHI PER SVAGO</small><strong>Il mio torneo dei sapori</strong></div>'+button('back','Esci','exit')+'</div>'+
+    '<div class="cup-body" aria-live="polite">'+content+'</div></div>';
+}
+function soloAction(action,target){
+  switch(action){
+    case 'size':game.size=Number(target.dataset.size);break;
+    case 'startSolo':startSolo();break;
+    case 'a':case 'b':{
+      const m=game.matches[game.slot];
+      pickSolo(m,m[action]);break;
+    }
+    case 'undo':undoSolo();break;
+    case 'removeDish':{
+      const d=game.extras.splice(Number(target.dataset.index),1)[0];
+      if(d.image)URL.revokeObjectURL(d.image);
+      break;
+    }
+    case 'configure':case 'replay':
+      if(game.round<7&&!confirm('Lasciare la partita e creare un nuovo torneo?'))return true;
+      game={...newSolo(game.house),extras:game.extras,size:game.size};
+      soloGames.set(game.house.key,game);
+      if(action==='replay')startSolo();
+      break;
+    default:return false;
+  }
+  draw();
+  const focus=app.querySelector('.question,.celebrate h2');
+  if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true});}
+  return true;
+}
+
 function guestHub(done,count){
 
   const stats='<div class="points"><b>'+game.votes+(game.votes===1?' voto':' voti')+'</b><b>'+game.xp+' EXP</b><b>'+game.xp/2+' crediti</b></div>';
@@ -698,13 +799,17 @@ function podium(){
 }
 function draw(){
   document.querySelector('.tree-dialog[open]')?.close();
-  document.body.classList.toggle('playing',mode==='guest'||mode==='preview');
+  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo');
+  if(mode==='solo')return soloScreen();
   if(!mode){
     signedIn=false;
-    app.innerHTML='<div class="grid roles"><div class="panel"><h2>Ospite</h2><p>Vota il tuo piatto preferito e segui i tuoi premi fino alla finale.</p>'+
+    app.innerHTML='<div class="grid game-categories"><div class="panel"><h2>Giochi competitivi</h2>'+
+      '<div class="solo-art">'+photo(catalog[0])+photo(catalog[3])+'</div><h3>Mondiali dei sapori</h3>'+
+      '<p>Vota insieme alle case virtuali. Prova la corsa alla coppa con EXP e crediti simulati.</p>'+
       button('guest','Entra come ospite','primary')+'</div>'+
-      '<div class="panel"><h2>Sviluppatore</h2><p>Prova diversi scenari o simula tutti i 63 incontri. Accesso proprietario.</p>'+
-      button('dev','Entra come sviluppatore')+'</div></div>';
+      '<div class="panel"><h2>Giochi per svago</h2><div class="solo-art">'+photo(catalog[6])+photo(catalog[1])+'</div>'+
+      '<h3>Il mio torneo dei sapori</h3><p>Gioca da solo. Scegli il tuo piatto preferito fino alla finale, senza punti o classifiche.</p>'+
+      button('solo','Gioca da solo','gold')+'</div></div>'+button('dev','Sviluppatore · Mondiali','wide');
     return;
   }
   const dev=mode==='dev',done=game.round===7;
@@ -790,6 +895,7 @@ app.addEventListener('click',async e=>{
   if(action==='past'){const past=editions()[target.dataset.index];if(past)openTree(past);return;}
   if(action==='save'){saveCup();draw();return;}
   if(action==='tree'){openTree();return;}
+  if(mode==='solo'&&signedIn&&soloAction(action,target))return;
   if(action==='stage'){
     game.boardRound=Number(target.dataset.round);
     const board=target.closest('.bracket');
@@ -825,6 +931,7 @@ app.addEventListener('click',async e=>{
       break;
     case 'home':case 'archive':case 'vote':case 'draw':case 'rewards':tab=action;break;
     case 'back':mode='';game=create();break;
+    case 'solo':mode='solo';game=create();signedIn=false;break;
     case 'guest':mode='guest';game=create();signedIn=false;break;
     case 'preview':mode='preview';signedIn=false;break;
     case 'return':mode='dev';break;
@@ -841,7 +948,10 @@ app.addEventListener('click',async e=>{
         $('demoCode').select();
         return;
       }
-      if(mode==='guest'){
+      if(mode==='solo'){
+        if(!soloGames.has(key))soloGames.set(key,newSolo(house));
+        game=soloGames.get(key);
+      }else if(mode==='guest'){
         if(!guestGames.has(key))guestGames.set(key,create());
         game=guestGames.get(key);
       }
@@ -891,6 +1001,7 @@ app.addEventListener('click',async e=>{
   if(!document.body.classList.contains('playing'))app.scrollIntoView({block:'start'});
 });
 $('rules').onclick=()=>{$('guida').open=true;};
+if(location.hash==='#svago')mode='solo';
 draw();
 if(location.hash==='#sviluppatore'){
   history.replaceState(null,'',location.pathname+location.search);

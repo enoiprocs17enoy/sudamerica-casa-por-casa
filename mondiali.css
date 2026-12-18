@@ -429,3 +429,26 @@ body:has(.tree-dialog[open]){overflow:hidden}
  .runners .dish-country{font-size:12px;flex-direction:column}
  .runners .dish-label strong{font-size:13px}
 }
+.game-categories .panel{display:flex;flex-direction:column;justify-content:space-between}
+.game-categories .panel:last-child{background:var(--lav);border-color:#bfa5ee}
+.game-categories h3{margin:8px 0 0}
+.game-categories p{flex:1}
+.solo-art,.sizes{display:flex;justify-content:center;gap:8px;margin:12px auto;width:100%}
+.solo-art .dish-photo{flex:1;min-width:0;max-width:110px}
+.sizes button{flex:1}
+.cup-page #sim .sizes [aria-pressed=true]{background:var(--night);color:white}
+.sizes button:disabled{opacity:.45}
+.solo .recap button{margin-left:auto}
+.solo .wide,.solo .celebrate,.solo .recap{overflow-wrap:anywhere}
+.solo .primary,.solo .wide{margin-bottom:14px}
+.solo .cup-body{padding-top:16px}
+.solo .celebrate .dish-photo{width:min(70%,275px)}
+.solo .celebrate .dish-label strong{font-size:26px}
+@media(max-width:480px){
+ .game-categories{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .game-categories .panel{min-width:0;padding:10px}
+ .cup-page #sim .game-categories h2{font-size:clamp(16px,5vw,20px)}
+ .game-categories h3{font-size:16px}
+ .game-categories p{font-size:14px}
+ .cup-page #sim .game-categories button{padding:9px 5px}
+}
