@@ -203,3 +203,78 @@ body.playing{overflow:hidden;background:#a5dce1}
  .duel .dish-photo{width:min(100%,105px)}
  .cup-window:has(.ballot) .cup-head{position:static}
 }
+
+/* Each pair of fixtures leads to one match in the following round. */
+.cup-page #sim .bracket{padding:0;background:transparent;color:var(--ink);border-radius:0;position:relative}
+.cup-window:has(.bracket) .cup-body{padding-top:0;position:relative}
+.cup-page.playing #sim .cup-window:has(.bracket){width:min(590px,96vw)}
+.board-head{position:sticky;top:0;z-index:1;background:var(--cream);padding:10px 0;border-bottom:1px solid var(--rule)}
+.board-head .row{font-size:14px;font-weight:800;margin-bottom:8px}
+.stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.cup-page #sim .stages button{padding:5px 1px;min-height:40px;font-size:clamp(13px,3.55vw,16px);letter-spacing:-.25px}
+.cup-page #sim .stages [aria-pressed=true]{background:var(--night);color:white;border-color:var(--purple)}
+.bracket details{font-size:14px;overflow-wrap:anywhere}
+.bracket summary{padding:9px 0}
+.pairing{margin:14px 0 24px}
+.fixture{background:white;border:1px solid #ccb5f0;border-radius:16px;box-shadow:0 3px 0 #e6daf8;overflow:hidden;min-width:0}
+.match-heading{padding:6px 12px;color:#542297;background:#f1e7ff;font-weight:950}
+.contender{padding:6px 10px;display:grid;grid-template-columns:62px minmax(0,1fr) auto;align-items:center;gap:12px}
+.contender+.contender{border-top:1px solid #e8def2}
+.contender.won{background:#fff5cb}
+.contender .dish-photo{width:100%;border-radius:10px}
+.contender .dish-label{align-items:flex-start;gap:4px;overflow-wrap:anywhere}
+.contender .dish-label strong{font-size:17px}
+.contender .dish-country{font-size:14px;text-align:left;justify-content:flex-start}
+.contender .dish-country img{width:23px;height:17px}
+.contender .tally{font-weight:1000;font-size:21px;border-radius:10px;min-width:38px;text-align:center;padding:3px;background:#efe8fb}
+.won .tally{background:#ffc924}
+.waiting{display:flex;color:#62517b;font-weight:750}
+.waiting span{background:#f4f0ff;display:grid;place-items:center;border-radius:50%;height:38px;width:38px;font-weight:900}
+.verdict{padding:7px 10px;background:var(--night);color:white;font-size:15px;font-weight:850;overflow-wrap:anywhere}
+.verdict small{margin:0;color:#ffdf80;font-size:14px}
+.feeders{display:grid;gap:12px;position:relative;padding-right:17px}
+.feeders::after{content:"";position:absolute;inset:24% 0 24% auto;border:solid #8446ca;border-width:3px 3px 3px 0;width:14px;border-radius:0 12px 12px 0}
+.cup-page #sim .link-match{display:block;margin:11px auto 0;background:var(--honey);border-color:#e8a000;padding:7px 12px;min-height:42px}
+.cup-page #sim .suggest{width:100%;margin-top:10px}
+#sim #proposal :is(input,select){display:block;width:100%;margin:5px 0 12px;background:white}
+#proposal .note{font-size:14px}
+#proposalError{color:#912700;font-weight:800}
+#proposal button{width:100%;margin-bottom:6px}
+.cup-page #sim .proposal-status{color:var(--grape);font-weight:800;overflow-wrap:anywhere}
+.dish-photo.custom img{position:static;width:100%;height:100%;object-fit:contain}
+.cup-page #sim .dish-preview .dish-label{min-width:0;overflow-wrap:anywhere}
+@media(min-width:840px){
+ .feeders{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 0 20px}
+ .feeders::after{inset:auto 25% 0;width:auto;height:16px;border-width:0 3px 3px;border-radius:0 0 12px 12px}
+ .cup-window .contender{grid-template-columns:50px minmax(0,1fr) auto;gap:7px;padding:6px}
+}
+@media(max-width:480px){
+ .cup-window:has(.bracket) :is(.points,.house-id){display:none}
+ .cup-window:has(.bracket) .cup-body{padding-inline:9px}
+ .cup-page #sim .stages button{font-size:clamp(12px,3.65vw,16px)}
+ .contender{grid-template-columns:54px minmax(0,1fr) auto;gap:8px;padding:5px 8px}
+}
+@media(max-height:650px){
+ .cup-page.playing #sim:has(.bracket,#proposal){padding-block:6px}
+ .cup-page.playing #sim .cup-window:has(.bracket,#proposal){max-height:calc(100dvh - 12px)}
+ .board-head{position:static}
+}
+.cup-page #sim .board-head h2{color:var(--grape)}
+.cup-window:has(#proposal) :is(.points,.house-id,.tabs){display:none}
+#proposal h2{margin-bottom:8px}
+#proposal .note{margin:4px 0 8px}
+#proposal .row{flex-wrap:nowrap}
+#sim #proposal .row button{margin:0;width:auto}
+#sim #proposal .row .primary{flex:1}
+#proposalError:empty{display:none}
+#proposal input[type=file]::file-selector-button{border:none;background:var(--lav);color:var(--grape);font:inherit;font-weight:800;border-radius:8px;padding:4px}
+.cup-window:has(.bracket) .points{display:none}
+@media(min-width:741px) and (min-height:721px){
+ .cup-page.playing #sim:has(.bracket){padding-block:95px 115px}
+ .cup-page.playing #sim .cup-window:has(.bracket){max-height:calc(100dvh - 210px)}
+}
+@media(max-height:780px){
+ .cup-window:has(#proposal) .cup-body{padding-block:8px}
+ #proposal .note{font-size:13px}
+ #sim #proposal :is(input,select){margin:3px 0 7px;padding:7px}
+}
