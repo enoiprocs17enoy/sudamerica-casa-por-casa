@@ -34,7 +34,7 @@
  const isLaboratory=location.pathname.endsWith('/laboratorio.html');
  const closeDrawerButton=button('✕',closeDrawer,'hub-drawer-close'),languageSlot=el('div','hub-language-slot'),drawerTitle=label(el('h2','hub-drawer-title'),'Impostazioni'),languageLabel=label(el('label','hub-language-label'),'Lingua');
  aside.id||='hubDrawer';drawerTitle.id='hubDrawerTitle';menu.setAttribute('aria-controls',aside.id);menu.setAttribute('aria-expanded','false');languageLabel.htmlFor='languagePicker';languageSlot.append(languageLabel);
- const drawerLinks=el('div','hub-drawer-links'),exploreLink=button('',showExplore);drawerLinks.append(exploreLink,privacyAnchor('hub-drawer-privacy'));
+ const drawerLinks=el('div','hub-drawer-links'),exploreLink=button('',showExplore);const cupLink=el('a','hub-drawer-privacy','Mondiali · IT');cupLink.href='mondiali.html';cupLink.hreflang='it';cupLink.dataset.i18nSkip='true';drawerLinks.append(exploreLink,cupLink,privacyAnchor('hub-drawer-privacy'));
  aside.prepend(closeDrawerButton,drawerTitle,languageSlot,drawerLinks);aside.inert=true;aside.hidden=true;
  let citySelectLabel,showSelectedCity,chooseCityMode=false;
  if(!isLaboratory){

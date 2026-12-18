@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mondiali · MundoCity</title>
+<style>
+body{margin:0;background:#f4f6ef;color:#143e38;font:1.04rem/1.55 system-ui,sans-serif}
+main{max-width:42rem;margin:auto;padding:2rem 5vw 4rem}
+a{color:inherit}h1{font-size:clamp(2rem,7vw,3rem);margin:.6em 0 0}
+h2{font-size:1.35rem;margin:1.4em 0 .4em}p{margin:.5em 0 1em}
+section{padding:1.2rem;background:#10483e;color:white;border-radius:1rem}
+section h2{margin-top:0}label,select,output{display:block}
+select{font:inherit;width:100%;margin:.3rem 0 1rem;padding:.6rem;border-radius:.5rem}
+output{color:#ffdc84;font-weight:bold}small{display:block;margin-top:.7rem}
+</style>
+</head>
+<body><main>
+<a href="./">← Torna a MundoCity</a>
+<h1>Mondiali</h1>
+<p>Ogni edizione ha un tema e dura 30 giorni. Dopo la finale ci sono 30 giorni di pausa. Qui puoi consultare le regole e simulare i premi. Le votazioni non sono attive su questa pagina.</p>
+<h2>Come si forma il tabellone</h2>
+<p>Ogni casa può proporre un concorrente e votare una volta in qualificazione. Le proposte vengono verificate. I totali della qualificazione restano riservati.</p>
+<p>Il concorrente più votato di ciascuno dei 32 Paesi con più voti diventa testa di serie. Con meno Paesi rappresentati c’è una testa di serie per ciascuno. I posti rimasti vanno agli altri concorrenti più votati. Se ancora mancano nomi per arrivare a 64, il gestore li sceglie dal catalogo verificato senza aggiungere voti.</p>
+<h2>63 incontri, un vincitore</h2>
+<p>Ogni casa ha un voto per incontro. A parità di voti prevale chi ha più voti dall’estero rispetto al proprio Paese. Se serve, si contano i Paesi esteri distinti e poi si dà precedenza alla testa di serie. Per chi vota vale la residenza al primo voto valido dell’edizione.</p>
+<p>Sullo 0–0 passa la testa di serie se è l’unica delle due. Se entrambe o nessuna sono teste di serie, decide il gestore con una motivazione riservata, come per ogni altra parità irrisolta. Il risultato resta 0–0 e nessuno riceve premi per quell’incontro.</p>
+<section>
+<h2>Calcola il premio di un voto</h2>
+<label for="turn">Turno</label>
+<select id="turn">
+<option value="6">Qualificazione</option>
+<option value="6">Eliminazione diretta prima della finale</option>
+<option value="42" selected>Finale con bonus incluso</option>
+</select>
+<label for="result">Esito della tua scelta</label>
+<select id="result"><option value="2">Vincente</option><option value="1">Eliminata</option></select>
+<output for="turn result" id="award" aria-live="polite"></output>
+<small>La simulazione resta sul dispositivo. Non registra voti e non accredita premi.</small>
+</section>
+<h2>Cosa vedono gli altri</h2>
+<p>La tua preferenza e il dettaglio del premio restano privati. Per ogni voto lo storico pubblico, le classifiche e il livello mostrato considerano solo le EXP comuni a tutti i votanti del turno. In finale, per esempio, il contributo pubblico è di 42 EXP sia per chi indovina sia per chi sbaglia.</p>
+<p>Con un voto in qualificazione e 63 scelte vincenti puoi ottenere 834 EXP e 417 crediti. Per le medaglie nazionali d’oro e d’argento basta aver votato almeno una volta nell’edizione e risiedere nel Paese del primo o del secondo classificato al momento del primo voto valido.</p>
+<script>
+const turn=document.querySelector('#turn'), result=document.querySelector('#result');
+function calculate(){
+  result.disabled=turn.selectedIndex===0;
+  const common=Number(turn.value);
+  const xp=common*(result.disabled?1:Number(result.value));
+  document.querySelector('#award').value='Premio personale · '+xp+' EXP e '+xp/2+' crediti. Contributo pubblico · '+common+' EXP.';
+}
+turn.onchange=result.onchange=calculate;
+calculate();
+</script>
+</main></body></html>
