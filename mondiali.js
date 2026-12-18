@@ -35,7 +35,7 @@ function shuffle(list){
   return copy;
 }
 function create(){
-  return {round:0,limit:32,scenario:0,home:null,seeds:[],history:[],matches:[],xp:0,publicXp:0,votes:0,slot:0};
+  return {deadline:Date.now()+6*86400000,sequence:0,round:0,limit:32,scenario:0,home:null,seeds:[],history:[],matches:[],xp:0,publicXp:0,votes:0,slot:0};
 }
 // These local aliases are deliberately incompatible with real house credentials.
 const houses=[
@@ -65,6 +65,7 @@ function pair(entries){
   game.slot=0;
   for(let i=0;i+1<entries.length;i+=2)game.matches.push({a:entries[i],b:entries[i+1]});
   game.round++;
+  game.deadline=Date.now()+4*86400000;
   game.boardRound=null;
 }
 function qualify(pick){
@@ -105,7 +106,7 @@ function play(m,choice){
   const tests=[[a.total-b.total,''],[a.foreign-b.foreign,'Voti esteri'],
     [a.abroad.size-b.abroad.size,'Paesi esteri distinti'],[seed(m.a)-seed(m.b),'Testa di serie']];
   const [diff,reason]=tests.find(([v])=>v)||[random(2)?1:-1,'Gestore simulato · sorteggio'];
-  Object.assign(m,{left:a.total,right:b.total,winner:diff>0?m.a:m.b,reason,choice});
+  Object.assign(m,{order:++game.sequence,round:game.round,left:a.total,right:b.total,winner:diff>0?m.a:m.b,reason,choice});
   if(choice){
     const base=game.round===6?42:6;
     m.xp=base*(choice===m.winner?2:1);
@@ -127,12 +128,12 @@ const options=(items,current)=>items.map((item,i)=>'<option value="'+i+'" '+(i==
 function result(m){
   return '<div class="result">'+m.a.name+' <b>'+m.left+' – '+m.right+'</b> '+m.b.name+
     '<small>Passa '+m.winner.name+(m.reason?' · '+m.reason:'')+'</small>'+
-    (m.choice?'<small>Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti</small>':'')+'</div>';
+    (mode!=='dev'&&m.choice?'<small>Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti</small>':'')+'</div>';
 }
 // Adjacent winners feed the same slot in the next round.
-function fixtureData(round,slot){
-  const m=(game.history[round-1]??(round===game.round?game.matches:[]))[slot];
-  const previous=game.history[round-2]??(round-1===game.round?game.matches:[]);
+function fixtureData(round,slot,source=game){
+  const m=(source.history[round-1]??(round===source.round?source.matches:[]))[slot];
+  const previous=source.history[round-2]??(round-1===source.round?source.matches:[]);
   return {m,previous};
 }
 function votable(round,m){
@@ -160,7 +161,7 @@ function bracketMatch(round,slot){
 }
 // Lay out both halves from the outside in. Each parent sits midway
 // between its two feeders, including the two semifinals at centre height.
-function fullBracket(sheet){
+function fullBracket(sheet,source=game){
   const stride=320, pitch=160, width=11*stride, height=16*pitch+90;
   const centre={x:width/2,y:90+8*pitch};
   function position(r,i){
@@ -169,14 +170,14 @@ function fullBracket(sheet){
     const column=i<half?r-1:11-r;
     return {x:(column+.5)*stride,y:90+(i%half+.5)*pitch*2**(r-1)};
   }
-  const champion=game.history[5]?.[0].winner;
+  const champion=source.history[5]?.[0].winner;
   let paths='',nodes='';
   for(let r=1;r<=6;r++){
     const half=32/2**r;
     for(let i=0;i<2*half;i++){
       const {x,y}=position(r,i);
       if(i===0||i===half)nodes+='<div class="tree-title" style="left:'+x+'px">'+rounds[r]+'</div>';
-      const {m,previous}=fixtureData(r,i);
+      const {m,previous}=fixtureData(r,i,source);
       if(r<6){
         const parent=position(r+1,Math.floor(i/2));
         const bend=(x+parent.x)/2;
@@ -205,7 +206,7 @@ function fullBracket(sheet){
   sheet.innerHTML='<svg class="tree-lines" width="'+width+'" height="'+height+'" aria-hidden="true">'+paths+'</svg>'+nodes+centrepiece;
 }
 
-function openTree(){
+function openTree(source=game){
   const dialog=document.createElement('dialog');
   dialog.className='tree-dialog';
   dialog.setAttribute('aria-label','Tabellone completo dei Mondiali');
@@ -213,11 +214,11 @@ function openTree(){
     '<div class="tree-view" tabindex="0" aria-label="Trascina per spostarti. Usa due dita o i tasti più e meno per lo zoom."><div class="tree-sheet"></div></div>'+
     '<div class="tree-tools"><button data-view="less" aria-label="Riduci">−</button><button data-view="more" aria-label="Ingrandisci">+</button>'+
     '<button data-view="fit">Tutto</button><button data-view="final">🏆 Finale</button></div>'+
-    '<div class="tree-hint" role="status">'+(game.matches.some(m=>votable(game.round,m))?'Tocca una sfida dorata per votare.':'Tocca una sfida per ingrandirla.')+' Trascina per spostarti.</div>';
+    '<div class="tree-hint" role="status">'+(source.matches.some(m=>votable(game.round,m))?'Tocca una sfida dorata per votare.':'Tocca una sfida per ingrandirla.')+' Trascina per spostarti.</div>';
   document.body.append(dialog);
   dialog.showModal();
   const view=dialog.querySelector('.tree-view'),sheet=view.firstElementChild;
-  fullBracket(sheet);
+  fullBracket(sheet,source);
   const w=sheet.offsetWidth,h=sheet.offsetHeight;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   let scale=1,fit=1,x=0,y=0;
@@ -375,6 +376,7 @@ function normalized(s){
   return s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 }
 app.addEventListener('input',e=>{
+  if(e.target.id==='searchDish'){game.dish=undefined;filterDishes();app.querySelector('.cup-body').scrollTop=0;}
   if(e.target.form?.id==='proposal')$('proposalError').textContent='';
 });
 app.addEventListener('submit',async e=>{
@@ -412,13 +414,123 @@ app.addEventListener('submit',async e=>{
   tab='vote';
   draw();
 });
+const continents={
+  Europa:'AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA',
+  Asia:'AE AF AM AZ BD BH BN BT CN GE HK ID IL IN IO IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE',
+  Africa:'AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW',
+  America:'AG AI AR AW BB BL BM BO BQ BR BS BZ CA CL CO CR CU CW DM DO EC FK GD GF GL GP GT GY HN HT JM KN KY LC MF MQ MS MX NI PA PE PM PR PY SR SV SX TC TT US UY VC VE VG VI',
+  Oceania:'AS AU CC CK CX FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU WF WS',
+  Antartide:'AQ BV GS HM TF'
+};
+function gallery(){
+  return '<div class="gallery-head">'+nomination()+
+    '<div class="filters"><input id="searchDish" type="search" aria-label="Cerca piatto o Paese" placeholder="Piatto o Paese">'+
+    '<select id="continent" aria-label="Continente"><option value="">Tutti i continenti</option>'+
+    Object.keys(continents).map(c=>'<option>'+c+'</option>').join('')+'</select></div>'+
+    '<div id="selection"></div></div><div id="plates"></div>';
+}
+function filterDishes(){
+  const pool=candidates(),codes=continents[$('continent').value]?.split(' ');
+  const q=normalized($('searchDish').value);
+  $('plates').innerHTML=pool.map((d,i)=>{
+    if((codes&&!codes.includes(d.code))||!normalized(label(d)).includes(q))return '';
+    return '<button class="plate" data-do="select" data-index="'+i+'" aria-pressed="'+(i===game.dish)+'">'+dishLabel(d)+'</button>';
+  }).join('')||'<p>Nessun piatto trovato. Prova un altro nome o proponi il tuo.</p>';
+  $('selection').innerHTML=pool[game.dish]?button('qualify','Conferma voto · '+pool[game.dish].name,'primary'):'Scegli un piatto per votare';
+}
+function clock(){
+  const el=$('clock');
+  if(!el)return;
+  const seconds=Math.max(0,Math.ceil((game.deadline-Date.now())/1000));
+  el.textContent=seconds?'Fine turno fra '+Math.floor(seconds/86400)+' g '+new Date(seconds*1000).toISOString().slice(11,19):'Tempo scaduto · prova libera';
+}
+setInterval(clock,1000);
+function played(){
+  return game.history.flat().concat(game.matches).filter(m=>m.winner).sort((a,b)=>b.order-a.order);
+}
+function home(){
+  const open=game.matches.filter(m=>!m.winner).length;
+  const tiles=game.round?(game.history[0]||game.matches).flatMap(m=>[m.a,m.b]):candidates();
+  const recap=played().slice(0,3).map(m=>'<div class="recap">'+photo(m.winner)+'<div>'+m.a.name+' '+m.left+' – '+m.right+' '+m.b.name+'<strong>Vince '+m.winner.name+'</strong></div></div>').join('');
+  return '<div class="arena">'+trophy+'<div><small>MONDIALI DEI SAPORI</small><h2>'+rounds[game.round]+'</h2><strong>'+
+    (!game.round?candidates().length+' piatti in gara':game.round===7?game.history[5][0].winner.name+' vince la coppa':open?open+(open===1?' sfida da votare':' sfide da votare'):'Turno completato')+
+    '</strong>'+(game.round<7?'<div id="clock"></div>':'')+'</div></div>'+
+    '<div class="launch">'+button('vote','<span>🏆</span>'+(game.round===7?'Podio':open||!game.round?'Vota':'Continua'),'gold')+
+    button('tree','<span>🌐</span>Tabellone')+button('rewards','<span>⭐</span>Premi')+'</div>'+
+    button('archive','Albo d’oro →','wide')+
+    (recap?'<h3>Ultimi risultati</h3>'+recap:'')+
+    (game.round?'<h3>I 64 qualificati</h3>':'<h3>Scopri i piatti</h3>')+
+    '<div class="lineup">'+tiles.map((d,i)=>game.round||game.proposal?.state==='pending'?'<div>'+dishLabel(d)+'</div>':
+      '<button class="plate" data-do="select" data-index="'+i+'">'+dishLabel(d)+'</button>').join('')+'</div>';
+}
+function personal(){
+  const matches=played(),votes=matches.filter(m=>m.choice);
+  const out=new Set(matches.map(m=>m.a===m.winner?m.b:m.a));
+  const picks=[...new Set([game.pick,...votes.map(m=>m.choice)])].filter(d=>d&&!out.has(d)&&(d!==game.pick||game.qualified));
+  const national=matches.filter(m=>[m.a.code,m.b.code].includes(game.home));
+  return '<h2>Il mio Mondiale</h2><p>Solo per te · '+game.votes+' voti · '+game.xp+' EXP · '+game.xp/2+' crediti</p>'+
+    '<div class="score">'+votes.filter(m=>m.choice===m.winner).length+' pronostici indovinati su '+votes.length+'</div>'+
+    '<h3>'+(game.round===7?'Campione che hai votato':'I tuoi preferiti in gara')+'</h3>'+
+    (picks.map(d=>'<div class="recap">'+dishLabel(d)+'</div>').join('')||'<p>Nessun piatto</p>')+
+    '<details><summary>Il percorso di '+country.of(game.home)+'</summary>'+
+    (national.map(m=>'<p>'+rounds[m.round]+' · '+m.a.name+' '+m.left+' – '+m.right+' '+m.b.name+'</p>').join('')||'Nessuna sfida conclusa')+'</details>'+
+    '<details><summary>I miei voti ('+game.votes+')</summary>'+(game.pick?'<p>Qualificazioni · '+game.pick.name+'</p>':'')+
+    votes.map(m=>'<p>'+rounds[m.round]+' · '+m.choice.name+' · +'+m.xp+' EXP</p>').join('')+'</details>'+
+    '<h3>I tuoi premi</h3>';
+}
+// Store only the public draw and scores. Never serialize the running game.
+const archiveKey='mc-cup-results-v1';
+function editions(){
+  try{
+    return JSON.parse(localStorage.getItem(archiveKey)||'[]').map(entry=>{
+      const dishes=entry.dishes.map(([name,code])=>{
+        if(typeof name!=='string'||!/^\p{L}[\p{L}\p{M}\p{N} ’'()-]{1,47}$/u.test(name)||!regions.includes(code))throw Error();
+        return catalog.find(d=>d.name===name&&d.code===code)||{name,code,state:'approved'};
+      });
+      if(dishes.length!==64||entry.games.length!==63||!Number.isSafeInteger(entry.date))throw Error();
+      const history=[];
+      let pool=dishes,i=0;
+      while(pool.length>1){
+        const row=[];
+        for(let j=0;j<pool.length;j+=2){
+          const [left,right,first]=entry.games[i++];
+          if(![left,right].every(Number.isSafeInteger))throw Error();
+          const a=pool[j],b=pool[j+1];
+          row.push({a,b,left,right,winner:first?a:b});
+        }
+        history.push(row);
+        pool=row.map(m=>m.winner);
+      }
+      return {history,round:7,matches:[],date:entry.date};
+    });
+  }catch{return [];}
+}
+function saveCup(){
+  if(game.round!==7||game.saved)return;
+  try{
+    const rows=JSON.parse(localStorage.getItem(archiveKey)||'[]');
+    rows.unshift({date:Date.now(),dishes:game.history[0].flatMap(m=>[m.a,m.b]).map(d=>[d.name,d.code]),
+      games:game.history.flat().map(m=>[m.left,m.right,m.winner===m.a])});
+    localStorage.setItem(archiveKey,JSON.stringify(rows));
+    game.saved=true;
+  }catch{alert('Spazio locale non disponibile. Edizione non salvata.');}
+}
+function archive(){
+  const list=editions();
+  const best=list.flatMap(e=>e.history.flat()).sort((a,b)=>b.left+b.right-a.left-a.right)[0];
+  return '<h2>Albo d’oro</h2><p>Simulazioni salvate in questo browser. I voti personali e le foto caricate restano fuori dallo storico.</p>'+
+    (best?'<p>Record di voti · '+best.a.name+' '+best.left+' – '+best.right+' '+best.b.name+'</p>':'<p>Salva la prima edizione dal podio.</p>')+
+    list.map((e,i)=>{
+      const m=e.history[5][0];
+      return '<div class="panel">'+new Date(e.date).toLocaleDateString('it-IT')+' · Edizione '+(list.length-i)+
+        '<div class="recap">'+dishLabel(m.winner)+'</div>'+result(m)+'<button data-do="past" data-index="'+i+'">Apri tabellone</button></div>';
+    }).join('')+button('home','← Home');
+}
+
 function voting(){
   if(!game.round){
     if(game.proposal?.state==='pending')return nomination()+'<p>Torna ai comandi per approvare o respingere il piatto.</p>';
-    const pool=candidates();
-    return '<label for="food">Quale piatto vuoi in gara?</label><select id="food">'+options(pool.map(label),0)+'</select>'+
-      '<div class="dish-preview" id="dishPreview">'+dishLabel(pool[game.dish??0])+'</div>'+
-      button('qualify','Conferma voto','primary')+nomination();
+    return gallery();
   }
   const m=game.matches[game.slot];
   if(m.winner){
@@ -435,7 +547,7 @@ function ballot(m){
   const card=(d,key)=>'<button type="button" class="dish-card" data-do="'+key+'" aria-label="Vota '+d.name+', '+country.of(d.code)+'">'+
     dishLabel(d)+'<span class="vote-action">Vota</span></button>';
   return '<div class="ballot"><p class="question">Quale piatto preferisci?</p>'+
-    '<div class="duel">'+card(m.a,'a')+card(m.b,'b')+'</div></div>';
+    '<div class="duel">'+card(m.a,'a')+'<span class="versus-mark" aria-hidden="true">VS</span>'+card(m.b,'b')+'</div></div>';
 }
 // Keep the bracket mounted behind the ballot so pan and zoom survive a vote.
 function openBallot(slot){
@@ -481,6 +593,16 @@ function openBallot(slot){
   };
   dialog.showModal();
 }
+function management(){
+  const local=new Date(game.deadline-new Date(game.deadline).getTimezoneOffset()*60000).toISOString().slice(0,16);
+  return '<div class="panel"><h2>Gestione del turno</h2>'+
+    (game.round<7?'<label>Scadenza simulata · ora locale<input type="datetime-local" id="deadline" value="'+local+'"></label><p class="note">Il conto alla rovescia è indicativo. Avanza con i comandi di simulazione.</p>':'')+
+    '<h3>Contestazioni · prova privata</h3>'+
+    (game.review?'<p>Origine dei crediti da verificare · '+game.review+'</p>':'<p>Nessuna segnalazione</p>')+
+    (game.review==='In verifica'?'<label>Motivazione privata<textarea id="reason" maxlength="300" required></textarea></label><div class="row">'+
+    button('resolve','Origine verificata')+button('hold','Resta in sospeso')+'</div>':button('report','Simula crediti di origine incerta'))+
+    '<p class="note">Nessun saldo viene modificato. La nota resta in questa scheda.</p><div id="privateNote"></div></div>';
+}
 function controls(){
   if(!game.round&&game.proposal?.state==='pending'){
     return '<h3>Verifica la candidatura</h3><div class="dish-preview">'+dishLabel(game.proposal)+'</div><div class="row">'+
@@ -522,15 +644,17 @@ function houseLogin(){
 function guestHub(done,count){
 
   const stats='<div class="points"><b>'+game.votes+(game.votes===1?' voto':' voti')+'</b><b>'+game.xp+' EXP</b><b>'+game.xp/2+' crediti</b></div>';
-  const tabs=[['vote',done?'Podio':'Vota'],['draw','Tabellone'],['rewards','Premi']].map(([key,title])=>
+  const tabs=[['home','Home'],['vote',done?'Podio':'Vota'],['draw','Tabellone'],['rewards','Premi']].map(([key,title])=>
     button(key,title,tab===key?'chosen':'')).join('');
   let content='';
   if(!signedIn)content=houseLogin();
+  else if(tab==='home')content=home();
+  else if(tab==='archive')content=archive();
   else if(tab==='nominate')content=nominationForm();
   else if(tab==='draw')content=record();
   else if(tab==='rewards'){
 
-    content='<h2>I tuoi premi</h2><p>Le tue scelte e i bonus sono privati.</p>'+
+    content=personal()+'<p>Le tue scelte e i bonus sono privati.</p>'+
       '<div class="score">'+game.publicXp+' EXP pubbliche simulate</div>'+
       '<p>Qualificazione · 6 EXP e 3 crediti<br>Eliminatorie · 6 EXP e 3 crediti<br>Finale · 42 EXP e 21 crediti</p>'+
       '<p>Se il tuo piatto passa, il premio del singolo incontro raddoppia.</p>'+
@@ -542,6 +666,7 @@ function guestHub(done,count){
     content='<div class="row"><h2>'+rounds[game.round]+'</h2><span class="meta">'+(game.round?'Incontro '+(game.slot+1)+' di '+game.matches.length:'')+'</span></div>'+
       '<progress aria-label="Incontri conclusi" max="63" value="'+count+'"></progress>'+voting();
     if(game.round&&game.matches.some(m=>!m.winner)){
+      if(!game.matches[game.slot].winner&&game.matches.filter(m=>!m.winner).length>1)content+=button('later','Salta per ora →','wide');
       content+=button('advance',game.round===6?'Simula la finale':'Simula il resto del turno','skip');
     }
   }
@@ -552,13 +677,19 @@ function guestHub(done,count){
     (signedIn?'<div class="house-id">Casa '+game.house.number+' · '+game.house.city+' · '+country.of(game.home)+'</div>'+stats+
     '<div class="tabs">'+tabs+'</div>':'')+'<div class="cup-body" aria-live="polite">'+content+'</div>'+
     '</div>';
-  if(signedIn&&tab==='vote'&&!game.round&&$('food')){
-    $('food').value=game.dish??0;
-  }
+  if($('plates'))filterDishes();
+  clock();
 }
 function podium(){
   const m=game.history[5][0],silver=m.winner===m.a?m.b:m.a;
-  let html='<div class="crown"><h2>🏆 Vince il Mondiale</h2><div class="dish-preview">'+dishLabel(m.winner)+'</div>Argento · '+label(silver)+'</div>'+result(m);
+  const semifinalists=game.history[4].map(match=>match.a===match.winner?match.b:match.a);
+  const stand=(title,dishes)=>'<div><strong>'+title+'</strong>'+dishes.map(d=>'<div>'+dishLabel(d)+'</div>').join('')+'</div>';
+  let html='<div class="celebrate">'+Array.from({length:24},(_,i)=>'<i style="left:'+((i*37)%100)+'%;animation-delay:'+i*.07+'s"></i>').join('')+
+    trophy+'<h2>🏆 Vince il Mondiale</h2>'+stand('Oro',[m.winner])+
+    '<div class="runners">'+stand('Argento',[silver])+stand('Semifinalisti',semifinalists)+'</div></div>'+result(m);
+  if(mode!=='dev')html+='<p>Il tuo premio totale · '+game.xp+' EXP · '+game.xp/2+' crediti</p>';
+  html+=(game.saved?'<p>✓ Salvato nell’albo d’oro locale</p>':button('save','Salva risultati nell’albo d’oro','wide')+
+    '<p class="note">In questo browser resteranno nomi e Paesi dei piatti e punteggi, senza foto o voti personali.</p>');
   if(game.votes&&mode!=='dev'){
     const medals=[m.winner.code===game.home?'Oro':'',silver.code===game.home?'Argento':''].filter(Boolean);
     html+='<p>Medaglie nazionali · '+(medals.join(' e ')||'Nessuna')+'</p>';
@@ -584,7 +715,8 @@ function draw(){
   html+=(done?podium():controls())+'</div><div class="row">';
   if(!done)html+=button('preview','Prova il voto da ospite');
   if(game.round)html+=button('reset','Nuovo Mondiale');
-  app.innerHTML=html+'</div>'+(game.round?record():'');
+  app.innerHTML=html+'</div>'+management()+record();
+  $('privateNote').textContent=game.note||'';
 }
 function enterDev(){
   if(!owner())return;
@@ -620,15 +752,13 @@ async function account(){
   $('ownerAccessButton').click();
 }
 app.addEventListener('change',e=>{
-  if(e.target.id==='food'){
-    game.dish=e.target.value;
-    $('dishPreview').innerHTML=dishLabel(candidates()[game.dish]);
-  }
+  if(e.target.id==='continent'){game.dish=undefined;filterDishes();app.querySelector('.cup-body').scrollTop=0;}
   if(mode!=='dev'||!owner())return;
+  if(e.target.id==='deadline'&&Number.isFinite(Date.parse(e.target.value)))game.deadline=Date.parse(e.target.value);
   if(e.target.id==='scenario')game.scenario=Number(e.target.value);
   if(e.target.id==='limit'&&!game.round){
     game.limit=Number(e.target.value);
-    game.dish=game.proposal?.state==='approved'?candidates().length-1:0;
+    game.dish=game.proposal?.state==='approved'?candidates().length-1:undefined;
   }
 });
 app.addEventListener('keydown',e=>{
@@ -650,6 +780,15 @@ app.addEventListener('click',async e=>{
     finally{target.disabled=false;}
     return;
   }
+  if(action==='select'){
+    game.dish=Number(target.dataset.index);
+    if(tab==='home'){tab='vote';draw();}
+    else filterDishes();
+    $('selection').querySelector('button').focus();
+    return;
+  }
+  if(action==='past'){const past=editions()[target.dataset.index];if(past)openTree(past);return;}
+  if(action==='save'){saveCup();draw();return;}
   if(action==='tree'){openTree();return;}
   if(action==='stage'){
     game.boardRound=Number(target.dataset.round);
@@ -672,11 +811,19 @@ app.addEventListener('click',async e=>{
     case 'nominate':
       if(signedIn&&!game.round&&!game.proposal)tab='nominate';
       break;
+    case 'report':
+      if(mode!=='dev')return;
+      game.review='In verifica';game.note='';break;
+    case 'resolve':case 'hold':
+      if(mode!=='dev'||!$('reason'))return;
+      if(!$('reason').value.trim()){$('reason').value='';$('reason').reportValidity();return;}
+      game.note=$('reason').value.trim();
+      game.review=action==='hold'?'In verifica':'Origine verificata';break;
     case 'approve':case 'reject':
       if(mode!=='dev'||!owner()||game.proposal?.state!=='pending')return;
       if(action==='approve')acceptProposal();else game.proposal.state='rejected';
       break;
-    case 'vote':case 'draw':case 'rewards':tab=action;break;
+    case 'home':case 'archive':case 'vote':case 'draw':case 'rewards':tab=action;break;
     case 'back':mode='';game=create();break;
     case 'guest':mode='guest';game=create();signedIn=false;break;
     case 'preview':mode='preview';signedIn=false;break;
@@ -700,15 +847,23 @@ app.addEventListener('click',async e=>{
       }
       game.house=house;
       game.home=house.code;
-      signedIn=true;
+      signedIn=true;tab='home';
       break;
     }
     case 'qualify':
-      qualify(candidates()[Number($('food').value)]);
+      if(!game.round&&candidates()[game.dish])qualify(candidates()[game.dish]);
       break;
     case 'a':case 'b':{
       const m=game.matches[game.slot];
       play(m,m[action]);break;
+    }
+    case 'later':{
+      const n=game.matches.length;
+      for(let i=1;i<n;i++){
+        const slot=(game.slot+i)%n;
+        if(!game.matches[slot].winner){game.slot=slot;break;}
+      }
+      break;
     }
     case 'next':
       const next=game.matches.findIndex(m=>!m.winner);
