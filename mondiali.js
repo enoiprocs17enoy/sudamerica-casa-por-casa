@@ -136,16 +136,23 @@ function record(){
 function voting(){
   if(!game.round){
     const pool=catalog.filter(d=>d.index<game.limit);
-    return '<label>Quale piatto vuoi in gara?<select id="food">'+options(pool.map(label),0)+'</select></label>'+
+    return '<label for="food">Quale piatto vuoi in gara?</label><select id="food">'+options(pool.map(label),0)+'</select>'+
+      '<div class="dish-preview" id="dishPreview">'+dishLabel(pool[game.dish??0])+'</div>'+
       button('qualify','Conferma voto','primary');
   }
   const m=game.matches[game.slot];
   if(m.winner){
-    return result(m)+button('next',game.slot+1<game.matches.length?'Prossimo incontro':game.round===6?'Vai al podio':'Vai al turno successivo','primary');
+    const feedback=m.choice?'<h3 class="voted">✓ Hai votato '+m.choice.name+'</h3>':'';
+    return feedback+'<div class="dish-preview">'+dishLabel(m.choice??m.winner)+'</div>'+
+      '<p class="match-outcome">Vince '+m.winner.name+' · '+Math.max(m.left,m.right)+' a '+Math.min(m.left,m.right)+
+      (m.reason?' · '+m.reason:'')+'</p>'+
+      (m.choice?'<p class="earned">+'+m.xp+' EXP · +'+m.xp/2+' crediti</p>':'')+
+      button('next',game.slot+1<game.matches.length?'Prossimo incontro':game.round===6?'Vai al podio':'Vai al turno successivo','primary');
   }
-  const card=(d,key)=>button(key,badge(d)+'<strong>'+d.name+'</strong><span>'+country.of(d.code)+'</span><b>Vota</b>','versus');
-  return '<p>Incontro '+(game.slot+1)+' di '+game.matches.length+' · Quale piatto passa?</p>'+
-    '<div class="grid">'+card(m.a,'a')+card(m.b,'b')+'</div>';
+  const card=(d,key)=>'<button type="button" class="dish-card" data-do="'+key+'" aria-label="Vota '+d.name+', '+country.of(d.code)+'">'+
+    dishLabel(d)+'<span class="vote-action">Vota</span></button>';
+  return '<div class="ballot"><p class="question">Quale piatto preferisci?</p>'+
+    '<div class="duel">'+card(m.a,'a')+card(m.b,'b')+'</div></div>';
 }
 function controls(){
   let html='';
@@ -193,9 +200,19 @@ function setHub(active){
   };
   document.body.prepend(mapFrame);
 }
-function badge(d){
-  const flag=Array.from(d.code,c=>String.fromCodePoint(c.charCodeAt(0)+127397)).join('');
-  return '<span class="flag" aria-hidden="true">'+flag+'</span>';
+// Three 6 × 4 sheets in the original catalog order, independent of the draw.
+const photoIndex=new Map(catalog.map((dish,i)=>[dish.name,i]));
+function photo(d){
+  const i=photoIndex.get(d.name);
+  const sheet=Math.floor(i/24)+1;
+  const x=i%6,y=Math.floor(i/6)%4;
+  return '<span class="dish-photo" aria-hidden="true"><img alt="" src="assets/mondiali/piatti-'+sheet+'.webp" style="left:-'+x*100+'%;top:-'+y*100+'%"></span>';
+}
+function origin(d){
+  return '<span class="dish-country"><img alt="" width="28" height="21" src="assets/mondiali/flags/'+d.code.toLowerCase()+'.svg">'+country.of(d.code)+'</span>';
+}
+function dishLabel(d){
+  return photo(d)+'<span class="dish-label"><strong>'+d.name+'</strong>'+origin(d)+'</span>';
 }
 function houseLogin(){
   const examples=mode==='preview'&&game.house?[game.house]:houses;
@@ -227,7 +244,7 @@ function guestHub(done,count){
     content=podium();
     if(mode==='guest')content+=button('reset','Nuovo Mondiale','primary');
   }else{
-    content='<div class="row"><h2>'+rounds[game.round]+'</h2><span class="meta">'+count+' / 63 incontri</span></div>'+
+    content='<div class="row"><h2>'+rounds[game.round]+'</h2><span class="meta">'+(game.round?'Incontro '+(game.slot+1)+' di '+game.matches.length:'')+'</span></div>'+
       '<progress aria-label="Incontri conclusi" max="63" value="'+count+'"></progress>'+voting();
     if(game.round&&(!current.winner||game.slot+1<game.matches.length)){
       content+=button('advance',game.round===6?'Simula la finale':'Simula il resto del turno','skip');
@@ -246,7 +263,7 @@ function guestHub(done,count){
 }
 function podium(){
   const m=game.history[5][0],silver=m.winner===m.a?m.b:m.a;
-  let html='<div class="crown"><h2>🏆 '+label(m.winner)+'</h2>Argento · '+label(silver)+'</div>'+result(m);
+  let html='<div class="crown"><h2>🏆 Vince il Mondiale</h2><div class="dish-preview">'+dishLabel(m.winner)+'</div>Argento · '+label(silver)+'</div>'+result(m);
   if(game.votes&&mode!=='dev'){
     const medals=[m.winner.code===game.home?'Oro':'',silver.code===game.home?'Argento':''].filter(Boolean);
     html+='<p>Medaglie nazionali · '+(medals.join(' e ')||'Nessuna')+'</p>';
@@ -306,7 +323,10 @@ async function account(){
   $('ownerAccessButton').click();
 }
 app.addEventListener('change',e=>{
-  if(e.target.id==='food')game.dish=e.target.value;
+  if(e.target.id==='food'){
+    game.dish=e.target.value;
+    $('dishPreview').innerHTML=dishLabel(catalog.filter(d=>d.index<game.limit)[game.dish]);
+  }
   if(mode!=='dev'||!owner())return;
   if(e.target.id==='scenario')game.scenario=Number(e.target.value);
   if(e.target.id==='limit'&&!game.round)game.limit=Number(e.target.value);
@@ -383,6 +403,10 @@ app.addEventListener('click',async e=>{
     default:return;
   }
   draw();
+  if(mapFrame&&['a','b','next','qualify'].includes(action)){
+    const focus=app.querySelector('.question,.voted,.crown h2');
+    if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true});}
+  }
   if(!mapFrame)app.scrollIntoView({block:'start'});
 });
 $('rules').onclick=()=>{$('guida').open=true;};
