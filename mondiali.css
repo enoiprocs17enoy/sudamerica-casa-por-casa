@@ -129,3 +129,10 @@ body.playing{overflow:hidden;background:#a5dce1}
  .playing #sim select{padding:5px}
  .playing #sim .primary{margin:0}
 }
+.house-id{text-align:center;background:#174e45;color:#fffdf5;font-weight:650;font-size:14px;padding:6px}
+#sim #demoCode{width:100%;margin:5px 0;font:700 17px monospace;text-transform:uppercase;letter-spacing:.07em}
+#codeError{color:#973a16;font-size:14px}
+.playing #sim .sample{display:flex;justify-content:space-between;width:100%;align-items:center;margin-top:5px;min-height:40px;padding:6px 12px}
+.sample b{font:700 15px monospace}
+.sample span{font-size:14px;font-weight:500}
+.cup-body .hint{font-size:14px;margin:12px 0 4px;color:#456359}

@@ -35,9 +35,16 @@ function shuffle(list){
   return copy;
 }
 function create(){
-  return {round:0,limit:32,scenario:0,home:'IT',seeds:[],history:[],matches:[],xp:0,publicXp:0,votes:0,slot:0};
+  return {round:0,limit:32,scenario:0,home:null,seeds:[],history:[],matches:[],xp:0,publicXp:0,votes:0,slot:0};
 }
-let game=create(),mode='',guest=create(),developer=create();
+// These local aliases are deliberately incompatible with real house credentials.
+const houses=[
+  {key:'DEMO-4821',city:'Bologna',code:'IT',number:27},
+  {key:'DEMO-7316',city:'Mar del Plata',code:'AR',number:84},
+  {key:'DEMO-2594',city:'Kyoto',code:'JP',number:12}
+];
+const guestGames=new Map();
+let game=create(),mode='',developer=create(),signedIn=false;
 function tally(food){
   return {food,total:0,foreign:0,abroad:new Set()};
 }
@@ -129,9 +136,7 @@ function record(){
 function voting(){
   if(!game.round){
     const pool=catalog.filter(d=>d.index<game.limit);
-    return '<p class="intro">Scegli un piatto. La residenza della casa resta fissa per tutto il torneo.</p>'+
-      '<label>Paese della casa<select id="home">'+options(foods.map(f=>country.of(f[0])),0)+'</select></label>'+
-      '<label>Quale piatto vuoi in gara?<select id="food">'+options(pool.map(label),0)+'</select></label>'+
+    return '<label>Quale piatto vuoi in gara?<select id="food">'+options(pool.map(label),0)+'</select></label>'+
       button('qualify','Conferma voto','primary');
   }
   const m=game.matches[game.slot];
@@ -192,13 +197,24 @@ function badge(d){
   const flag=Array.from(d.code,c=>String.fromCodePoint(c.charCodeAt(0)+127397)).join('');
   return '<span class="flag" aria-hidden="true">'+flag+'</span>';
 }
+function houseLogin(){
+  const examples=mode==='preview'&&game.house?[game.house]:houses;
+  return '<h2>Entra con la tua casa</h2>'+
+    '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
+    '<label for="demoCode">Codice casa simulato</label>'+
+    '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="DEMO-0000" aria-describedby="codeError">'+
+    '<div id="codeError" role="alert"></div>'+button('login','Entra nel Mondiale','primary')+
+    '<p class="hint">Tocca un codice per provarlo</p>'+
+    examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
+}
 function guestHub(done,count){
   const current=game.matches[game.slot];
   const stats='<div class="points"><b>'+game.votes+' voti</b><b>'+game.xp+' EXP</b><b>'+game.xp/2+' crediti</b></div>';
   const tabs=[['vote',done?'Podio':'Vota'],['draw','Tabellone'],['rewards','Premi']].map(([key,title])=>
     button(key,title,tab===key?'chosen':'')).join('');
   let content='';
-  if(tab==='draw'){
+  if(!signedIn)content=houseLogin();
+  else if(tab==='draw'){
     content=record()||'<h2>Verso la finale</h2><p>Vota in qualificazione per scoprire i 64 piatti in gara.</p>'+
       '<div class="ladder">'+rounds.slice(1,7).map((name,i)=>'<div>'+name+'<b>'+32/(2**i)+' '+(i===5?'incontro':'incontri')+'</b></div>').join('')+'</div>';
   }else if(tab==='rewards'){
@@ -217,14 +233,14 @@ function guestHub(done,count){
       content+=button('advance',game.round===6?'Simula la finale':'Simula il resto del turno','skip');
     }
   }
-  app.innerHTML=button('open','🏆 Mondiali · '+rounds[game.round],'resume')+
+  app.innerHTML=button('open','🏆 Mondiali · '+(signedIn?rounds[game.round]:'Accesso'),'resume')+
     '<div class="cup-window" role="region" aria-label="Mondiali">'+
     '<div class="cup-head">'+trophy+'<div><small>'+(mode==='preview'?'ANTEPRIMA':'OSPITE')+' · SIMULAZIONE</small><strong>Mondiali dei sapori</strong></div>'+
-    button('fold','Mappa','fold')+'</div>'+stats+
-    '<div class="tabs">'+tabs+'</div><div class="cup-body" aria-live="polite">'+content+'</div>'+
+    button('fold','Mappa','fold')+'</div>'+
+    (signedIn?'<div class="house-id">Casa '+game.house.number+' · '+game.house.city+' · '+country.of(game.home)+'</div>'+stats+
+    '<div class="tabs">'+tabs+'</div>':'')+'<div class="cup-body" aria-live="polite">'+content+'</div>'+
     (mode==='preview'?button('return','← Torna ai comandi','leave'):button('back','← Ingressi Mondiali','leave'))+'</div>';
-  if(tab==='vote'&&!game.round){
-    $('home').value=game.residence??0;
+  if(signedIn&&tab==='vote'&&!game.round){
     $('food').value=game.dish??0;
   }
 }
@@ -240,8 +256,9 @@ function podium(){
 function draw(){
   setHub(mode==='guest'||mode==='preview');
   if(!mode){
+    signedIn=false;
     app.innerHTML='<div class="grid roles"><div class="panel"><h2>Ospite</h2><p>Vota il tuo piatto preferito e segui i tuoi premi fino alla finale.</p>'+
-      button('guest',guest.round?'Riprendi come ospite':'Entra come ospite','primary')+'</div>'+
+      button('guest','Entra come ospite','primary')+'</div>'+
       '<div class="panel"><h2>Sviluppatore</h2><p>Prova diversi scenari o simula tutti i 63 incontri. Accesso proprietario.</p>'+
       button('dev','Entra come sviluppatore')+'</div></div>';
     return;
@@ -265,7 +282,7 @@ function enterDev(){
 function checkSession(){
   if(owner())return;
   developer=create();
-  if(mode==='dev'||mode==='preview'){mode='';game=guest;draw();}
+  if(mode==='dev'||mode==='preview'){mode='';game=create();draw();}
 }
 async function account(){
   if(!window.OwnerAccess){
@@ -289,11 +306,16 @@ async function account(){
   $('ownerAccessButton').click();
 }
 app.addEventListener('change',e=>{
-  if(e.target.id==='home')game.residence=e.target.value;
   if(e.target.id==='food')game.dish=e.target.value;
   if(mode!=='dev'||!owner())return;
   if(e.target.id==='scenario')game.scenario=Number(e.target.value);
   if(e.target.id==='limit'&&!game.round)game.limit=Number(e.target.value);
+});
+app.addEventListener('keydown',e=>{
+  if(e.target.id==='demoCode'&&e.key==='Enter'){
+    e.preventDefault();
+    app.querySelector('[data-do=login]').click();
+  }
 });
 app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-do]');
@@ -311,12 +333,33 @@ app.addEventListener('click',async e=>{
     case 'fold':fold(true);return;
     case 'open':fold(false);return;
     case 'vote':case 'draw':case 'rewards':tab=action;break;
-    case 'back':mode='';game=guest;break;
-    case 'guest':mode='guest';game=guest;break;
-    case 'preview':mode='preview';break;
+    case 'back':mode='';game=create();break;
+    case 'guest':mode='guest';game=create();signedIn=false;break;
+    case 'preview':mode='preview';signedIn=false;break;
     case 'return':mode='dev';break;
+    case 'sample':
+      $('demoCode').value=target.querySelector('b').textContent;
+      $('codeError').textContent='';
+      $('demoCode').focus();
+      return;
+    case 'login':{
+      const key=$('demoCode').value.trim().toUpperCase();
+      const house=houses.find(h=>h.key===key);
+      if(!house||(mode==='preview'&&game.house&&game.house!==house)){
+        $('codeError').textContent='Codice non riconosciuto. Usa uno degli esempi qui sotto.';
+        $('demoCode').select();
+        return;
+      }
+      if(mode==='guest'){
+        if(!guestGames.has(key))guestGames.set(key,create());
+        game=guestGames.get(key);
+      }
+      game.house=house;
+      game.home=house.code;
+      signedIn=true;
+      break;
+    }
     case 'qualify':
-      game.home=foods[Number($('home').value)][0];
       qualify(catalog.filter(d=>d.index<game.limit)[Number($('food').value)]);
       break;
     case 'a':case 'b':{
@@ -331,8 +374,11 @@ app.addEventListener('click',async e=>{
     case 'all':while(game.round<7)advance();break;
     case 'reset':
       if(!confirm('Eliminare questa simulazione e iniziare un nuovo Mondiale?'))return;
-      game=create();
-      if(mode==='dev')developer=game;else guest=game;
+      if(mode==='dev')game=developer=create();
+      else{
+        game={...create(),house:game.house,home:game.home};
+        guestGames.set(game.house.key,game);
+      }
       break;
     default:return;
   }
