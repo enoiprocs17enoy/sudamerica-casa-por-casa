@@ -136,3 +136,10 @@ body.playing{overflow:hidden;background:#a5dce1}
 .sample b{font:700 15px monospace}
 .sample span{font-size:14px;font-weight:500}
 .cup-body .hint{font-size:14px;margin:12px 0 4px;color:#456359}
+@media(max-height:700px) and (orientation:portrait){
+ .cup-body:has(#demoCode){padding-block:6px}
+ .cup-body:has(#demoCode) h2{display:none}
+ .cup-body:has(#demoCode) p{font-size:13px;margin:2px 0}
+ .playing #sim .sample{min-height:36px;margin-top:3px;padding:4px 10px}
+ #sim #demoCode{padding:7px}
+}

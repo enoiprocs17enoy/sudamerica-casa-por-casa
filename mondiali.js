@@ -202,7 +202,7 @@ function houseLogin(){
   return '<h2>Entra con la tua casa</h2>'+
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
-    '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="DEMO-0000" aria-describedby="codeError">'+
+    '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
     '<div id="codeError" role="alert"></div>'+button('login','Entra nel Mondiale','primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
@@ -340,7 +340,7 @@ app.addEventListener('click',async e=>{
     case 'sample':
       $('demoCode').value=target.querySelector('b').textContent;
       $('codeError').textContent='';
-      $('demoCode').focus();
+      app.querySelector('[data-do=login]').focus();
       return;
     case 'login':{
       const key=$('demoCode').value.trim().toUpperCase();
