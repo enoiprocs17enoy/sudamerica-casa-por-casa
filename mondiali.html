@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mondiali · MundoCity</title>
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="owner-access.css?v=9.36.1-showcase1">
+<link rel="stylesheet" href="mondiali.css?v=2">
+<script defer src="mondiali.js?v=2"></script>
 <style>
 body{margin:0;background:#f4f6ef;color:#143e38;font:1.04rem/1.55 system-ui,sans-serif}
-main{max-width:42rem;margin:auto;padding:2rem 5vw 4rem}
+main{max-width:54rem;margin:auto;padding:2rem 5vw 4rem}
 a{color:inherit}h1{font-size:clamp(2rem,7vw,3rem);margin:.6em 0 0}
 h2{font-size:1.35rem;margin:1.4em 0 .4em}p{margin:.5em 0 1em}
 section{padding:1.2rem;background:#10483e;color:white;border-radius:1rem}
@@ -16,9 +20,24 @@ output{color:#ffdc84;font-weight:bold}small{display:block;margin-top:.7rem}
 </style>
 </head>
 <body><main>
-<a href="./">← Torna a MundoCity</a>
-<h1>Mondiali</h1>
-<p>Ogni edizione ha un tema e dura 30 giorni. Dopo la finale ci sono 30 giorni di pausa. Qui puoi consultare le regole e simulare i premi. Le votazioni non sono attive su questa pagina.</p>
+<nav><a href="./">← MundoCity</a><a href="#guida" id="rules">Regole e premi</a></nav>
+<header>
+<div><span class="tag">MundoCity · Simulatore</span>
+<h1>Mondiali</h1><p>Un giro del mondo tra i sapori di 32 Paesi.</p></div>
+<svg viewBox="0 0 160 150" width="146" aria-hidden="true">
+<circle cx="80" cy="74" r="68" fill="#287368"/>
+<g fill="none" stroke="#81c6aa" stroke-width="1.5"><ellipse cx="80" cy="74" rx="39" ry="68"/><path d="M12 74h136M21 40q59 22 118 0M21 108q59-22 118 0"/></g>
+<path d="M52 42H29q2 38 38 38m41-38h23q-2 38-38 38" fill="none" stroke="#f8b745" stroke-width="8"/>
+<path fill="#ffda79" d="M44 30h72q-1 48-30 60v16l20 7v7H54v-7l20-7V90Q45 78 44 30"/>
+<path fill="#d68425" d="m80 41 5 11 12 1-9 9 2 12-10-6-10 6 2-12-9-9 12-1z"/>
+</svg>
+</header>
+<div id="earthControls" hidden></div>
+<div id="sim"></div>
+<noscript>Attiva JavaScript per simulare un Mondiale.</noscript>
+<p class="note">Solo simulazione. Voti, risultati e premi restano in questa scheda e si cancellano ricaricando la pagina.</p>
+<details id="guida"><summary>Regole e calcolatore dei premi</summary>
+<p>Ogni edizione dura 30 giorni, seguiti da 30 giorni di pausa. Qui puoi accelerare il tempo e provare tutti i turni.</p>
 <h2>Come si forma il tabellone</h2>
 <p>Ogni casa può proporre un concorrente e votare una volta in qualificazione. Le proposte vengono verificate. I totali della qualificazione restano riservati.</p>
 <p>Il concorrente più votato di ciascuno dei 32 Paesi con più voti diventa testa di serie. Con meno Paesi rappresentati c’è una testa di serie per ciascuno. I posti rimasti vanno agli altri concorrenti più votati. Se ancora mancano nomi per arrivare a 64, il gestore li sceglie dal catalogo verificato senza aggiungere voti.</p>
@@ -52,4 +71,4 @@ function calculate(){
 turn.onchange=result.onchange=calculate;
 calculate();
 </script>
-</main></body></html>
+</details></main></body></html>
