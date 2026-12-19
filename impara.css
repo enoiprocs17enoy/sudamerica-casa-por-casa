@@ -62,7 +62,10 @@
 #sim .learn .meadow-board :is(.plot,.lot,.clue,.quota){position:relative;touch-action:manipulation;opacity:1;font-size:clamp(18px,9cqw,32px)}
 .learn .plot small{font-size:clamp(9px,3.8cqw,13px)}
 .learn .meadow-board [disabled]{cursor:default}
-.learn .learn-dim{filter:saturate(.58) brightness(.77)}
+.learn .learn-dim{filter:saturate(.78) brightness(.92)}
+.learn .learn-past{filter:saturate(.72) brightness(.9)}
+.learn .learn-past .mark,.learn .learn-past .site-icon{opacity:.82}
+#sim .learn .meadow-board .clue.learn-number{background:#ffde72;outline-color:#6020a8;color:#360857}
 .cup-page.playing #sim .learn .meadow-board .learn-lit{outline:3px solid white;outline-offset:-4px}
 #sim .learn .meadow-board .learn-edge{outline:3px solid #ffce3c;outline-offset:-4px;color:#fff;border-color:#ffc41d}
 .cup-page.playing #sim .learn .meadow-board .plot.learn-cross{background:#fff0f2;color:#ab1347;outline:3px dashed #ab1347;outline-offset:-4px}
@@ -116,10 +119,8 @@
 }
 #sim .learn .meadow-board button.quota.learn-edge{outline:3px solid #ffce3c;outline-offset:-4px}
 .cup-page.playing #sim .learn .meadow-board button.learn-wrong{outline:3px dashed #aa1047;outline-offset:-4px}
-#sim .learn .meadow-board .plot.learn-fixed{color:#544c65;background:#e0dbea}
-#sim .learn .meadow-board .plot.learn-fixed .mark{font-size:.77em}
 #sim .learn .meadow-board .plot.learn-spot{outline:3px solid #6c22b1;outline-offset:-4px}
-.learn .plot.learn-spot small{display:none}
+.learn .plot.learn-spot small{left:auto;right:6%;top:5%}
 .learn .learn-spot b,.learn .learn-checked b{
  display:grid;place-items:center;border-radius:50%;background:#521497;color:white;font-size:clamp(11px,4cqw,17px);
  line-height:1;width:36%;aspect-ratio:1;position:absolute;top:3%;left:3%;box-shadow:0 0 0 1px white;z-index:1
