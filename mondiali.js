@@ -641,16 +641,21 @@ function origin(d){
 function dishLabel(d){
   return photo(d)+'<span class="dish-label"><strong>'+d.name+'</strong>'+origin(d)+'</span>';
 }
+const puzzles={
+  quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
+  prato:{title:'Miccia corta',theme:'worksites',icon:'site-icon',cover:'meadow-cover',login:'Gioca a Miccia corta'},
+  grattacieli:{title:'Grattacieli',theme:'towers',icon:'tower-icon',cover:'tower-cover',login:'Gioca a Grattacieli'}
+};
 function houseLogin(){
   const examples=mode==='preview'&&game.house?[game.house]:houses;
   const challenge=history.state?.challenge;
-  const intro=challenge&&['prato','quartieri'].includes(mode)?
+  const intro=challenge&&puzzles[mode]?
     '<div class="invite">Sfida tra amici · '+Prato.levels[challenge.level]+'</div>':'';
-  return intro+(['prato','quartieri'].includes(mode)?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
+  return intro+(puzzles[mode]?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login',mode==='quartieri'?'Entra nei quartieri':mode==='prato'?'Gioca a Miccia corta':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
+    '<div id="codeError" role="alert"></div>'+button('login',puzzles[mode]?.login||(mode==='solo'?'Entra nel torneo':'Entra nel Mondiale'),'primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
@@ -803,8 +808,9 @@ function podium(){
 const categories=[
   {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case e guadagna premi simulati.',
     games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'},
-      {action:'quartieri',title:'Quartieri di MundoCity',description:'Una casa per quartiere, riga e colonna. Riesci a sistemarle tutte senza farle toccare?'},
-      {action:'prato',title:'Miccia corta',description:'Scopri tutte le caselle sicure. Se trovi una bomba, perdi la partita.'}]},
+      {action:'quartieri',title:puzzles.quartieri.title,description:'Una casa per quartiere, riga e colonna. Riesci a sistemarle tutte senza farle toccare?'},
+      {action:'prato',title:puzzles.prato.title,description:'Scopri tutte le caselle sicure. Se trovi una bomba, perdi la partita.'},
+      {action:'grattacieli',title:puzzles.grattacieli.title,description:'Quante case vedi dal fondo della strada? Scegli i piani e costruisci la città senza ripetere le altezze.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
     games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
@@ -817,7 +823,7 @@ function gameMenu(){
   }
   return '<a class="categories-back" href="#minigiochi">← Tutte le categorie</a>'+
     '<h2>'+category.name+'</h2><p>Scegli a cosa giocare</p><div class="game-list game-list-'+category.id+'">'+
-    category.games.map(g=>button(g.action,'<span class="game-art">'+(g.images?g.images.map(i=>photo(catalog[i])).join(''):g.action==='quartieri'?'<span class="district-cover" aria-hidden="true"><span class="villa"></span></span>':'<span class="meadow-cover" aria-hidden="true"><span class="site-icon"></span></span>')+
+    category.games.map(g=>button(g.action,'<span class="game-art">'+(g.images?g.images.map(i=>photo(catalog[i])).join(''):'<span class="'+puzzles[g.action].cover+'" aria-hidden="true"><span class="'+puzzles[g.action].icon+'"></span></span>')+
       '</span><span class="game-info"><strong>'+g.title+'</strong><span>'+g.description+'</span>'+
       '<b>Gioca →</b></span>','game-tile')).join('')+'</div>'+
     (category.id==='competitivi'?button('dev','Sviluppatore · Mondiali','wide'):'');
@@ -833,12 +839,12 @@ function showMenu(){
 }
 function draw(){
   document.querySelector('.tree-dialog[open]')?.close();
-  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||mode==='prato'||mode==='quartieri');
-  if(mode==='prato'||mode==='quartieri'){
-    const city=mode==='quartieri';
-    app.innerHTML='<div class="cup-window meadow'+(city?' districts':' worksites')+'" ><div class="cup-head"><span class="bloom-icon">'+(city?'<span class="villa"></span>':'<span class="site-icon"></span>')+'</span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+(city?'Quartieri di MundoCity':'Miccia corta')+'</strong></div>'+
+  const puzzle=puzzles[mode];
+  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||!!puzzle);
+  if(puzzle){
+    app.innerHTML='<div class="cup-window meadow '+puzzle.theme+'"><div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+puzzle.icon+'"></span></span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+puzzle.title+'</strong></div>'+
       button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
-    if(signedIn)Prato.mount(app.querySelector('.cup-body'),game.house,houses,city,history.state?.challenge);
+    if(signedIn)Prato.mount(app.querySelector('.cup-body'),game.house,houses,mode,history.state?.challenge);
     return;
   }
   if(mode==='solo')return soloScreen();
@@ -969,7 +975,7 @@ app.addEventListener('click',async e=>{
     case 'back':
       if(history.state?.gameEntry){history.back();return;}
       showMenu();return;
-    case 'quartieri':case 'prato':case 'solo':case 'guest':
+    case 'grattacieli':case 'quartieri':case 'prato':case 'solo':case 'guest':
       history.pushState({gameEntry:action},'',location.href);
       mode=action;game=create();signedIn=false;break;
     case 'preview':mode='preview';signedIn=false;break;
@@ -1040,11 +1046,18 @@ app.addEventListener('click',async e=>{
   if(!document.body.classList.contains('playing'))app.scrollIntoView({block:'start'});
 });
 $('rules').onclick=e=>{e.preventDefault();$('guida').open=true;$('guida').scrollIntoView();};
+function directEntry(){
+  if(location.hash!=='#grattacieli')return false;
+  history.replaceState(null,'','#competitivi');
+  history.pushState({gameEntry:'grattacieli'},'','#grattacieli');
+  signedIn=false;mode='grattacieli';game=create();draw();
+  return true;
+}
 function openChallenge(){
-  const challengeLink=/^#sfida-1-(miccia|quartieri)-([0-4])-([0-9a-f]{8})$/.exec(location.hash);
+  const challengeLink=/^#sfida-1-(miccia|quartieri|grattacieli)-([0-4])-([0-9a-f]{8})$/.exec(location.hash);
   if(!challengeLink)return false;
   const [,type,difficulty,code]=challengeLink;
-  const gameEntry=type==='miccia'?'prato':'quartieri';
+  const gameEntry=type==='miccia'?'prato':type;
   history.replaceState(null,'','#competitivi');
   history.pushState({gameEntry,challenge:{level:Number(difficulty),seed:parseInt(code,16)}},'',challengeLink[0]);
   signedIn=false;mode=gameEntry;game=create();draw();
@@ -1054,20 +1067,20 @@ function openChallenge(){
 // game, even during a challenge or a move explanation.
 let lesson;
 function startLesson(){
-  if(lesson||!['prato','quartieri'].includes(mode))return;
-  const slug=mode==='quartieri'?'quartieri':'miccia';
+  if(lesson||!puzzles[mode])return;
+  const slug=mode==='prato'?'miccia':mode;
   history.pushState({...history.state,lesson:true},'','#tutorial-'+slug);
   showLesson();
 }
 function showLesson(){
   const menu=app.querySelector('.game-options[open]');
   if(menu){menu.open=false;menu.querySelector('summary').focus({preventScroll:true});}
-  lesson=Impara.open(app,mode==='quartieri',signedIn,()=>history.back());
+  lesson=Impara.open(app,mode,signedIn,()=>history.back());
 }
 function openLessonLink(){
-  const link=/^#tutorial-(miccia|quartieri)$/.exec(location.hash);
+  const link=/^#tutorial-(miccia|quartieri|grattacieli)$/.exec(location.hash);
   if(!link)return false;
-  mode=link[1]==='quartieri'?'quartieri':'prato';
+  mode=link[1]==='miccia'?'prato':link[1];
   history.replaceState(null,'','#competitivi');
   history.pushState({gameEntry:mode},'','#competitivi');
   signedIn=false;game=create();draw();startLesson();
@@ -1081,14 +1094,14 @@ window.addEventListener('popstate',()=>{
   if(history.state?.lesson&&history.state.gameEntry===mode){showLesson();return;}
   if(openLessonLink())return;
   if(location.hash==='#guida')return;
-  if(history.state?.gameEntry&&['guest','solo','prato','quartieri'].includes(history.state.gameEntry)){
+  if(history.state?.gameEntry&&['guest','solo',...Object.keys(puzzles)].includes(history.state.gameEntry)){
     signedIn=false;mode=history.state.gameEntry;game=create();draw();
-  }else if(!openChallenge())showMenu();
+  }else if(!directEntry()&&!openChallenge())showMenu();
 });
 const developerLink=location.hash==='#sviluppatore';
 if(developerLink)history.replaceState(null,'','#competitivi');
 if(history.state?.gameEntry)history.replaceState(null,'',location.href);
-if(!openLessonLink()&&!openChallenge())draw();
+if(!openLessonLink()&&!directEntry()&&!openChallenge())draw();
 if(developerLink){
   app.querySelector('[data-do=dev]').click();
 }

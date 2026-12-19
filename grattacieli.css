@@ -1,0 +1,215 @@
+.tower-icon{display:inline-block;width:100%;aspect-ratio:1;background:url(grattacieli.svg) center/contain no-repeat}
+.tower-cover,.towers .cup-body:has(#demoCode)::before{
+ width:100%;aspect-ratio:1.55;border-radius:22px;border:3px solid white;box-shadow:0 4px #ffb426;
+ background:url(grattacieli.svg) center/auto 91% no-repeat,url(arcade-city.svg) center bottom/auto 88% repeat-x,
+ linear-gradient(#ea94ca,#ffe5a0)
+}
+.cup-page.playing #sim .cup-window.towers{
+ --mist:#fffbf6fa;background:url(arcade-city.svg) center bottom / max(100%,490px) auto no-repeat,
+ radial-gradient(circle at 73% 30px,#fff8c4 0 15px,#ffedd091 16px,transparent 42px),
+ linear-gradient(#dd9ae0,#ffb99f 34%,#ffe8ad 76%,#e0b0ed);
+}
+#sim .towers .cup-head,#sim .towers .cup-head small{color:#351061;background:none;box-shadow:none}
+.cup-page.playing #sim .towers .cup-head .exit{background:var(--mist);color:#44126a;border:0;box-shadow:0 2px 6px #30115b33}
+.towers .cup-body{background:var(--mist);border-radius:24px 24px 0 0}
+.towers .cup-body:has(.sky-map):not(:has(.game-options[open])){
+ container-type:size;background:transparent;box-shadow:none;border:0;padding:4px 12px 6px;overflow-anchor:none
+}
+.towers .game-options .tower-icon{width:26px}
+#sim .towers .game-options[open]>summary>span{color:white;background:#481382}
+.towers summary{-webkit-tap-highlight-color:transparent}
+.towers .game-options:not([open])>summary>strong,.towers .cup-body>.note{
+ background:var(--mist);border-radius:16px;padding:4px 11px;color:#35116d
+}
+.towers .cup-body>.note{width:fit-content;margin:10px auto 0;font-weight:750}
+.towers .arc-progress{background:#fffa}
+.towers .arc-progress i{background:linear-gradient(90deg,#6b2eb2,#9b46da)}
+.towers .sky-map{
+ display:grid;padding:5px;gap:3px;container-type:inline-size;aspect-ratio:1;margin:10px auto 0;
+ background:#381065;border-radius:23px;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+ width:min(100%,max(242px,100cqh - 407px),495px);box-shadow:0 4px #230744,0 8px 17px #310e6250
+}
+#sim .towers .sky-map{
+ grid-template-columns:.73fr repeat(var(--n),minmax(0,1fr)) .73fr;
+ grid-template-rows:.73fr repeat(var(--n),minmax(0,1fr)) .73fr
+}
+#sim .towers .sky-map button,#sim .towers .sky-keys button{
+ position:relative;display:flex;align-items:center;justify-content:center;min-height:0;min-width:0;
+ margin:0;padding:0;border:0;touch-action:manipulation;font-weight:950;line-height:1;opacity:1
+}
+#sim .towers .sky-map button{border-radius:clamp(6px,2.4cqw,14px)}
+#sim .sky-map button.sky-edge{
+ background:#6323ac;color:white;gap:1px;font-size:clamp(14px,calc(26cqw / var(--n)),24px);box-shadow:inset 0 2px #ffffff20
+}
+#sim .sky-map button.sky-edge.built:not(.watching){background:#136861}
+#sim .sky-map button.sky-edge.watching{background:#ffce3f;color:#351061;box-shadow:inset 0 0 0 2px #fff3a7}
+.sky-edge b{font-weight:950}
+.sky-edge i{position:absolute;width:0;height:0;border:clamp(3px,.97cqw,6px) solid transparent;
+ border-left:clamp(4px,1.3cqw,7px) solid currentColor;border-right:none;transform:rotate(var(--turn))}
+.sky-edge.side-h i{right:5%}
+.sky-edge.side-h.reverse i{left:5%;right:auto}
+.sky-edge.side-v i{bottom:5%}
+.sky-edge.side-v.reverse i{top:5%;bottom:auto}
+.sky-edge.side-h b{transform:translateX(-10%)}
+.sky-edge.side-h.reverse b{transform:translateX(10%)}
+.sky-edge.side-v b{transform:translateY(-8%)}
+.sky-edge.side-v.reverse b{transform:translateY(8%)}
+.sky-edge b:empty+i{opacity:.55;position:static;scale:1.5}
+.sky-tree{display:grid;place-items:center}
+.sky-tree::before{content:"";width:64%;height:64%;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 19v11' stroke='%23fbab60' stroke-width='4'/%3E%3Cpath d='M5 18C3 10 11 2 16 2s13 9 11 17c-2 8-20 8-22-1' fill='%2343c9a1'/%3E%3Cpath d='M9 15q1-6 7-9' stroke='%23b5fca9' stroke-linecap='round' stroke-width='4'/%3E%3C/svg%3E")}
+#sim .sky-map .sky-lot{
+ background:linear-gradient(155deg,#f7f0ff,#decdfa);color:#341063;
+ box-shadow:inset 0 -3px #ab93d9;font-size:clamp(15px,calc(29cqw / var(--n)),32px)
+}
+#sim .sky-map .sky-lot.in-view{background:#fff1b7;box-shadow:inset 0 -3px #e0ad5c}
+#sim .sky-map .sky-lot.chosen{background:#ffcc41;box-shadow:inset 0 0 0 3px #fff8cc,inset 0 -5px #fa9624}
+.sky-lot>span{display:grid;place-items:center;width:68%;height:68%;border:1.6px dashed #8564b653;border-radius:19%}
+.sky-lot.chosen>span{color:#3f146a;border-color:#602080bb;font-size:1.15em}
+.sky-lot .sky-home{width:53%;height:88%;position:absolute;left:4%;bottom:8%;pointer-events:none}
+.sky-lot b{position:absolute;right:9%;top:50%;transform:translateY(-50%);font-weight:950}
+#sim .sky-map .sky-lot:is(.invalid,.conflict){background:#ffdad5;box-shadow:inset 0 0 0 3px #c11646;color:#a50a35}
+#sim .sky-map .sky-lot.invalid{outline:2px dashed #b00b39;outline-offset:-5px}
+#sim .towers :is(.sky-map,.sky-keys) button:focus-visible{outline:3px solid #1291be;outline-offset:-3px}
+.sky-view{
+ display:grid;grid-template-rows:auto minmax(0,1fr);height:105px;border:2px solid #4b1c7d;border-radius:18px;
+ background:linear-gradient(165deg,#b9ebff,#fff2ce);overflow:hidden;margin:13px auto 0;width:min(100%,495px);
+ box-shadow:0 3px #461576
+}
+.sky-caption{display:flex;align-items:center;justify-content:space-between;font-size:14px;line-height:1.22;
+ color:#fff9eb;background:#491783;gap:3px;padding:5px 10px;font-weight:750}
+.sky-caption strong{display:flex;align-items:center;gap:6px;color:#ffe78e;white-space:nowrap}
+.sky-caption svg{width:20px;color:#68299c}
+.sky-profile{
+ display:flex;align-items:stretch;justify-content:space-around;min-height:0;padding:2px 4px 3px;
+ background:linear-gradient(transparent calc(100% - 6px),#669f94 0)
+}
+.sky-profile span{display:flex;align-items:end;justify-content:center;gap:2px;flex:1;min-width:0}
+.sky-profile .sky-home{height:100%;max-width:62%}
+.sky-profile span b{line-height:1;margin-bottom:5px;font-size:15px;color:#471377}
+.sky-profile span.behind .sky-home{filter:grayscale(.85);opacity:.48}
+.sky-profile span.behind b{text-decoration:line-through;color:#695775}
+.sky-profile span.empty::before{content:"";width:58%;height:17%;margin-bottom:5px;border:2px dashed #8b70ac;border-radius:4px}
+.sky-profile span.here{background:#ffd03288;border-radius:9px}
+.sky-note{
+ margin:10px auto 7px;min-height:3em;font-size:15px;line-height:1.2;font-weight:800;
+ display:grid;place-items:center;text-align:center;color:#371560;background:var(--mist);
+ padding:4px 8px;text-wrap:balance;border-radius:14px
+}
+.sky-note.sky-error{background:#fff1ea;color:#a20d37;box-shadow:inset 0 0 0 2px #cf2351}
+.sky-note.sky-help{background:#fff5be}
+.sky-keys,.tower-tools{display:flex;width:100%;gap:7px;justify-content:center}
+#sim .towers .sky-keys button{
+ flex:1;height:58px;background:linear-gradient(#fff9ee,#ffe7a4);border:2px solid #481079;border-radius:15px;
+ color:#3e1365;box-shadow:0 3px #481079;gap:4%;font-size:clamp(20px,6.4vw,27px)
+}
+.sky-keys b{font-weight:950}
+#sim .cup-body .sky-keys button:disabled{background:#f8eefe;color:#654080;box-shadow:0 2px #66388b}
+#sim .cup-body .sky-keys button:disabled .sky-home{filter:saturate(.6)}
+.sky-profile .empty b{display:none}
+@container(max-width:315px){
+ .sky-edge b:not(:empty)+i{border-width:2px 0 2px 3px}
+ .sky-edge.side-v b:not(:empty)+i{bottom:3%}
+ .sky-edge.side-v.reverse b:not(:empty)+i{top:3%;bottom:auto}
+}
+.sky-keys .sky-home{height:86%;width:45%;max-width:30px}
+#sim .towers .tower-tools button{
+ width:auto;flex:1;min-height:44px;margin:12px 0 0;padding:5px 2px;font-size:clamp(13px,3.8vw,16px);
+ border:1px solid #592084;border-radius:14px;box-shadow:0 2px #481079
+}
+#sim .towers .tower-tools .learn-link{gap:4px}
+#sim .towers .tower-tools .learn-link span{width:19px;height:19px;font-size:10px}
+@media(min-width:660px) and (min-height:541px){
+ .cup-page.playing #sim .cup-window.towers{background-size:760px auto,auto,auto;background-repeat:repeat-x,no-repeat,no-repeat}
+ .towers .sky-note,.towers .tower-tools,.towers .sky-keys{max-width:495px;margin-inline:auto}
+}
+@container(max-height:740px){
+ .towers .sky-map{width:min(100%,max(230px,100cqh - 336px),450px)}
+ .towers .sky-view{height:88px;margin-top:11px}
+ .towers .sky-note{font-size:14px;margin:9px auto 6px}
+ #sim .towers .sky-keys button{height:50px}
+ .towers .cup-body>.note{display:none}
+}
+@container(max-height:645px){
+ .towers .sky-map{width:min(100%,max(210px,100cqh - 296px));margin-top:7px;gap:2px;padding:4px}
+ .towers .sky-view{height:72px;margin-top:9px}
+ .towers .sky-caption{padding-block:3px;font-size:13px}
+ .towers .sky-note{font-size:13px;margin:8px auto 4px}
+ #sim .towers .sky-keys button{height:45px}
+ #sim .towers .tower-tools button{margin-top:9px;min-height:40px}
+}
+@container(max-height:545px){
+ .towers .sky-map{width:min(100%,max(204px,100cqh - 266px))}
+ .towers .game-options>summary{min-height:38px}
+ .towers .cup-body details.game-options{margin-bottom:4px}
+ .towers .sky-view{height:61px}
+ .towers .sky-note{min-height:3em;font-size:12px;padding-block:2px}
+ #sim .towers .tower-tools button{min-height:36px}
+}
+@media(max-width:359px){
+ .towers .sky-keys,.tower-tools{gap:4px}
+ .towers .sky-caption{font-size:12px;padding-inline:6px}
+ #sim .towers .tower-tools button{font-size:12px}
+ .towers .cup-body:has(.sky-map):not(:has(.game-options[open])){padding-inline:7px}
+}
+@media(max-height:540px) and (orientation:landscape) and (min-width:540px){
+ #sim .towers .cup-body>.sky-map{position:sticky;top:0;width:100%;margin:0}
+ .towers .cup-body:has(.sky-map):not(:has(.game-options[open])){padding-block:4px;column-gap:12px}
+ .towers .sky-view{margin-top:5px;height:clamp(58px,21dvh,95px)}
+ .towers .sky-note{margin-top:6px}
+ .towers .game-options>summary{font-size:13px}
+ .towers .tower-tools .learn-link span{display:none!important}
+ .towers .tower-tools button{line-height:1.05}
+ .towers .tower-tools{gap:4px}
+ .towers .game-options>summary>b{padding:3px}
+ #sim .towers .tower-tools button{min-height:36px;font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sky-lot.rising .sky-home{animation:sky-rise .32s ease-out;transform-origin:center bottom}
+ @keyframes sky-rise{0%{transform:translateY(8%) scale(.6)}65%{transform:scale(1.09)}}
+ #sim .towers .sky-keys button:active{transform:translateY(2px);box-shadow:none}
+}
+/* In lessons the same street, map and keys share the square practice area. */
+#sim .learn .towers .sky-demo{
+ display:grid;padding:0;gap:2%;grid-template-columns:74% 24%;grid-template-rows:74% 24%;
+ background:transparent;box-shadow:none
+}
+#sim .learn .sky-map{margin:0;width:100%;height:100%;gap:2px;padding:3px;border-radius:13px}
+#sim .learn .sky-map .sky-lot{font-size:clamp(15px,9cqw,25px)}
+#sim .learn .sky-map .sky-edge{font-size:clamp(14px,8cqw,24px)}
+#sim .learn .sky-map .sky-edge.look-here{outline:3px dashed #ffd339;outline-offset:-3px}
+#sim .learn .sky-keys{flex-direction:column;gap:5%}
+#sim .learn .sky-keys button{width:100%;height:auto;min-height:0;font-size:clamp(16px,8cqw,23px)}
+#sim .learn .sky-view{grid-column:1/-1;width:100%;margin:0;height:100%;border-radius:11px;box-shadow:none}
+#sim .learn .sky-caption{font-size:clamp(11px,5cqw,14px);padding:2px 6px}
+#sim .learn .sky-caption svg{width:14px}
+#sim .learn .sky-profile b{font-size:12px}
+#sim .learn .sky-profile span.empty::before{width:38%}
+#sim .learn .sky-demo .learn-finger{width:clamp(24px,74%,47px);height:auto;left:34%}
+#sim .learn .sky-keys .learn-finger{left:10%}
+#sim .learn .sky-demo .learn-wrong{outline:3px dashed #bf1547;outline-offset:-3px}
+/* Keep the finished city and the three end-of-game actions together. */
+.towers .cup-body>.meadow-win{margin:9px auto 0;padding:6px;max-width:495px}
+.towers .meadow-win strong{font-size:19px}
+.towers .meadow-win span{font-size:15px}
+.towers .meadow-win small{font-size:13px}
+.towers .finish-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:495px;margin:10px auto 0;gap:6px}
+#sim .towers .finish-actions button{
+ grid-column:auto;min-height:44px;line-height:1.12;padding:5px 2px;margin:0;font-size:14px
+}
+#sim .towers .finish-actions .challenge-share::after{display:none}
+.towers .finish-actions .share-feedback{grid-row:2;grid-column:1/-1}
+@container(max-height:740px){
+ .towers .cup-body>.meadow-win{padding:3px 4px;gap:1px;margin-top:6px}
+ .towers .meadow-win strong{font-size:17px}
+ .towers .meadow-win span,.towers .meadow-win small{font-size:13px}
+}
+@container(max-height:645px){
+ .towers .finish-actions{margin-top:7px}
+ #sim .towers .finish-actions button{font-size:13px;min-height:40px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .towers .cup-body>.finish-actions,.towers .cup-body>.meadow-win{width:100%}
+ .towers .finish-actions{gap:4px}
+ #sim .towers .finish-actions button{font-size:12px}
+ .towers .cup-body>.meadow-win{line-height:1.1}
+}
