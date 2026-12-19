@@ -12,9 +12,9 @@ window.Cantieri=(()=>{
       if(state.done||logic.fixed.has(slot)||opened(slot))return '';
       if(mark){
         cells[slot]=cells[slot]===1?0:1;
-        return cells[slot]?'Casella segnata. Toccala di nuovo con Segna per rimuovere il segno.':'Segno rimosso.';
+        return cells[slot]?'Casella segnata. Un altro tocco rimuove il segno.':'Segno rimosso.';
       }
-      if(cells[slot]===1)return 'Casella segnata. Usa Segna per togliere il segno prima di aprirla.';
+      if(cells[slot]===1)return 'Casella protetta. Togli il segno con un tocco prima di aprirla.';
       if(sites.has(slot)){
         state.hit=slot;
         state.done=true;
@@ -52,7 +52,7 @@ window.Cantieri=(()=>{
         if(!targets.length)continue;
         const wrong=targets.find(i=>cells[i]===1);
         if(wrong!==undefined)return {...proof,targets:[wrong],value:1,why:proof.why+' Togli il segno in '+logic.label(wrong)+'. La casella è sicura.'};
-        return {...proof,targets,why:proof.why+(proof.value===1?' Segna le bombe nelle caselle tratteggiate.':' Scopri le caselle tratteggiate.')};
+        return {...proof,targets,why:proof.why+(proof.value===1?' Tocca una volta ogni casella tratteggiata per segnarla.':' Tocca due volte ogni casella tratteggiata per scoprirla.')};
       }
     }
     function loss(){

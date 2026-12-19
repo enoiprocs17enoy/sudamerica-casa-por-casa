@@ -19,7 +19,7 @@ window.Prato=(()=>{
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
     const controls='Tocca per mettere o togliere una ×. Trascina per segnare più caselle. Doppio tocco per una casa.';
     const key=keyFor(house);
-    let date=day(),level=0,board,state,tool=1,screen='home',message='',logic,step,field;
+    let date=day(),level=0,board,state,lastTap,screen='play',message='',logic,step,field;
     const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
     const book=h=>read(keyFor(h))||{};
     const gamesKey=key+'-partite';
@@ -73,7 +73,7 @@ window.Prato=(()=>{
           persist();
         }
       }
-      screen='play';tool=state.tool||(city?1:2);step=null;
+      screen='play';lastTap=null;step=null;
       if(!state.done)persist();
       root.scrollTop=0;render();
     }
@@ -94,11 +94,10 @@ window.Prato=(()=>{
         entries[id]={done:true,points:state.points,xp:state.xp};
         save(key,entries);
       }
-      state.tool=tool;
       save(gamesKey,[state,...list.filter(s=>s.id!==state.id)]);
     }
     function savedGames(list){
-      const active=list.filter(s=>!s.done);
+      const active=list.filter(s=>!s.done&&s.id!==state.id);
       const resume=s=>{
         const placed=s.cells.filter(v=>v===1).length,excluded=s.cells.filter(v=>v===2).length;
         const unit=city?(placed===1?'casa':'case'):(placed===1?'segno':'segni');
@@ -108,12 +107,14 @@ window.Prato=(()=>{
       return '<h3>Partita in corso</h3>'+resume(active[0])+(active.length>1?
         '<details><summary>Altre partite in corso ('+(active.length-1)+')</summary>'+active.slice(1).map(resume).join('')+'</details>':'');
     }
-    function home(){
+    function menu(counter){
+      return '<details class="game-options"><summary><span>☰ Menu</span><strong>'+levels[level]+' ▾</strong>'+counter+'</summary><div class="game-choices"></div></details>';
+    }
+    function choices(){
       const totals=scores(house,false),entries=book(house),list=games();
-      return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'Quartieri di MundoCity':'Miccia corta')+'</h2>'+
-        '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
-        savedGames(list)+'<h2>Nuova partita</h2>'+
-        (city?'<p><b>'+guide+'</b></p><p>'+controls+' Puoi riprovare quante volte vuoi.</p>':'<p><b>Scopri tutte le caselle sicure. Se trovi una bomba, perdi.</b></p><p>'+advancedGuide+'</p>')+'<p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
+      return '<div class="game-score">Casa '+house.number+' · '+totals.xp+' EXP · '+totals.points+' punti</div>'+
+        btn('today','🏆 Classifiche','wide')+
+        '<h3>Nuova partita</h3><p class="note">Scegli la difficoltà. La partita in corso resta salvata.</p>'+
         [0,1,2,3,4].map(i=>{
           const label=levels[i],size=5+i;
           const r=entries[date+'/'+i];
@@ -121,13 +122,13 @@ window.Prato=(()=>{
           const prize=r?.done?'Premio di oggi ottenuto':(i+1)*10+' EXP · fino a '+(i+1)*100+' punti';
           return btn('level'+i,'<span>'+label+' · '+size+' × '+size+'<small>'+prize+'</small></span><b>Nuova partita</b>','difficulty')+
             (last?btn('resume'+last.id,(last.hit!==undefined?'Rivedi sconfitta · ':'Rivedi ultima partita · ')+label,'review-game'):'');
-        }).join('')+btn('today','🏆 Classifiche','primary')+
+        }).join('')+savedGames(list)+
         '<details><summary>Come si gioca e come si vince</summary>'+rules()+'</details>'+
         '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Partite e classifiche restano in questo browser.</p>';
     }
     function rules(){
-      if(!city)return '<p>'+advancedGuide+'</p><p>Con “Scopri” apri una casella. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
-        '<p>Con “Segna” puoi mettere o togliere un segno. Le bombe con bordo dorato sono indizi fissi. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
+      if(!city)return '<p>'+advancedGuide+'</p><p>Tocca una volta per mettere o togliere il segno. Tocca due volte una casella libera per aprirla. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
+        '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con bordo dorato sono indizi fissi. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
       return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
         '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
@@ -147,7 +148,7 @@ window.Prato=(()=>{
           if(!i||r.points!==list[i-1].points||r.xp!==list[i-1].xp)place=i+1;
           return '<div class="meadow-result '+(r.h===house?'mine':'')+'"><b>'+place+'°</b><span>Casa '+r.h.number+' · '+r.h.city+(r.h===house?' (tu)':'')+'<small>'+r.wins+(r.wins===1?' schema completato':' schemi completati')+' · '+r.xp+' EXP</small></span><strong>'+r.points+' pt</strong></div>';
         }).join('')||'<p>Ancora nessun risultato. Completa uno schema per entrare in classifica.</p>')+
-        '<p class="note">Conta il totale dei punti. A parità prevalgono le EXP.</p>'+btn('home','← Torna ai livelli','wide');
+        '<p class="note">Conta il totale dei punti. A parità prevalgono le EXP.</p>'+btn('play','← Torna alla partita','wide');
     }
     const icon='<span class="site-icon" aria-hidden="true"></span>';
     function siteCells(){
@@ -174,15 +175,14 @@ window.Prato=(()=>{
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
       const status=lost?field.loss():state.done?'<div class="meadow-win" role="status">Hai vinto! Hai scoperto tutte le caselle sicure.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
-        '<div class="meadow-guide">Scopri le caselle sicure. <b>Se trovi una bomba, perdi.</b></div>'+
-        '<div class="meadow-tools">'+btn('exclude','Scopri',tool===2?'gold':'')+btn('flower',icon+' Segna',tool===1?'gold':'')+'</div>';
-      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b></div>'+
+        '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Segna o togli</span><span><b>2 tocchi</b> Scopri</span></div>';
+      return menu('<b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
-        '<div class="meadow-msg" role="status">'+(message||(tool===1?'Tocca una casella per mettere o togliere il segno.':advancedGuide))+'</div>'+
+        '<div class="meadow-msg" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
         btn('explain','Spiega una mossa','wide')+
         '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+'</p>'+
-        '<details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
+        '<details><summary>Come si gioca</summary>'+rules()+'</details>');
     }
     function play(){
       if(!city)return sitePlay();
@@ -191,12 +191,12 @@ window.Prato=(()=>{
       const status=lost?'<div class="meadow-win" role="alert">Partita conclusa con le regole precedenti. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
         state.done?'<div class="meadow-win" role="status">Città completata!<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
         '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'<br><b>'+controls+'</b></div>';
-      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b>🏠 '+placed+'/'+board.flowers.length+'</b></div>'+
+      return menu('<b>🏠 '+placed+'/'+board.flowers.length+'</b>')+
         status+'<div class="meadow-board'+(board.n>=8?' advanced':'')+'" style="--n:'+board.n+'">'+Quartieri.cells(board,state)+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
         '<div class="meadow-msg" role="status">'+message+'</div>'+
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
-        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Tentativi illimitati.</p><details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
+        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Tentativi illimitati.</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
     }
     function mark(path,value,tap=false){
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
@@ -245,8 +245,17 @@ window.Prato=(()=>{
     }
     const points=()=>Math.max(10,100*(level+1)-10*state.errors-20*state.hints);
     function render(focus){
-      root.innerHTML=(screen==='home'?home():screen==='play'?play():ranking())+
+      root.innerHTML=(screen==='play'?play():ranking())+
         (temporary?'<p>Memoria del browser non disponibile. Risultati temporanei.</p>':'');
+      const options=root.querySelector('.game-options');
+      if(options)options.ontoggle=()=>{
+        lastTap=null;
+        if(options.open){
+          date=day();
+          options.querySelector('.game-choices').innerHTML=choices();
+          root.scrollTop=0;
+        }
+      };
       if(screen==='play'&&!state.done){
         root.querySelectorAll('[data-cell]').forEach(el=>{
           const i=Number(el.dataset.cell);
@@ -268,9 +277,31 @@ window.Prato=(()=>{
             }
           };
         }
+        if(!city)root.querySelector('.meadow-board').onkeydown=e=>{
+          if(e.key==='Enter'&&e.target.matches('[data-cell]')){
+            e.preventDefault();
+            if(!e.repeat)mineMove(Number(e.target.dataset.cell),true);
+          }
+        };
         if(city&&!state.undo?.length)root.querySelector('[data-meadow=undo]').disabled=true;
       }
       if(focus)root.querySelector(focus)?.focus({preventScroll:true});
+    }
+    function mineMove(slot,open,time){
+      date=day();step=null;
+      // The first tap toggles the mark immediately. Restore the original
+      // value before opening so an already marked cell stays protected.
+      if(time!==undefined&&lastTap?.slot===slot&&time-lastTap.time<=400){
+        state.cells[slot]=lastTap.before;
+        open=true;
+      }
+      lastTap=!open&&time!==undefined?{slot,time,before:state.cells[slot]}:null;
+      message=field.move(slot,!open);
+      if(!state.done&&field.won()){
+        state.done=true;state.points=points();state.xp=10*(level+1);
+      }
+      if(state.done){lastTap=null;root.scrollTop=0;}
+      persist();render('[data-cell="'+slot+'"]');
     }
     root.onclick=e=>{
       const b=e.target.closest('button');
@@ -278,8 +309,8 @@ window.Prato=(()=>{
       const action=b.dataset.meadow;
       date=day();
       message='';
-      if(b.dataset.cell===undefined&&!['flower','exclude','explain'].includes(action))step=null;
-      if(['home','today','total'].includes(action)){
+      if(action){lastTap=null;if(action!=='explain')step=null;}
+      if(['play','today','total'].includes(action)){
         screen=action;root.scrollTop=0;render();return;
       }
       if(action?.startsWith('level')){openGame(Number(action.at(-1)),false);return;}
@@ -287,19 +318,13 @@ window.Prato=(()=>{
       if(screen!=='play'||state.done)return;
       const slot=Number(b.dataset.cell);
       if(!city){
-        if(Number.isInteger(slot)){
-          step=null;message=field.move(slot,tool===1);
-        }else if(action==='flower'||action==='exclude'){
-          step=null;tool=action==='flower'?1:2;
-        }else if(action==='explain'){
+        if(Number.isInteger(slot))mineMove(slot,false,e.detail?e.timeStamp:undefined);
+        else if(action==='explain'){
           step=step?null:field.hint();
-          if(step){tool=step.value;message=step.why;}
+          message=step?step.why:'';
+          render('[data-meadow="explain"]');
         }
-        if(!state.done&&field.won()){
-          state.done=true;state.points=points();state.xp=10*(level+1);
-        }
-        if(state.done){step=null;root.scrollTop=0;}
-        persist();render();return;
+        return;
       }
       if(Number.isInteger(slot)){
         if(e.detail===0)mark([slot],state.cells[slot]===2?0:2);
@@ -324,7 +349,9 @@ window.Prato=(()=>{
       persist();
       render(Number.isInteger(slot)?'[data-cell="'+slot+'"]':'[data-meadow="'+action+'"]');
     };
-    render();
+    const list=games(),current=list.find(s=>!s.done);
+    if(current)openGame(current.id,true);
+    else openGame(list[0]?.level??0,false);
   }
   return {mount};
 })();

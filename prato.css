@@ -84,3 +84,17 @@
 .worksites .site-reason details{margin:4px 0;max-height:30dvh;overflow:auto}
 .worksites .meadow-board+.primary{margin-top:16px!important}
 .worksites .meadow-tools button{touch-action:manipulation}
+.meadow .cup-body details.game-options{margin:0 0 10px}
+.game-options>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:46px;color:#43108a;gap:4px;font-size:clamp(14px,4vw,16px)}
+.game-options>summary::-webkit-details-marker{display:none}
+.game-options>summary>span{background:#5b19aa;color:white;border-radius:14px;padding:11px 14px;font-weight:850}
+.game-options[open]>summary>span{background:#ffcf44;color:#361054}
+.game-options[open]>summary{position:sticky;top:0;background:#fff9ed;z-index:2}
+.game-choices{padding:10px 0 18px;border-bottom:2px solid #dbc8f2}
+.game-choices h3{margin:14px 0 4px}
+.game-score{text-align:center;font-weight:800;color:#54149f}
+.worksites .tap-guide{display:flex;justify-content:center;text-align:center;gap:10px;margin:6px 0 12px;color:#392355}
+.tap-guide span{flex:1}
+.tap-guide span+span{border-left:2px solid #dac7ee}
+.tap-guide b{display:block;color:#661eba;font-size:1.13em}
+.worksites .lot{user-select:none;-webkit-touch-callout:none}
