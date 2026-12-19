@@ -223,20 +223,68 @@ window.Quartieri=(()=>{
     return {n,ids,zones,conflict,flowers:solve([])};
   }
   function cells(board,state){
-    const {n,ids,zones,conflict}=board;
-    const placed=ids.filter(i=>state.cells[i]===1);
-    const conflicts=board.advanced?[]:placed.filter(i=>placed.some(j=>j!==i&&conflict(i,j)));
-    const html=ids.map(i=>{
+    const {n,ids,zones}=board;
+    return ids.map(i=>{
       const zone=zones[i],label='ABCDEFGHIJ'[zone],v=state.cells[i];
       const edge=[i-n,i%n===n-1?-1:i+1,i+n,i%n===0?-1:i-1].map(j=>zones[j]===zone?'1px':'2.5px').join(' ');
-      const blocked=!board.advanced&&v!==1&&placed.some(j=>conflict(i,j));
-      const bad=conflicts.includes(i);
+      const missed=state.hit!==undefined&&v!==1&&board.flowers.includes(i);
       const desc='Riga '+(Math.floor(i/n)+1)+', colonna '+(i%n+1)+', quartiere '+label+
-        (v===1?', casa':v===2?', esclusa':blocked?', non disponibile':', libera')+(bad?', conflitto':'');
-      return '<button type="button" class="plot z'+zone+(bad?' clash':'')+'" style="border-width:'+edge+'" data-cell="'+i+'" aria-label="'+desc+'" '+(state.done?'disabled':'')+'>'+
-        '<small>'+label+'</small>'+(v===1?'<span class="villa"></span>':v===2?'×':blocked&&!state.done?'·':'')+'</button>';
+        (state.hit===i?', errore':missed?', casa da trovare':v===1?', casa':v===2?', esclusa':', libera');
+      return '<button type="button" class="plot z'+zone+(state.hit===i?' clash':missed?' missed':'')+'" style="border-width:'+edge+'" data-cell="'+i+'" aria-label="'+desc+'" '+(state.done||v===1?'disabled':'')+'>'+
+        '<small>'+label+'</small><span class="mark">'+(v===1||missed?'<span class="villa"></span>':v===2?'×':'')+'</span></button>';
     }).join('');
-    return {html,conflicts};
   }
-  return {puzzle,cells};
+  // Keep the board mounted throughout a stroke. One stroke is one undo.
+  function gestures(grid,state,n,commit,mark){
+    let stroke,last;
+    function paint(i){
+      if(state.cells[i]===1||stroke.path.has(i))return;
+      stroke.path.add(i);
+      grid.querySelector('[data-cell="'+i+'"] .mark').textContent=stroke.value?'×':'';
+    }
+    grid.onpointerdown=e=>{
+      const el=e.target.closest('[data-cell]');
+      if(!el||el.disabled||!e.isPrimary||e.button!==0)return;
+      const i=Number(el.dataset.cell);
+      grid.setPointerCapture(e.pointerId);
+      stroke={id:e.pointerId,i,prev:i,value:state.cells[i]===2?0:2,path:new Set()};
+    };
+    function extend(e){
+      if(!stroke||stroke.id!==e.pointerId)return;
+      const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-cell]');
+      if(!grid.contains(el))return;
+      const i=Number(el.dataset.cell);
+      const prev=stroke.prev;
+      if(i===prev)return;
+      const x=prev%n,y=Math.floor(prev/n);
+      const dx=i%n-x,dy=Math.floor(i/n)-y;
+      const steps=Math.max(Math.abs(dx),Math.abs(dy));
+      for(let k=0;k<=steps;k++){
+        paint(Math.round(y+dy*k/steps)*n+Math.round(x+dx*k/steps));
+      }
+      stroke.prev=i;
+    }
+    grid.onpointermove=extend;
+    grid.onpointercancel=e=>{
+      if(stroke?.id===e.pointerId){
+        for(const i of stroke.path)grid.querySelector('[data-cell="'+i+'"] .mark').textContent=state.cells[i]?'×':'';
+        stroke=last=null;
+      }
+    };
+    grid.onpointerup=e=>{
+      if(!stroke||stroke.id!==e.pointerId)return;
+      extend(e);
+      const {i,value,path}=stroke;
+      stroke=null;
+      if(path.size){last=null;mark([...path],value);return;}
+      if(!grid.contains(document.elementFromPoint(e.clientX,e.clientY))){last=null;return;}
+      if(last?.i===i&&e.timeStamp-last.time<400){
+        last=null;commit(i,true);return;
+      }
+      last={i,time:e.timeStamp};
+      grid.querySelector('[data-cell="'+i+'"] .mark').textContent=value?'×':'';
+      mark([i],value,true);
+    };
+  }
+  return {puzzle,cells,gestures};
 })();

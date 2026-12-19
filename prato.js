@@ -17,6 +17,7 @@ window.Prato=(()=>{
     const keyFor=h=>(city?'mc-quartieri-v1-':'mc-prato-v1-')+h.number;
     const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano i cantieri di ogni riga e colonna. Quelli chiari contano i cantieri vicini, anche in diagonale.';
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
+    const controls='Tocca per mettere o togliere una ×. Trascina per segnare più caselle. Doppio tocco per una casa.';
     const key=keyFor(house);
     let date=day(),level=0,board,state,tool=1,screen='home',message='',logic,step,field;
     const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
@@ -50,6 +51,12 @@ window.Prato=(()=>{
         if(!game){alert('Non ho trovato uno schema nuovo. Riprova.');return;}
         board=game.board;logic=game.logic;
         state={id:list.length+1,level,layout:game.layout,cells:board.ids.map(()=>0),errors:0,hints:0};
+      }
+      if(city&&!state.gestures){
+        state.undo=[];state.errors=0;state.gestures=true;
+      }
+      if(city&&!state.done&&board.flowers.every(i=>state.cells[i]===1)){
+        state.done=true;state.points=points();state.xp=10*(level+1);persist();
       }
       if(!state.done){
         state.replayOnly=!!book(house)[date+'/'+level]?.done;
@@ -106,25 +113,24 @@ window.Prato=(()=>{
       return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'Quartieri di MundoCity':'Cantieri di MundoCity')+'</h2>'+
         '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
         savedGames(list)+'<h2>Nuova partita</h2>'+
-        (city?'<h3>Sfide avanzate</h3>':'<p><b>Scopri tutti i lotti liberi. Se apri un cantiere, perdi.</b></p>')+'<p>'+advancedGuide+'</p><p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
-        (city?[3,4,0,1,2]:[0,1,2,3,4]).map(i=>{
-          const label=levels[i],size=5+i+(city&&i>=3?1:0);
+        (city?'<p><b>'+guide+'</b></p><p>'+controls+' Hai tre vite.</p>':'<p><b>Scopri tutti i lotti liberi. Se apri un cantiere, perdi.</b></p><p>'+advancedGuide+'</p>')+'<p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
+        [0,1,2,3,4].map(i=>{
+          const label=levels[i],size=5+i;
           const r=entries[date+'/'+i];
           const last=list.find(s=>s.done&&s.level===i);
           const prize=r?.done?'Premio di oggi ottenuto':(i+1)*10+' EXP · fino a '+(i+1)*100+' punti';
-          return (city&&i===0?'<h3>Classici</h3>':'')+btn('level'+i,'<span>'+label+' · '+size+' × '+size+'<small>'+prize+'</small></span><b>Nuova partita</b>','difficulty')+
+          return btn('level'+i,'<span>'+label+' · '+size+' × '+size+'<small>'+prize+'</small></span><b>Nuova partita</b>','difficulty')+
             (last?btn('resume'+last.id,(last.hit!==undefined?'Rivedi sconfitta · ':'Rivedi ultima partita · ')+label,'review-game'):'');
         }).join('')+btn('today','🏆 Classifiche','primary')+
-        '<details><summary>Come si gioca e come si vince</summary>'+rules()+
-        (city?'<p>Completa lo schema per ottenere il premio. Le mosse non dimostrate vengono bloccate senza penalità.</p>':'')+'</details>'+
+        '<details><summary>Come si gioca e come si vince</summary>'+rules()+'</details>'+
         '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Partite e classifiche restano in questo browser.</p>';
     }
     function rules(){
       if(!city)return '<p>'+advancedGuide+'</p><p>Scopri apre un lotto. Se contiene un cantiere perdi subito, anche alla prima mossa. Uno zero apre automaticamente i lotti liberi vicini.</p>'+
         '<p>Con Segna puoi mettere o togliere una barriera. Le barriere dorate sono indizi fissi. Vinci quando tutti i lotti liberi sono aperti. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
-      const intro=screen==='home'?'':board.advanced?advancedGuide:guide;
-      return '<p>'+intro+'</p><p>Segna con × le caselle che puoi escludere. Ogni segno aiuta a dimostrare la mossa successiva. Le posizioni dorate sono già certe e non si spostano.</p>'+
-        '<p>Se una mossa richiede passaggi intermedi, segnali prima sulla griglia. “Spiega una mossa” evidenzia una deduzione possibile senza giocare al tuo posto. R indica la riga, C la colonna.</p>';
+      return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
+        '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
+        '<p>Le × sono appunti liberi. Una casa nel posto sbagliato costa una vita e 10 punti. Al terzo errore perdi. Trova tutte le case per vincere.</p>';
     }
     function explain(proof){
       const what=proof.value===2?'Escludi con ×':city?'Posiziona una casa in':'Segna un cantiere in';
@@ -180,18 +186,63 @@ window.Prato=(()=>{
     }
     function play(){
       if(!city)return sitePlay();
-      const {n}=board;
-      const cells=Quartieri.cells(board,state).html;
       const placed=state.cells.filter(v=>v===1).length;
-      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b>'+'🏠'+' '+placed+' / '+board.flowers.length+'</b></div>'+
-        (state.done?'<div class="meadow-win" role="status">'+'Città completata!'+'<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
-        '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'</div><div class="meadow-tools">'+btn('flower','🏠 Casa',tool===1?'gold':'')+btn('exclude','× Escludi',tool===2?'gold':'')+'</div>')+
-        '<div class="meadow-board'+(board.advanced?' advanced':'')+'" style="--n:'+(board.rows?n+1:n)+'">'+cells+'</div>'+
+      const lost=state.hit!==undefined;
+      const status=lost?'<div class="meadow-win" role="alert">Hai perso le tre vite. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
+        state.done?'<div class="meadow-win" role="status">Città completata!<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
+        '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'<br><b>'+controls+'</b></div>';
+      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><span class="lives">♥ '+(3-state.errors)+'/3</span><b>🏠 '+placed+'/'+board.flowers.length+'</b></div>'+
+        status+'<div class="meadow-board'+(board.n>=8?' advanced':'')+'" style="--n:'+board.n+'">'+Quartieri.cells(board,state)+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
-        '<div class="meadow-msg" role="status">'+(message||'Segna le esclusioni con × per ricavare altre certezze.')+'</div>'+
-        '<div class="meadow-tools reasoning">'+(placed<board.flowers.length?btn('explain','Spiega una mossa'):'')+btn('undo','Annulla mossa')+'</div>'+
-        (placed===board.flowers.length?btn('check','Completa lo schema','primary'):'')+
-        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Nessuna penalità per le mosse bloccate.</p><details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
+        '<div class="meadow-msg" role="status">'+message+'</div>'+
+        '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
+        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Una casa errata costa una vita.</p><details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
+    }
+    function mark(path,value,tap=false){
+      const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
+      if(!changed.length)return;
+      state.undo.push({changed,value});
+      for(const i of changed)state.cells[i]=value;
+      step=null;message='';
+      persist();
+      if(!tap){render();return;}
+      // Preserve pointer handlers between the two taps.
+      const el=root.querySelector('[data-cell="'+path[0]+'"]');
+      el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (libera|esclusa)$/,value?', esclusa':', libera'));
+      root.querySelectorAll('.premise,.deduced').forEach(b=>b.classList.remove('premise','deduced'));
+      root.querySelector('.meadow-msg').textContent='';
+      root.querySelector('[data-meadow=explain]').textContent='Spiega una mossa';
+      root.querySelector('[data-meadow=undo]').disabled=false;
+    }
+    function place(i,double=false){
+      if(state.done||state.cells[i]===1)return;
+      date=day();step=null;message='';
+      if(double)state.undo.pop();
+      if(board.flowers.includes(i)){
+        state.cells[i]=1;
+        if(board.flowers.every(j=>state.cells[j]===1)){
+          state.done=true;state.points=points();state.xp=10*(level+1);
+        }
+      }else{
+        state.errors++;state.cells[i]=2;
+        const {n,zones}=board,row=j=>Math.floor(j/n);
+        const placed=board.ids.filter(j=>state.cells[j]===1);
+        const neighbor=placed.find(j=>Math.abs(row(i)-row(j))<=1&&Math.abs(i%n-j%n)<=1);
+        const quota=board.advanced?2:1;
+        const full=test=>placed.filter(test).length===quota;
+        const proof=logic.moves(state.cells.map((v,j)=>v===1||v===2&&j!==i&&!board.flowers.includes(j)?v:0)).get(i);
+        const reason=neighbor!==undefined?'Toccherebbe la casa in '+logic.label(neighbor)+'.':
+          full(j=>row(j)===row(i))?'La riga è già completa.':
+          full(j=>i%n===j%n)?'La colonna è già completa.':
+          full(j=>zones[i]===zones[j])?'Il quartiere è già completo.':
+          proof?.why||(state.errors>=3?'In questa riga la soluzione richiede '+board.flowers.filter(j=>row(j)===row(i)).map(logic.label).join(' e ')+'.':'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.');
+        message='Casa errata in '+logic.label(i)+'. '+reason;
+        if(state.errors>=3){state.done=true;state.hit=i;state.reason=message;}
+      }
+      for(const op of state.undo)op.changed=op.changed.filter(j=>j!==i);
+      state.undo=state.undo.filter(op=>op.changed.length);
+      if(state.done){delete state.undo;root.scrollTop=0;}
+      persist();render();
     }
     const points=()=>Math.max(10,100*(level+1)-10*state.errors-20*state.hints);
     function render(focus){
@@ -209,6 +260,15 @@ window.Prato=(()=>{
           else if(step?.context.includes(i))el.classList.add('premise');
         });
         if(step)root.querySelector('[data-meadow=explain]').textContent='Nascondi spiegazione';
+        if(city){
+          const grid=root.querySelector('.meadow-board');
+          Quartieri.gestures(grid,state,board.n,place,mark);
+          grid.onkeydown=e=>{
+            if(e.key==='Enter'&&e.target.matches('[data-cell]')){
+              e.preventDefault();if(!e.repeat)place(Number(e.target.dataset.cell));
+            }
+          };
+        }
         if(city&&!state.undo?.length)root.querySelector('[data-meadow=undo]').disabled=true;
       }
       if(focus)root.querySelector(focus)?.focus({preventScroll:true});
@@ -243,42 +303,25 @@ window.Prato=(()=>{
         persist();render();return;
       }
       if(Number.isInteger(slot)){
-        if(logic.fixed.has(slot))return;
-        const proof=step?.targets.includes(slot)?step:logic.moves(state.cells).get(slot);
-        if(step&&step.value!==tool)step=null;
-        if(state.cells[slot]){
-          message='Per correggere l’ultima mossa usa Annulla mossa.';
-        }else if(!proof||proof.value!==tool){
-          message='Mossa non dimostrata. Segna prima le esclusioni oppure chiedi una spiegazione.';
-        }else{
-          state.undo.push(slot);
-          state.cells[slot]=tool;
-          message=proof.why;
-          if(step?.targets.includes(slot)){
-            step.targets=step.targets.filter(i=>i!==slot);
-            if(!step.targets.length)step=null;
-            else message='Continua con le caselle tratteggiate.';
-          }else step=null;
-        }
-      }else if(action==='flower'||action==='exclude'){
-        tool=action==='flower'?1:2;
-        if(step&&step.value!==tool)step=null;
-        if(step)message=explain(step);
-      }else if(action==='explain'){
-        step=step?null:logic.moves(state.cells,true).values().next().value;
-        if(step){
-          tool=step.value;
-          message=explain(step);
+        if(e.detail===0)mark([slot],state.cells[slot]===2?0:2);
+        return;
+      }
+      if(action==='explain'){
+        if(step)step=null;
+        else{
+          const wrong=board.flowers.find(i=>state.cells[i]===2);
+          if(wrong!==undefined){
+            step={targets:[wrong],context:[]};
+            message='Togli la × in '+logic.label(wrong)+'. Questa esclusione impedisce di completare lo schema.';
+          }else{
+            step=logic.moves(state.cells,true).values().next().value;
+            if(step)message=explain(step);
+          }
         }
       }else if(action==='undo'){
-        const last=state.undo.pop();
-        if(last!==undefined)state.cells[last]=0;
-      }else if(action==='check'&&board.flowers.every(i=>state.cells[i]===1)&&state.cells.filter(v=>v===1).length===board.flowers.length){
-        delete state.undo;state.done=true;state.points=points();state.xp=10*(level+1);root.scrollTop=0;
-      }
-      if(!state.done&&board.flowers.every(i=>state.cells[i]===1)){
-        step=null;message='Tutte le posizioni sono certe. Completa lo schema per ricevere il premio.';
-      }
+        const op=state.undo.pop();
+        if(op)for(const i of op.changed)state.cells[i]=op.value?0:2;
+      }else return;
       persist();
       render(Number.isInteger(slot)?'[data-cell="'+slot+'"]':'[data-meadow="'+action+'"]');
     };

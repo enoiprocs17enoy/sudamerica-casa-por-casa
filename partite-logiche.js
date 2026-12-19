@@ -24,7 +24,7 @@ window.PartiteLogiche=(()=>{
       const zones=ids.map(i=>layout.toUpperCase().charCodeAt(i)-65);
       const conflict=(i,j)=>i%n===j%n||Math.floor(i/n)===Math.floor(j/n)||zones[i]===zones[j]||
         (Math.abs(i%n-j%n)===1&&Math.abs(Math.floor(i/n)-Math.floor(j/n))===1);
-      return {ids,n,flowers,zones,advanced:n>=9,conflict};
+      return {ids,n,flowers,zones,advanced:flowers.length===2*n,conflict};
     }
     const neighbors=ids.map(i=>ids.filter(j=>Math.max(Math.abs(i%n-j%n),Math.abs(Math.floor(i/n)-Math.floor(j/n)))===1));
     const clues=new Map(ids.filter(i=>layout[i]==='#').map(i=>[i,neighbors[i].filter(j=>layout[j]==='*').length]));
@@ -54,8 +54,32 @@ window.PartiteLogiche=(()=>{
   function districts(level){
     // Start from a legal house arrangement and redraw district borders.
     // Only transfer vacant plots if both districts remain connected.
-    const date=new Date(Math.floor(Math.random()*(level<3?512:384))*86400000).toISOString().slice(0,10);
-    const b=level<3?Quartieri.puzzle(date,level):SfideLogiche.puzzle(date,level,true);
+    if(level>=3){
+      const n=level+5,ids=Array.from({length:n*n},(_,i)=>i);
+      const columns=ids.slice(0,n);
+      function arrange(xs){
+        if(xs.length===n)return xs;
+        for(const x of shuffle(columns)){
+          if(xs.includes(x)||Math.abs(x-xs.at(-1))===1)continue;
+          const result=arrange([...xs,x]);
+          if(result)return result;
+        }
+      }
+      const flowers=arrange([]).map((x,y)=>y*n+x);
+      const zones=Array(n*n).fill(-1);
+      flowers.forEach((i,k)=>zones[i]=k);
+      // Growing from each house keeps every region connected.
+      const frontier=flowers.slice();
+      while(frontier.length){
+        const k=Math.floor(Math.random()*frontier.length),i=frontier[k];
+        const next=shuffle([i-n,i+n,i-1,i+1]).find(j=>zones[j]===-1&&Math.abs(i%n-j%n)<=1);
+        if(next===undefined)frontier.splice(k,1);
+        else{zones[next]=zones[i];frontier.push(next);}
+      }
+      return encode({ids,zones,flowers});
+    }
+    const date=new Date(Math.floor(Math.random()*512)*86400000).toISOString().slice(0,10);
+    const b=Quartieri.puzzle(date,level);
     const {n,zones,ids,flowers}=b;
     const adj=ids.map(i=>ids.filter(j=>Math.abs(i%n-j%n)+Math.abs(Math.floor(i/n)-Math.floor(j/n))===1));
     let changes=0;

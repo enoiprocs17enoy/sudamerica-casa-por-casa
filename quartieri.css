@@ -30,3 +30,9 @@
 .districts .z9{--plot:#a2bafa}
 .advanced .plot small{font-size:clamp(8px,2vw,11px)}
 .advanced .plot .villa{width:75%;margin:12% 0 0 10%}
+.districts .meadow-board{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.plot .mark{display:grid;place-items:center;width:100%;height:100%;pointer-events:none}
+.districts .plot.missed .villa{opacity:.55}
+.districts .plot.clash .mark{background:#a90836;color:white}
+.districts .lives{color:#a90836;font-weight:900}
+.districts .meadow-guide{line-height:1.35}
