@@ -801,7 +801,7 @@ const categories=[
   {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case e guadagna premi simulati.',
     games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'},
       {action:'quartieri',title:'Quartieri di MundoCity',description:'Una casa per quartiere, riga e colonna. Riesci a sistemarle tutte senza farle toccare?'},
-      {action:'prato',title:'Cantieri di MundoCity',description:'Localizza i cantieri sulla mappa. Incrocia i totali delle strade con gli indizi degli isolati.'}]},
+      {action:'prato',title:'Cantieri di MundoCity',description:'Scopri tutti i lotti liberi. Se apri un cantiere, perdi la partita.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
     games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];

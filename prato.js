@@ -18,7 +18,7 @@ window.Prato=(()=>{
     const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano i cantieri di ogni riga e colonna. Quelli chiari contano i cantieri vicini, anche in diagonale.';
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
     const key=keyFor(house);
-    let date=day(),level=0,board,state,tool=1,screen='home',message='',logic,step;
+    let date=day(),level=0,board,state,tool=1,screen='home',message='',logic,step,field;
     const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
     const book=h=>read(keyFor(h))||{};
     const gamesKey=key+'-partite';
@@ -57,9 +57,16 @@ window.Prato=(()=>{
           state.cells=board.ids.map(i=>logic.fixed.has(i)?1:state.cells[i]===(board.flowers.includes(i)?1:2)?state.cells[i]:0);
           state.undo=[];state.deduction=true;
         }
-        if(logic.fixed.size)message='Il bordo dorato indica le posizioni iniziali già certe.';
+        if(logic.fixed.size)message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le barriere dorate sono certe. I numeri viola indicano i totali, quelli chiari i cantieri vicini.';
       }
-      screen='play';tool=state.tool||1;step=null;
+      if(!city){
+        field=Cantieri.create(board,logic,state);
+        if(!state.done&&field.won()){
+          state.done=true;state.points=points();state.xp=10*(level+1);
+          persist();
+        }
+      }
+      screen='play';tool=state.tool||(city?1:2);step=null;
       if(!state.done)persist();
       root.scrollTop=0;render();
     }
@@ -76,7 +83,7 @@ window.Prato=(()=>{
       if(previous?.done){state=previous;return;}
       const entries=book(house),id=date+'/'+level;
       state.replayOnly=!!entries[id]?.done;
-      if(state.done&&!state.replayOnly){
+      if(state.done&&state.hit===undefined&&!state.replayOnly){
         entries[id]={done:true,points:state.points,xp:state.xp};
         save(key,entries);
       }
@@ -87,8 +94,8 @@ window.Prato=(()=>{
       const active=list.filter(s=>!s.done);
       const resume=s=>{
         const placed=s.cells.filter(v=>v===1).length,excluded=s.cells.filter(v=>v===2).length;
-        const unit=city?(placed===1?'casa':'case'):(placed===1?'cantiere':'cantieri');
-        return btn('resume'+s.id,'<span>'+levels[s.level]+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(excluded===1?' esclusione':' esclusioni')+'</small></span><b>Continua →</b>','difficulty resume-game');
+        const unit=city?(placed===1?'casa':'case'):(placed===1?'barriera':'barriere');
+        return btn('resume'+s.id,'<span>'+levels[s.level]+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(city?(excluded===1?' esclusione':' esclusioni'):(excluded===1?' lotto aperto':' lotti aperti'))+'</small></span><b>Continua →</b>','difficulty resume-game');
       };
       if(!active.length)return '';
       return '<h3>Partita in corso</h3>'+resume(active[0])+(active.length>1?
@@ -99,20 +106,22 @@ window.Prato=(()=>{
       return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'Quartieri di MundoCity':'Cantieri di MundoCity')+'</h2>'+
         '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
         savedGames(list)+'<h2>Nuova partita</h2>'+
-        (city?'<h3>Sfide avanzate</h3>':'')+'<p>'+advancedGuide+'</p><p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
+        (city?'<h3>Sfide avanzate</h3>':'<p><b>Scopri tutti i lotti liberi. Se apri un cantiere, perdi.</b></p>')+'<p>'+advancedGuide+'</p><p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
         (city?[3,4,0,1,2]:[0,1,2,3,4]).map(i=>{
           const label=levels[i],size=5+i+(city&&i>=3?1:0);
           const r=entries[date+'/'+i];
           const last=list.find(s=>s.done&&s.level===i);
           const prize=r?.done?'Premio di oggi ottenuto':(i+1)*10+' EXP · fino a '+(i+1)*100+' punti';
           return (city&&i===0?'<h3>Classici</h3>':'')+btn('level'+i,'<span>'+label+' · '+size+' × '+size+'<small>'+prize+'</small></span><b>Nuova partita</b>','difficulty')+
-            (last?btn('resume'+last.id,'Rivedi ultima partita · '+label,'review-game'):'');
+            (last?btn('resume'+last.id,(last.hit!==undefined?'Rivedi sconfitta · ':'Rivedi ultima partita · ')+label,'review-game'):'');
         }).join('')+btn('today','🏆 Classifiche','primary')+
         '<details><summary>Come si gioca e come si vince</summary>'+rules()+
-        '<p>Completa lo schema per ottenere il premio. Le mosse non dimostrate vengono bloccate senza penalità.</p></details>'+
+        (city?'<p>Completa lo schema per ottenere il premio. Le mosse non dimostrate vengono bloccate senza penalità.</p>':'')+'</details>'+
         '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Partite e classifiche restano in questo browser.</p>';
     }
     function rules(){
+      if(!city)return '<p>'+advancedGuide+'</p><p>Scopri apre un lotto. Se contiene un cantiere perdi subito, anche alla prima mossa. Uno zero apre automaticamente i lotti liberi vicini.</p>'+
+        '<p>Con Segna puoi mettere o togliere una barriera. Le barriere dorate sono indizi fissi. Vinci quando tutti i lotti liberi sono aperti. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
       const intro=screen==='home'?'':board.advanced?advancedGuide:guide;
       return '<p>'+intro+'</p><p>Segna con × le caselle che puoi escludere. Ogni segno aiuta a dimostrare la mossa successiva. Le posizioni dorate sono già certe e non si spostano.</p>'+
         '<p>Se una mossa richiede passaggi intermedi, segnali prima sulla griglia. “Spiega una mossa” evidenzia una deduzione possibile senza giocare al tuo posto. R indica la riga, C la colonna.</p>';
@@ -143,17 +152,40 @@ window.Prato=(()=>{
         const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n)):'';
         const position='Riga '+(1+Math.floor(i/n))+', colonna '+(i%n+1);
         if(clues.has(i))return prefix+'<span class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
-        const v=state.cells[i];
-        return prefix+'<button type="button" data-cell="'+i+'" aria-label="'+position+(v===1?', cantiere':v===2?', esclusa':', libera')+'" class="lot'+(v===1?' occupied':'')+'" '+(state.done?'disabled':'')+'>'+(v===1?icon:v===2?'×':'')+'</button>';
+        const v=state.cells[i],site=board.flowers.includes(i);
+        if(v===2){
+          const number=field.count(i);
+          return prefix+'<span class="clue opened" aria-label="'+position+', aperto, '+number+'">'+number+'</span>';
+        }
+        const hit=state.hit===i,wrong=state.done&&v===1&&!site;
+        const show=state.done?site:v===1;
+        const description=hit?'cantiere aperto':wrong?'barriera errata':show?(state.done?'cantiere':'barriera'):'coperto';
+        const style=hit?' hit':wrong?' mistaken':show?' occupied':'';
+        return prefix+'<button type="button" data-cell="'+i+'" aria-label="'+position+', '+description+'" class="lot'+style+'" '+(state.done?'disabled':'')+'>'+(wrong?'×':show?icon:'')+'</button>';
       }).join('');
     }
+    function sitePlay(){
+      const marked=state.cells.filter(v=>v===1).length;
+      const lost=state.hit!==undefined;
+      const status=lost?field.loss():state.done?'<div class="meadow-win" role="status">Hai vinto! Tutti i lotti liberi sono aperti.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
+        '<div class="meadow-guide">Scopri i lotti liberi. <b>Se apri un cantiere, perdi.</b></div>'+
+        '<div class="meadow-tools">'+btn('exclude','Scopri',tool===2?'gold':'')+btn('flower',icon+' Segna',tool===1?'gold':'')+'</div>';
+      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b aria-label="Barriere su cantieri totali">'+icon+' '+marked+' / '+board.flowers.length+'</b></div>'+
+        status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
+        (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
+        '<div class="meadow-msg" role="status">'+(message||(tool===1?'Tocca un lotto per mettere o togliere la barriera.':advancedGuide))+'</div>'+
+        btn('explain','Spiega una mossa','wide')+
+        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+'</p>'+
+        '<details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
+    }
     function play(){
+      if(!city)return sitePlay();
       const {n}=board;
-      const cells=city?Quartieri.cells(board,state).html:siteCells();
+      const cells=Quartieri.cells(board,state).html;
       const placed=state.cells.filter(v=>v===1).length;
-      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b>'+(city?'🏠':icon)+' '+placed+' / '+board.flowers.length+'</b></div>'+
-        (state.done?'<div class="meadow-win" role="status">'+(city?'Città completata!':'Cantieri localizzati!')+'<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
-        '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'</div><div class="meadow-tools">'+btn('flower',city?'🏠 Casa':icon+' Cantiere',tool===1?'gold':'')+btn('exclude','× Escludi',tool===2?'gold':'')+'</div>')+
+      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b>'+'🏠'+' '+placed+' / '+board.flowers.length+'</b></div>'+
+        (state.done?'<div class="meadow-win" role="status">'+'Città completata!'+'<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
+        '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'</div><div class="meadow-tools">'+btn('flower','🏠 Casa',tool===1?'gold':'')+btn('exclude','× Escludi',tool===2?'gold':'')+'</div>')+
         '<div class="meadow-board'+(board.advanced?' advanced':'')+'" style="--n:'+(board.rows?n+1:n)+'">'+cells+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
         '<div class="meadow-msg" role="status">'+(message||'Segna le esclusioni con × per ricavare altre certezze.')+'</div>'+
@@ -177,7 +209,7 @@ window.Prato=(()=>{
           else if(step?.context.includes(i))el.classList.add('premise');
         });
         if(step)root.querySelector('[data-meadow=explain]').textContent='Nascondi spiegazione';
-        if(!state.undo?.length)root.querySelector('[data-meadow=undo]').disabled=true;
+        if(city&&!state.undo?.length)root.querySelector('[data-meadow=undo]').disabled=true;
       }
       if(focus)root.querySelector(focus)?.focus({preventScroll:true});
     }
@@ -195,6 +227,21 @@ window.Prato=(()=>{
       if(action?.startsWith('resume')){openGame(Number(action.slice(6)),true);return;}
       if(screen!=='play'||state.done)return;
       const slot=Number(b.dataset.cell);
+      if(!city){
+        if(Number.isInteger(slot)){
+          step=null;message=field.move(slot,tool===1);
+        }else if(action==='flower'||action==='exclude'){
+          step=null;tool=action==='flower'?1:2;
+        }else if(action==='explain'){
+          step=step?null:field.hint();
+          if(step){tool=step.value;message=step.why;}
+        }
+        if(!state.done&&field.won()){
+          state.done=true;state.points=points();state.xp=10*(level+1);
+        }
+        if(state.done){step=null;root.scrollTop=0;}
+        persist();render();return;
+      }
       if(Number.isInteger(slot)){
         if(logic.fixed.has(slot))return;
         const proof=step?.targets.includes(slot)?step:logic.moves(state.cells).get(slot);

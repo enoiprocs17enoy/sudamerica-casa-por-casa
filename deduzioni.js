@@ -16,7 +16,7 @@ window.Deduzioni=(()=>{
     if(clues)for(const [i,total] of clues)add('Indizio '+total+' in '+label(i),neighbors[i].filter(j=>!clues.has(j)),total);
     const near=zones?ids.map(i=>ids.filter(j=>Math.max(Math.abs(i%n-j%n),Math.abs(Math.floor(i/n)-Math.floor(j/n)))===1)):null;
 
-    function moves(cells,first=false){
+    function moves(cells,first=false,extra=[]){
       const found=new Map();
       const push=(targets,value,why,context)=>{
         const fresh=targets.filter(i=>!cells[i]&&!found.has(i));
@@ -25,7 +25,7 @@ window.Deduzioni=(()=>{
         for(const i of fresh)found.set(i,step);
       };
       const pending=[];
-      for(const g of groups){
+      for(const g of groups.concat(extra)){
         const free=g.cells.filter(i=>!cells[i]);
         if(!free.length)continue;
         const left=g.total-g.cells.filter(i=>cells[i]===1).length;

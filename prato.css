@@ -71,3 +71,16 @@
 .cup-page #sim .meadow .difficulty b{font-size:15px;text-align:right}
 .cup-page #sim .meadow .review-game{background:none;border:0;text-decoration:underline;font-size:14px;min-height:36px;padding:4px 8px}
 .meadow .cup-body h2{padding-top:6px}
+.worksites .meadow-board .opened{background:#fffcf2;color:#332354;box-shadow:none}
+.worksites .meadow-board .clue:not(.opened){background:#ffe5a9}
+.cup-page.playing #sim .worksites .lot:disabled{opacity:1}
+.cup-page.playing #sim .worksites .lot.hit{background:#db253e;box-shadow:inset 0 0 0 3px #860f24;place-items:center;place-content:stretch}
+.cup-page.playing #sim .worksites .lot.mistaken{background:#fff0ee;color:#aa0b26;box-shadow:inset 0 0 0 2px #bd1135}
+.site-loss,.site-reason{font-size:15px;line-height:1.35;padding:10px 12px;border-radius:12px}
+.site-loss{background:#ffe4df;color:#851228;border:1px solid #e08b8c;margin-top:8px}
+.site-loss strong{display:block;font-size:20px;margin-bottom:3px}
+.site-reason{margin-bottom:6px;overflow-wrap:anywhere}
+.site-reason li{margin:8px 0}
+.worksites .site-reason details{margin:4px 0;max-height:30dvh;overflow:auto}
+.worksites .meadow-board+.primary{margin-top:16px!important}
+.worksites .meadow-tools button{touch-action:manipulation}
