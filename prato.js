@@ -61,13 +61,15 @@ window.Prato=(()=>{
     }
     const gameName=sky?'Grattacieli':city?'Quartieri':'Miccia corta';
     const dailySeed=()=>Math.floor(Date.now()/86400000);
-    function startChallenge(difficulty,seed){
-      const existing=games().find(s=>s.seed===seed&&s.level===difficulty);
+    function revision(difficulty){return !city&&difficulty<2?2:1;}
+    function startChallenge(difficulty,seed,version=revision(difficulty)){
+      const existing=games().find(s=>s.seed===seed&&s.level===difficulty&&(s.version||1)===version);
       if(existing)openGame(existing.id,true);
-      else openGame(difficulty,false,seed);
+      else openGame(difficulty,false,seed,version);
     }
-    function openGame(index,resume,seed){
+    function openGame(index,resume,seed,version=revision(index)){
       const list=games();
+      message='';
       if(resume){
         state=list.find(s=>s.id===index);
         if(!state){render();return;}
@@ -80,15 +82,15 @@ window.Prato=(()=>{
         let game;
         for(let attempt=0;attempt<20;attempt++){
           if(!invited)seed=100000+Math.floor(Math.random()*4294800000);
-          game=sky?Grattacieli.generate(level,seed):PartiteLogiche.generate(level,city,new Set(),seed);
+          game=sky?Grattacieli.generate(level,seed,version):PartiteLogiche.generate(level,city,new Set(),seed,version);
           if(invited||game&&!seen.has(game.layout))break;
           game=null;
         }
         if(!game){alert('Non ho trovato uno schema nuovo. Riprova.');return;}
         board=game.board;logic=game.logic;
-        state={id:list.length+1,level,seed,layout:game.layout,cells:sky?board.given.slice():board.ids.map(()=>0),errors:0,helps:0};
+        state={id:list.length+1,level,seed,...(version===2?{version}:{}),layout:game.layout,cells:sky?board.given.slice():board.ids.map(()=>0),errors:0,helps:0};
       }
-      if(history.state?.challenge&&(state.seed!==history.state.challenge.seed||level!==history.state.challenge.level)){
+      if(history.state?.challenge&&(state.seed!==history.state.challenge.seed||level!==history.state.challenge.level||(state.version||1)!==(history.state.challenge.version||1))){
         history.replaceState({gameEntry:mode},'','#competitivi');
       }
       if(city&&!state.gestures){
@@ -103,7 +105,7 @@ window.Prato=(()=>{
           state.cells=board.ids.map(i=>logic.fixed.has(i)?1:state.cells[i]===(board.flowers.includes(i)?1:2)?state.cells[i]:0);
           state.undo=[];state.deduction=true;
         }
-        if(!sky&&logic.fixed.size)message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le bombe con il lucchetto sono certe. I numeri viola indicano i totali, quelli chiari le bombe vicine.';
+        if(!sky&&logic.fixed.size&&(city||!board.cols.includes(0)))message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le bombe con il lucchetto sono certe. I numeri viola indicano i totali, quelli chiari le bombe vicine.';
       }
       if(sky)field=Viale.create(board,state);
       else if(!city){
@@ -161,7 +163,7 @@ window.Prato=(()=>{
     }
     async function share(button){
       const url=new URL(location.pathname,location.origin);
-      url.hash='sfida-1-'+(mode==='prato'?'miccia':mode)+'-'+level+'-'+state.seed.toString(16).padStart(8,'0');
+      url.hash='sfida-'+(state.version||1)+'-'+(mode==='prato'?'miccia':mode)+'-'+level+'-'+state.seed.toString(16).padStart(8,'0');
       const result=!state.done?'Ti sfido sulla mia griglia!':state.hit===undefined?'Completata! '+resultText()+'. Riesci anche tu?':'Ho fatto esplodere una bomba. Riesci a finire questa griglia?';
       const text=gameName+' · '+levels[level]+' · MundoCity\n'+result;
       const feedback=button.nextElementSibling;
@@ -199,7 +201,7 @@ window.Prato=(()=>{
       return '<div class="finish-actions">'+btn('level'+level,'Nuova partita','primary')+shareButton()+btn('today','Classifiche','wide')+'</div>';
     }
     function menu(counter){
-      const daily=state.seed===dailySeed()&&level===dailySeed()%5;
+      const daily=state.seed===dailySeed()&&level===dailySeed()%5&&(state.version||1)===revision(level);
       const label=daily?'Sfida del giorno':history.state?.challenge?'Tra amici':'';
       const total=sky?state.cells.length:city?board.flowers.length:board.ids.length-board.flowers.length-board.clues.size;
       const solved=sky?state.cells.filter(Boolean).length:state.cells.filter(v=>v===(city?1:2)).length;
@@ -210,7 +212,7 @@ window.Prato=(()=>{
     function choices(){
       const totals=scores(house,false),entries=book(house),list=games();
       const seed=dailySeed(),difficulty=seed%5;
-      const daily=list.find(s=>s.seed===seed&&s.level===difficulty);
+      const daily=list.find(s=>s.seed===seed&&s.level===difficulty&&(s.version||1)===revision(difficulty));
       const action=daily?.done?'Rivedi':daily?'Continua':'Gioca';
       return '<div class="game-score">Casa '+house.number+' · '+totals.xp+' EXP · '+totals.points+' punti</div>'+
         Impara.button+btn('daily','<span>Sfida del giorno<small>'+levels[difficulty]+' · Stessa griglia per tutti</small></span><b>'+action+' →</b>','daily-game')+
@@ -285,6 +287,9 @@ window.Prato=(()=>{
     function sitePlay(){
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
+      const clear=board.ids.some(i=>board.cols[i%board.n]===0&&!board.clues.has(i)&&!state.cells[i]);
+      const start=clear?'Cerca uno 0 in alto. Fai due tocchi rapidi su una casella lilla della sua colonna.':
+        'Apri le caselle senza bombe. Se apri una bomba, perdi.';
       review=lost?field.loss():null;
       const status=lost?review.html:state.done?victory():
         '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Segna o togli</span><span><b>2 tocchi</b> Scopri</span></div>';
@@ -292,7 +297,9 @@ window.Prato=(()=>{
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells(board,state,field)+'</div>'+
         (state.done?finish():
         '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
-        '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
+        '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+
+          (step?'<span>'+step.why+'</span><strong>'+step.action+'</strong>':
+            message||start)+'</div>'+
         btn('explain','Spiega una mossa','wide')+
         '<p class="note">'+reward()+'</p>'+
         '<details><summary>Come si gioca</summary>'+Impara.button+rules()+'</details>');
@@ -306,6 +313,9 @@ window.Prato=(()=>{
       if(!city)return sitePlay();
       const placed=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
+      const clear=board.ids.some(i=>board.cols[i%board.n]===0&&!board.clues.has(i)&&!state.cells[i]);
+      const start=clear?'Cerca uno 0 in alto. Fai due tocchi rapidi su una casella lilla della sua colonna.':
+        'Apri le caselle senza bombe. Se apri una bomba, perdi.';
       const status=lost?'<div class="meadow-win" role="alert">Partita conclusa con le regole precedenti. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
         state.done?victory():
         '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Metti o togli ×</span><span><b>2 tocchi</b> Metti casa</span></div>'+
@@ -370,14 +380,16 @@ window.Prato=(()=>{
     }
     const points=()=>Math.max(10,100*(level+1)-10*state.errors);
     function highlightSources(proof){
-      for(const source of proof.sources){
-        root.querySelector('[data-check="'+source.key+'"]').classList.add('proof-source');
+      for(const [j,source] of proof.sources.entries()){
+        const el=root.querySelector('[data-check="'+source.key+'"]');
+        el.classList.add('proof-source');
+        if(j)el.classList.add('mine-second');
       }
     }
     function reviewStep(index){
       const proof=review.steps[index];
       review.index=index;
-      root.querySelectorAll('.proof-source,.proof-target').forEach(el=>el.classList.remove('proof-source','proof-target'));
+      root.querySelectorAll('.proof-source,.proof-target').forEach(el=>el.classList.remove('proof-source','proof-target','mine-second'));
       highlightSources(proof);
       const targets=proof.sources.length===1?proof.sources[0].free:proof.targets;
       for(const i of targets)root.querySelector('[data-cell="'+i+'"]').classList.add('proof-target');
@@ -440,7 +452,22 @@ window.Prato=(()=>{
             }
           };
         }
-        if(!city){if(step)highlightSources(step);else checkMarks();}
+        if(!city){
+          if(step){
+            highlightSources(step);
+            const grid=root.querySelector('.meadow-board');
+            grid.classList.add('mine-guide');
+            const [a,b]=step.sources;
+            for(const i of step.focus){
+              const el=grid.querySelector('[data-cell="'+i+'"],[data-check="numero'+i+'"]');
+              el.classList.add('mine-context');
+              if(b&&a.free.includes(i)&&b.free.includes(i))el.classList.add('mine-shared');
+            }
+            const target=grid.querySelector('.deduced');
+            target.classList.add(step.open?'mine-open':step.remove?'mine-remove':'mine-flag');
+            target.setAttribute('aria-label',target.getAttribute('aria-label')+'. '+step.action);
+          }else checkMarks();
+        }
         if(!city)root.querySelector('.meadow-board').onkeydown=e=>{
           if(e.key==='Enter'&&e.target.matches('[data-cell]')){
             e.preventDefault();
@@ -452,15 +479,29 @@ window.Prato=(()=>{
       if(focus)root.querySelector(focus)?.focus({preventScroll:true});
     }
     function mineMove(slot,open,time){
-      date=day();step=null;
+      date=day();
+      const opening=step?.open&&step.targets[0]===slot&&!open&&time!==undefined;
+      if(!opening)step=null;
       // The first tap toggles the mark immediately. Restore the original
       // value before opening so an already marked cell stays protected.
       if(time!==undefined&&lastTap?.slot===slot&&time-lastTap.time<=400){
         state.cells[slot]=lastTap.before;
-        open=true;
+        step=null;open=true;
       }
       lastTap=!open&&time!==undefined?{slot,time,before:state.cells[slot]}:null;
       message=field.move(slot,!open);
+      if(opening&&step){
+        // The intermediate mark is real. If the second tap doesn't come,
+        // explain how to remove the mark before trying again.
+        const first=lastTap;
+        step=null;
+        if(!first.before)setTimeout(()=>{
+          if(lastTap!==first||screen!=='play'||!root.isConnected)return;
+          message='Un tocco ha messo un segno. Toglilo con un tocco, poi fai due tocchi rapidi per aprire.';
+          const box=root.querySelector('.meadow-msg');
+          if(box)box.textContent=message;
+        },420);
+      }
       if(!state.done&&field.won()){
         win();
       }
@@ -578,7 +619,7 @@ window.Prato=(()=>{
       render(step?.trial?'.trial-next':'[data-meadow="'+action+'"]');
     };
     const list=games(),current=list.find(s=>!s.done);
-    if(challenge)startChallenge(challenge.level,challenge.seed);
+    if(challenge)startChallenge(challenge.level,challenge.seed,challenge.version||1);
     else if(current)openGame(current.id,true);
     else openGame(list[0]?.level??0,false);
   }

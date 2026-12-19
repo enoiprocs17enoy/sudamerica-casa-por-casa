@@ -187,3 +187,27 @@
  @keyframes tutor-reveal{from{transform:scale(.4);opacity:0}70%{transform:scale(1.08)}}
  @keyframes tutor-step{50%{transform:translateY(-3px);filter:brightness(1.22)}}
 }
+
+/* The first street is as wide as the final city, with only the three houses
+   and their two sight lines. The rest of the city appears after the turn. */
+#sim .tutor .tutor-stage .little-town{
+ grid-template-columns:.73fr repeat(3,minmax(0,1fr)) .73fr;
+ grid-template-rows:.73fr repeat(3,minmax(0,1fr)) .73fr
+}
+#sim .tutor .tutor-stage .little-town.sky-map.one-street{
+ grid-template-rows:minmax(0,1fr);height:26%;padding:5px;position:absolute;top:37%;
+ box-shadow:0 4px #341758,0 8px 18px #30115b29
+}
+#sim .tutor .tutor-stage .little-field :is(.clue,.lot){font-size:clamp(24px,10cqw,39px)}
+#sim .tutor .tutor-stage .little-field .quota{font-size:clamp(20px,8cqw,32px)}
+.tutor .little-town .tutor-eye{width:32%}
+.tutor .little-town .sky-fixed::after{width:21%}
+.tutor .street-direction{
+ position:absolute;bottom:69%;left:50%;transform:translateX(-50%);white-space:nowrap;
+ padding:6px 12px;border-radius:20px;background:#ffdd75;color:#3e155f;font-weight:900;font-size:var(--font)
+}
+.tutor .one-street .street-label{
+ position:absolute;top:calc(100% + 15px);font-size:clamp(11px,4.35cqw,15px);white-space:nowrap;color:#421a74
+}
+.tutor .tutor-visible .street-label{color:#00634c}
+.tutor .tutor-hidden .street-label{color:#584365}

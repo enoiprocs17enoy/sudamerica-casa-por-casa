@@ -48,25 +48,40 @@ window.Grattacieli=(()=>{
   }
   // Only use what the player can see. Each step must have one possible
   // height, either on a single street or at the crossing of two streets.
-  function hint(b,cells){
+  function hint(b,cells,basic=false){
     const {n,lines,edges}=b;
-    const floor=h=>h===1?'1 piano':h+' piani';
+    const heights=Array.from({length:n},(_,i)=>i+1);
+    // Prefer counting the missing height over reasoning about the skyline.
+    for(const [k,line] of lines.entries()){
+      const empty=line.filter(i=>!cells[i]);
+      if(empty.length===1){
+        const h=heights.find(v=>!line.some(i=>cells[i]===v));
+        const values=line.map(i=>cells[i]).filter(Boolean);
+        return {i:empty[0],h,edge:k*2,why:(k<n?'Nella riga':'Nella colonna')+' gialla ci sono '+values.join(', ')+'. Manca solo il '+h+'.'};
+      }
+    }
     for(let edge=0;edge<edges.length;edge++){
       const target=edges[edge];
       if(target!==1&&target!==n)continue;
       const street=b.road(edge),j=street.findIndex(i=>!cells[i]);
       if(j<0||target===1&&j!==0)continue;
       const h=target===1?n:j+1;
-      const why=target===1?'Devi vedere una sola casa. La più alta va davanti.':
-        'Per vederle tutte, i piani devono salire da 1 a '+n+'.';
-      return {i:street[j],h,edge,why:why+' Qui va la casa da '+floor(h)+'.'};
+      const why=target===1?'Vedi una sola casa. Davanti serve quella da '+n+' piani per coprire tutte le altre.':
+        'Per vedere '+n+' case dalla freccia gialla, serve una scala. '+heights.join(' → ')+'.';
+      return {i:street[j],h,edge,why};
     }
-    for(const [k,line] of lines.entries()){
-      const empty=line.filter(i=>!cells[i]);
-      if(empty.length===1){
-        const h=n*(n+1)/2-line.reduce((a,i)=>a+cells[i],0);
-        return {i:empty[0],h,edge:k*2,why:'Ogni altezza si usa una volta. Qui manca la casa da '+floor(h)+'.'};
-      }
+    if(basic)return;
+    for(let i=0;i<cells.length;i++){
+      if(cells[i])continue;
+      const r=Math.floor(i/n),c=n+i%n;
+      const missing=k=>heights.filter(v=>!lines[k].some(j=>cells[j]===v));
+      const row=missing(r),col=missing(c),both=row.filter(v=>col.includes(v));
+      if(both.length!==1)continue;
+      const h=both[0],rowFirst=row.length<=col.length;
+      const options=rowFirst?row:col,other=rowFirst?'colonna':'riga';
+      const used=options.filter(v=>v!==h);
+      return {i,h,edge:2*r,cross:true,why:(rowFirst?'In riga':'In colonna')+' mancano '+options.join(' e ')+
+        '. In '+other+' '+(used.length===1?'c’è già il ':'ci sono già ')+used.join(', ')+'. Resta '+h+'.'};
     }
     const masks=lines.map((_,k)=>candidates(b,cells,k));
     const numbers=bits=>Array.from({length:n},(_,j)=>j+1).filter(h=>bits&(1<<h)).join(' o ');
@@ -80,19 +95,19 @@ window.Grattacieli=(()=>{
         const k=x===both?r:n+c,edge=2*k+Number(!edges[2*k]);
         const order=masks[k].map(numbers);
         const reason=order.every(v=>v.length===1)?
-          'Da questo lato l’unico ordine è '+(edge%2?order.reverse():order).join(' → ')+'.':
-          'In ogni ordine valido per questa '+(k<n?'riga':'colonna')+', qui va '+h+'.';
-        return {i,h,edge,why:reason+' Scegli '+floor(h)+'.'};
+          'Per vedere '+edges[edge]+' case dalla freccia gialla, l’ordine è '+(edge%2?order.reverse():order).join(' → ')+'.':
+          'Solo il '+h+' qui rispetta i numeri ai lati della '+(k<n?'riga':'colonna')+' gialla.';
+        return {i,h,edge,why:reason};
       }
-      if(!cross)cross={i,h,edge:r*2,cross:true,why:'In riga '+numbers(x)+'. In colonna '+numbers(y)+'. In comune solo '+h+'.'};
+      if(!cross)cross={i,h,edge:r*2,cross:true,why:'La riga permette '+numbers(x)+'. La colonna permette '+numbers(y)+'. Solo '+h+' va bene in entrambe.'};
     }
     return cross;
   }
   // Successful deduction to a full grid is also a uniqueness certificate.
-  function solve(b){
+  function solve(b,basic=false){
     const cells=b.given.slice();
     while(cells.includes(0)){
-      const step=hint(b,cells);
+      const step=hint(b,cells,basic);
       if(!step)return null;
       cells[step.i]=step.h;
     }
@@ -104,7 +119,8 @@ window.Grattacieli=(()=>{
     b.answer=solve(b);
     return b;
   }
-  function generate(level,seed){
+  function generate(level,seed,version=2){
+    const simple=level<2&&version===2;
     const n=sizes[level],{lines,ways}=streets(n);
     let s=seed>>>0;
     const random=limit=>{
@@ -139,15 +155,15 @@ window.Grattacieli=(()=>{
         if(left<=min)break;
         const before=values[i];
         values[i]=0;
-        if(solve(board(n,edges,given)))left--;
+        if(solve(board(n,edges,given),simple))left--;
         else values[i]=before;
       }
     }
     // Keep some houses on the larger boards so the street already has a skyline.
-    const keep=[5,2,4,2,3][level];
+    const keep=simple?[9,6][level]:[5,2,4,2,3][level];
     const slots=mixed(n*n);
     trim(given,keep,slots);
-    if(level)trim(edges,[16,11,13,9,10][level],mixed(4*n));
+    if(level)trim(edges,simple?14:[16,11,13,9,10][level],mixed(4*n));
     const b=board(n,edges,given);
     b.answer=answer;
     return {board:b,layout:n+edges.join('')+given.join('')};

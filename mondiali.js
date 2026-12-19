@@ -1054,12 +1054,13 @@ function directEntry(){
   return true;
 }
 function openChallenge(){
-  const challengeLink=/^#sfida-1-(miccia|quartieri|grattacieli)-([0-4])-([0-9a-f]{8})$/.exec(location.hash);
+  const challengeLink=/^#sfida-([12])-(miccia|quartieri|grattacieli)-([0-4])-([0-9a-f]{8})$/.exec(location.hash);
   if(!challengeLink)return false;
-  const [,type,difficulty,code]=challengeLink;
+  const [,version,type,difficulty,code]=challengeLink;
+  if(version==='2'&&(type==='quartieri'||Number(difficulty)>1))return false;
   const gameEntry=type==='miccia'?'prato':type;
   history.replaceState(null,'','#competitivi');
-  history.pushState({gameEntry,challenge:{level:Number(difficulty),seed:parseInt(code,16)}},'',challengeLink[0]);
+  history.pushState({gameEntry,challenge:{version:Number(version),level:Number(difficulty),seed:parseInt(code,16)}},'',challengeLink[0]);
   signedIn=false;mode=gameEntry;game=create();draw();
   return true;
 }

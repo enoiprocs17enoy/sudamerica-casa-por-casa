@@ -161,3 +161,18 @@
 .cup-page.playing #sim .worksites .lot.proof-target{outline:3px dashed #451391;outline-offset:-4px}
 .cup-page.playing #sim .worksites .lot.hit.proof-target{outline-color:white}
 .proof-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:14px}
+
+/* A hint identifies one action, even when several lots are equivalent. */
+#sim .worksites .meadow-board .proof-source{
+ color:#36125f;background:#ffe375;outline:2px solid #713609;outline-offset:-3px
+}
+#sim .worksites .meadow-board .mine-second{color:white;background:#23539a;outline-color:white}
+#sim .worksites .mine-guide :is(.lot,.clue,.quota):not(.mine-context,.proof-source){filter:saturate(.6) brightness(.78)}
+#sim .worksites .mine-guide .mine-shared:not(.deduced){box-shadow:inset 0 0 0 3px #4475b9}
+.cup-page.playing #sim .worksites .mine-guide .lot.deduced{
+ border-radius:50%;outline:3px solid #08684d;outline-offset:-4px;
+ box-shadow:inset 0 0 0 6px white;background:#bbf6df
+}
+.cup-page.playing #sim .worksites .mine-guide .deduced:is(.mine-flag,.mine-remove){outline-color:#ae420d;background:#ffdd9c}
+.worksites .hint-active strong{color:#124d42;display:block;font-weight:950}
+.worksites .tap-guide~.meadow-msg.hint-active{background:#fffcf4;line-height:1.17}

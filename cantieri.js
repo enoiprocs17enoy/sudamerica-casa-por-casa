@@ -75,26 +75,45 @@ window.Cantieri=(()=>{
       }
       return path;
     }
+    const bombs=n=>n===1?'1 bomba':n+' bombe';
     function explain(proof){
       const [a,b]=proof.sources;
       if(b){
-        return proof.value===1?
-          'Confronta i due numeri evidenziati. Per raggiungere entrambi i totali, le caselle tratteggiate devono contenere bombe.':
-          'I due numeri evidenziati condividono alcune caselle. Per rispettare entrambi i totali, le caselle tratteggiate devono essere libere.';
+        // A needs more bombs than can fit in the overlap. In the equal
+        // case all of A lies inside B and already accounts for B's quota.
+        const need=bombs(b.left);
+        if(a.left===b.left)return 'Entrambi gli indizi richiedono ancora '+need+'. Servono i posti in comune. Fuori è sicuro.';
+        const extra=a.left-b.left;
+        const spaces=extra===1?'il posto fuori dal blu':'i '+extra+' posti fuori dal blu';
+        if(proof.value===1)return 'Il giallo richiede ancora '+bombs(a.left)+'. Nel blu ne entrano solo '+b.left+'. '+(extra===1?'Serve anche ':'Servono anche ')+spaces+'.';
+        return 'Il giallo richiede ancora '+bombs(a.left)+'. Anche usando '+spaces+', deve mettere '+need+' in comune. Il resto del blu è sicuro.';
       }
-      const area=a.key.startsWith('numero')?'Intorno al numero evidenziato':
-        a.key.startsWith('Riga')?'Nella riga evidenziata':'Nella colonna evidenziata';
-      if(!a.left)return area+(a.total===0?' non ci sono bombe.':' tutte le bombe sono già individuate.');
-      return area+(a.left===1?' manca una bomba e resta una sola casella.':
-        ' mancano '+a.left+' bombe e restano esattamente '+a.left+' caselle.');
+      const near=a.key.startsWith('numero');
+      const area=near?'Intorno al '+a.total:a.key.startsWith('Riga')?'In questa riga':'In questa colonna';
+      if(!a.total)return area+' non ci sono bombe.';
+      if(!a.left){
+        if(state.done)return area+' ci sono già tutte le bombe richieste.';
+        if(a.free.some(i=>cells[i]===1))return area+' hai messo un segno in più. La casella nel cerchio è sicura.';
+        return area+' '+(a.total===1?'la sola bomba è già segnata.':'le '+a.total+' bombe sono già segnate.');
+      }
+      const left=state.done?a.left:a.free.filter(i=>cells[i]!==1).length;
+      return area+(left===1?' manca 1 bomba. Resta un solo posto.':
+        ' mancano '+bombs(left)+' e restano '+left+' posti.');
     }
     function hint(){
+      // Reconstruct from facts. A player's mark is never proof on its own.
       for(const proof of trace()){
         const targets=proof.targets.filter(i=>cells[i]!==proof.value);
         if(!targets.length)continue;
         const wrong=targets.find(i=>cells[i]===1);
-        if(wrong!==undefined)return {...proof,targets:[wrong],value:1,why:explain(proof)+' Togli il segno dalla casella tratteggiata. È sicura.'};
-        return {...proof,targets,why:explain(proof)+(proof.value===1?' Tocca una volta ogni casella tratteggiata per segnarla.':' Tocca due volte ogni casella tratteggiata per scoprirla.')};
+        const i=wrong??targets[0],open=proof.value===2&&wrong===undefined;
+        const action=wrong!==undefined?'Tocca una volta per togliere il segno.':
+          open?'Due tocchi rapidi nel cerchio per aprire.':'Un tocco nel cerchio per segnare la bomba.';
+        const [a,b]=proof.sources;
+        const scope=g=>g.key.startsWith('numero')?neighbors[Number(g.key.slice(6))]:
+          ids.filter(i=>g.key.startsWith('Riga')?Math.floor(i/n)===Number(g.key.slice(4)):i%n===Number(g.key.slice(7)));
+        const focus=b?[...new Set([...scope(a),...scope(b)])]:scope(a);
+        return {...proof,targets:[i],focus,open,remove:wrong!==undefined,action,why:explain(proof)};
       }
     }
     function loss(){

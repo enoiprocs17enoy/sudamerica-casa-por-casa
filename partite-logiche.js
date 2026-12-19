@@ -15,9 +15,9 @@ window.PartiteLogiche=(()=>{
       return b.flowers.includes(i)?letter:letter.toLowerCase();
     }).join('');
   }
-  function decode(layout,city){
+  function decode(layout,city,minSize=5){
     const n=Math.sqrt(layout.length);
-    if(!Number.isInteger(n)||n<5||n>10)throw Error('Schema non valido');
+    if(!Number.isInteger(n)||n<minSize||n>10)throw Error('Schema non valido');
     const ids=Array.from({length:layout.length},(_,i)=>i);
     const flowers=ids.filter(i=>city?/[A-Z]/.test(layout[i]):layout[i]==='*');
     if(city){
@@ -50,6 +50,35 @@ window.PartiteLogiche=(()=>{
     const free=shuffle(tiles.map((_,i)=>i).filter(i=>tiles[i]==='.'),random);
     for(const i of free.slice(0,n+2))tiles[i]='#';
     return tiles.join('');
+  }
+  // Keep the normal board size and gestures. A clear street and a few
+  // extra open lots give the first games a starting point without guessing.
+  function starter(n,random){
+    const tiles=Array(n*n).fill('.');
+    const order=shuffle(tiles.map((_,i)=>i),random);
+    const clear=order[0]%n,rows=Array(n).fill(0),cols=rows.slice();
+    let left=n===5?6:9;
+    for(const i of order){
+      const r=Math.floor(i/n),c=i%n;
+      if(c===clear||rows[r]>=2||cols[c]>=(n===5?2:3))continue;
+      tiles[i]='*';rows[r]++;cols[c]++;
+      if(!--left)break;
+    }
+    if(left)return null;
+    const free=shuffle(order.filter(i=>tiles[i]==='.'),random);
+    for(const i of free.slice(0,n+4))tiles[i]='#';
+    if(tiles.every((v,i)=>i%n!==clear||v==='#'))return null;
+    return tiles.join('');
+  }
+  // The beginner levels must be solvable one number at a time. Simulate
+  // only deductions from a single visible row, column or neighbourhood.
+  function direct(board,logic){
+    const cells=board.ids.map(i=>logic.fixed.has(i)?1:0);
+    for(;;){
+      const move=logic.moves(cells,true).values().next().value;
+      if(!move||move.sources.length!==1)return board.ids.every(i=>cells[i]||board.clues.has(i));
+      for(const i of move.targets)cells[i]=move.value;
+    }
   }
   function districts(level,random){
     // Start from a legal house arrangement and redraw district borders.
@@ -98,7 +127,8 @@ window.PartiteLogiche=(()=>{
     return encode(b);
   }
   // A challenge URL holds only the generator version, game, level and seed.
-  function generate(level,city,seen,seed){
+  function generate(level,city,seen,seed,version=2){
+    const simple=!city&&level<2&&version===2;
     let x=seed;
     function random(){
       if(seed===undefined)return Math.random();
@@ -109,9 +139,10 @@ window.PartiteLogiche=(()=>{
     }
     let best;
     for(let k=0;k<40;k++){
-      const layout=city?districts(level,random):sites(level+5,random);
+      const layout=city?districts(level,random):simple?starter(level+5,random):sites(level+5,random);
       if(!layout||seen.has(layout))continue;
       const board=decode(layout,city),logic=Deduzioni.prepare(board);
+      if(simple&&!direct(board,logic))continue;
       if(!best||logic.fixed.size<best.logic.fixed.size)best={layout,board,logic};
       if(logic.fixed.size<=Math.floor(board.flowers.length/4))break;
     }

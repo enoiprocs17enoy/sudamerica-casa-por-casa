@@ -63,7 +63,7 @@ window.Viale=(()=>{
     function lot(i){
       const h=cells[i],selected=pick===i,err=errors?.includes(i),mask=v.notes?.[i],given=v.given?.[i];
       const watched=line.includes(i)||cross&&i%n===pick%n;
-      const style=(watched?' in-view':'')+(selected?' chosen':'')+(err?' invalid':'')+
+      const style=(v.hint===i?' sky-target':'')+(watched?' in-view':'')+(selected?' chosen':'')+(err?' invalid':'')+
         (given?' sky-fixed':'')+(v.last===i?' rising':'');
       const label='Riga '+(1+Math.floor(i/n))+', colonna '+(1+i%n)+', '+(h?floors(h):mask?'appunti '+candidates(mask,n).filter(Boolean).join(', '):'terreno libero')+(given?', casa iniziale fissa':'')+(err?', altezza errata':'');
       return '<button type="button" class="sky-lot'+style+'" data-cell="'+i+'" aria-pressed="'+selected+'" aria-label="'+label+'">'+
@@ -74,10 +74,10 @@ window.Viale=(()=>{
   function keys(n,locked=false,edit){
     const digits=Array.from({length:n},(_,j)=>{
       const h=j+1,active=edit&&(edit.pencil?!!(edit.notes&(1<<j)):edit.h===h);
-      return '<button type="button" '+(locked?'disabled ':'')+'data-floor="'+h+'" data-check="piano'+h+
+      return '<button type="button" '+(edit?.suggest===h?'class="sky-press" ':'')+(locked?'disabled ':'')+'data-floor="'+h+'" data-check="piano'+h+
         '" aria-label="'+floors(h)+'"'+(edit?' aria-pressed="'+active+'"':'')+'><b>'+h+'</b></button>';
     }).join('');
-    const erase=edit?'<button type="button" data-tower="erase" aria-label="Cancella casa o appunti" title="Cancella" '+
+    const erase=edit?'<button type="button" '+(edit.suggest==='erase'?'class="sky-press" ':'')+'data-tower="erase" aria-label="Cancella casa o appunti" title="Cancella" '+
       (locked||!(edit.h||edit.notes)?'disabled':'')+'><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 5h13v14H9l-7-7zM12 9l6 6m0-6-6 6"/></svg></button>':'';
     return '<div class="sky-keys" role="group" aria-label="Scegli quanti piani costruire">'+digits+erase+'</div>';
   }
@@ -122,16 +122,18 @@ window.Viale=(()=>{
       if(pencil&&pick===undefined)return 'Matita attiva. Tocca un terreno per prendere appunti.';
       if(pencil)return cells[pick]?'Cancella prima la casa per prendere appunti.':
         'Matita attiva. Segna i piani possibili. Tocca di nuovo Matita per costruire.';
-      if(pick===undefined)return 'Tocca un terreno o una casa per scegliere i piani.';
+      if(pick===undefined)return 'Tocca un posto vuoto, poi scegli da 1 a '+n+'. Usa ogni numero una volta per riga e colonna.';
       return cells[pick]?'Scegli un’altra altezza o usa la gomma.':'Usa ogni altezza una sola volta per riga e colonna.';
     }
     function play(){
-      const view={cells,edge,pick,last,notes,given:b.given,errors:help?.errors,cross:help?.cross};
+      const view={cells,edge,pick,last,notes,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
       const grid='<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
       if(state.done)return grid;
       const style=help?' sky-help':!cells.includes(0)?' sky-error':'';
-      return grid+'<div role="status" class="sky-note'+style+'">'+status()+'</div>'+
-        keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick]})+tools();
+      const action=help?.h?'Premi '+help.h+' per costruire nel cerchio.':help?.erase?'Premi la gomma per toglierla.':'';
+      const text=action?'<span>'+status()+'</span> <strong>'+action+'</strong>':status();
+      return grid+'<div role="status" class="sky-note'+style+'">'+text+'</div>'+
+        keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h})+tools();
     }
     // A snapshot stores only the edited lot. Redo never repeats a scoring event.
     const snapshot=i=>[i,cells[i],notes[i]];
@@ -154,6 +156,30 @@ window.Viale=(()=>{
       }
       return cellFocus(pick);
     }
+    function correction(i){
+      const h=cells[i];
+      select(i);
+      const duplicate=b.lines.findIndex(line=>line.includes(i)&&line.some(j=>j!==i&&cells[j]===h));
+      if(duplicate>=0){
+        edge=2*duplicate;
+        return 'Nella '+(duplicate<n?'riga':'colonna')+' gialla ci sono due '+h+'. La casa rossa va cambiata.';
+      }
+      // Explain the nearest conflict with a visible clue whenever possible.
+      for(const [e,total] of edges.entries()){
+        if(!total)continue;
+        const street=b.road(e),j=street.indexOf(i);
+        if(j<0)continue;
+        if(total===1&&j===0&&h<n){
+          edge=e;
+          return 'Da qui devi vedere una casa sola. Quella rossa è troppo bassa per coprire la casa da '+n+'.';
+        }
+        if(total===n&&h!==j+1){
+          edge=e;
+          return 'Per vederle tutte dalla freccia gialla, serve l’ordine '+street.map((_,k)=>k+1).join(' → ')+'.';
+        }
+      }
+      return 'La casa rossa da '+floors(h)+' blocca la soluzione. Libera il posto e chiedi un’altra mossa.';
+    }
     function assistance(check){
       if(help&&!!help.check===check){help=null;return;}
       pencil=false;fixed=false;
@@ -164,11 +190,8 @@ window.Viale=(()=>{
         if(errors.length)select(errors[0]);
       }else if(errors.length){
         // Never feed inconsistent player entries to the deduction engine.
-        const i=errors[0],other=b.lines.find(line=>line.includes(i)&&line.some(j=>j!==i&&cells[j]===cells[i]));
-        select(i);
-        if(other)edge=2*b.lines.indexOf(other);
-        help={errors:[i],why:other?'Questa altezza si ripete nella strada gialla. Rivedi la casa segnata.':
-          'Questa casa impedisce di completare la città. Cancellala e riparti dagli indizi.'};
+        const i=errors[0];
+        help={errors:[i],erase:true,why:correction(i)};
       }else{
         help=Grattacieli.hint(b,cells);
         if(help){pick=help.i;edge=help.edge;}
@@ -182,6 +205,7 @@ window.Viale=(()=>{
         assistance(command==='check');
         return command==='check'?'[data-tower="check"]':'[data-meadow="explain"]';
       }
+      if(command==='cell'&&help&&!help.check&&value===pick)return cellFocus(value);
       help=null;
       if(command==='edge'){
         edge=value;
