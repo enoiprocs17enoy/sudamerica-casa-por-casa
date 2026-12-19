@@ -647,7 +647,7 @@ function houseLogin(){
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login',mode==='quartieri'?'Entra nei quartieri':mode==='prato'?'Entra nei cantieri':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
+    '<div id="codeError" role="alert"></div>'+button('login',mode==='quartieri'?'Entra nei quartieri':mode==='prato'?'Gioca a Miccia corta':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
@@ -801,7 +801,7 @@ const categories=[
   {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case e guadagna premi simulati.',
     games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'},
       {action:'quartieri',title:'Quartieri di MundoCity',description:'Una casa per quartiere, riga e colonna. Riesci a sistemarle tutte senza farle toccare?'},
-      {action:'prato',title:'Cantieri di MundoCity',description:'Scopri tutti i lotti liberi. Se apri un cantiere, perdi la partita.'}]},
+      {action:'prato',title:'Miccia corta',description:'Scopri tutte le caselle sicure. Se trovi una bomba, perdi la partita.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
     games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
@@ -833,7 +833,7 @@ function draw(){
   document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||mode==='prato'||mode==='quartieri');
   if(mode==='prato'||mode==='quartieri'){
     const city=mode==='quartieri';
-    app.innerHTML='<div class="cup-window meadow'+(city?' districts':' worksites')+'" ><div class="cup-head"><span class="bloom-icon">'+(city?'🏘️':'<span class="site-icon"></span>')+'</span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+(city?'Quartieri di MundoCity':'Cantieri di MundoCity')+'</strong></div>'+
+    app.innerHTML='<div class="cup-window meadow'+(city?' districts':' worksites')+'" ><div class="cup-head"><span class="bloom-icon">'+(city?'🏘️':'<span class="site-icon"></span>')+'</span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+(city?'Quartieri di MundoCity':'Miccia corta')+'</strong></div>'+
       button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
     if(signedIn)Prato.mount(app.querySelector('.cup-body'),game.house,houses,city);
     return;

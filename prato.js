@@ -15,7 +15,7 @@ window.Prato=(()=>{
   }
   function mount(root,house,houses,city=false){
     const keyFor=h=>(city?'mc-quartieri-v1-':'mc-prato-v1-')+h.number;
-    const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano i cantieri di ogni riga e colonna. Quelli chiari contano i cantieri vicini, anche in diagonale.';
+    const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano le bombe di ogni riga e colonna. Quelli chiari contano le bombe vicine, anche in diagonale.';
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
     const controls='Tocca per mettere o togliere una ×. Trascina per segnare più caselle. Doppio tocco per una casa.';
     const key=keyFor(house);
@@ -64,7 +64,7 @@ window.Prato=(()=>{
           state.cells=board.ids.map(i=>logic.fixed.has(i)?1:state.cells[i]===(board.flowers.includes(i)?1:2)?state.cells[i]:0);
           state.undo=[];state.deduction=true;
         }
-        if(logic.fixed.size)message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le barriere dorate sono certe. I numeri viola indicano i totali, quelli chiari i cantieri vicini.';
+        if(logic.fixed.size)message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le bombe con bordo dorato sono certe. I numeri viola indicano i totali, quelli chiari le bombe vicine.';
       }
       if(!city){
         field=Cantieri.create(board,logic,state);
@@ -101,8 +101,8 @@ window.Prato=(()=>{
       const active=list.filter(s=>!s.done);
       const resume=s=>{
         const placed=s.cells.filter(v=>v===1).length,excluded=s.cells.filter(v=>v===2).length;
-        const unit=city?(placed===1?'casa':'case'):(placed===1?'barriera':'barriere');
-        return btn('resume'+s.id,'<span>'+levels[s.level]+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(city?(excluded===1?' esclusione':' esclusioni'):(excluded===1?' lotto aperto':' lotti aperti'))+'</small></span><b>Continua →</b>','difficulty resume-game');
+        const unit=city?(placed===1?'casa':'case'):(placed===1?'segno':'segni');
+        return btn('resume'+s.id,'<span>'+levels[s.level]+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(city?(excluded===1?' esclusione':' esclusioni'):(excluded===1?' casella aperta':' caselle aperte'))+'</small></span><b>Continua →</b>','difficulty resume-game');
       };
       if(!active.length)return '';
       return '<h3>Partita in corso</h3>'+resume(active[0])+(active.length>1?
@@ -110,10 +110,10 @@ window.Prato=(()=>{
     }
     function home(){
       const totals=scores(house,false),entries=book(house),list=games();
-      return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'Quartieri di MundoCity':'Cantieri di MundoCity')+'</h2>'+
+      return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'Quartieri di MundoCity':'Miccia corta')+'</h2>'+
         '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
         savedGames(list)+'<h2>Nuova partita</h2>'+
-        (city?'<p><b>'+guide+'</b></p><p>'+controls+' Puoi riprovare quante volte vuoi.</p>':'<p><b>Scopri tutti i lotti liberi. Se apri un cantiere, perdi.</b></p><p>'+advancedGuide+'</p>')+'<p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
+        (city?'<p><b>'+guide+'</b></p><p>'+controls+' Puoi riprovare quante volte vuoi.</p>':'<p><b>Scopri tutte le caselle sicure. Se trovi una bomba, perdi.</b></p><p>'+advancedGuide+'</p>')+'<p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
         [0,1,2,3,4].map(i=>{
           const label=levels[i],size=5+i;
           const r=entries[date+'/'+i];
@@ -126,14 +126,14 @@ window.Prato=(()=>{
         '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Partite e classifiche restano in questo browser.</p>';
     }
     function rules(){
-      if(!city)return '<p>'+advancedGuide+'</p><p>Scopri apre un lotto. Se contiene un cantiere perdi subito, anche alla prima mossa. Uno zero apre automaticamente i lotti liberi vicini.</p>'+
-        '<p>Con Segna puoi mettere o togliere una barriera. Le barriere dorate sono indizi fissi. Vinci quando tutti i lotti liberi sono aperti. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
+      if(!city)return '<p>'+advancedGuide+'</p><p>Con “Scopri” apri una casella. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
+        '<p>Con “Segna” puoi mettere o togliere un segno. Le bombe con bordo dorato sono indizi fissi. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
       return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
         '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
     }
     function explain(proof){
-      const what=proof.value===2?'Escludi con ×':city?'Posiziona una casa in':'Segna un cantiere in';
+      const what=proof.value===2?'Escludi con ×':city?'Posiziona una casa in':'Segna una bomba in';
       if(proof.targets.length>2)return proof.why+' '+(proof.value===2?'Escludi le caselle tratteggiate con ×.':'Occupa tutte le caselle tratteggiate.');
       return proof.why+' '+what+' '+proof.targets.map(logic.label).join(', ')+'.';
     }
@@ -152,7 +152,7 @@ window.Prato=(()=>{
     const icon='<span class="site-icon" aria-hidden="true"></span>';
     function siteCells(){
       const {n,ids,clues,rows,cols}=board;
-      const quota=(v,label)=>'<span class="quota" aria-label="'+label+', '+v+(v===1?' cantiere':' cantieri')+'">'+v+'</span>';
+      const quota=(v,label)=>'<span class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
       const top='<span class="road-corner" aria-hidden="true"></span>'+cols.map((v,x)=>quota(v,'Colonna '+(x+1))).join('');
       return top+ids.map(i=>{
         const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n)):'';
@@ -161,11 +161,11 @@ window.Prato=(()=>{
         const v=state.cells[i],site=board.flowers.includes(i);
         if(v===2){
           const number=field.count(i);
-          return prefix+'<span class="clue opened" aria-label="'+position+', aperto, '+number+'">'+number+'</span>';
+          return prefix+'<span class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
         }
         const hit=state.hit===i,wrong=state.done&&v===1&&!site;
         const show=state.done?site:v===1;
-        const description=hit?'cantiere aperto':wrong?'barriera errata':show?(state.done?'cantiere':'barriera'):'coperto';
+        const description=hit?'bomba esplosa':wrong?'segno errato':show?(state.done?'bomba':'segno'):'coperta';
         const style=hit?' hit':wrong?' mistaken':show?' occupied':'';
         return prefix+'<button type="button" data-cell="'+i+'" aria-label="'+position+', '+description+'" class="lot'+style+'" '+(state.done?'disabled':'')+'>'+(wrong?'×':show?icon:'')+'</button>';
       }).join('');
@@ -173,13 +173,13 @@ window.Prato=(()=>{
     function sitePlay(){
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
-      const status=lost?field.loss():state.done?'<div class="meadow-win" role="status">Hai vinto! Tutti i lotti liberi sono aperti.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
-        '<div class="meadow-guide">Scopri i lotti liberi. <b>Se apri un cantiere, perdi.</b></div>'+
+      const status=lost?field.loss():state.done?'<div class="meadow-win" role="status">Hai vinto! Hai scoperto tutte le caselle sicure.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
+        '<div class="meadow-guide">Scopri le caselle sicure. <b>Se trovi una bomba, perdi.</b></div>'+
         '<div class="meadow-tools">'+btn('exclude','Scopri',tool===2?'gold':'')+btn('flower',icon+' Segna',tool===1?'gold':'')+'</div>';
-      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b aria-label="Barriere su cantieri totali">'+icon+' '+marked+' / '+board.flowers.length+'</b></div>'+
+      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b></div>'+
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
-        '<div class="meadow-msg" role="status">'+(message||(tool===1?'Tocca un lotto per mettere o togliere la barriera.':advancedGuide))+'</div>'+
+        '<div class="meadow-msg" role="status">'+(message||(tool===1?'Tocca una casella per mettere o togliere il segno.':advancedGuide))+'</div>'+
         btn('explain','Spiega una mossa','wide')+
         '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+'</p>'+
         '<details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
