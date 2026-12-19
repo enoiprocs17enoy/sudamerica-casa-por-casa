@@ -646,7 +646,7 @@ function houseLogin(){
   const challenge=history.state?.challenge;
   const intro=challenge&&['prato','quartieri'].includes(mode)?
     '<div class="invite">Sfida tra amici · '+Prato.levels[challenge.level]+'</div>':'';
-  return intro+'<h2>Entra con la tua casa</h2>'+
+  return intro+(['prato','quartieri'].includes(mode)?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
@@ -913,6 +913,7 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-do]');
   if(!target)return;
   const action=target.dataset.do;
+  if(action==='learn'){startLesson();return;}
   if((mode==='dev'||mode==='preview')&&!owner()){checkSession();return;}
   if(action==='dev'||action==='account'){
     target.disabled=true;
@@ -1049,7 +1050,36 @@ function openChallenge(){
   signedIn=false;mode=gameEntry;game=create();draw();
   return true;
 }
+// The tutorial is an overlay. Going back should uncover the exact same
+// game, even during a challenge or a move explanation.
+let lesson;
+function startLesson(){
+  if(lesson||!['prato','quartieri'].includes(mode))return;
+  const slug=mode==='quartieri'?'quartieri':'miccia';
+  history.pushState({...history.state,lesson:true},'','#tutorial-'+slug);
+  showLesson();
+}
+function showLesson(){
+  const menu=app.querySelector('.game-options[open]');
+  if(menu){menu.open=false;menu.querySelector('summary').focus({preventScroll:true});}
+  lesson=Impara.open(app,mode==='quartieri',signedIn,()=>history.back());
+}
+function openLessonLink(){
+  const link=/^#tutorial-(miccia|quartieri)$/.exec(location.hash);
+  if(!link)return false;
+  mode=link[1]==='quartieri'?'quartieri':'prato';
+  history.replaceState(null,'','#competitivi');
+  history.pushState({gameEntry:mode},'','#competitivi');
+  signedIn=false;game=create();draw();startLesson();
+  return true;
+}
 window.addEventListener('popstate',()=>{
+  if(lesson){
+    lesson.close();lesson=null;
+    if(history.state?.gameEntry===mode&&!history.state.lesson)return;
+  }
+  if(history.state?.lesson&&history.state.gameEntry===mode){showLesson();return;}
+  if(openLessonLink())return;
   if(location.hash==='#guida')return;
   if(history.state?.gameEntry&&['guest','solo','prato','quartieri'].includes(history.state.gameEntry)){
     signedIn=false;mode=history.state.gameEntry;game=create();draw();
@@ -1058,7 +1088,7 @@ window.addEventListener('popstate',()=>{
 const developerLink=location.hash==='#sviluppatore';
 if(developerLink)history.replaceState(null,'','#competitivi');
 if(history.state?.gameEntry)history.replaceState(null,'',location.href);
-if(!openChallenge())draw();
+if(!openLessonLink()&&!openChallenge())draw();
 if(developerLink){
   app.querySelector('[data-do=dev]').click();
 }

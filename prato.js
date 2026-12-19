@@ -13,6 +13,27 @@ window.Prato=(()=>{
     memory.set(key,value);
     try{localStorage.setItem(key,JSON.stringify(value));}catch{temporary=true;}
   }
+  const icon='<span class="site-icon" aria-hidden="true"></span>';
+  function siteCells(board,state,field){
+    const {n,ids,clues,rows,cols}=board;
+    const quota=(v,label,key)=>'<span data-check="'+key+'" class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
+    const top='<span class="road-corner" aria-hidden="true"></span>'+cols.map((v,x)=>quota(v,'Colonna '+(x+1),'Colonna'+x)).join('');
+    return top+ids.map(i=>{
+      const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n),'Riga'+i/n):'';
+      const position='Riga '+(1+Math.floor(i/n))+', colonna '+(i%n+1);
+      if(clues.has(i))return prefix+'<span data-check="numero'+i+'" class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
+      const v=state.cells[i],site=board.flowers.includes(i);
+      if(v===2){
+        const number=field.count(i);
+        return prefix+'<span data-check="numero'+i+'" class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
+      }
+      const hit=state.hit===i,wrong=state.done&&v===1&&!site;
+      const show=state.done?site:v===1;
+      const description=hit?'bomba esplosa':wrong?'segno errato':show?(state.done?'bomba':'segno'):'coperta';
+      const style=hit?' hit':wrong?' mistaken':show?' occupied':'';
+      return prefix+'<button type="button" data-cell="'+i+'" aria-label="'+position+', '+description+'" class="lot'+style+'" '+(state.done?'disabled':'')+'>'+(wrong?'×':show?icon:'')+'</button>';
+    }).join('');
+  }
   function mount(root,house,houses,city=false,challenge){
     const keyFor=h=>(city?'mc-quartieri-v1-':'mc-prato-v1-')+h.number;
     const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano le bombe di ogni riga e colonna. Quelli chiari contano le bombe vicine, anche in diagonale.';
@@ -188,7 +209,7 @@ window.Prato=(()=>{
       const daily=list.find(s=>s.seed===seed&&s.level===difficulty);
       const action=daily?.done?'Rivedi':daily?'Continua':'Gioca';
       return '<div class="game-score">Casa '+house.number+' · '+totals.xp+' EXP · '+totals.points+' punti</div>'+
-        btn('daily','<span>Sfida del giorno<small>'+levels[difficulty]+' · Stessa griglia per tutti</small></span><b>'+action+' →</b>','daily-game')+
+        Impara.button+btn('daily','<span>Sfida del giorno<small>'+levels[difficulty]+' · Stessa griglia per tutti</small></span><b>'+action+' →</b>','daily-game')+
         '<div class="social-tools">'+btn('today','Classifiche','wide')+shareButton()+'</div>'+
         '<h3>Nuova partita</h3><p class="note">Scegli la difficoltà. La partita in corso resta salvata.</p>'+
         [0,1,2,3,4].map(i=>{
@@ -237,27 +258,6 @@ window.Prato=(()=>{
         }).join('')||'<p>Ancora nessun risultato. Completa uno schema per entrare in classifica.</p>')+
         '<p class="note">Conta il totale dei punti. A parità prevalgono le EXP.</p>'+btn('play','← Torna alla partita','wide');
     }
-    const icon='<span class="site-icon" aria-hidden="true"></span>';
-    function siteCells(){
-      const {n,ids,clues,rows,cols}=board;
-      const quota=(v,label,key)=>'<span data-check="'+key+'" class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
-      const top='<span class="road-corner" aria-hidden="true"></span>'+cols.map((v,x)=>quota(v,'Colonna '+(x+1),'Colonna'+x)).join('');
-      return top+ids.map(i=>{
-        const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n),'Riga'+i/n):'';
-        const position='Riga '+(1+Math.floor(i/n))+', colonna '+(i%n+1);
-        if(clues.has(i))return prefix+'<span data-check="numero'+i+'" class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
-        const v=state.cells[i],site=board.flowers.includes(i);
-        if(v===2){
-          const number=field.count(i);
-          return prefix+'<span data-check="numero'+i+'" class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
-        }
-        const hit=state.hit===i,wrong=state.done&&v===1&&!site;
-        const show=state.done?site:v===1;
-        const description=hit?'bomba esplosa':wrong?'segno errato':show?(state.done?'bomba':'segno'):'coperta';
-        const style=hit?' hit':wrong?' mistaken':show?' occupied':'';
-        return prefix+'<button type="button" data-cell="'+i+'" aria-label="'+position+', '+description+'" class="lot'+style+'" '+(state.done?'disabled':'')+'>'+(wrong?'×':show?icon:'')+'</button>';
-      }).join('');
-    }
     function checkMarks(){
       const box=root.querySelector('.mine-progress');
       const result=field.progress(state.cells.filter(v=>v===1).length);
@@ -284,13 +284,13 @@ window.Prato=(()=>{
       const status=lost?review.html:state.done?victory():
         '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Segna o togli</span><span><b>2 tocchi</b> Scopri</span></div>';
       return menu('<b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b>')+
-        status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
+        status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells(board,state,field)+'</div>'+
         (state.done?finish():
         '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
         '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
         btn('explain','Spiega una mossa','wide')+
         '<p class="note">'+reward()+'</p>'+
-        '<details><summary>Come si gioca</summary>'+rules()+'</details>');
+        '<details><summary>Come si gioca</summary>'+Impara.button+rules()+'</details>');
     }
     function play(){
       if(!city)return sitePlay();
@@ -305,7 +305,7 @@ window.Prato=(()=>{
         (state.done?finish():
         '<div class="meadow-msg" role="status">'+(message||'Trascina per mettere più ×. Parti da una × per cancellare.')+'</div>'+
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
-        '<p class="note">'+reward()+'</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
+        '<p class="note">'+reward()+'</p><details><summary>Come si gioca</summary>'+Impara.button+rules()+'</details>');
     }
     function mark(path,value,tap=false){
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
@@ -471,7 +471,7 @@ window.Prato=(()=>{
     };
     root.onclick=e=>{
       const b=e.target.closest('button');
-      if(!b||b.disabled)return;
+      if(!b||b.disabled||b.dataset.do==='learn')return;
       if(b.hasAttribute('data-trial')&&step?.trial){
         step.trial.index=Number(b.dataset.trial);
         const finished=step.trial.index===step.context.length;
@@ -536,5 +536,5 @@ window.Prato=(()=>{
     else if(current)openGame(current.id,true);
     else openGame(list[0]?.level??0,false);
   }
-  return {mount,levels};
+  return {mount,levels,siteCells};
 })();
