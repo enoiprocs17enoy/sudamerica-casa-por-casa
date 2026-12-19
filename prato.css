@@ -43,3 +43,15 @@
  .meadow-board{width:min(100%,48dvh)}
  .cup-page #sim .meadow-tools button{min-height:40px}
 }
+.meadow .advanced{width:min(100%,max(320px,57dvh),520px)}
+.meadow-board .quota{display:grid;place-items:center;background:#542495;color:white;font-weight:900;border-radius:5px}
+.cup-page.playing #sim .advanced .grass,.advanced .clue{font-size:clamp(16px,4.7vw,26px)}
+.meadow .trial{display:flex}
+.meadow .trial button{flex:1}
+.meadow-tools button:only-child{grid-column:1/-1}
+.meadow-board .tentative{outline:3px dashed #7b1259;outline-offset:-4px}
+@media(max-width:480px){
+ .meadow .cup-body:has(.advanced){padding-inline:6px}
+ .meadow-board.advanced{gap:1px;padding:3px}
+ .meadow .trial button{font-size:14px}
+}

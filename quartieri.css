@@ -25,3 +25,8 @@
 .plot small{position:absolute;top:3%;left:5%;font-size:clamp(9px,2.4vw,12px);margin:0}
 .plot .villa{margin:8% 0 0 6%}
 @media(prefers-reduced-motion:no-preference){.plot:active{filter:brightness(.92)}}
+.districts .z7{--plot:#e7e696}
+.districts .z8{--plot:#ee98db}
+.districts .z9{--plot:#a2bafa}
+.advanced .plot small{font-size:clamp(8px,2vw,11px)}
+.advanced .plot .villa{width:75%;margin:12% 0 0 10%}

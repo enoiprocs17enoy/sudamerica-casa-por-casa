@@ -225,11 +225,11 @@ window.Quartieri=(()=>{
   function cells(board,state){
     const {n,ids,zones,conflict}=board;
     const placed=ids.filter(i=>state.cells[i]===1);
-    const conflicts=placed.filter(i=>placed.some(j=>j!==i&&conflict(i,j)));
+    const conflicts=board.advanced?[]:placed.filter(i=>placed.some(j=>j!==i&&conflict(i,j)));
     const html=ids.map(i=>{
-      const zone=zones[i],label='ABCDEFG'[zone],v=state.cells[i];
+      const zone=zones[i],label='ABCDEFGHIJ'[zone],v=state.cells[i];
       const edge=[i-n,i%n===n-1?-1:i+1,i+n,i%n===0?-1:i-1].map(j=>zones[j]===zone?'1px':'2.5px').join(' ');
-      const blocked=v!==1&&placed.some(j=>conflict(i,j));
+      const blocked=!board.advanced&&v!==1&&placed.some(j=>conflict(i,j));
       const bad=conflicts.includes(i);
       const desc='Riga '+(Math.floor(i/n)+1)+', colonna '+(i%n+1)+', quartiere '+label+
         (v===1?', casa':v===2?', esclusa':blocked?', non disponibile':', libera')+(bad?', conflitto':'');
