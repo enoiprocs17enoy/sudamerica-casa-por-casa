@@ -27,3 +27,75 @@
 @keyframes loading-sweep{0%{transform:translateX(-120%)}100%{transform:translateX(360%)}}
 @media(max-height:650px){.loading-card{padding:15px 12px}.loading-brand{margin-bottom:20px}.loading-emblem{width:110px;height:110px;margin-bottom:20px}.loading-emblem svg{width:80px;height:80px}.loading-footer{bottom:12px}}
 @media(prefers-reduced-motion:reduce){.loading-orbit::after,.loading-progress::after{animation:none}.loading-progress::after{width:100%;opacity:.7}#cityLoading{transition:none}}
+
+#cityLoading.has-vortex {
+  --loading-skyline-height: clamp(68px, 16vh, 124px);
+  transition: opacity 1s ease;
+}
+#cityLoading.has-vortex::before {
+  background: radial-gradient(ellipse at 50% 40%, #944de2, #5115ab 56%, #330973);
+}
+#cityLoading.has-vortex::after {
+  background: url(assets/brand/city.svg) repeat-x center bottom / auto var(--loading-skyline-height);
+  opacity: .65;
+  mask-image: none;
+}
+#cityLoading.has-vortex .loading-card {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 14px 12px;
+  transform: translateY(clamp(-34px, -4vh, -12px));
+}
+#cityLoading.has-vortex .loading-brand {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  margin: 0 auto 12px;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 0;
+}
+#cityLoading.has-vortex .loading-brand::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(assets/brand/mundocity-icon-v18.png) center / contain no-repeat;
+  clip-path: ellipse(45% 44% at 50% 49%);
+}
+#cityLoading.has-vortex .loading-emblem { display: none; }
+#cityLoading.has-vortex .loading-footer {
+  z-index: 1;
+  bottom: calc(var(--loading-skyline-height) + max(9px, env(safe-area-inset-bottom)));
+  margin: 0;
+  color: #fff9f0;
+  font-size: clamp(12px, 2vw, 15px);
+  font-weight: 800;
+  text-shadow: 0 1px 3px #381567;
+}
+.loading-vortex {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#cityLoading[data-phase=error] .loading-vortex { visibility: hidden; }
+#cityLoading.has-vortex.is-opening {
+  mask-image: radial-gradient(circle at var(--loading-origin),
+    transparent max(0px, calc(var(--loading-radius) - 24px)),
+    black max(0px, calc(var(--loading-radius) + 24px)));
+}
+@media (max-height: 580px) {
+  #cityLoading.has-vortex .loading-brand { width: 68px; height: 68px; margin-bottom: 8px; }
+  #cityLoading.has-vortex .loading-card { transform: translateY(-18px); }
+  #cityLoading.has-vortex .loading-progress { margin-top: 10px; }
+  #cityLoading.has-vortex #loadingPlace { margin-bottom: 10px; }
+  #cityLoading.has-vortex #loadingDetail { min-height: 0; }
+}
+@media (max-height: 390px) {
+  #cityLoading.has-vortex { --loading-skyline-height: 46px; }
+  #cityLoading.has-vortex .loading-card { transform: translateY(-26px); }
+}

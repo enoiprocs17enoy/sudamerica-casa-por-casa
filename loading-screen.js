@@ -2,6 +2,123 @@
 (function(){'use strict';
  const overlay=document.getElementById('cityLoading'),title=document.getElementById('loadingTitle'),detail=document.getElementById('loadingDetail'),place=document.getElementById('loadingPlace'),progress=document.getElementById('loadingProgress');
  const requiresHub=Object.hasOwn(document.documentElement.dataset,'requiresHub');
+ const intro=Object.hasOwn(document.documentElement.dataset,'loadingIntro')&&window.top===window;
+ const openingMs=1000;
+ const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const brand=overlay.querySelector('.loading-brand');
+ const card=overlay.querySelector('.loading-card');
+ const vortex=document.createElement('canvas');
+ vortex.className='loading-vortex';
+ vortex.setAttribute('aria-hidden','true');
+ overlay.prepend(vortex);
+ overlay.classList.add('has-vortex');
+
+ const context=vortex.getContext('2d');
+ const turn=2*Math.PI;
+ const loopMs=3000;
+ // Fixed offsets make this the same spiral every time the loader is shown.
+ let seed=42;
+ function random(){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  return seed/4294967296;
+ }
+ const trails=Array.from({length:44},()=>({
+  offset:random(),angle:random()*turn,width:1+random(),length:.09+random()*.15
+ }));
+ let vortexFrame=0,vortexStarted=0,lastDraw=-Infinity,view=null;
+ function measure(){
+  const box=overlay.getBoundingClientRect();
+  const logo=brand.getBoundingClientRect();
+  if(!box.width||!box.height)return;
+  const ratio=Math.min(window.devicePixelRatio||1,1.5);
+  const pixelWidth=Math.round(box.width*ratio),pixelHeight=Math.round(box.height*ratio);
+  if(vortex.width!==pixelWidth||vortex.height!==pixelHeight){
+   vortex.width=pixelWidth;
+   vortex.height=pixelHeight;
+  }
+  view={
+   width:box.width,height:box.height,ratio,
+   x:logo.left-box.left+logo.width/2,
+   y:logo.top-box.top+logo.height/2,
+   scale:Math.max(.66,Math.min(box.width/950,box.height/700,1.4))
+  };
+  if(motion.matches)drawVortex(0);
+ }
+ function spiralPoint(phase,theta){
+  const radius=37+650*phase**1.15;
+  const angle=theta-3.1*phase;
+  return [radius*Math.cos(angle),radius*Math.sin(angle)];
+ }
+ function drawVortex(t){
+  if(!context||!view)return;
+  const {width,height,ratio,x,y,scale}=view;
+  context.setTransform(ratio,0,0,ratio,0,0);
+  context.clearRect(0,0,width,height);
+  context.translate(x,y);
+  context.scale(scale,scale);
+  context.lineCap='round';
+  context.strokeStyle='#ffd567';
+  for(const trail of trails){
+   const phase=(trail.offset-t/loopMs+1)%1;
+   const visibility=Math.min(1,phase*16,(1-phase)*12);
+   for(let i=0;i<16;i++){
+    const p=phase+trail.length*i/16;
+    if(p>=1)break;
+    context.globalAlpha=.73*visibility*Math.sin(Math.PI*p)**.8*(1-i/16)**1.5;
+    context.lineWidth=trail.width+p*1.6;
+    context.beginPath();
+    context.moveTo(...spiralPoint(p,trail.angle));
+    context.lineTo(...spiralPoint(Math.min(1,p+trail.length/16),trail.angle));
+    context.stroke();
+   }
+  }
+  context.strokeStyle='#ffe18b';
+  context.lineWidth=1.8;
+  for(let i=0;i<5;i++){
+   const phase=(i/5-t/loopMs+1)%1;
+   const [x,y]=spiralPoint(phase,i*2.39);
+   const size=4+14*phase;
+   context.globalAlpha=.69*Math.sin(Math.PI*phase)**1.5;
+   context.beginPath();
+   context.moveTo(x-size,y);
+   context.lineTo(x,y-size*.8);
+   context.lineTo(x+size,y);
+   context.lineTo(x+size,y+size*.85);
+   context.lineTo(x-size,y+size*.85);
+   context.closePath();
+   context.stroke();
+  }
+  context.globalAlpha=1;
+ }
+ function animateVortex(now){
+  vortexFrame=0;
+  if(overlay.hidden||overlay.dataset.phase==='error')return;
+  if(!view)measure();
+  if(now-lastDraw>=1000/30||motion.matches){
+   const elapsed=motion.matches?0:(now-vortexStarted)%loopMs;
+   drawVortex(elapsed);
+   lastDraw=now;
+  }
+  if(!motion.matches)vortexFrame=requestAnimationFrame(animateVortex);
+ }
+ function startVortex(){
+  if(!context||vortexFrame)return;
+  vortexStarted=performance.now();
+  lastDraw=-Infinity;
+  vortexFrame=requestAnimationFrame(animateVortex);
+ }
+ function stopVortex(){
+  cancelAnimationFrame(vortexFrame);
+  vortexFrame=0;
+ }
+ const resize=new ResizeObserver(measure);
+ resize.observe(card);
+ resize.observe(overlay);
+ motion.addEventListener('change',()=>{
+  stopVortex();
+  if(!overlay.hidden)startVortex();
+ });
+
  const failureCopy={
   it:['Impossibile caricare MundoCity','Controlla la connessione e ricarica la pagina.','Ricarica la pagina'],
   ar:['تعذّر تحميل MundoCity','تحقّق من اتصالك بالإنترنت وأعد تحميل الصفحة.','إعادة تحميل الصفحة'],
@@ -17,12 +134,83 @@
  const tickets=new Map(),locked=new Map();let serial=0,generation=0,activeTicket=null,tail=Promise.resolve(),savedFocus=null;
  let hubReady=false,retryButton=null;
  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ const bootShown=intro?frame():null;
+ let introPending=intro;
  const paint=async()=>{await frame();await frame();};
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  function lock(){for(const el of document.body.children){if(el===overlay||el.tagName==='SCRIPT'||el.tagName==='STYLE'||locked.has(el))continue;locked.set(el,el.inert);el.inert=true;}}
  function present(){if(retryButton)return;const current=tickets.get(activeTicket)||[...tickets.values()].sort((a,b)=>b.priority-a.priority||b.id-a.id)[0];if(!current)return;title.textContent=current.title;detail.textContent=current.detail;place.textContent=current.place||'MundoCity';overlay.dataset.phase=current.phase||'preparing';progress.setAttribute('aria-valuetext',current.detail);}
- function begin(options={}){const id=++serial;generation++;tickets.set(id,{id,priority:10,title:'La tua città prende forma.',detail:'Prepariamo edifici, strade e paesaggio.',...options});if(overlay.hidden){savedFocus=document.activeElement;overlay.hidden=false;overlay.focus({preventScroll:true});}overlay.classList.remove('is-leaving');document.documentElement.dataset.loadingState='visible';lock();present();return id;}
- async function end(id){if(!tickets.delete(id))return;if(activeTicket===id)activeTicket=null;if(tickets.size){present();return;}const expected=++generation;await paint();if(tickets.size||generation!==expected)return;overlay.classList.add('is-leaving');await delay(180);if(tickets.size||generation!==expected)return;overlay.hidden=true;overlay.classList.remove('is-leaving');document.documentElement.dataset.loadingState='hidden';for(const [el,previous]of locked)el.inert=previous;locked.clear();if(savedFocus?.isConnected&&!savedFocus.inert)savedFocus.focus({preventScroll:true});savedFocus=null;}
+ function clearOpening(){
+  overlay.classList.remove('is-leaving','is-opening');
+  overlay.style.removeProperty('--loading-radius');
+ }
+ function begin(options={}){
+  const id=++serial;
+  generation++;
+  tickets.set(id,{id,priority:10,title:'La tua città prende forma.',detail:'Prepariamo edifici, strade e paesaggio.',...options});
+  if(overlay.hidden){
+   savedFocus=document.activeElement;
+   overlay.hidden=false;
+   overlay.focus({preventScroll:true});
+  }
+  clearOpening();
+  document.documentElement.dataset.loadingState='visible';
+  lock();
+  present();
+  startVortex();
+  return id;
+ }
+ async function openPortal(isCurrent){
+  if(motion.matches||!CSS.supports('mask-image','radial-gradient(transparent, black)')){
+   overlay.classList.add('is-leaving');
+   await delay(openingMs);
+   return;
+  }
+  measure();
+  if(!view)return;
+  const {x,y,width,height}=view;
+  const edge=Math.hypot(Math.max(x,width-x),Math.max(y,height-y));
+  overlay.style.setProperty('--loading-origin',x+'px '+y+'px');
+  overlay.style.setProperty('--loading-radius','-24px');
+  overlay.classList.add('is-opening');
+  const start=await frame();
+  let elapsed=0;
+  while(isCurrent()&&elapsed<1){
+   const now=await frame();
+   if(!isCurrent())return;
+   elapsed=Math.min(1,(now-start)/openingMs);
+   const eased=elapsed*elapsed*(3-2*elapsed);
+   overlay.style.setProperty('--loading-radius',(-24+(edge+48)*eased)+'px');
+   if(elapsed===1)break;
+  }
+ }
+ async function end(id){
+  if(!tickets.delete(id))return;
+  if(activeTicket===id)activeTicket=null;
+  if(tickets.size){present();return;}
+  const expected=++generation;
+  const isCurrent=()=>!tickets.size&&generation===expected;
+  lock();
+  await paint();
+  if(!isCurrent())return;
+  if(introPending){
+   const shownAt=await bootShown;
+   const remaining=1000-(performance.now()-shownAt);
+   if(remaining>0)await delay(remaining);
+   if(!isCurrent())return;
+  }
+  await openPortal(isCurrent);
+  if(!isCurrent())return;
+  introPending=false;
+  overlay.hidden=true;
+  stopVortex();
+  clearOpening();
+  document.documentElement.dataset.loadingState='hidden';
+  for(const [el,previous] of locked)el.inert=previous;
+  locked.clear();
+  if(savedFocus?.isConnected&&!savedFocus.inert)savedFocus.focus({preventScroll:true});
+  savedFocus=null;
+ }
  function run(task,options={}){const id=begin(options);const job=tail.catch(()=>{}).then(async()=>{activeTicket=id;present();lock();await paint();try{return await task();}finally{await paint();await end(id);}});tail=job.catch(()=>{});return job;}
  function failureLocale(){
   const requested=new URLSearchParams(window.location.search).get('lang');
@@ -45,6 +233,7 @@
   overlay.lang=locale;
   overlay.dir=locale==='ar'?'rtl':'ltr';
   overlay.dataset.phase='error';
+  stopVortex();
   overlay.dataset.i18nSkip='true';
   document.documentElement.dataset.loadingState='error';
   overlay.setAttribute('role','dialog');
@@ -68,14 +257,14 @@
   retryButton.focus();
  }
  document.addEventListener('keydown',event=>{
-  if(!tickets.size)return;
+  if(overlay.hidden)return;
   if(event.key==='Tab'){
    event.preventDefault();
    (retryButton||overlay).focus({preventScroll:true});
   }
   if(!event.ctrlKey&&!event.metaKey&&!event.altKey)event.stopImmediatePropagation();
  },true);
- window.CityLoading={begin,end,run,isBusy:()=>tickets.size>0,markReady(){hubReady=true;}};
+ window.CityLoading={begin,end,run,isBusy:()=>!overlay.hidden,markReady(){hubReady=true;}};
  const boot=begin({phase:'boot',priority:1,title:'Benvenuto, esploratore.',detail:'Carichiamo il mondo e le sue città.'});
  window.addEventListener('load',()=>{
   if(requiresHub&&!hubReady)showBootFailure();
