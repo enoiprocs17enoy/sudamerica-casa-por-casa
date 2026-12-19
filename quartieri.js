@@ -286,5 +286,42 @@ window.Quartieri=(()=>{
       mark([i],value,true);
     };
   }
-  return {puzzle,cells,gestures};
+  // Only the visible alternatives from the deduction are used. The example
+  // house lives in the DOM, never in the saved cells or the undo history.
+  function preview(root,step,n){
+    const {name,left,index}=step.trial,spots=step.context;
+    const here=spots[index],last=index===spots.length-1,one=step.targets.length===1;
+    const area=name.startsWith('Riga')?'In questa riga':name.startsWith('Colonna')?'In questa colonna':'Nel quartiere '+name.slice(-1);
+    const rule=area+(left===1?' manca una casa.':' mancano due case.')+' Restano solo i '+spots.length+' posti numerati.';
+    const grid=root.querySelector('.meadow-board');
+    grid.classList.add('show-trial');
+    for(const el of grid.querySelectorAll('.plot')){
+      const i=Number(el.dataset.cell),k=spots.indexOf(i);
+      if(k<0){
+        el.disabled=true;
+        if(step.targets.includes(i))el.setAttribute('aria-label','Casella con la croce, troppo vicina alla casa di prova');
+        continue;
+      }
+      el.dataset.trial=k;
+      el.setAttribute('aria-label','Posto '+(k+1)+(here===i?', casa di prova':', prova qui la casa'));
+      el.setAttribute('aria-pressed',String(here===i));
+      el.querySelector('.mark').innerHTML='<b>'+(k+1)+'</b>'+(here===i?'<span class="villa"></span>':'');
+    }
+    const diagonal=step.targets.every(i=>i%n!==here%n&&Math.floor(i/n)!==Math.floor(here/n));
+    const why=one?(index?'Anche qui una':'Una')+' casa sulla × rossa toccherebbe quella di prova'+(diagonal?' in diagonale':'')+'.':
+      (index?'Anche qui le':'Le')+' × rosse sono troppo vicine. Le case si toccherebbero.';
+    const guide=root.querySelector('.tap-guide');
+    guide.innerHTML='<b>Prova '+(index+1)+' di '+spots.length+'</b> E se la casa fosse qui?';
+    root.querySelector('.district-rule').textContent=rule;
+    const msg=root.querySelector('.meadow-msg');
+    msg.textContent=why;
+    msg.id='trial-why';
+    msg.setAttribute('aria-label',rule+' '+msg.textContent);
+    const tools=root.querySelector('.reasoning');
+    tools.classList.add('trial-nav');
+    tools.innerHTML='<button type="button" data-trial="'+(index-1)+'" aria-label="Prova precedente" '+(!index?'disabled':'')+'>←</button>'+
+      '<button type="button" data-trial="'+(index+1)+'" class="trial-next" aria-describedby="trial-why">'+(last?'Ora tocca a te':'Prova il posto '+(index+2))+' →</button>'+
+      '<button type="button" data-meadow="explain">Chiudi</button>';
+  }
+  return {puzzle,cells,gestures,preview};
 })();

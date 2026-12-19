@@ -18,10 +18,11 @@ window.Deduzioni=(()=>{
 
     function moves(cells,first=false,extra=[]){
       const found=new Map();
-      const push=(targets,value,why,context,sources)=>{
+      const push=(targets,value,why,context,sources,trial)=>{
         const fresh=targets.filter(i=>!cells[i]&&!found.has(i));
         if(!fresh.length)return;
         const step={targets:fresh,value,why,context,sources};
+        if(trial)step.trial=trial;
         for(const i of fresh)found.set(i,step);
       };
       const pending=[];
@@ -47,7 +48,7 @@ window.Deduzioni=(()=>{
             push(free.filter(i=>!pairs.some(pair=>pair.includes(i))),2,name+' richiede due case. Qui non resta spazio per la seconda senza contatto.',free);
           }
           // A square touching every remaining candidate cannot hold a house.
-          push(near[free[0]].filter(i=>free.every(j=>near[i].includes(j))),2,name+' richiede ancora una casa. Qui toccherebbe tutte le posizioni disponibili.',free);
+          push(near[free[0]].filter(i=>free.every(j=>near[i].includes(j))),2,'Una casa qui bloccherebbe tutti i posti evidenziati.',free,undefined,{name,left});
           if(first&&found.size)return found;
         }
       }
