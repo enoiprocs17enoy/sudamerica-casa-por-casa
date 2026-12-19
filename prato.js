@@ -64,7 +64,7 @@ window.Prato=(()=>{
         }
         if(!game){alert('Non ho trovato uno schema nuovo. Riprova.');return;}
         board=game.board;logic=game.logic;
-        state={id:list.length+1,level,seed,layout:game.layout,cells:board.ids.map(()=>0),errors:0,hints:0};
+        state={id:list.length+1,level,seed,layout:game.layout,cells:board.ids.map(()=>0),errors:0,helps:0};
       }
       if(history.state?.challenge&&(state.seed!==history.state.challenge.seed||level!==history.state.challenge.level)){
         history.replaceState({gameEntry:city?'quartieri':'prato'},'','#competitivi');
@@ -73,7 +73,7 @@ window.Prato=(()=>{
         state.undo=[];state.errors=0;state.gestures=true;
       }
       if(city&&!state.done&&board.flowers.every(i=>state.cells[i]===1)){
-        state.done=true;state.points=points();state.xp=10*(level+1);persist();
+        win();persist();
       }
       if(!state.done){
         state.replayOnly=!!book(house)[date+'/'+level]?.done;
@@ -86,7 +86,7 @@ window.Prato=(()=>{
       if(!city){
         field=Cantieri.create(board,logic,state);
         if(!state.done&&field.won()){
-          state.done=true;state.points=points();state.xp=10*(level+1);
+          win();
           persist();
         }
       }
@@ -105,9 +105,12 @@ window.Prato=(()=>{
     function persist(){
       const list=games(),previous=list.find(s=>s.id===state.id);
       if(previous?.done){state=previous;return;}
+      // A stale tab must not turn a training game back into a ranked win.
+      if(previous?.helps>0)state.helps=Math.max(previous.helps,state.helps||0);
+      if(state.done&&assisted(state))state.points=state.xp=0;
       const entries=book(house),id=date+'/'+level;
       state.replayOnly=!!entries[id]?.done;
-      if(state.done&&state.hit===undefined&&!state.replayOnly){
+      if(state.done&&state.hit===undefined&&!assisted(state)&&!state.replayOnly){
         entries[id]={done:true,points:state.points,xp:state.xp};
         save(key,entries);
       }
@@ -118,7 +121,7 @@ window.Prato=(()=>{
       const resume=s=>{
         const placed=s.cells.filter(v=>v===1).length,excluded=s.cells.filter(v=>v===2).length;
         const unit=city?(placed===1?'casa':'case'):(placed===1?'segno':'segni');
-        return btn('resume'+s.id,'<span>'+levels[s.level]+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(city?(excluded===1?' esclusione':' esclusioni'):(excluded===1?' casella aperta':' caselle aperte'))+'</small></span><b>Continua →</b>','difficulty resume-game');
+        return btn('resume'+s.id,'<span>'+levels[s.level]+(assisted(s)?' · Allenamento':'')+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(city?(excluded===1?' esclusione':' esclusioni'):(excluded===1?' casella aperta':' caselle aperte'))+'</small></span><b>Continua →</b>','difficulty resume-game');
       };
       if(!active.length)return '';
       return '<h3>Riprendi una partita</h3>'+resume(active[0])+(active.length>1?
@@ -129,7 +132,7 @@ window.Prato=(()=>{
       return btn('share','Sfida un amico','challenge-share')+'<div class="share-feedback" role="status"></div>';
     }
     function resultText(){
-      const helps=state.helps||0;
+      const helps=state.helps||state.hints||0;
       return (city?state.errors+(state.errors===1?' errore':' errori')+' · ':'')+(helps===0?'Senza aiuti':helps+(helps===1?' aiuto':' aiuti'));
     }
     async function share(button){
@@ -151,9 +154,20 @@ window.Prato=(()=>{
         feedback.textContent='Copia questo link';feedback.append(input);input.select();
       }
     }
+    function assisted(game){return game.helps>0||game.hints>0;}
+    function win(){
+      state.done=true;
+      state.points=assisted(state)?0:points();
+      state.xp=assisted(state)?0:10*(level+1);
+    }
+    function reward(){
+      if(assisted(state)&&(!state.done||!state.points))return 'Allenamento · 0 punti · 0 EXP';
+      if(state.replayOnly)return 'Premio di oggi già assegnato';
+      return state.done?'+'+state.xp+' EXP · +'+state.points+' punti':'In palio '+points()+' punti e '+10*(level+1)+' EXP';
+    }
     function victory(){
       return '<div class="meadow-win" role="status"><strong>'+(city?'Città completata!':'Hai vinto!')+'</strong><span>'+
-        (state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</span>'+
+        reward()+'</span>'+
         (state.seed!==undefined?'<small>'+resultText()+'</small>':'')+'</div>';
     }
     function finish(){
@@ -189,9 +203,10 @@ window.Prato=(()=>{
         '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Partite e classifiche restano in questo browser.</p>';
     }
     function rules(){
-      if(!city)return '<p>'+advancedGuide+'</p><p>Tocca una volta per mettere o togliere il segno. Tocca due volte una casella libera per aprirla. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
+      const helpRule='<p>“Spiega una mossa” passa la partita in allenamento. Puoi usare tutti gli aiuti che vuoi. La partita non dà punti o EXP e non entra in classifica. Il premio giornaliero resta disponibile se non lo hai già vinto.</p>';
+      if(!city)return helpRule+'<p>'+advancedGuide+'</p><p>Tocca una volta per mettere o togliere il segno. Tocca due volte una casella libera per aprirla. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
         '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con il lucchetto sono indizi fissi. Quando raggiungi il totale, il gioco controlla i segni. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”.</p>';
-      return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
+      return helpRule+'<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
         '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
     }
@@ -270,7 +285,7 @@ window.Prato=(()=>{
         '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
         '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
         btn('explain','Spiega una mossa','wide')+
-        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+'</p>'+
+        '<p class="note">'+reward()+'</p>'+
         '<details><summary>Come si gioca</summary>'+rules()+'</details>');
     }
     function play(){
@@ -286,7 +301,7 @@ window.Prato=(()=>{
         (state.done?finish():
         '<div class="meadow-msg" role="status">'+(message||'Trascina per mettere più ×. Parti da una × per cancellare.')+'</div>'+
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
-        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Tentativi illimitati.</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
+        '<p class="note">'+reward()+'</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
     }
     function mark(path,value,tap=false){
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
@@ -312,7 +327,7 @@ window.Prato=(()=>{
       if(board.flowers.includes(i)){
         state.cells[i]=1;
         if(board.flowers.every(j=>state.cells[j]===1)){
-          state.done=true;state.points=points();state.xp=10*(level+1);
+          win();
         }
       }else{
         state.errors++;state.cells[i]=2;
@@ -335,7 +350,7 @@ window.Prato=(()=>{
       if(state.done){delete state.undo;root.scrollTop=0;}
       persist();render();
     }
-    const points=()=>Math.max(10,100*(level+1)-10*state.errors-20*state.hints);
+    const points=()=>Math.max(10,100*(level+1)-10*state.errors);
     function highlightSources(proof){
       for(const source of proof.sources){
         root.querySelector('[data-check="'+source.key+'"]').classList.add('proof-source');
@@ -417,7 +432,7 @@ window.Prato=(()=>{
       lastTap=!open&&time!==undefined?{slot,time,before:state.cells[slot]}:null;
       message=field.move(slot,!open);
       if(!state.done&&field.won()){
-        state.done=true;state.points=points();state.xp=10*(level+1);
+        win();
       }
       if(state.done){lastTap=null;root.scrollTop=0;}
       persist();render('[data-cell="'+slot+'"]');
@@ -446,7 +461,10 @@ window.Prato=(()=>{
       date=day();
       if(action==='share'){share(b);return;}
       if(action==='daily'){message='';startChallenge(dailySeed()%5,dailySeed());return;}
-      if(action==='explain'&&(!step||step.error)){state.helps=(state.helps||0)+1;persist();}
+      if(action==='explain'&&!state.done&&(!step||step.error)&&!assisted(state)){
+        if(!confirm('Passare in allenamento? Con gli aiuti questa partita vale 0 punti e 0 EXP e non entra in classifica.'+
+          (book(house)[date+'/'+level]?.done?'':' Potrai ancora vincere il premio di oggi in una nuova partita senza aiuti.')))return;
+      }
       message='';
       if(action){lastTap=null;if(action!=='explain')step=null;}
       if(['play','today','total'].includes(action)){
@@ -460,6 +478,7 @@ window.Prato=(()=>{
         if(Number.isInteger(slot))mineMove(slot,false,e.detail?e.timeStamp:undefined);
         else if(action==='explain'){
           step=step?null:field.hint();
+          if(step){state.helps=(state.helps||state.hints||0)+1;persist();}
           message=step?step.why:'';
           render('[data-meadow="explain"]');
         }
@@ -480,6 +499,7 @@ window.Prato=(()=>{
             step=logic.moves(state.cells,true).values().next().value;
             if(step)message=explain(step);
           }
+          if(step)state.helps=(state.helps||state.hints||0)+1;
         }
       }else if(action==='undo'){
         const op=state.undo.pop();
