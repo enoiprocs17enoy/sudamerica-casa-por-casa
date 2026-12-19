@@ -205,3 +205,65 @@
  #sim .meadow .meadow-tools button,#sim .meadow .challenge-share{font-size:13px;padding-inline:3px}
  .meadow .tap-guide~.note{display:block}
 }
+/* On phones the city is the playing backdrop, not a margin outside the board. */
+@media(max-width:659px),(max-height:540px) and (orientation:landscape){
+ .cup-page.playing #sim .cup-window.meadow{
+  --sky:linear-gradient(#70caff,#bdeafa 32%,#fff0c4 84%);
+  --sun:#ffe887;
+  --mist:#fffdf5f5;
+  background:url(arcade-city.svg) center bottom / max(100%,440px) auto no-repeat,
+   radial-gradient(circle at max(73%, 240px) 28px,var(--sun) 0 var(--radius,15px),#fff8c442 calc(var(--radius,15px) + 1px),transparent 36px),
+   var(--sky);
+ }
+ .cup-page.playing #sim .cup-window.worksites{
+  --sun:#fff6bc;
+  --sky:radial-gradient(1.6px 1.6px at 17px 38px,#fffc 75%,transparent) 0 0/103px 86px,
+    radial-gradient(1px 1px at 44px 21px,#fffa 75%,transparent) 0 0/67px 59px,
+    linear-gradient(#382076,#7144b3 30%,#bb8bd8 59%,#ffd1a0 86%);
+ }
+ #sim .meadow .cup-head{background:none;box-shadow:none}
+ #sim .districts .cup-head,#sim .districts .cup-head small{color:#281355}
+ #sim .worksites .cup-head{ text-shadow:0 1px 3px #311467 }
+ .cup-page.playing #sim .meadow .exit{color:#361268;background:var(--mist);border:0;box-shadow:0 2px 6px #30115b33}
+ .meadow .cup-body{box-shadow:none;border:0;background:#fffbf2ef}
+ .meadow .cup-body:has(.meadow-board):not(:has(.game-options[open])){background:transparent}
+ .meadow .game-options:not([open])>summary>strong{
+  border-radius:18px;background:var(--mist);padding:4px 11px;color:#35116d
+ }
+ .meadow .game-options>summary>b{background:var(--mist)}
+ .meadow .game-options>summary>span{background:#461286;box-shadow:inset 0 0 0 1px #ffffff70,0 2px 3px #22094233}
+ .meadow .arc-progress{background:#fff9}
+ .meadow .tap-guide{color:#291450}
+ .worksites .tap-guide{color:white;text-shadow:0 1px 2px #320955}
+ .meadow .tap-guide b{background:#fff9ee;color:#4b1283;text-shadow:none}
+ .meadow .district-rule{color:#24104d}
+ .meadow .meadow-msg,.meadow .site-reason,.meadow .cup-body:has(.site-loss)>p{
+  background:var(--mist);border-radius:14px;padding-inline:6px
+ }
+ .meadow .tap-guide~.note,.meadow .tap-guide~details:last-child,
+ .meadow .share-feedback:not(:empty){
+  background:var(--mist);color:#3a195d;border-radius:12px;width:fit-content;max-width:100%;
+  margin-inline:auto;padding-inline:10px
+ }
+ .meadow .tap-guide~details[open]:last-child{width:100%}
+ .meadow .cup-body:has(#demoCode){background:linear-gradient(#fffbf2ee 0 56%,#fffbf200 94%)}
+ .meadow .cup-body:has(#demoCode) .hint{width:fit-content;background:var(--mist);color:#301557;border-radius:12px;padding-inline:8px}
+ .meadow .proof-nav b{background:var(--mist);padding-inline:6px;border-radius:12px}
+ .meadow .meadow-board{box-shadow:0 4px #210943,0 8px 18px #24104240}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .cup-page.playing #sim .cup-window.meadow{background-size:55% auto,auto,103px 86px,67px 59px,auto;background-position:right bottom,center,0 0,0 0,center}
+ .cup-page.playing #sim .cup-window.districts{background-size:55% auto,auto,auto}
+}
+@media(max-width:659px) and (orientation:portrait){
+ .meadow .tap-guide~.meadow-tools.reasoning{
+  display:grid;margin-inline:auto;width:min(100%,290px)
+ }
+ .worksites .tap-guide~[data-meadow=explain]{display:block;width:min(100%,215px)}
+}
+@media(max-height:350px) and (orientation:landscape){
+ .meadow .tap-guide~.note{display:none}
+}
+@media(max-width:345px){
+ .cup-page.playing #sim .cup-window.meadow{--radius:10px}
+}
