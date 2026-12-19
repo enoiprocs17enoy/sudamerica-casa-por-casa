@@ -64,7 +64,7 @@ window.Prato=(()=>{
           state.cells=board.ids.map(i=>logic.fixed.has(i)?1:state.cells[i]===(board.flowers.includes(i)?1:2)?state.cells[i]:0);
           state.undo=[];state.deduction=true;
         }
-        if(logic.fixed.size)message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le bombe con bordo dorato sono certe. I numeri viola indicano i totali, quelli chiari le bombe vicine.';
+        if(logic.fixed.size)message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le bombe con il lucchetto sono certe. I numeri viola indicano i totali, quelli chiari le bombe vicine.';
       }
       if(!city){
         field=Cantieri.create(board,logic,state);
@@ -128,7 +128,7 @@ window.Prato=(()=>{
     }
     function rules(){
       if(!city)return '<p>'+advancedGuide+'</p><p>Tocca una volta per mettere o togliere il segno. Tocca due volte una casella libera per aprirla. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
-        '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con bordo dorato sono indizi fissi. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
+        '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con il lucchetto sono indizi fissi. Quando raggiungi il totale, il gioco controlla i segni. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
       return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
         '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
@@ -171,6 +171,19 @@ window.Prato=(()=>{
         return prefix+'<button type="button" data-cell="'+i+'" aria-label="'+position+', '+description+'" class="lot'+style+'" '+(state.done?'disabled':'')+'>'+(wrong?'×':show?icon:'')+'</button>';
       }).join('');
     }
+    function checkMarks(){
+      const box=root.querySelector('.mine-progress');
+      const result=field.progress(state.cells.filter(v=>v===1).length);
+      if(!result)return;
+      const show=()=>{
+        if(!root.contains(box))return;
+        box.classList.add(result.ok?'correct':'incorrect');
+        box.innerHTML='<strong>'+result.title+'</strong> '+result.detail;
+      };
+      // A double tap temporarily adds a mark. Wait for the second tap.
+      if(lastTap)setTimeout(show,410);
+      else show();
+    }
     function sitePlay(){
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
@@ -179,7 +192,8 @@ window.Prato=(()=>{
       return menu('<b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
-        '<div class="meadow-msg" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
+        '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
+        '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
         btn('explain','Spiega una mossa','wide')+
         '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+'</p>'+
         '<details><summary>Come si gioca</summary>'+rules()+'</details>');
@@ -277,6 +291,7 @@ window.Prato=(()=>{
             }
           };
         }
+        if(!city)checkMarks();
         if(!city)root.querySelector('.meadow-board').onkeydown=e=>{
           if(e.key==='Enter'&&e.target.matches('[data-cell]')){
             e.preventDefault();

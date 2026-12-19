@@ -8,6 +8,27 @@ window.Cantieri=(()=>{
     const count=i=>neighbors[i].filter(j=>sites.has(j)).length;
     const opened=i=>cells[i]===2||clues.has(i);
     const won=()=>ids.every(i=>sites.has(i)||opened(i));
+    function progress(marked){
+      if(marked<sites.size||state.done)return null;
+      if(marked>sites.size)return {title:'Troppi segni',detail:'Hai segnato '+marked+' caselle per '+sites.size+' bombe. Togli i segni in più.'};
+      if(flowers.every(i=>cells[i]===1)){
+        const left=ids.filter(i=>!opened(i)&&!sites.has(i)).length;
+        return {ok:true,title:'Bombe tutte corrette!',detail:left===1?'Apri l’ultima casella libera per vincere.':'Apri le '+left+' caselle libere per vincere.'};
+      }
+      // Point to a visible contradiction without giving away the solution.
+      const title='Partita aperta · C’è un errore';
+      for(const [name,totals,index] of [['Riga',board.rows,i=>Math.floor(i/n)],['Colonna',board.cols,i=>i%n]]){
+        const counts=totals.map(()=>0);
+        for(const i of ids)if(cells[i]===1)counts[index(i)]++;
+        const k=counts.findIndex((v,j)=>v>totals[j]);
+        if(k>=0)return {title,detail:name+' '+(k+1)+' · Hai segnato '+counts[k]+' bombe. Il totale è '+totals[k]+'.'};
+      }
+      for(const i of ids)if(opened(i)){
+        const flags=neighbors[i].filter(j=>cells[j]===1).length;
+        if(flags>count(i))return {title,detail:'Controlla '+logic.label(i)+'. Il numero è '+count(i)+' ma ci sono '+flags+' segni vicini.'};
+      }
+      return {title,detail:'Hai segnato almeno una casella sicura. Ricontrolla i numeri o usa “Spiega una mossa”.'};
+    }
     function move(slot,mark){
       if(state.done||logic.fixed.has(slot)||opened(slot))return '';
       if(mark){
@@ -68,7 +89,7 @@ window.Cantieri=(()=>{
         (wrong.length?'<p>Segni su caselle sicure (× rossa) · '+wrong.map(logic.label).join(', ')+'</p>':'')+
         (steps.length>1?'<details><summary>Come individuare la bomba in '+place+'</summary><ol>'+steps.map(s=>'<li>'+line(s)+'</li>').join('')+'</ol></details>':'')+'</div>';
     }
-    return {move,hint,loss,won,count};
+    return {move,hint,loss,won,count,progress};
   }
   return {create};
 })();
