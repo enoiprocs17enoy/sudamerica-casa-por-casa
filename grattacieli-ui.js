@@ -7,23 +7,17 @@ window.Viale=(()=>{
   const floors=h=>h===1?'1 piano':h+' piani';
   const arrow=(b,e)=>e<2*b.n?(e%2?'←':'→'):(e%2?'↑':'↓');
   const from=(b,e)=>e<2*b.n?(e%2?'Da destra':'Da sinistra'):(e%2?'Dal basso':'Dall’alto');
-  // One row of windows per floor, on the same scale within a board.
-  function house(h,n){
-    const windows=Array.from({length:h-1},(_,j)=>
-      '<path d="M8 '+(18+12*j)+'h7v7H8zM21 '+(18+12*j)+'h7v7h-7z"/>').join('');
-    return '<svg class="sky-home" aria-hidden="true" viewBox="0 0 36 '+(19+12*n)+'" fill="none">'+
-      '<g transform="translate(0 '+(n-h)*12+')" stroke-linejoin="round" stroke="#351064" stroke-width="2.4">'+
-      '<path fill="#fff4cc" d="M4 13h28v'+(4+12*h)+'H4Z"/><path fill="#ffcd75" stroke="none" d="M28 15h3v'+(1+12*h)+'h-3z"/>'+
-      '<path fill="#ffb712" d="M1 13 18 1.5 35 13l-2.5 5L18 8 3.5 18Z"/>'+
-      '<path stroke="#fff1a7" stroke-width="1.5" d="m7 11 11-7 6 4"/>'+
-      '<g fill="#71e0fa" stroke-width="1.8">'+windows+'<g transform="translate(0 '+12*(h-1)+')"><path d="M7 19h4v6H7zM25 19h4v6h-4z"/>'+
-      '<path fill="#9562dd" stroke-width="2" d="M14 29v-7a4 4 0 0 1 8 0v7z"/></g></g></g></svg>';
+  // Keep the map readable at 6 × 6. Only the street view needs a height scale.
+  const home=h=>'<span class="sky-home" aria-hidden="true"><b>'+h+'</b></span>';
+  function building(h){
+    return '<span class="sky-building" aria-hidden="true" style="--height:'+h+'">'+
+      '<i></i>'.repeat(h-1)+'<b>'+h+'</b></span>';
   }
   const eye='<svg aria-hidden="true" viewBox="0 0 26 18"><path d="M1 9Q13 -6 25 9Q13 24 1 9Z" fill="white" stroke="currentColor" stroke-width="2"/><circle cx="13" cy="9" r="5" fill="currentColor"/><circle cx="15" cy="7" r="1.6" fill="white"/></svg>';
   function map(b,v){
     const {n,edges}=b,{cells,edge,pick,wrong,cross}=v;
     const line=b.road(edge);
-    const tree='<span class="sky-tree" aria-hidden="true"></span>';
+    const corner='<span aria-hidden="true"></span>';
     function flag(e){
       const target=edges[e],axis=e<n*2?'riga':'colonna',num=Math.floor(e/2)%n+1;
       const active=e===edge,done=target&&b.road(e).every(i=>cells[i]&&i!==wrong?.i);
@@ -33,7 +27,7 @@ window.Viale=(()=>{
         '<b>'+(target||'')+'</b><i style="--turn:'+((e<n*2?0:90)+(e%2)*180)+'deg"></i></button>';
     }
     const ids=Array.from({length:n},(_,i)=>i);
-    const border=side=>tree+ids.map(i=>flag(2*(n+i)+side)).join('')+tree;
+    const border=side=>corner+ids.map(i=>flag(2*(n+i)+side)).join('')+corner;
     function lot(i){
       const h=cells[i],selected=pick===i,err=wrong?.i===i;
       const watched=line.includes(i)||cross&&i%n===pick%n;
@@ -41,7 +35,7 @@ window.Viale=(()=>{
         (wrong?.other===i?' conflict':'')+(v.last===i?' rising':'');
       const label='Riga '+(1+Math.floor(i/n))+', colonna '+(1+i%n)+', '+(h?floors(h):'terreno libero')+(err?', altezza errata':'');
       return '<button type="button" class="sky-lot'+style+'" data-cell="'+i+'" aria-pressed="'+selected+'" aria-label="'+label+'">'+
-        (h?house(h,n)+'<b>'+h+'</b>':'<span aria-hidden="true">'+(selected?'+':'')+'</span>')+'</button>';
+        (h?home(h):selected?'<span aria-hidden="true">+</span>':'')+'</button>';
     }
     return border(0)+ids.map(r=>flag(2*r)+ids.map(c=>lot(n*r+c)).join('')+flag(2*r+1)).join('')+border(1);
   }
@@ -52,15 +46,15 @@ window.Viale=(()=>{
       const state=h?(shown[j]?'seen':'behind'):'empty';
       const text=h?floors(h)+(shown[j]?', visibile':', nascosta'):'terreno libero';
       return '<span class="'+state+(ids[j]===v.pick?' here':'')+'" aria-label="'+text+'">'+
-        (h?house(h,b.n):'')+'<b>'+(h||'')+'</b></span>';
+        (h?building(h):'')+'</span>';
     }).join('');
     return '<div class="sky-view"><div class="sky-caption"><strong>'+eye+from(b,edge)+' '+arrow(b,edge)+'</strong><span>'+
       (heights.includes(0)?'Ne vedi ':'Vedi ')+total+(target?' · Obiettivo '+target:' · Vista libera')+'</span></div>'+
-      '<div class="sky-profile" aria-label="Dalla più vicina alla più lontana">'+parts+'</div></div>';
+      '<div class="sky-profile" style="--levels:'+b.n+'" aria-label="Dalla più vicina alla più lontana">'+parts+'</div></div>';
   }
   function keys(n,locked=false){
     return '<div class="sky-keys" role="group" aria-label="Scegli quanti piani costruire">'+Array.from({length:n},(_,j)=>
-      '<button type="button" '+(locked?'disabled ':'')+'data-floor="'+(j+1)+'" data-check="piano'+(j+1)+'" aria-label="'+floors(j+1)+'">'+house(j+1,n)+'<b>'+(j+1)+'</b></button>').join('')+'</div>';
+      '<button type="button" '+(locked?'disabled ':'')+'data-floor="'+(j+1)+'" data-check="piano'+(j+1)+'" aria-label="'+floors(j+1)+'"><b>'+(j+1)+'</b></button>').join('')+'</div>';
   }
   // Errors are previews. Never write an attempted height into the city.
   function mistake(b,cells,i,h){
@@ -100,8 +94,8 @@ window.Viale=(()=>{
       if(wrong)preview[pick]=wrong.h;
       const v={cells:preview,edge,pick,wrong,cross:help?.cross,last};
       const status=wrong?wrong.why:help?help.why:
-        pick===undefined?'Tocca un terreno, poi scegli i piani. Il bordo conta le case visibili.':
-        'Scegli i piani. Usa da 1 a '+n+' una volta per riga e colonna.';
+        pick===undefined?'Tocca un terreno, poi scegli i piani.':
+        'Scegli da 1 a '+n+' piani. Ogni altezza una sola volta per riga e colonna.';
       return '<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,v)+'</div>'+street(b,v)+
         (state.done?'':'<div role="status" class="sky-note'+(wrong?' sky-error':help?' sky-help':'')+'">'+status+'</div>'+keys(n,pick===undefined));
     }
