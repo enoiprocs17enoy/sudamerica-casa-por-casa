@@ -6,22 +6,22 @@ window.Deduzioni=(()=>{
     const groups=[];
     const available=ids.filter(i=>!clues?.has(i));
     const label=i=>'R'+(1+Math.floor(i/n))+' C'+(i%n+1);
-    const add=(name,cells,total)=>groups.push({name,cells,total});
+    const add=(name,cells,total,key)=>groups.push({name,cells,total,key});
     for(let k=0;k<n;k++){
       const count=zones&&board.advanced?2:1;
-      add('Riga '+(k+1),available.filter(i=>Math.floor(i/n)===k),rows?.[k]??count);
-      add('Colonna '+(k+1),available.filter(i=>i%n===k),cols?.[k]??count);
+      add('Riga '+(k+1),available.filter(i=>Math.floor(i/n)===k),rows?.[k]??count,'Riga'+k);
+      add('Colonna '+(k+1),available.filter(i=>i%n===k),cols?.[k]??count,'Colonna'+k);
       if(zones)add('Quartiere '+'ABCDEFGHIJ'[k],ids.filter(i=>zones[i]===k),count);
     }
-    if(clues)for(const [i,total] of clues)add('Indizio '+total+' in '+label(i),neighbors[i].filter(j=>!clues.has(j)),total);
+    if(clues)for(const [i,total] of clues)add('Indizio '+total,neighbors[i].filter(j=>!clues.has(j)),total,'numero'+i);
     const near=zones?ids.map(i=>ids.filter(j=>Math.max(Math.abs(i%n-j%n),Math.abs(Math.floor(i/n)-Math.floor(j/n)))===1)):null;
 
     function moves(cells,first=false,extra=[]){
       const found=new Map();
-      const push=(targets,value,why,context)=>{
+      const push=(targets,value,why,context,sources)=>{
         const fresh=targets.filter(i=>!cells[i]&&!found.has(i));
         if(!fresh.length)return;
-        const step={targets:fresh,value,why,context};
+        const step={targets:fresh,value,why,context,sources};
         for(const i of fresh)found.set(i,step);
       };
       const pending=[];
@@ -29,8 +29,8 @@ window.Deduzioni=(()=>{
         const free=g.cells.filter(i=>!cells[i]);
         if(!free.length)continue;
         const left=g.total-g.cells.filter(i=>cells[i]===1).length;
-        if(!left)push(free,2,g.name+' ha già il totale richiesto ('+g.total+').',g.cells);
-        else if(left===free.length)push(free,1,g.name+' richiede ancora '+left+' '+(left===1?'posizione e ne resta una sola.':'posizioni e ne restano esattamente '+left+'.'),g.cells);
+        if(!left)push(free,2,g.name+' ha già il totale richiesto ('+g.total+').',g.cells,[{...g,left,free}]);
+        else if(left===free.length)push(free,1,g.name+' richiede ancora '+left+' '+(left===1?'posizione e ne resta una sola.':'posizioni e ne restano esattamente '+left+'.'),g.cells,[{...g,left,free}]);
         else pending.push({...g,left,free});
         if(first&&found.size)return found;
       }
@@ -61,8 +61,8 @@ window.Deduzioni=(()=>{
         if(!only.length&&!outside.length)continue;
         const reason=a.name+' e '+b.name.toLowerCase()+' richiedono ancora '+a.left+' e '+b.left+' posizioni. ';
         const context=[...a.free,...b.free];
-        push(only,1,reason+'La differenza occupa tutte le caselle esclusive del primo gruppo.',context);
-        push(outside,2,reason+'Il secondo gruppo deve usare tutti i suoi posti nella parte comune.',context);
+        push(only,1,reason+'La differenza occupa tutte le caselle esclusive del primo gruppo.',context,[a,b]);
+        push(outside,2,reason+'Il secondo gruppo deve usare tutti i suoi posti nella parte comune.',context,[a,b]);
         if(first&&found.size)return found;
       }
       return found;

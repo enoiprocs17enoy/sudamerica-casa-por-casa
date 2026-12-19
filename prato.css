@@ -155,3 +155,9 @@
 .worksites .meadow-board .lot.check-mark{
  outline:3px dashed #a41c32;outline-offset:-3px
 }
+.worksites .meadow-board :is(.clue,.quota).proof-source{
+ background:#00685e;color:white;outline:2px solid white;outline-offset:-4px
+}
+.cup-page.playing #sim .worksites .lot.proof-target{outline:3px dashed #451391;outline-offset:-4px}
+.cup-page.playing #sim .worksites .lot.hit.proof-target{outline-color:white}
+.proof-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:14px}

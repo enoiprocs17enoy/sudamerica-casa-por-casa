@@ -19,7 +19,7 @@ window.Prato=(()=>{
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
     const controls='Tocca per mettere o togliere una ×. Trascina per segnare più caselle. Doppio tocco per una casa.';
     const key=keyFor(house);
-    let date=day(),level=0,board,state,lastTap,screen='play',message='',logic,step,field;
+    let date=day(),level=0,board,state,lastTap,screen='play',message='',logic,step,field,review;
     const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
     const book=h=>read(keyFor(h))||{};
     const gamesKey=key+'-partite';
@@ -128,7 +128,7 @@ window.Prato=(()=>{
     }
     function rules(){
       if(!city)return '<p>'+advancedGuide+'</p><p>Tocca una volta per mettere o togliere il segno. Tocca due volte una casella libera per aprirla. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
-        '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con il lucchetto sono indizi fissi. Quando raggiungi il totale, il gioco controlla i segni. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
+        '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con il lucchetto sono indizi fissi. Quando raggiungi il totale, il gioco controlla i segni. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”.</p>';
       return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
         '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
@@ -193,7 +193,8 @@ window.Prato=(()=>{
     function sitePlay(){
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
-      const status=lost?field.loss():state.done?'<div class="meadow-win" role="status">Hai vinto! Hai scoperto tutte le caselle sicure.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
+      review=lost?field.loss():null;
+      const status=lost?review.html:state.done?'<div class="meadow-win" role="status">Hai vinto! Hai scoperto tutte le caselle sicure.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
         '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Segna o togli</span><span><b>2 tocchi</b> Scopri</span></div>';
       return menu('<b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
@@ -264,6 +265,28 @@ window.Prato=(()=>{
       persist();render();
     }
     const points=()=>Math.max(10,100*(level+1)-10*state.errors-20*state.hints);
+    function highlightSources(proof){
+      for(const source of proof.sources){
+        root.querySelector('[data-check="'+source.key+'"]').classList.add('proof-source');
+      }
+    }
+    function reviewStep(index){
+      const proof=review.steps[index];
+      review.index=index;
+      root.querySelectorAll('.proof-source,.proof-target').forEach(el=>el.classList.remove('proof-source','proof-target'));
+      highlightSources(proof);
+      const targets=proof.sources.length===1?proof.sources[0].free:proof.targets;
+      for(const i of targets)root.querySelector('[data-cell="'+i+'"]').classList.add('proof-target');
+      const final=index===review.steps.length-1;
+      root.querySelector('.site-reason').textContent=field.explain(proof)+(final?
+        ' La casella rossa andava segnata.':proof.value===1?' Le caselle tratteggiate contengono bombe.':' Le caselle tratteggiate sono sicure.');
+      const nav=root.querySelector('.proof-nav');
+      if(nav){
+        nav.querySelector('b').textContent=(index+1)+' / '+review.steps.length;
+        nav.firstElementChild.disabled=index===0;
+        nav.lastElementChild.disabled=final;
+      }
+    }
     function render(focus){
       root.innerHTML=(screen==='play'?play():ranking())+
         (temporary?'<p>Memoria del browser non disponibile. Risultati temporanei.</p>':'');
@@ -276,6 +299,7 @@ window.Prato=(()=>{
           root.scrollTop=0;
         }
       };
+      if(screen==='play'&&review?.steps.length)reviewStep(review.steps.length-1);
       if(screen==='play'&&!state.done){
         root.querySelectorAll('[data-cell]').forEach(el=>{
           const i=Number(el.dataset.cell);
@@ -297,7 +321,7 @@ window.Prato=(()=>{
             }
           };
         }
-        if(!city)checkMarks();
+        if(!city){if(step)highlightSources(step);else checkMarks();}
         if(!city)root.querySelector('.meadow-board').onkeydown=e=>{
           if(e.key==='Enter'&&e.target.matches('[data-cell]')){
             e.preventDefault();
@@ -327,6 +351,7 @@ window.Prato=(()=>{
     root.onclick=e=>{
       const b=e.target.closest('button');
       if(!b||b.disabled)return;
+      if(b.dataset.proof){reviewStep(review.index+Number(b.dataset.proof));return;}
       const action=b.dataset.meadow;
       date=day();
       message='';

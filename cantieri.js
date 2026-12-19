@@ -61,7 +61,7 @@ window.Cantieri=(()=>{
     function trace(hit){
       const known=ids.map(i=>logic.fixed.has(i)?1:cells[i]===2?2:0);
       const visible=ids.filter(i=>cells[i]===2).map(i=>({
-        name:'Indizio '+count(i)+' in '+logic.label(i),
+        name:'Indizio '+count(i),key:'numero'+i,
         cells:neighbors[i].filter(j=>!clues.has(j)),total:count(i)
       }));
       const path=[];
@@ -75,29 +75,38 @@ window.Cantieri=(()=>{
       }
       return path;
     }
+    function explain(proof){
+      const [a,b]=proof.sources;
+      if(b){
+        return proof.value===1?
+          'Confronta i due numeri evidenziati. Per raggiungere entrambi i totali, le caselle tratteggiate devono contenere bombe.':
+          'I due numeri evidenziati condividono alcune caselle. Per rispettare entrambi i totali, le caselle tratteggiate devono essere libere.';
+      }
+      const area=a.key.startsWith('numero')?'Intorno al numero evidenziato':
+        a.key.startsWith('Riga')?'Nella riga evidenziata':'Nella colonna evidenziata';
+      if(!a.left)return area+(a.total===0?' non ci sono bombe.':' tutte le bombe sono già individuate.');
+      return area+(a.left===1?' manca una bomba e resta una sola casella.':
+        ' mancano '+a.left+' bombe e restano esattamente '+a.left+' caselle.');
+    }
     function hint(){
       for(const proof of trace()){
         const targets=proof.targets.filter(i=>cells[i]!==proof.value);
         if(!targets.length)continue;
         const wrong=targets.find(i=>cells[i]===1);
-        if(wrong!==undefined)return {...proof,targets:[wrong],value:1,why:proof.why+' Togli il segno in '+logic.label(wrong)+'. La casella è sicura.'};
-        return {...proof,targets,why:proof.why+(proof.value===1?' Tocca una volta ogni casella tratteggiata per segnarla.':' Tocca due volte ogni casella tratteggiata per scoprirla.')};
+        if(wrong!==undefined)return {...proof,targets:[wrong],value:1,why:explain(proof)+' Togli il segno dalla casella tratteggiata. È sicura.'};
+        return {...proof,targets,why:explain(proof)+(proof.value===1?' Tocca una volta ogni casella tratteggiata per segnarla.':' Tocca due volte ogni casella tratteggiata per scoprirla.')};
       }
     }
     function loss(){
-      const hit=state.hit,steps=trace(hit);
-      const place=logic.label(hit);
-      const line=s=>s.why+(s.value===1?' Bombe in ':' Caselle sicure in ')+s.targets.map(logic.label).join(', ')+'.';
-      const wrong=ids.filter(i=>cells[i]===1&&!sites.has(i));
-      const last=steps.at(-1);
-      return '<div class="site-loss" role="status"><strong>Hai perso · '+place+'</strong>Hai fatto esplodere una bomba alla riga '+(1+Math.floor(hit/n))+', colonna '+(1+hit%n)+'. Nessun premio.</div>'+
-        '<div class="site-reason">'+(last?.targets.includes(hit)?
-          (steps.length>1?'Dopo le esclusioni, questa era la deduzione decisiva. ':'')+last.why+' In '+place+' serviva un segno.':
-          'La casella rossa nascondeva una bomba.')+
-        (wrong.length?'<p>Segni su caselle sicure (× rossa) · '+wrong.map(logic.label).join(', ')+'</p>':'')+
-        (steps.length>1?'<details><summary>Come individuare la bomba in '+place+'</summary><ol>'+steps.map(s=>'<li>'+line(s)+'</li>').join('')+'</ol></details>':'')+'</div>';
+      const steps=trace(state.hit);
+      const wrong=ids.some(i=>cells[i]===1&&!sites.has(i));
+      const html='<div class="site-loss" role="status"><strong>Hai perso</strong>Hai aperto la bomba nella casella rossa. Nessun premio.</div>'+
+        (wrong?'<p>La × rossa indica un segno su una casella sicura.</p>':'')+
+        (steps.length?'<div class="site-reason" role="status"></div>':'')+
+        (steps.length>1?'<div class="proof-nav"><button type="button" data-proof="-1">← Indietro</button><b></b><button type="button" data-proof="1">Avanti →</button></div>':'');
+      return {steps,html};
     }
-    return {move,hint,loss,won,count,progress};
+    return {move,hint,loss,explain,won,count,progress};
   }
   return {create};
 })();
