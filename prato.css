@@ -107,3 +107,44 @@
 .tap-guide span+span{border-left:2px solid #dac7ee}
 .tap-guide b{display:block;color:#661eba;font-size:1.13em}
 .worksites .lot{user-select:none;-webkit-touch-callout:none}
+/* Keep the board anchored while the feedback changes or wraps. */
+.worksites .cup-body:has(.tap-guide){
+ container-type:size;
+ padding-block:8px;
+ overflow-anchor:none;
+}
+.worksites .game-options>summary{padding-block:0}
+.worksites .tap-guide~.meadow-msg{
+ min-height:3.9em;
+ display:grid;
+ align-items:center;
+ margin:8px 0 4px;
+}
+.worksites .tap-guide~.meadow-board{width:min(100%,520px,max(280px,100cqh - 340px))}
+.worksites .tap-guide~details:last-child{margin:0}
+.worksites .tap-guide~.note{margin:0}
+.worksites .tap-guide~.wide{margin:4px 0}
+@container (max-height:820px){
+ .worksites .tap-guide~.meadow-board{width:min(100%,520px,max(280px,100cqh - 295px))}
+ .worksites .tap-guide~.meadow-msg{font-size:14px}
+ .worksites .tap-guide~details:last-child summary{padding:5px 0}
+ .worksites .tap-guide{margin:4px 0 8px}
+ .worksites .tap-guide b{display:inline;margin-right:5px;font-size:1em}
+}
+.worksites .tap-guide~.meadow-board{
+ aspect-ratio:1;
+ grid-template-rows:repeat(var(--n),minmax(0,1fr));
+ grid-template-columns:repeat(var(--n),minmax(0,1fr));
+}
+.worksites .tap-guide~.meadow-board .quota{line-height:1}
+@container (max-height:680px){
+ .worksites .tap-guide~.meadow-board{gap:1px;padding:3px}
+ .cup-page.playing #sim .worksites .advanced :is(.lot,.clue,.quota){font-size:clamp(16px,3cqh,20px)}
+}
+@container (max-height:575px){
+ /* The same instructions are available in the game menu. */
+ .worksites .tap-guide~details:last-child{display:none}
+ .worksites .tap-guide~.note{font-size:13px}
+ .worksites .tap-guide~.meadow-msg{margin:5px 0 0}
+ .worksites .cup-body details.game-options{margin-bottom:4px}
+}
