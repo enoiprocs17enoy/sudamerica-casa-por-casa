@@ -1,137 +1,200 @@
 'use strict';
 Impara.register('grattacieli',()=>{
   const answer=[2,1,3, 3,2,1, 1,3,2];
-  const given=[2,1,3, 0,2,1, 1,0,0];
+  const given=[2,0,3, 0,2,0, 1,0,0];
   const edges=Grattacieli.board(3,[],given).lines.flatMap(line=>{
     const houses=line.map(i=>answer[i]);
     return [Grattacieli.count(houses),Grattacieli.count(houses.reverse())];
   });
   const town={...Grattacieli.board(3,edges,given),answer};
-  const built=given.slice();built[3]=3;
-  const lessons=[
-    {title:'Guarda i tetti',why:'Ogni casa ha un numero al centro. Dice quanti piani ha. Più è grande, più la casa è alta.',
-      watch:{path:[1,0,2],text:'Segui la mano dalla casa più bassa alla più alta.'},
-      task:'Tocca la casa più alta delle tre.',
-      ok:'Tre piani! Vedi le tre file di finestre? La casa da 3 è la più alta.',
-      targets:[2],strip:true,heights:true,hint:'Guarda il tetto che arriva più in alto, a destra.'},
-    {title:'Parti da sinistra',why:'Immagina di stare sul punto interrogativo. Guarda le case da sinistra verso destra.',
-      watch:{path:['vista0',0,1],text:'Dal punto interrogativo guarda prima il 2, poi l’1.'},
-      task:'Tocca la prima casa che incontri.',
-      ok:'Vedi la casa da 2 piani. Quella da 1 è dietro, nascosta. Per questo ha l’occhio barrato.',
-      targets:[0],strip:true,show:2,trace:['vista0',0,1,2],hint:'Tocca la casa accanto al punto interrogativo giallo.'},
-    {title:'Quale tetto spunta?',why:'La casa da 2 piani copre quella da 1. Per vedere un altro tetto deve essere più alto del 2.',
-      watch:{path:[0,2,'vista0'],text:'Il tetto da 3 supera quello da 2. Conta anche questa casa.'},
-      task:'Tocca la seconda casa che riesci a vedere.',
-      ok:'Vedi il 2 e il 3. Due occhi aperti, due case visibili. Per questo sul bordo compare 2.',
-      targets:[2],strip:true,seen:2,show:3,reveal:true,hint:'Il tetto da 3 piani supera quello da 2. Tocca il 3.'},
-    {title:'Cambia lato',why:'Il numero sul bordo conta le case che vedi da quel lato. Ora parti da destra.',
-      watch:{path:['vista1'],taps:1,text:'Un tocco sull’1 a destra cambia il punto di vista.'},
-      task:'Tocca l’1 sul bordo destro.',
-      ok:'Da destra vedi solo la casa da 3. È davanti a tutte e copre i due tetti più bassi.',
-      targets:['vista1'],cue:['vista1'],strip:true,seen:3,reveal:true,turn:true,
-      retry:'Cerca l’1 fuori dalle case, a destra del tetto più alto.'},
-    {title:'Dove costruire?',why:'Riempi i posti vuoti. In ogni riga, da sinistra a destra, usa 1, 2 e 3 una volta sola.',
-      watch:{path:[3],taps:1,text:'Un tocco sul posto vuoto sceglie dove costruire.'},
-      task:'Tocca il solo posto vuoto della riga gialla.',
-      ok:'Il + indica dove costruirai. Il lucchetto sulle altre case indica che sono fisse.',
-      targets:[3],focus:[3,4,5,'vista2'],cue:[3],hint:'Nella riga di mezzo, tocca il posto subito a sinistra della casa da 2.'},
-    {title:'Quale numero manca?',why:'Nella riga gialla ci sono già 2 e 1. Devi usare ogni numero una volta sola.',
-      watch:{path:[3,'piano3'],taps:1,text:'Dal + scendi ai tasti. Un tocco sul 3 costruisce la casa.'},
-      task:'Scegli il numero mancante con i tasti sotto la città.',
-      ok:'Mancava 3. Anche il bordo è giusto. Da sinistra vedi solo il 3, che copre il 2 e l’1.',
-      targets:['piano3'],focus:[3,4,5,'vista2'],keys:true,hint:'Hai già 1 e 2. Premi 3 sotto la griglia.'},
-    {title:'Guarda in colonna',why:'Una colonna va dall’alto in basso. Anche qui i numeri 1, 2 e 3 vanno usati una volta sola.',
-      watch:{path:['vista8'],taps:1,text:'Un tocco sul 3 in alto evidenzia la colonna di mezzo.'},
-      task:'Tocca il 3 in cima alla colonna di mezzo.',
-      ok:'Il 3 sul bordo dice che devi vedere tutte le case. Dall’alto le altezze devono salire.',
-      targets:['vista8'],cue:['vista8'],focus:[1,4,7,'vista8'],column:true,hint:'Tocca il 3 sul bordo in alto, sopra la casa da 1.'}
-  ];
-  function eyes(stage,edge,count,cells){
-    const ids=town.road(edge).slice(0,count);
-    Grattacieli.visible(ids.map(i=>cells[i])).forEach((visible,j)=>{
-      const el=stage.querySelector('[data-cell="'+ids[j]+'"]');
+  const lessons=[],chapters=[],cells=given.slice();
+  function chapter(name){
+    chapters.push({name,start:lessons.length});
+  }
+  // Snapshot one city so replay, chapter jumps and practice start on the same lots.
+  function scene(title,edge,cues,ok,options={}){
+    const {lot,turn,pressAt}=options;
+    const before=cells.slice(),targets=[];
+    if(lot!==undefined){
+      cells[lot]=answer[lot];
+      targets.push(lot,'piano'+answer[lot]);
+    }else if(turn!==undefined&&pressAt===undefined)targets.push('vista'+turn);
+    const example=!targets.length;
+    const watch={cues,path:cues.map(c=>c[0]),pressAt,taps:example?0:1};
+    const checkView=lot!==undefined&&chapters.length===3&&town.road(edge).every(i=>cells[i]);
+    const task=lot!==undefined?'Tocca il terreno vuoto evidenziato.':'Tocca il 3 sopra la colonna di mezzo.';
+    lessons.push({title,edge,...options,ok,targets,watch,example,checkView,preview:true,
+      before,after:cells.slice(),won:!cells.includes(0),
+      why:options.why||task,task,hint:task,
+      next:lot!==undefined?cues.at(-1)[1]:undefined});
+  }
+  function build(title,edge,lot,cues,ok,why){
+    scene(title,edge,cues,ok,{lot,pressAt:cues.length-2,why});
+  }
+
+  chapter('Gesti');
+  build('Terreno e piani',0,1,[
+    [0,'Il 2 sulla casa significa 2 piani.'],
+    [2,'Qui sono 3. In mezzo manca l’1.'],
+    [1,'Tocca il terreno vuoto.'],
+    ['piano1','Vedi il +? Premi 1 per costruire un piano.']
+  ],'Ecco la tua casa! Quelle col lucchetto sono fisse.','Scegli il terreno e poi i piani della casa.');
+  scene('Scegli da dove guardare',0,[
+    ['vista8','Tocca il 3 in alto.']
+  ],'La colonna si illumina. Guardi dall’alto in basso.',{turn:8});
+
+  chapter('Regole');
+  scene('Colonne e righe',8,[
+    [1,'In ogni colonna usa 1, 2 e 3 una volta sola.'],
+    [4],[7,'Ci sono 1 e 2. Manca il 3.'],
+    ['vista0','Guardiamo da sinistra.'],
+    [0,'Anche in ogni riga usa 1, 2 e 3 una volta sola.'],
+    [1],[2]
+  ],'L’ordine può cambiare. Qui hai 2, 1 e 3.',{turn:0,pressAt:3});
+  scene('Da sinistra →',0,[
+    ['vista0','Sul bordo leggi quante case vedi.'],
+    [0,'Vedi la prima casa, da 2 piani.'],
+    [1,'Il 2 nasconde la casa da 1.'],
+    [2,'La casa da 3 supera il 2. La vedi!']
+  ],'Due occhi aperti, due case visibili. Ecco il 2.',{sight:0});
+  scene('Da destra ←',0,[
+    ['vista1','Ora guarda da destra.'],
+    [2,'Il 3 è davanti a tutte.'],
+    [1,'Copre la casa da 1…'],
+    [0,'…e anche quella da 2.']
+  ],'Vedi una sola casa. Per questo a destra c’è 1.',{turn:1,pressAt:0,sight:1});
+
+  chapter('Partita');
+  build('Una sola casa visibile',2,3,[
+    ['vista2','Da qui devi vedere una sola casa.'],
+    [3,'La prima deve coprire le altre.'],
+    ['piano3','Serve la più alta. Premi 3.']
+  ],'La casa da 3 copre tutta la riga.','Da sinistra si vede una sola casa. Metti la più alta davanti.');
+  build('Completa la riga',2,5,[
+    [3,'In questa riga hai già il 3 e il 2.'],
+    [4],[5,'Tocca il terreno libero.'],
+    ['piano1','Manca solo 1. Premi 1.']
+  ],'Ora la riga è completa. Da sinistra vedi solo la prima casa.','Nella riga ci sono già 3 e 2. Quale numero manca?');
+  build('Tre tetti in vista',8,7,[
+    ['vista8','Dall’alto devi vederle tutte e tre.'],
+    [1,'Prima 1 piano, poi 2.'],
+    [4],[7,'L’ultimo tetto deve superare il 2.'],
+    ['piano3','Premi 3 per farlo spuntare.']
+  ],'1, 2, 3. Dall’alto vedi tutti e tre i tetti.','Per vedere tutte le case, ogni tetto deve superare il precedente.');
+  build('L’ultima casa',4,8,[
+    [6,'Hai già 1 e 3.'],
+    [7],[8,'Tocca l’ultimo terreno.'],
+    ['piano2','In questa riga manca il 2. Premi 2.']
+  ],'Vittoria! Tutte le altezze e le visuali sono giuste.','Nell’ultima riga ci sono 1 e 3. Completa la città.');
+
+  function grid(stage,controls,view){
+    stage.innerHTML='<div class="meadow-board sky-map little-town" style="--n:3">'+
+      Viale.map(town,{given,...view})+'</div>';
+    controls.innerHTML=Viale.keys(3,view.pick===undefined);
+  }
+  function eyes(stage,edge,values,count){
+    const road=town.road(edge).slice(0,count);
+    Grattacieli.visible(road.map(i=>values[i])).forEach((visible,j)=>{
+      const el=stage.querySelector('[data-cell="'+road[j]+'"]');
+      if(el.querySelector('.tutor-eye'))return;
       el.classList.add(visible?'tutor-visible':'tutor-hidden');
-      el.style.setProperty('--order',j);
       el.setAttribute('aria-label',el.getAttribute('aria-label')+(visible?', visibile':', nascosta'));
       el.insertAdjacentHTML('beforeend','<span aria-hidden="true" class="tutor-eye"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3" fill="white"/>'+
         (visible?'':'<path d="M3 2L21 22"/>')+'</svg></span>');
     });
   }
   function draw(stage,controls,s,answers,passed){
-    const cells=s.column||s.keys&&passed?built:given;
-    const edge=s.strip?Number(!!s.turn&&passed):s.column&&passed?8:2;
-    const pick=s.keys&&!passed||!s.strip&&!s.keys&&!s.column&&passed?3:undefined;
-    stage.innerHTML='<div class="meadow-board sky-map little-town" style="--n:3">'+Viale.map(town,{
-      cells,edge,pick,given,last:s.keys&&passed?3:undefined
-    })+'</div>';
-    if(s.strip){
-      const grid=stage.firstElementChild;
-      grid.classList.add('one-street');
-      for(const el of [...grid.children]){
-        if(!(Number(el.dataset.edge)<2||Number(el.dataset.cell)<3))el.remove();
-      }
-      if(!s.heights){
-        const direction=document.createElement('span');
-        direction.className='street-direction';
-        direction.textContent=edge?'← Vista da destra':'Vista da sinistra →';
-        stage.append(direction);
-      }
-      if(!s.reveal||!s.turn&&!passed){
-        const clue=grid.querySelector('[data-edge="0"]');
-        clue.querySelector('b').textContent='?';clue.setAttribute('aria-label','Guarda da sinistra');
-      }
+    const edge=s.turn!==undefined&&(passed||answers.has('vista'+s.turn))?s.turn:s.edge;
+    const pick=!passed&&answers.has(s.lot)?s.lot:undefined;
+    grid(stage,controls,{cells:passed?s.after:s.before,edge,pick,last:passed?s.lot:undefined});
+    for(const el of stage.querySelectorAll('.sky-lot:not(.in-view),.sky-edge:not(.watching)')){
+      el.classList.add('tutor-muted');
     }
-    if(s.keys)controls.innerHTML=Viale.keys(3);
-    const count=passed?s.show||s.seen:s.seen;
-    if(count)eyes(stage,edge,count,cells);
-    if(passed&&s.keys)eyes(stage,edge,3,cells);
-    if(s.strip)for(const lot of stage.querySelectorAll('.sky-lot')){
-      const h=cells[lot.dataset.cell];
-      const caption=lot.classList.contains('tutor-visible')?'Visibile':lot.classList.contains('tutor-hidden')?'Nascosta':h===1?'1 piano':h+' piani';
-      lot.insertAdjacentHTML('beforeend','<span aria-hidden="true" class="street-label">'+caption+'</span>');
+    if(!passed&&s.turn!==undefined)stage.querySelector('[data-edge="'+s.turn+'"]').classList.remove('tutor-muted');
+    if(passed&&s.checkView)eyes(stage,edge,s.after,town.n);
+    if(passed&&s.won)stage.firstElementChild.classList.add('film-won');
+  }
+  function annotate(stage,s,index){
+    const grid=stage.firstElementChild;
+    const edge=Number(grid.querySelector('.sky-edge.watching').dataset.edge);
+    if(s.sight!==undefined&&s.sight===edge)eyes(stage,edge,s.before,index);
+    if(s.turn!==undefined&&s.turn!==edge&&index>=(s.watch.pressAt??0)){
+      grid.querySelector('[data-edge="'+s.turn+'"]').classList.add('sky-next');
+    }
+    if(s.lot!==undefined&&!grid.querySelector('.chosen,.rising')&&index>=s.watch.pressAt){
+      grid.querySelector('[data-cell="'+s.lot+'"]').classList.add('sky-next');
+    }
+    const road=town.road(edge);
+    const start=edge===s.turn?s.watch.pressAt:0;
+    for(const key of s.watch.path.slice(start,index+1)){
+      if(!road.includes(key))continue;
+      const el=grid.querySelector('[data-cell="'+key+'"]');
+      el.classList.add('sky-traced');
+      if(s.example)el.classList.add(edge>=6?'film-down':edge%2?'film-left':'film-right');
     }
   }
   function practice(){
-    const cells=built.slice();
-    const task='Tocca un posto vuoto e poi il numero che manca.';
-    let pick,edge=8;
+    const cells=given.slice();
+    const task='Tocca un terreno vuoto e poi il numero di piani.';
+    let edge=0,pick,last;
     function draw(stage,controls){
-      stage.innerHTML='<div class="meadow-board sky-map little-town" style="--n:3">'+
-        Viale.map(town,{cells,edge,pick,given})+'</div>';
-      if(cells.includes(0))controls.innerHTML=Viale.keys(3,pick===undefined);
+      grid(stage,controls,{cells,edge,pick,last});
+      if(!cells.includes(0))stage.firstElementChild.classList.add('film-won');
     }
     function play([key]){
+      last=undefined;
       if(typeof key==='number'){
-        if(given[key])return {wrong:'Il lucchetto indica una casa fissa. Tocca un posto vuoto in basso.'};
-        if(cells[key])return {wrong:'Questa casa è giusta. Tocca un posto vuoto in basso.'};
+        if(given[key])return {wrong:'Il lucchetto indica una casa fissa. Scegli un terreno vuoto.'};
+        if(cells[key])return {wrong:'Hai già completato questa casa. Scegli un terreno vuoto.'};
         pick=key;
-        edge=6+2*(key%3);
-        return {text:'Sopra hai '+cells[key-6]+' e '+cells[key-3]+'. Quale numero manca? Premi il suo tasto.'};
+        if(!town.road(edge).includes(key))edge=lessons.find(s=>s.lot===key).edge;
+        return {text:'Il + indica dove costruirai. Scegli i piani con i tasti.'};
       }
       if(key.startsWith('vista')){
         edge=Number(key.slice(5));pick=undefined;
-        return {text:'Hai cambiato lato. Ora tocca un posto vuoto in basso.'};
+        const n=town.edges[edge];
+        return {text:'Da qui devi vedere '+(n===1?'una casa sola.':n+' case.')+' Scegli un terreno libero.'};
       }
-      const h=Number(key.slice(5));
       if(pick===undefined)return {wrong:task};
-      if(h!==answer[pick])return {wrong:'Il '+h+' c’è già nella colonna. Scegli il numero che manca fra 1, 2 e 3.'};
-      cells[pick]=h;pick=undefined;
-      return {won:!cells.includes(0),text:'Bene! Tocca l’ultimo posto vuoto e scegli i piani.'};
+      const h=Number(key.slice(5));
+      if(h!==answer[pick]){
+        const duplicate=town.lines.findIndex(line=>line.includes(pick)&&line.some(i=>cells[i]===h));
+        if(duplicate>=0)return {wrong:'Hai già un '+h+' nella stessa '+(duplicate<town.n?'riga':'colonna')+'. Prova un altro numero.'};
+        return {wrong:'Ricontrolla quante case devi vedere dal bordo.'};
+      }
+      cells[pick]=h;last=pick;pick=undefined;
+      return {won:!cells.includes(0),text:'Giusto! Scegli un altro terreno vuoto.'};
     }
     function hint(){
-      if(pick===undefined)return {key:cells.indexOf(0),text:'Tocca questo posto libero. Poi guarda i due numeri sopra.'};
-      return {key:'piano'+answer[pick],text:'Nella colonna manca il '+answer[pick]+'. Premi il tasto indicato.'};
+      if(pick===undefined)return {key:cells.indexOf(0),text:'Tocca il terreno indicato dalla mano.'};
+      const clue={
+        1:'In questa riga ci sono 2 e 3. Manca l’1.',
+        3:'Da sinistra si vede una sola casa. Metti il 3 davanti a tutte.',
+        5:'Nella riga hai già 2 e nella colonna hai 3. Qui va l’1.',
+        7:'Dall’alto si vedono tutte e tre le case. Dopo 1 e 2 serve il 3.',
+        8:'Nella riga hai già 1 e nella colonna hai 3. Qui serve il 2.'
+      };
+      return {key:'piano'+answer[pick],text:clue[pick]};
     }
     return {task,draw,play,hint};
   }
-  return {name:'Grattacieli',theme:'towers',icon:'tower-icon',lessons,draw,practice,
+  return {name:'Grattacieli',theme:'towers',icon:'tower-icon',chapters,lessons,draw,practice,annotate,
     explain(s,key){
-      if(s.keys)return typeof key==='number'||key.startsWith('vista')?'Il posto è già scelto. Usa i tasti sotto la griglia.':'Quel numero c’è già. Guarda i due tetti accanto al +.';
-      if(s.seen===2&&key===1)return 'Il tetto da 1 piano rimane nascosto dietro il 2. Cerca un tetto più alto.';
-      if(s.strip&&typeof key==='string'&&!s.turn)return 'Hai toccato il bordo. Ora scegli una delle case.';
+      if(s.turn!==undefined)return s.task;
+      if(typeof key==='number')return s.before[key]?'Qui c’è già una casa. Tocca il posto evidenziato.':s.task;
+      return key.startsWith('piano')?s.next:'Questo è un punto di vista. Per costruire tocca il terreno.';
     },
-    challenge:'Completa le due case in basso. Guarda i numeri sopra ogni posto vuoto.',
-    finish:'Hai finito! Nella prima partita avrai quattro altezze al posto di tre. Anche lì ogni numero si usa una sola volta per fila.',
-    win:'In partita puoi sbagliare senza avvisi. Tocca una tua casa e cambia numero per correggerla.',
-    rules:'La freccia mostra dove guardare. Se manca il numero sul bordo, da quel lato non hai vincoli. Con Matita annoti più numeri. Toccala ancora per costruire. La gomma cancella, ↶ annulla e ↷ ripete. Ogni altezza errata costa 10 punti, fino a un minimo di 10. Aiuto e Controlla attivano l’allenamento.'};
+    challenge:'Rigioca la stessa città. Completa le cinque case mancanti.',
+    finish:'Hai completato la città! Nella prima partita userai anche il 4.',
+    win:'In partita gli errori restano nascosti. Puoi cambiare le tue case.',
+    rules:[
+      ['Come si vince','Riempi i terreni vuoti. Ogni riga e ogni colonna deve avere tutte le altezze una volta sola. Controlla anche i numeri sul bordo.'],
+      ['Come costruire','Tocca il terreno e poi un numero. Il + indica il terreno scelto. Il numero sulla casa dice quanti piani ha. Le case con il lucchetto sono fisse.'],
+      ['Righe e colonne','Leggi le righe da sinistra o da destra e le colonne dall’alto o dal basso. Qui usi 1, 2 e 3. Nella prima partita usi anche il 4.'],
+      ['La vista dal bordo','Tocca una freccia. Immagina di essere lì e guarda nella direzione indicata. Il numero sulla freccia conta le case che riesci a vedere. Se manca, da quel lato puoi vederne quante vuoi.'],
+      ['Quali case vedi?','Vedi sempre la prima. Poi conta una casa solo se supera tutte quelle davanti. Con 2, 1, 3 vedi il 2 e il 3. Dall’altro lato vedi solo il 3. L’occhio barrato nel tutorial indica una casa nascosta.'],
+      ['Due indizi utili','Se sul bordo leggi 1, davanti deve esserci la casa più alta. Se devi vederle tutte, mettile dalla più bassa alla più alta.'],
+      ['Correzioni e appunti','Tocca una tua casa e cambia numero, oppure usa la gomma. Con Matita annoti più possibilità. Toccala ancora per costruire. Le frecce sotto i numeri annullano e ripetono le mosse.'],
+      ['Quando giochi per i punti','Qui puoi provare liberamente. In partita gli errori restano nascosti e ogni altezza sbagliata costa 10 punti, fino a un minimo di 10. Aiuto e Controlla attivano l’allenamento senza premi. Il tutorial lascia intatta la tua partita.']
+    ]};
 });

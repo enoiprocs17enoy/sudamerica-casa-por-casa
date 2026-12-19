@@ -8,7 +8,7 @@ window.Impara=(()=>{
   // Only the tutorial board changes. The fingertip follows the actual DOM
   // targets, even when the phone turns or the number pad moves.
   function playClip(modal,find,clip,onContact,player){
-    const {path,taps=0,cues}=clip;
+    const {path,taps=0,cues,pressAt}=clip;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const cursor=document.createElement('div');
     cursor.className='tutor-finger';
@@ -24,25 +24,28 @@ window.Impara=(()=>{
     const finger=cursor.firstElementChild,badge=cursor.lastElementChild;
     const filmStage=player&&modal.querySelector('.tutor-stage');
     const clamp=n=>Math.min(1,Math.max(0,n));
-    const target=path.at(-1);
-    const point=key=>{
-      const r=find(key).getBoundingClientRect();
-      // Point under a clue so the number remains readable. Press the
-      // centre of the actual move, not the clues used to decide it.
-      const offset=player&&key!==target ? .82 : taps ? .5 : .79;
-      return {x:r.left+r.width/2,y:r.top+r.height*offset,height:r.height};
+    const target=find(path.at(-1));
+    const keypadHint=!player&&target.hasAttribute('data-floor');
+    const endBox=target.getBoundingClientRect();
+    const direction=target.classList.contains('given')||endBox.left+endBox.width/2>modal.clientWidth*.68?-1:1;
+    const point=i=>{
+      const el=find(path[i]),r=el.getBoundingClientRect();
+      // Keep the digit readable while pressing a floor key or a viewpoint.
+      const pressing=i===pressAt||i===path.length-1&&taps;
+      const offset=el.hasAttribute('data-floor')?direction*.21:0;
+      const height=pressing&&!el.hasAttribute('data-edge') ? .5 : .82;
+      return {x:r.left+r.width*(.5+offset),y:r.top+r.height*height,above:r.height*height};
     };
-    const direction=find(target).classList.contains('given')||point(target).x>modal.clientWidth*.68?-1:1;
     const travel=cues?380:550,interval=350,lead=cues?180:400;
-    // Each line of commentary has its own reading time. Only the final
-    // destination is pressed, even when several clues are pointed out.
-    let start=lead;
+    // A move can include a selection before the final tap, e.g. lot then height.
+    let start=lead,selectionTime=Infinity,selected=false;
     const stops=path.map((key,i)=>{
       const at=start;
       // A waypoint without a caption keeps the hand moving along the line.
       const caption=cues?.[i][1];
       const hold=!cues?410:caption?Math.max(650,32*caption.length):0;
       start+=travel+hold;
+      if(i===pressAt){selectionTime=start;start+=520;}
       return at;
     });
     const arrive=stops.at(-1)+travel;
@@ -81,17 +84,17 @@ window.Impara=(()=>{
       }
       const part=clamp((time-stops[i])/travel);
       const u=reduced?1:part*part*(3-2*part);
-      const to=point(path[i]),from=i?point(path[i-1]):{x:to.x-64*direction,y:to.y+72};
+      const to=point(i),from=i?point(i-1):{x:to.x-64*direction,y:to.y+(keypadHint?-38:72)};
       const retreat=reduced?0:clamp((time-last-260)/420);
       const x=from.x+(to.x-from.x)*u+direction*28*retreat;
       const tip=from.y+(to.y-from.y)*u-(reduced?0:Math.sin(Math.PI*u)*14);
       // Turn the wrist sideways at the bottom instead of covering the caption.
-      const edge=filmStage?clamp(1-(filmStage.getBoundingClientRect().bottom-tip)/58):0;
+      const edge=keypadHint?1:filmStage?clamp(1-(filmStage.getBoundingClientRect().bottom-tip)/58):0;
       const y=tip+38*retreat*(1-edge);
       cursor.style.transform='translate('+x+'px,'+y+'px)';
       cursor.style.opacity=reduced?1:Math.min(clamp(elapsed/200),1-retreat);
-      const delta=Math.min(Math.abs(time-first),Math.abs(time-last));
-      const press=taps&&!reduced?clamp(1-delta/155):0;
+      const delta=Math.min(Math.abs(time-selectionTime),taps?Math.min(Math.abs(time-first),Math.abs(time-last)):Infinity);
+      const press=reduced?0:clamp(1-delta/155);
       finger.style.transform='scaleX('+direction+') rotate('+(-22-56*edge+11*press)+'deg) scale('+(1-.2*press)+')';
       if(part>.72&&time<last){
         const el=find(path[i]);
@@ -100,12 +103,18 @@ window.Impara=(()=>{
           el.classList.add('tutor-follow');marked=el;
         }
       }
-      if(taps&&time>=arrive&&(!player||time>=first-800)){
+      const selecting=i===pressAt&&part===1&&time>=selectionTime-800;
+      if(selecting||taps&&time>=arrive&&(!player||time>=first-800)){
         badge.hidden=false;
-        badge.style.bottom=Math.round(to.height/2+6)+'px';
+        badge.style.bottom=Math.round(to.above+6)+'px';
         badge.style.left=(Math.max(45,Math.min(x,modal.clientWidth-45))-x)+'px';
-        const label=taps===1?'1 tocco':contacts===1?'1 di 2':'2 tocchi';
+        const label=selecting||taps===1?'1 tocco':contacts===1?'1 di 2':'2 tocchi';
         if(badge.textContent!==label)badge.textContent=label;
+      }else badge.hidden=true;
+      if(!selected&&time>=selectionTime){
+        selected=true;
+        cursor.append(document.createElement('i'));
+        player.select(path[pressAt]);
       }
       if(time>=first+contacts*interval&&contacts<Math.max(taps,1)){
         contacts++;
@@ -178,6 +187,7 @@ window.Impara=(()=>{
     let pos=0,passed=false,pending,exam,stroke,helping=false,failed=false;
     let watching=false,stopClip;
     const current=()=>lessons[pos];
+    const instruction=()=>answers.size&&current()?.next||current()?.task||exam.task;
     const find=key=>get('[data-key="'+key+'"]');
     const remaining=()=>current().targets.filter(k=>!answers.has(k));
     const keyOf=el=>/^\d+$/.test(el.dataset.key)?Number(el.dataset.key):el.dataset.key;
@@ -306,10 +316,14 @@ window.Impara=(()=>{
           return;
         }
         passed=true;complete.add(pos);
-        if(s.targets.length)answers.add(s.targets[0]);
+        for(const target of s.targets)answers.add(target);
         board();refresh();say(s.ok,'good');
       },film?{
         readTime:Math.max(1200,s.ok.length*32),
+        select(key){
+          answers.add(key);
+          board();
+        },
         cue(i){
           course.annotate(stage,s,i);
           if(i&&s.watch.cues[i][1])say(s.watch.cues[i][1],'demo');
@@ -327,13 +341,13 @@ window.Impara=(()=>{
       if(pos===last)exam=course.practice();
       list.hidden=true;page.hidden=false;
       board();refresh();
-      if(watching)demonstrate();else say(current()?.task||exam.task);
+      if(watching)demonstrate();else say(instruction());
       heading.focus({preventScroll:true});
     }
     function guide(){
       pending=null;clear();
       helping=!helping;controlsForStep();
-      if(!helping){say(current()?.task||exam.task);return;}
+      if(!helping){say(instruction());return;}
       if(pos===last){
         const h=exam.hint();
         if(h.key!==undefined)point(h.key,h.twice);
@@ -348,7 +362,7 @@ window.Impara=(()=>{
         finger.style.setProperty('--dy',(end.offsetTop-start.offsetTop)+'px');
         finger.classList.add('tutor-swipe');
       }
-      say(s.hint||s.task,'demo');
+      say(answers.size&&s.next||s.hint||s.task,'demo');
     }
     function wrong(key,text){
       find(key)?.classList.add('tutor-wrong');
@@ -384,7 +398,7 @@ window.Impara=(()=>{
       const left=remaining().length;
       if(left){
         board();
-        say((s.more||s.task)+' '+(left===1?'Ne manca una.':'Ne mancano '+left+'.'));
+        say(s.next||(s.more||s.task)+' '+(left===1?'Ne manca una.':'Ne mancano '+left+'.'));
         find(keys.at(-1))?.focus({preventScroll:true});return;
       }
       passed=true;complete.add(pos);

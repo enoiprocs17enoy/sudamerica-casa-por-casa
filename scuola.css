@@ -179,7 +179,7 @@
    74%,87%{opacity:1;transform:translate(var(--dx),var(--dy))}
    100%{opacity:0;transform:translate(var(--dx),var(--dy))}
  }
- .tutor-eye{animation:tutor-reveal .35s calc(var(--order)*150ms) backwards}
+ .tutor-eye{animation:tutor-reveal .35s backwards}
  .tutor-trace{animation:tutor-step .5s calc(var(--order)*130ms)}
  .tutor-possible .mark,.tutor-ghost .mark{animation:tutor-reveal .3s ease-out}
  @keyframes tutor-tap{0%,55%,100%{transform:translate(5%,6%)}25%{transform:scale(.8) translate(-9%,-10%)}}
@@ -188,30 +188,22 @@
  @keyframes tutor-step{50%{transform:translateY(-3px);filter:brightness(1.22)}}
 }
 
-/* The first street is as wide as the final city, with only the three houses
-   and their two sight lines. The rest of the city appears after the turn. */
 #sim .tutor .tutor-stage .little-town{
  grid-template-columns:.73fr repeat(3,minmax(0,1fr)) .73fr;
  grid-template-rows:.73fr repeat(3,minmax(0,1fr)) .73fr
-}
-#sim .tutor .tutor-stage .little-town.sky-map.one-street{
- grid-template-rows:minmax(0,1fr);height:26%;padding:5px;position:absolute;top:37%;
- box-shadow:0 4px #341758,0 8px 18px #30115b29
 }
 #sim .tutor .tutor-stage .little-field :is(.clue,.lot){font-size:clamp(24px,10cqw,39px)}
 #sim .tutor .tutor-stage .little-field .quota{font-size:clamp(20px,8cqw,32px)}
 .tutor .little-town .tutor-eye{width:32%}
 .tutor .little-town .sky-fixed::after{width:21%}
-.tutor .street-direction{
- position:absolute;bottom:69%;left:50%;transform:translateX(-50%);white-space:nowrap;
- padding:6px 12px;border-radius:20px;background:#ffdd75;color:#3e155f;font-weight:900;font-size:var(--font)
+#sim .tutor .little-town .sky-traced{box-shadow:inset 0 0 0 3px #ffbd24}
+#sim .tutor .little-town .sky-next{
+ outline:3px solid #ffc32a;outline-offset:-3px;box-shadow:inset 0 0 0 5px white
 }
-.tutor .one-street .street-label{
- position:absolute;top:calc(100% + 15px);font-size:clamp(11px,4.35cqw,15px);white-space:nowrap;color:#421a74
+#sim .tutor .little-town .sky-edge.sky-next{background:#7134b9;color:white}
+#sim .tutor .little-town.film-won{
+ background:#12694e;box-shadow:0 0 0 3px #ffd75e,0 6px 12px #37126040
 }
-.tutor .tutor-visible .street-label{color:#00634c}
-.tutor .tutor-hidden .street-label{color:#584365}
-
 /* The demonstration and the player's attempt share the same board. */
 .tutor .watching .tutor-path{gap:8px}
 #sim .tutor .watching [data-nav=try]{background:#6021a9;color:white}
@@ -245,11 +237,7 @@
 @media(prefers-reduced-motion:reduce){
  .tutor-finger i{display:none}
 }
-/* Keep the street captions clear of the hand below the roofs. */
-.tutor .tutor-page.watching .one-street .street-label{top:auto;bottom:calc(100% + 15px)}
-.tutor .tutor-page.watching .street-direction{bottom:calc(63% + 40px)}
-
-/* Miccia corta plays a whole round, with one continuous progress bar. */
+/* Guided rounds share the playback controls and progress bar. */
 .tutor .film.watching .tutor-path{justify-content:space-between;gap:3px}
 #sim .tutor .film .tutor-path button{padding-inline:clamp(6px,2.4cqw,12px);font-size:clamp(13px,4cqw,15px)}
 #sim .tutor .film [data-nav=pause]{background:#451685;color:#fff}
@@ -318,12 +306,14 @@
 .cup-page.playing #sim .tutor .film .lesson-field :is(.film-down,.film-right){
  overflow:visible;box-shadow:inset 0 0 0 3px #ffc527
 }
-.film .lesson-field :is(.film-down,.film-right)::before{
+.film :is(.lesson-field,.little-town) :is(.film-down,.film-right,.film-left)::before{
  content:"";position:absolute;z-index:2;width:32%;aspect-ratio:1;pointer-events:none;
  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 3L21 12L4 21L7 12Z' fill='%23ffcf25' stroke='%2337115f' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E")
 }
 .film .film-down::before{top:-1px;left:50%;translate:-50% -50%;rotate:90deg}
 .film .film-right::before{top:50%;left:-1px;translate:-50% -50%}
+.film .film-left::before{top:50%;right:-1px;translate:50% -50%;rotate:180deg}
+.film .little-town .sky-lot:is(.film-down,.film-right,.film-left)::before{width:26%}
 @media(orientation:landscape) and (max-height:570px) and (min-width:540px){
  .tutor .film.watching .tutor-idea{min-height:0;padding:6px 0}
  .tutor .film.watching{grid-template-rows:auto auto}
