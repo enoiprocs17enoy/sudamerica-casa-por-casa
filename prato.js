@@ -153,16 +153,16 @@ window.Prato=(()=>{
     const icon='<span class="site-icon" aria-hidden="true"></span>';
     function siteCells(){
       const {n,ids,clues,rows,cols}=board;
-      const quota=(v,label)=>'<span class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
-      const top='<span class="road-corner" aria-hidden="true"></span>'+cols.map((v,x)=>quota(v,'Colonna '+(x+1))).join('');
+      const quota=(v,label,key)=>'<span data-check="'+key+'" class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
+      const top='<span class="road-corner" aria-hidden="true"></span>'+cols.map((v,x)=>quota(v,'Colonna '+(x+1),'Colonna'+x)).join('');
       return top+ids.map(i=>{
-        const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n)):'';
+        const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n),'Riga'+i/n):'';
         const position='Riga '+(1+Math.floor(i/n))+', colonna '+(i%n+1);
-        if(clues.has(i))return prefix+'<span class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
+        if(clues.has(i))return prefix+'<span data-check="numero'+i+'" class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
         const v=state.cells[i],site=board.flowers.includes(i);
         if(v===2){
           const number=field.count(i);
-          return prefix+'<span class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
+          return prefix+'<span data-check="numero'+i+'" class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
         }
         const hit=state.hit===i,wrong=state.done&&v===1&&!site;
         const show=state.done?site:v===1;
@@ -177,6 +177,12 @@ window.Prato=(()=>{
       if(!result)return;
       const show=()=>{
         if(!root.contains(box))return;
+        if(result.focus){
+          const target=root.querySelector('[data-check="'+result.focus+'"]');
+          target.classList.add('check-number');
+          for(const i of result.marks)root.querySelector('[data-cell="'+i+'"]').classList.add('check-mark');
+          box.setAttribute('aria-label',result.title+'. '+target.getAttribute('aria-label')+'. '+result.detail);
+        }
         box.classList.add(result.ok?'correct':'incorrect');
         box.innerHTML='<strong>'+result.title+'</strong> '+result.detail;
       };

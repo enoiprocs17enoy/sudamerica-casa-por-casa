@@ -148,3 +148,10 @@
  .worksites .tap-guide~.meadow-msg{margin:5px 0 0}
  .worksites .cup-body details.game-options{margin-bottom:4px}
 }
+/* Outlines leave cell dimensions and tap targets unchanged. */
+.worksites .meadow-board :is(.clue,.quota).check-number{
+ background:#a41c32;color:#fff;outline:2px solid white;outline-offset:-4px
+}
+.worksites .meadow-board .lot.check-mark{
+ outline:3px dashed #a41c32;outline-offset:-3px
+}

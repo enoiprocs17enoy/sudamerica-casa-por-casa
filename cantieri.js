@@ -21,11 +21,19 @@ window.Cantieri=(()=>{
         const counts=totals.map(()=>0);
         for(const i of ids)if(cells[i]===1)counts[index(i)]++;
         const k=counts.findIndex((v,j)=>v>totals[j]);
-        if(k>=0)return {title,detail:name+' '+(k+1)+' · Hai segnato '+counts[k]+' bombe. Il totale è '+totals[k]+'.'};
+        if(k>=0)return {
+          title,focus:name+k,marks:ids.filter(i=>cells[i]===1&&index(i)===k),
+          detail:'Controlla la '+name.toLowerCase()+' evidenziata. Hai segnato '+counts[k]+' bombe e il totale è '+totals[k]+'.'
+        };
       }
       for(const i of ids)if(opened(i)){
-        const flags=neighbors[i].filter(j=>cells[j]===1).length;
-        if(flags>count(i))return {title,detail:'Controlla '+logic.label(i)+'. Il numero è '+count(i)+' ma ci sono '+flags+' segni vicini.'};
+        const marks=neighbors[i].filter(j=>cells[j]===1);
+        const limit=count(i);
+        if(marks.length>limit)return {
+          title,focus:'numero'+i,marks,
+          detail:'Attorno al numero '+limit+' evidenziato '+(marks.length===1?'hai messo un segno':'hai messo '+marks.length+' segni')+
+            (limit===0?', ma non ci sono bombe.':'. '+(limit===1?'Ci può essere solo una bomba.':'Le bombe sono '+limit+'.'))
+        };
       }
       return {title,detail:'Hai segnato almeno una casella sicura. Ricontrolla i numeri o usa “Spiega una mossa”.'};
     }
