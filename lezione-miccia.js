@@ -134,7 +134,11 @@ Impara.register('prato',()=>{
     }
     return {task,reason:'Hai aperto una bomba. Puoi riprovare senza perdere punti.',play,hint,gestures:true,draw:stage=>grid(stage,state)};
   }
-  return {name:'Miccia corta',theme:'worksites',icon:'site-icon',chapters,lessons,draw,practice,annotate,
+  const intro=[
+    {...lessons.at(-2),title:'Segna la bomba',why:'In questa colonna ci sono 2 bombe. Ne vedi già una.',task:'Tocca il cerchio una volta.'},
+    {...lessons.at(-1),title:'Apri l’ultima casella',done:'Hai aperto tutte le caselle sicure.',why:'In questa riga c’è una sola bomba. L’hai già segnata.',task:'Tocca il cerchio due volte di fila.'}
+  ];
+  return {name:'Miccia corta',theme:'worksites',icon:'site-icon',chapters,lessons,intro,draw,practice,annotate,
     challenge:'Rigioca la stessa partita. Cerca lo 0 in alto.',
     finish:'Hai aperto tutti i posti sicuri. Hai vinto!',
     win:'Puoi usare quello che hai imparato nella tua partita.',

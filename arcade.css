@@ -299,3 +299,19 @@
  .districts .show-trial [aria-pressed=true] .villa{animation:try-house .24s ease-out}
  @keyframes try-house{from{transform:translateY(-15%) scale(.8);opacity:.3}}
 }
+
+/* Training shows one gesture. The reasoning opens on request. */
+.game-tip>div{display:flex;gap:8px;align-items:center;justify-content:center}
+.game-tip strong{line-height:1.16;text-wrap:balance;color:#124d42}
+#sim .meadow .game-tip [data-why]{
+ flex:none;min-height:36px;margin:0;padding:5px 10px;border:none;border-radius:12px;
+ background:#eee2ff;color:#461779;font-size:14px;font-weight:900;box-shadow:none
+}
+.game-tip>span:not([hidden]){display:block;color:#411772;margin:5px 0;font-weight:700}
+.cup-page.playing #sim .districts .meadow-board:not(.show-trial) .plot.deduced:not(.trial-cross){
+ outline:0;background:#def6ec
+}
+.districts .plot.deduced:not(.trial-cross)::before{
+ content:"";position:absolute;inset:10%;border-radius:50%;border:3px solid #096954;pointer-events:none
+}
+.districts .show-trial .plot.deduced::before{display:none}

@@ -37,8 +37,7 @@ window.Prato=(()=>{
   function mount(root,house,houses,mode,challenge){
     const city=mode==='quartieri',sky=mode==='grattacieli';
     const keyFor=h=>'mc-'+mode+'-v1-'+h.number;
-    const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano le bombe di ogni riga e colonna. Quelli chiari contano le bombe vicine, anche in diagonale.';
-    const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
+    const districtRule=()=>(board.advanced?'Due case':'Una casa')+' per riga, colonna e colore. Le case non si toccano, nemmeno per un angolo.';
     const controls='Tocca per mettere o togliere una ×. Trascina per segnare più caselle. Doppio tocco per una casa.';
     const key=keyFor(house);
     let date=day(),level=0,board,state,lastTap,screen='play',message='',logic,step,field,review;
@@ -105,7 +104,7 @@ window.Prato=(()=>{
           state.cells=board.ids.map(i=>logic.fixed.has(i)?1:state.cells[i]===(board.flowers.includes(i)?1:2)?state.cells[i]:0);
           state.undo=[];state.deduction=true;
         }
-        if(!sky&&logic.fixed.size&&(city||!board.cols.includes(0)))message=city?'Il bordo dorato indica le posizioni iniziali già certe.':'Le bombe con il lucchetto sono certe. I numeri viola indicano i totali, quelli chiari le bombe vicine.';
+        if(!sky&&logic.fixed.size&&(city||!board.cols.includes(0)))message=city?'Le case col bordo dorato sono fisse.':'Le bombe col lucchetto sono già confermate.';
       }
       if(sky)field=Viale.create(board,state);
       else if(!city){
@@ -232,12 +231,20 @@ window.Prato=(()=>{
     function rules(){
       const helpRule='<p>'+(sky?'':'“Spiega una mossa” passa la partita in allenamento. ')+'Puoi usare tutti gli aiuti che vuoi. La partita non dà punti o EXP e non entra in classifica. Il premio giornaliero resta disponibile se non lo hai già vinto.</p>';
       if(sky)return Viale.rules+helpRule;
-      if(!city)return helpRule+'<p>'+advancedGuide+'</p><p>Tocca una volta per mettere o togliere il segno. Tocca due volte una casella libera per aprirla. Se contiene una bomba perdi subito, anche alla prima mossa. Uno zero apre automaticamente le caselle sicure vicine.</p>'+
-        '<p>Da tastiera usa Spazio per segnare e Invio per aprire. Per aprire una casella segnata, prima togli il segno. Le bombe con il lucchetto sono indizi fissi. Quando raggiungi il totale, il gioco controlla i segni. Vinci quando scopri tutte le caselle sicure. Se hai un dubbio, scegli “Spiega una mossa”.</p>';
-      return helpRule+'<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
+      if(!city)return '<p><b>Apri tutte le caselle sicure.</b> Se apri una bomba perdi subito.</p>'+
+        '<p>Due tocchi rapidi aprono una casella. Un tocco mette o toglie un segno. Prima di aprire togli il segno.</p>'+
+        '<p>In alto leggi quante bombe ci sono sotto. A sinistra leggi quante ce ne sono a destra. I numeri su fondo bianco contano le bombe vicine, anche in diagonale.</p>'+
+        '<p>Se apri uno 0 si aprono anche le caselle vicine. Le bombe col lucchetto sono certe. Quando raggiungi il totale, il gioco controlla i tuoi segni.</p>'+
+        '<p>Da tastiera usa Spazio per segnare e Invio per aprire.</p>'+helpRule;
+      return '<p>'+districtRule()+'</p><p>'+controls+'</p>'+
         '<p>Se vedi posti numerati, la casa è solo una prova. Cambia posto e guarda quali × restano sempre vicine. Premi “Ora tocca a te” per segnarle sulla griglia.</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
-        '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
+        '<p>Le × sono gratuite. Ogni casa sbagliata costa 10 punti, fino a un minimo di 10. Puoi continuare. Trova tutte le case per vincere.</p>'+helpRule;
+    }
+    function advice(action,why){
+      return '<div class="game-tip"><div><strong>'+action+'</strong>'+
+        '<button type="button" data-why aria-expanded="false">Perché?</button></div>'+
+        '<span hidden>'+why+'</span></div>';
     }
     function explain(proof){
       if(proof.trial)return proof.targets.length===1?
@@ -247,11 +254,11 @@ window.Prato=(()=>{
       let why=proof.why.replace(/ in R[0-9]+ C[0-9]+/g,' evidenziata').replace(/Riga [0-9]+/g,'La riga evidenziata').replace(/Colonna [0-9]+/g,'La colonna evidenziata');
       if(!board.advanced&&a){
         const area=a.name.startsWith('Riga')?'La riga':a.name.startsWith('Colonna')?'La colonna':'Il quartiere';
-        const common=g=>g.name.startsWith('Riga')?'riga':g.name.startsWith('Colonna')?'colonna':g.name.toLowerCase();
-        why=b?'La casa per '+common(a)+' e '+common(b)+' deve stare dove i due gruppi si incrociano.':
+        const common=g=>g.name.startsWith('Riga')?'nella riga':g.name.startsWith('Colonna')?'nella colonna':'nel quartiere '+g.name.slice(-1);
+        why=b?'La casa deve stare sia '+common(a)+' sia '+common(b)+'.':
           area+(area==='Il quartiere'?' evidenziato':' evidenziata')+(a.left?' ha un solo posto libero.':' ha già la sua casa.');
       }
-      return why+(proof.value===2?' Segna con × le caselle tratteggiate.':' Tocca due volte la casella tratteggiata.');
+      return why;
     }
     function ranking(){
       const today=screen==='today';
@@ -288,7 +295,7 @@ window.Prato=(()=>{
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
       const clear=board.ids.some(i=>board.cols[i%board.n]===0&&!board.clues.has(i)&&!state.cells[i]);
-      const start=clear?'Cerca uno 0 in alto. Fai due tocchi rapidi su una casella lilla della sua colonna.':
+      const start=clear?'Vedi lo 0 in alto? Sotto puoi aprire senza rischi.':
         'Apri le caselle senza bombe. Se apri una bomba, perdi.';
       review=lost?field.loss():null;
       const status=lost?review.html:state.done?victory():
@@ -298,7 +305,7 @@ window.Prato=(()=>{
         (state.done?finish():
         '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
         '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+
-          (step?'<span>'+step.why+'</span><strong>'+step.action+'</strong>':
+          (step?advice(step.action,step.why):
             message||start)+'</div>'+
         btn('explain','Spiega una mossa','wide')+
         '<p class="note">'+reward()+'</p>'+
@@ -307,23 +314,23 @@ window.Prato=(()=>{
     function play(){
       if(sky){
         const counter='<b><span class="tower-icon" aria-hidden="true"></span>'+state.cells.filter(Boolean).length+' / '+state.cells.length+'</b>';
-        return menu(counter)+(state.done?victory():'')+field.play()+(state.done?finish():
+        return menu(counter)+(state.done?victory():'')+field.play(advice)+(state.done?finish():
           '<p class="note">'+reward()+'</p>');
       }
       if(!city)return sitePlay();
       const placed=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
-      const clear=board.ids.some(i=>board.cols[i%board.n]===0&&!board.clues.has(i)&&!state.cells[i]);
-      const start=clear?'Cerca uno 0 in alto. Fai due tocchi rapidi su una casella lilla della sua colonna.':
-        'Apri le caselle senza bombe. Se apri una bomba, perdi.';
+      const tip=step&&!step.error&&!step.trial?
+        advice(step.remove?'Tocca la × per toglierla.':step.value===1?'Due tocchi nel cerchio per la casa.':'Un tocco nel cerchio per la ×.',message):
+        message||'Metti una × dove sai che non può stare una casa.';
       const status=lost?'<div class="meadow-win" role="alert">Partita conclusa con le regole precedenti. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
         state.done?victory():
         '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Metti o togli ×</span><span><b>2 tocchi</b> Metti casa</span></div>'+
-        '<div class="district-rule">'+(board.advanced?advancedGuide:'Una casa per riga, colonna e colore. Niente contatti, neanche in diagonale.')+'</div>';
+        '<div class="district-rule">'+districtRule()+'</div>';
       return menu('<b><span class="villa" aria-hidden="true"></span> '+placed+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board'+(board.n>=8?' advanced':'')+'" style="--n:'+board.n+'">'+Quartieri.cells(board,state)+'</div>'+
         (state.done?finish():
-        '<div class="meadow-msg" role="status">'+(message||'Trascina per mettere più ×. Parti da una × per cancellare.')+'</div>'+
+        '<div class="meadow-msg" role="status">'+tip+'</div>'+
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
         '<p class="note">'+reward()+'</p><details><summary>Come si gioca</summary>'+Impara.button+rules()+'</details>');
     }
@@ -342,7 +349,7 @@ window.Prato=(()=>{
       const el=root.querySelector('[data-cell="'+path[0]+'"]');
       el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (libera|esclusa)(, mossa suggerita|, errore)?$/,value?', esclusa':', libera'));
       root.querySelector('[data-meadow=undo]').disabled=false;
-      root.querySelector('.meadow-msg').textContent=message||'Trascina per mettere più ×. Parti da una × per cancellare.';
+      root.querySelector('.meadow-msg').textContent=message||'Tocca di nuovo una × per toglierla.';
       if(step){el.classList.remove('deduced','trial-cross');return;}
       root.querySelectorAll('.premise,.deduced,.bad-choice').forEach(b=>b.classList.remove('premise','deduced','bad-choice','trial-cross'));
       root.querySelectorAll('.plot[aria-label]').forEach(tile=>tile.setAttribute('aria-label',tile.getAttribute('aria-label').replace(/, (mossa suggerita|errore)$/,'')));
@@ -369,7 +376,7 @@ window.Prato=(()=>{
           full(j=>row(j)===row(i))?'La riga è già completa.':
           full(j=>i%n===j%n)?'La colonna è già completa.':
           full(j=>zones[i]===zones[j])?'Il quartiere è già completo.':
-          (proof?.trial?proof.why:proof?explain(proof).split(' Segna con ×')[0]:'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.');
+          (proof?.trial?proof.why:proof?explain(proof):'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.');
         step={error:true,targets:[i],context:neighbor!==undefined?[neighbor]:proof?.context||placed.filter(j=>row(j)===row(i)||i%n===j%n||zones[i]===zones[j])};
         message='Casa errata. '+reason;
       }
@@ -551,6 +558,20 @@ window.Prato=(()=>{
     root.onclick=e=>{
       const b=e.target.closest('button');
       if(!b||b.disabled||b.dataset.do==='learn')return;
+      if(b.hasAttribute('data-why')){
+        if(step?.example){
+          step=step.example;
+          step.trial.index=0;
+          message=explain(step);
+          render('.trial-next');
+          return;
+        }
+        const reason=b.closest('.game-tip').querySelector('span');
+        reason.hidden=!reason.hidden;
+        b.setAttribute('aria-expanded',String(!reason.hidden));
+        b.textContent=reason.hidden?'Perché?':'Nascondi';
+        return;
+      }
       if(b.hasAttribute('data-trial')&&step?.trial){
         step.trial.index=Number(b.dataset.trial);
         const finished=step.trial.index===step.context.length;
@@ -602,11 +623,12 @@ window.Prato=(()=>{
         else{
           const wrong=board.flowers.find(i=>state.cells[i]===2);
           if(wrong!==undefined){
-            step={targets:[wrong],context:[]};
-            message='Togli la × nella casella tratteggiata. Serve per completare lo schema.';
+            step={targets:[wrong],context:[],remove:true};
+            message='Su questo terreno serve una casa.';
           }else{
-            step=logic.moves(state.cells,true).values().next().value;
-            if(step?.trial)step.trial.index=0;
+            const proof=logic.moves(state.cells,true).values().next().value;
+            // Show one move first. Keep all alternatives for the optional preview.
+            step=proof&&{...proof,targets:proof.targets.slice(0,1),trial:null,example:proof.trial&&proof};
             if(step)message=explain(step);
           }
           if(step)state.helps=(state.helps||state.hints||0)+1;

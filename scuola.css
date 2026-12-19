@@ -319,3 +319,35 @@
  .tutor .film.watching{grid-template-rows:auto auto}
  #sim .tutor .film .tutor-path button,#sim .tutor .film-chapters button{font-size:13px;padding:2px 6px}
 }
+
+/* First win. The board and the current gesture stay in place until the player acts. */
+.tutor .first-game :is(.tutor-path,.film-chapters),
+.tutor .first-game:not(.passed) .tutor-buttons,
+.tutor .first-game.passed .tutor-message,
+.tutor .first-game.passed .tutor-controls{display:none}
+.tutor .first-game .tutor-intro{padding:var(--pad)}
+.tutor .first-game .tutor-idea{min-height:var(--idea)}
+.tutor .first-game .tutor-message{
+ min-height:var(--nav);font-size:clamp(15px,4.6cqw,19px);font-weight:900;
+ background:#ffedab;color:#3b146b;line-height:1.2
+}
+#sim .tutor .first-game [data-nav=full]{
+ min-height:var(--nav);padding:4px 8px;border:0;background:none;color:#592196;
+ box-shadow:none;font-size:clamp(14px,4.2cqw,17px);margin:0
+}
+#sim .tutor .first-game .tutor-point::before{
+ inset:10%;width:auto;translate:none;rotate:none;background:none;border-color:#fff;
+ box-shadow:0 0 0 3px #4e0a93,inset 0 0 0 3px #4e0a93
+}
+.tutor:has(.first-game) .tutor-count{display:none}
+#sim .tutor .first-game .tutor-point{outline:none}
+#sim .tutor .first-game .tutor-point.sky-next{box-shadow:none}
+#sim .tutor .first-game .tutor-point[data-floor]::before{
+ inset:10% auto;height:80%;aspect-ratio:1;border-radius:50%
+}
+#sim .tutor .first-game .meadow-board.film-won{
+ background:#12694e;box-shadow:0 0 0 3px #ffd75e,0 6px 12px #37126040
+}
+@media(orientation:landscape) and (max-height:570px) and (min-width:540px){
+ .tutor .first-game .tutor-idea{min-height:0}
+}

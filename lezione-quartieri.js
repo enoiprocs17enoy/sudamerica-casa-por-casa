@@ -148,7 +148,15 @@ Impara.register('quartieri',()=>{
     }
     return {draw:stage=>grid(stage,cells),task,play,hint,gestures:true};
   }
-  return {name:'Quartieri',theme:'districts',icon:'villa',lessons,draw,practice,
+  // Leave two open plots in the last row, one directly below a house.
+  const almost=b.ids.map(i=>i===21||i===23?0:b.flowers.includes(i)?1:2);
+  const intro=[
+    {title:'Metti una ×',why:'Le case non possono toccarsi. Qui ce n’è già una sopra.',
+      task:'Tocca il cerchio una volta.',cells:almost,targets:[21],focus:[16,21],effect:2},
+    {title:'Metti l’ultima casa',done:'Ogni colore ha una casa. Nessuna casa tocca le altre.',why:'In questa riga è rimasto un solo posto libero.',
+      task:'Tocca il cerchio due volte di fila.',cells:almost.map((v,i)=>i===21?2:v),targets:[23],focus:[20,21,22,23,24],twice:true,effect:1}
+  ];
+  return {name:'Quartieri',theme:'districts',icon:'villa',lessons,intro,draw,practice,
     explain(s,i){
       if(s.cells[i]===1)return 'Questa casa è già al suo posto. Guarda i terreni intorno e riprova.';
       if(s.cells[i]===2&&!s.erase)return 'Qui c’è già una ×. Cerca un terreno ancora libero.';

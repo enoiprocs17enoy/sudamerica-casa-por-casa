@@ -22,7 +22,7 @@ window.Impara=(()=>{
       '<span class="tutor-count" hidden></span>';
     modal.append(cursor);
     const finger=cursor.firstElementChild,badge=cursor.lastElementChild;
-    const filmStage=player&&modal.querySelector('.tutor-stage');
+    const filmStage=(player||modal.querySelector('.first-game'))&&modal.querySelector('.tutor-stage');
     const clamp=n=>Math.min(1,Math.max(0,n));
     const target=find(path.at(-1));
     const keypadHint=!player&&target.hasAttribute('data-floor');
@@ -147,6 +147,7 @@ window.Impara=(()=>{
         '<div class="tutor-panel"><div class="tutor-controls"></div>'+
           '<div class="tutor-message" role="status" aria-atomic="true"></div>'+
           '<div class="tutor-buttons"><button data-nav="back"></button><button data-nav="action"></button></div>'+
+          '<button data-nav="full" hidden>Guida completa →</button>'+
         '</div></div><div class="tutor-index" hidden></div></div></div>';
     parent.append(modal);
     const get=selector=>modal.querySelector(selector);
@@ -186,7 +187,9 @@ window.Impara=(()=>{
     const complete=new Set(),answers=new Set(),last=lessons.length;
     let pos=0,passed=false,pending,exam,stroke,helping=false,failed=false;
     let watching=false,stopClip;
-    const current=()=>lessons[pos];
+    let quick=!!course.intro;
+    const full=get('[data-nav=full]');
+    const current=()=>quick?course.intro[pos]:lessons[pos];
     const instruction=()=>answers.size&&current()?.next||current()?.task||exam.task;
     const find=key=>get('[data-key="'+key+'"]');
     const remaining=()=>current().targets.filter(k=>!answers.has(k));
@@ -208,7 +211,7 @@ window.Impara=(()=>{
       el.classList.add('tutor-point');
       el.classList.toggle('tutor-twice',!!twice);
       // A hint repeats the gesture without making the player's move.
-      if(hasClips)stopClip=playClip(modal,find,{path:[key],taps:twice?2:1});
+      if(hasClips||quick)stopClip=playClip(modal,find,{path:[key],taps:twice?2:1});
       else el.insertAdjacentHTML('beforeend',hand);
     }
     function controlsForStep(){
@@ -344,6 +347,56 @@ window.Impara=(()=>{
       if(watching)demonstrate();else say(instruction());
       heading.focus({preventScroll:true});
     }
+    // The short round has no playback clock. Only the player's gesture advances it.
+    function firstRound(){
+      const s=current();
+      pending=null;
+      page.classList.add('first-game');
+      page.classList.toggle('passed',passed);
+      full.hidden=false;
+      replay.hidden=true;
+      stage.inert=controls.inert=passed;
+      board();
+      heading.textContent=passed?'Hai vinto!':s.title;
+      description.textContent=passed?s.done:s.why;
+      if(passed){
+        stage.firstElementChild.classList.add('film-won');
+        stage.querySelectorAll('.tutor-muted').forEach(el=>el.classList.remove('tutor-muted'));
+        prev.textContent='Riprova';
+        action.textContent=inGame?'Torna alla partita':'Gioca';
+        action.classList.add('ready');
+        action.focus({preventScroll:true});
+        return;
+      }
+      const key=remaining()[0];
+      say(instruction());
+      const el=find(key);
+      el.setAttribute('aria-label',el.getAttribute('aria-label')+'. '+instruction());
+      point(key,s.twice);
+      el.focus({preventScroll:true});
+    }
+    function firstTap(key,time,enter){
+      if(passed)return;
+      const s=current(),target=remaining()[0];
+      if(key!==target){
+        pending=null;
+        clear();point(target,s.twice);
+        say(instruction(),'demo');
+        return;
+      }
+      if(s.twice&&!enter&&!(pending&&time-pending.time<=400)){
+        pending={key,time};
+        stopClip?.();
+        say('Due tocchi veloci nello stesso punto.','demo');
+        return;
+      }
+      answers.add(key);
+      if(!remaining().length){
+        if(pos===course.intro.length-1)passed=true;
+        else{pos++;answers.clear();}
+      }
+      firstRound();
+    }
     function guide(){
       pending=null;clear();
       helping=!helping;controlsForStep();
@@ -405,6 +458,7 @@ window.Impara=(()=>{
       board();refresh();say(s.ok,'good');action.focus({preventScroll:true});
     }
     function tap(key,time,enter=false){
+      if(quick){firstTap(key,time,enter);return;}
       if(passed||failed){action.focus({preventScroll:true});return;}
       const twice=enter||!!(pending&&pending.key===key&&time-pending.time<=400);
       pending=null;
@@ -421,6 +475,16 @@ window.Impara=(()=>{
     function nav(command){
       pending=stroke=null;
       if(command==='leave'){stopClip?.();leave();return;}
+      if(quick){
+        if(command==='full'){
+          quick=false;full.hidden=true;
+          page.classList.remove('first-game');
+          lesson(0);
+        }else if(command==='back'){
+          pos=0;passed=false;answers.clear();firstRound();
+        }else if(command==='action'&&passed)leave();
+        return;
+      }
       if(command==='index'){showIndex();return;}
       if(command==='resume'){
         if(film&&watching){
@@ -497,7 +561,8 @@ window.Impara=(()=>{
       }
     };
     modal.oncancel=e=>{e.preventDefault();if(!list.hidden)nav('resume');else leave();};
-    modal.showModal();lesson(0);
+    modal.showModal();
+    if(quick)firstRound();else lesson(0);
     return {close(){stopClip?.();modal.close();modal.remove();}};
   }
   return {button,open,register:(mode,create)=>courses.set(mode,create)};

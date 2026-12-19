@@ -178,7 +178,13 @@ Impara.register('grattacieli',()=>{
     }
     return {task,draw,play,hint};
   }
-  return {name:'Grattacieli',theme:'towers',icon:'tower-icon',chapters,lessons,draw,practice,annotate,
+  const intro=[
+    {...lessons.at(-2),title:'Costruisci una casa',why:'Nella colonna gialla ci sono 1 e 2. Manca il 3.',
+      task:'Tocca il terreno nel cerchio.',next:'Tocca il 3 per fare tre piani.'},
+    {...lessons.at(-1),title:'Completa la riga',done:'Ogni riga e ogni colonna ha 1, 2 e 3.',why:'Ora hai 1 e 3. Manca il 2.',
+      task:'Tocca l’ultimo terreno libero.',next:'Tocca il 2 per fare due piani.'}
+  ];
+  return {name:'Grattacieli',theme:'towers',icon:'tower-icon',chapters,lessons,intro,draw,practice,annotate,
     explain(s,key){
       if(s.turn!==undefined)return s.task;
       if(typeof key==='number')return s.before[key]?'Qui c’è già una casa. Tocca il posto evidenziato.':s.task;

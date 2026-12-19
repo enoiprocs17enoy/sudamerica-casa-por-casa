@@ -122,16 +122,16 @@ window.Viale=(()=>{
       if(pencil&&pick===undefined)return 'Matita attiva. Tocca un terreno per prendere appunti.';
       if(pencil)return cells[pick]?'Cancella prima la casa per prendere appunti.':
         'Matita attiva. Segna i piani possibili. Tocca di nuovo Matita per costruire.';
-      if(pick===undefined)return 'Tocca un posto vuoto, poi scegli da 1 a '+n+'. Usa ogni numero una volta per riga e colonna.';
-      return cells[pick]?'Scegli un’altra altezza o usa la gomma.':'Usa ogni altezza una sola volta per riga e colonna.';
+      if(pick===undefined)return 'Tocca un terreno vuoto. Poi scegli quanti piani costruire.';
+      return cells[pick]?'Scegli un’altra altezza o usa la gomma.':'Scegli un numero che manca sia in riga sia in colonna.';
     }
-    function play(){
+    function play(advice){
       const view={cells,edge,pick,last,notes,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
       const grid='<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
       if(state.done)return grid;
       const style=help?' sky-help':!cells.includes(0)?' sky-error':'';
       const action=help?.h?'Premi '+help.h+' per costruire nel cerchio.':help?.erase?'Premi la gomma per toglierla.':'';
-      const text=action?'<span>'+status()+'</span> <strong>'+action+'</strong>':status();
+      const text=action&&advice?advice(action,status()):status();
       return grid+'<div role="status" class="sky-note'+style+'">'+text+'</div>'+
         keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h})+tools();
     }
