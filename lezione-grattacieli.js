@@ -10,31 +10,38 @@ Impara.register('grattacieli',()=>{
   const built=given.slice();built[3]=3;
   const lessons=[
     {title:'Guarda i tetti',why:'Ogni casa ha un numero al centro. Dice quanti piani ha. Più è grande, più la casa è alta.',
+      watch:{path:[1,0,2],text:'Segui la mano dalla casa più bassa alla più alta.'},
       task:'Tocca la casa più alta delle tre.',
       ok:'Tre piani! Vedi le tre file di finestre? La casa da 3 è la più alta.',
       targets:[2],strip:true,heights:true,hint:'Guarda il tetto che arriva più in alto, a destra.'},
     {title:'Parti da sinistra',why:'Immagina di stare sul punto interrogativo. Guarda le case da sinistra verso destra.',
+      watch:{path:['vista0',0,1],text:'Dal punto interrogativo guarda prima il 2, poi l’1.'},
       task:'Tocca la prima casa che incontri.',
       ok:'Vedi la casa da 2 piani. Quella da 1 è dietro, nascosta. Per questo ha l’occhio barrato.',
       targets:[0],strip:true,show:2,trace:['vista0',0,1,2],hint:'Tocca la casa accanto al punto interrogativo giallo.'},
     {title:'Quale tetto spunta?',why:'La casa da 2 piani copre quella da 1. Per vedere un altro tetto deve essere più alto del 2.',
+      watch:{path:[0,2,'vista0'],text:'Il tetto da 3 supera quello da 2. Conta anche questa casa.'},
       task:'Tocca la seconda casa che riesci a vedere.',
       ok:'Vedi il 2 e il 3. Due occhi aperti, due case visibili. Per questo sul bordo compare 2.',
       targets:[2],strip:true,seen:2,show:3,reveal:true,hint:'Il tetto da 3 piani supera quello da 2. Tocca il 3.'},
     {title:'Cambia lato',why:'Il numero sul bordo conta le case che vedi da quel lato. Ora parti da destra.',
+      watch:{path:['vista1'],taps:1,text:'Un tocco sull’1 a destra cambia il punto di vista.'},
       task:'Tocca l’1 sul bordo destro.',
       ok:'Da destra vedi solo la casa da 3. È davanti a tutte e copre i due tetti più bassi.',
       targets:['vista1'],cue:['vista1'],strip:true,seen:3,reveal:true,turn:true,
       retry:'Cerca l’1 fuori dalle case, a destra del tetto più alto.'},
-    {title:'Ora costruisci tu',why:'Riempi i posti vuoti. In ogni riga, da sinistra a destra, usa 1, 2 e 3 una volta sola.',
+    {title:'Dove costruire?',why:'Riempi i posti vuoti. In ogni riga, da sinistra a destra, usa 1, 2 e 3 una volta sola.',
+      watch:{path:[3],taps:1,text:'Un tocco sul posto vuoto sceglie dove costruire.'},
       task:'Tocca il solo posto vuoto della riga gialla.',
       ok:'Il + indica dove costruirai. Il lucchetto sulle altre case indica che sono fisse.',
       targets:[3],focus:[3,4,5,'vista2'],cue:[3],hint:'Nella riga di mezzo, tocca il posto subito a sinistra della casa da 2.'},
     {title:'Quale numero manca?',why:'Nella riga gialla ci sono già 2 e 1. Devi usare ogni numero una volta sola.',
+      watch:{path:[3,'piano3'],taps:1,text:'Dal + scendi ai tasti. Un tocco sul 3 costruisce la casa.'},
       task:'Scegli il numero mancante con i tasti sotto la città.',
       ok:'Mancava 3. Anche il bordo è giusto. Da sinistra vedi solo il 3, che copre il 2 e l’1.',
       targets:['piano3'],focus:[3,4,5,'vista2'],keys:true,hint:'Hai già 1 e 2. Premi 3 sotto la griglia.'},
     {title:'Guarda in colonna',why:'Una colonna va dall’alto in basso. Anche qui i numeri 1, 2 e 3 vanno usati una volta sola.',
+      watch:{path:['vista8'],taps:1,text:'Un tocco sul 3 in alto evidenzia la colonna di mezzo.'},
       task:'Tocca il 3 in cima alla colonna di mezzo.',
       ok:'Il 3 sul bordo dice che devi vedere tutte le case. Dall’alto le altezze devono salire.',
       targets:['vista8'],cue:['vista8'],focus:[1,4,7,'vista8'],column:true,hint:'Tocca il 3 sul bordo in alto, sopra la casa da 1.'}
@@ -52,7 +59,7 @@ Impara.register('grattacieli',()=>{
   }
   function draw(stage,controls,s,answers,passed){
     const cells=s.column||s.keys&&passed?built:given;
-    const edge=s.strip?Number(!!s.turn&&passed):s.column?8:2;
+    const edge=s.strip?Number(!!s.turn&&passed):s.column&&passed?8:2;
     const pick=s.keys&&!passed||!s.strip&&!s.keys&&!s.column&&passed?3:undefined;
     stage.innerHTML='<div class="meadow-board sky-map little-town" style="--n:3">'+Viale.map(town,{
       cells,edge,pick,given,last:s.keys&&passed?3:undefined
@@ -66,7 +73,7 @@ Impara.register('grattacieli',()=>{
       if(!s.heights){
         const direction=document.createElement('span');
         direction.className='street-direction';
-        direction.textContent=edge?'← Guarda da destra':'Guarda da sinistra →';
+        direction.textContent=edge?'← Vista da destra':'Vista da sinistra →';
         stage.append(direction);
       }
       if(!s.reveal||!s.turn&&!passed){
