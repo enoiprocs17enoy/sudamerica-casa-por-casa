@@ -1,19 +1,11 @@
 'use strict';
 window.Viale=(()=>{
   const rules='<p>Tocca un terreno, poi scegli i piani della casa. In ogni riga e colonna usa tutte le altezze una volta sola. Puoi anche usare i tasti numerici.</p>'+
-    '<p>I numeri sul bordo dicono quante case devi vedere da quel lato. Una casa alta nasconde quelle più basse dietro di sé. Tocca una freccia per guardare da lì. Se manca il numero, la visuale è libera.</p>'+
-    '<p>La striscia mostra la strada partendo da te. Le case nascoste sono in ombra. Il conteggio può cambiare quando riempi i terreni vuoti.</p>'+
+    '<p>I numeri sul bordo dicono quante case devi vedere da quel lato. Una casa alta nasconde quelle più basse dietro di sé. Tocca una freccia per evidenziare la riga o la colonna. Se manca il numero, da quel lato non hai vincoli.</p>'+
     '<p>Le case corrette restano in città. Ogni altezza sbagliata costa 10 punti, fino a un minimo di 10. Completa la città per vincere.</p>';
   const floors=h=>h===1?'1 piano':h+' piani';
-  const arrow=(b,e)=>e<2*b.n?(e%2?'←':'→'):(e%2?'↑':'↓');
   const from=(b,e)=>e<2*b.n?(e%2?'Da destra':'Da sinistra'):(e%2?'Dal basso':'Dall’alto');
-  // Keep the map readable at 6 × 6. Only the street view needs a height scale.
   const home=h=>'<span class="sky-home" aria-hidden="true"><b>'+h+'</b></span>';
-  function building(h){
-    return '<span class="sky-building" aria-hidden="true" style="--height:'+h+'">'+
-      '<i></i>'.repeat(h-1)+'<b>'+h+'</b></span>';
-  }
-  const eye='<svg aria-hidden="true" viewBox="0 0 26 18"><path d="M1 9Q13 -6 25 9Q13 24 1 9Z" fill="white" stroke="currentColor" stroke-width="2"/><circle cx="13" cy="9" r="5" fill="currentColor"/><circle cx="15" cy="7" r="1.6" fill="white"/></svg>';
   function map(b,v){
     const {n,edges}=b,{cells,edge,pick,wrong,cross}=v;
     const line=b.road(edge);
@@ -38,19 +30,6 @@ window.Viale=(()=>{
         (h?home(h):selected?'<span aria-hidden="true">+</span>':'')+'</button>';
     }
     return border(0)+ids.map(r=>flag(2*r)+ids.map(c=>lot(n*r+c)).join('')+flag(2*r+1)).join('')+border(1);
-  }
-  function street(b,v){
-    const {edge,cells}=v,ids=b.road(edge),heights=ids.map(i=>cells[i]);
-    const shown=Grattacieli.visible(heights),total=shown.filter(Boolean).length,target=b.edges[edge];
-    const parts=heights.map((h,j)=>{
-      const state=h?(shown[j]?'seen':'behind'):'empty';
-      const text=h?floors(h)+(shown[j]?', visibile':', nascosta'):'terreno libero';
-      return '<span class="'+state+(ids[j]===v.pick?' here':'')+'" aria-label="'+text+'">'+
-        (h?building(h):'')+'</span>';
-    }).join('');
-    return '<div class="sky-view"><div class="sky-caption"><strong>'+eye+from(b,edge)+' '+arrow(b,edge)+'</strong><span>'+
-      (heights.includes(0)?'Ne vedi ':'Vedi ')+total+(target?' · Obiettivo '+target:' · Vista libera')+'</span></div>'+
-      '<div class="sky-profile" style="--levels:'+b.n+'" aria-label="Dalla più vicina alla più lontana">'+parts+'</div></div>';
   }
   function keys(n,locked=false){
     return '<div class="sky-keys" role="group" aria-label="Scegli quanti piani costruire">'+Array.from({length:n},(_,j)=>
@@ -96,7 +75,7 @@ window.Viale=(()=>{
       const status=wrong?wrong.why:help?help.why:
         pick===undefined?'Tocca un terreno, poi scegli i piani.':
         'Scegli da 1 a '+n+' piani. Ogni altezza una sola volta per riga e colonna.';
-      return '<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,v)+'</div>'+street(b,v)+
+      return '<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,v)+'</div>'+
         (state.done?'':'<div role="status" class="sky-note'+(wrong?' sky-error':help?' sky-help':'')+'">'+status+'</div>'+keys(n,pick===undefined));
     }
     function move(command,value){
@@ -150,10 +129,10 @@ window.Viale=(()=>{
     const lessons=[
       {title:'Guarda dalla strada',steps:[
         {...tap('vista0','Il bordo conta le case che vedi. Tocca l’1 a sinistra della prima riga.',view(1),'Le frecce indicano dove guardare.','Tocca il numero a sinistra della casa da 3 piani.'),finger:true},
-        tap(0,'La casa più alta copre le altre due. Tocca la casa che vedi da sinistra.',view(0),'Quelle nascoste sono in ombra.','Da sinistra incontri prima la casa da 3 piani.')
+        tap(0,'La casa più alta copre le altre due. Tocca la casa che vedi da sinistra.',view(0),'Parti dalla freccia gialla.','Da sinistra incontri prima la casa da 3 piani.')
       ],result:view(0),summary:'Vedi una sola casa. Quelle da 1 e 2 piani restano dietro la più alta.'},
       {title:'Cambia punto di vista',steps:[
-        tap('vista1','Stesse case, lato opposto. Tocca il 2 a destra della prima riga.',view(0),'Guarda come cambia la vista sotto.','Tocca il bordo destro della prima riga.'),
+        tap('vista1','Stesse case, lato opposto. Tocca il 2 a destra della prima riga.',view(0),'Ora leggi la riga da destra a sinistra.','Tocca il bordo destro della prima riga.'),
         tap(2,'Da destra incontri prima la casa da 2 piani. Toccala sulla griglia.',view(1),'La casa da 1 piano è nascosta.','Parti dalla casa a destra.'),
         tap(0,'Una seconda casa spunta oltre il tetto da 2 piani. Quale? Toccala.',view(1),'Cerca la casa più alta.','Deve avere più di 2 piani.')
       ],result:view(1),summary:'Da destra vedi due case. Prima quella da 2 piani, poi quella da 3.'},
@@ -174,7 +153,7 @@ window.Viale=(()=>{
     return {board:b,lessons};
   }
   function teach(grid,b,v,step,demo){
-    grid.innerHTML='<div class="sky-map" style="--n:3">'+map(b,v)+'</div>'+keys(3)+street(b,v);
+    grid.innerHTML='<div class="sky-map" style="--n:3">'+map(b,v)+'</div>'+keys(3);
     const target=step?.targets[0];
     for(const el of grid.querySelectorAll('button')){
       const key=el.dataset.check||Number(el.dataset.cell);
