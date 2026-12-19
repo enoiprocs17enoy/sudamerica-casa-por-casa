@@ -156,88 +156,11 @@ window.Viale=(()=>{
       if(command==='redo')return restore(redo,undo);
       if(command==='erase')return write(0,0);
       if(command==='floor'&&editable(pick)&&value>=1&&value<=n){
-        if(pencil&&pick===undefined)return 'Matita attiva. Tocca un terreno per prendere appunti.';
-      if(pencil)return cells[pick]?cellFocus(pick):write(0,notes[pick]^(1<<(value-1)));
+        if(pencil)return cells[pick]?cellFocus(pick):write(0,notes[pick]^(1<<(value-1)));
         return write(value,0);
       }
     }
     return {play,move,won};
   }
-  function tutorial(){
-    // One city from the first look down a street to the last house.
-    const cells=[3,1,2,0,0,0,0,0,0];
-    const b=Grattacieli.board(3,[1,2,3,1,2,2,1,2,3,1,2,2],cells.slice());
-    const view=(edge,pick)=>({edge,pick,cells:cells.slice()});
-    const tap=(target,rule,v,tip,wrong)=>({targets:[target],rule,view:v,tip,wrong});
-    function build(i,h,edge,rule,tip){
-      const pair=[
-        tap(i,rule,view(edge),'Tocca il terreno nella strada gialla.','Guarda la strada gialla. Prova un altro terreno.'),
-        tap('piano'+h,tip,view(edge,i),'Scegli i piani della casa.','Conta le altezze nella strada gialla e riprova.')
-      ];
-      cells[i]=h;
-      return pair;
-    }
-    function practice(){
-      const sketch=(pencil,mask)=>({...view(6,6),pencil,notes:{6:mask}});
-      const trial={...view(6),cells:[...cells.slice(0,6),1,0,0]};
-      const notes={
-        title:'Usa la matita',
-        steps:[
-          tap(6,'Proviamo a prendere appunti. Tocca il terreno in basso a sinistra.',view(6),'Cerca il terreno libero nella colonna gialla.'),
-          tap('matita','Se hai un dubbio, puoi segnare più altezze. Tocca Matita.',sketch(false,0),'Gli appunti sono gratuiti.'),
-          tap('piano1','Per fare pratica, annota 1 piano.',sketch(true,0),'Tocca il tasto 1.'),
-          tap('piano2','Aggiungi anche 2 piani sullo stesso terreno.',sketch(true,1),'Tocca il tasto 2.'),
-          tap('matita','I numeri piccoli sono appunti. Tocca Matita per tornare a costruire.',sketch(true,3),'I numeri piccoli non valgono come case.')
-        ],result:sketch(false,3),summary:'Quando scegli i piani della casa, il numero prende il posto degli appunti.'
-      };
-      const steps=[
-        tap('piano1','Prova a costruire una casa da 1 piano, anche se ce n’è già una nella colonna.',sketch(false,3),'In partita gli errori restano nascosti.'),
-        tap(6,'Ci sono due 1 nella colonna gialla. Tocca la casa che hai appena messo.',trial,'Puoi cambiare le case senza lucchetto.'),
-        tap('piano2','Nella colonna ci sono già 3 e 1. Quale altezza manca?',{...trial,pick:6},'Scegli una nuova altezza.')
-      ];
-      cells[6]=2;
-      return [notes,{title:'Correggi una casa',steps,result:view(6),summary:'Ogni altezza si usa una sola volta per riga e colonna. Puoi correggere le case fino alla vittoria.'}];
-    }
-    const lessons=[
-      {title:'Guarda dalla strada',steps:[
-        {...tap('vista0','Il bordo conta le case che vedi. Tocca l’1 a sinistra della prima riga.',view(1),'Le frecce indicano dove guardare.','Tocca il numero a sinistra della casa da 3 piani.'),finger:true},
-        tap(0,'La casa più alta copre le altre due. Tocca la casa che vedi da sinistra.',view(0),'Parti dalla freccia gialla.','Da sinistra incontri prima la casa da 3 piani.')
-      ],result:view(0),summary:'Vedi una sola casa. Quelle da 1 e 2 piani restano dietro la più alta.'},
-      {title:'Cambia punto di vista',steps:[
-        tap('vista1','Stesse case, lato opposto. Tocca il 2 a destra della prima riga.',view(0),'Ora leggi la riga da destra a sinistra.','Tocca il bordo destro della prima riga.'),
-        tap(2,'Da destra incontri prima la casa da 2 piani. Toccala sulla griglia.',view(1),'La casa da 1 piano è nascosta.','Parti dalla casa a destra.'),
-        tap(0,'Una seconda casa spunta oltre il tetto da 2 piani. Quale? Toccala.',view(1),'Cerca la casa più alta.','Deve avere più di 2 piani.')
-      ],result:view(1),summary:'Da destra vedi due case. Prima quella da 2 piani, poi quella da 3.'},
-      {title:'Costruisci la strada',steps:[
-        tap('vista2','Il 3 a sinistra della seconda riga chiede di vedere tutte le case. Toccalo.',view(1),'Cerca il 3 sul bordo sinistro.','Guarda la seconda riga.'),
-        ...build(3,1,2,'Le case devono salire come gradini. Tocca il primo terreno a sinistra.','Parti dalla più bassa. Tocca il tasto con 1 piano.'),
-        ...build(4,2,2,'Ora tocca il terreno al centro della stessa strada.','Sali di un piano. Scegli la casa da 2.'),
-        ...build(5,3,2,'Tocca l’ultimo terreno della seconda riga.','Quale altezza manca per vedere tutte e tre le case?')
-      ],result:view(2),summary:'Le altezze salgono da 1 a 3. Nessuna casa ne copre un’altra.'},
-      ...practice(),
-      {title:'Ora tocca a te!',steps:[
-        ...build(7,3,8,'Completa la colonna centrale. Tocca il terreno libero.','Quale casa manca nella colonna centrale?'),
-        ...build(8,1,4,'Tocca l’ultimo terreno libero della città.','Scegli l’altezza che manca sia in riga sia in colonna.')
-      ],result:{...view(4),all:true},summary:'Tutte le strade rispettano gli indizi e ogni altezza compare una sola volta per strada.'}
-    ];
-    return {board:b,lessons};
-  }
-  function teach(grid,b,v,step,demo){
-    grid.innerHTML='<div class="sky-map" style="--n:3">'+map(b,v)+'</div>'+keys(3);
-    if(v.pencil!==undefined){
-      grid.querySelector('.sky-keys').insertAdjacentHTML('beforeend',
-        '<button type="button" data-check="matita" aria-pressed="'+v.pencil+'">Matita</button>');
-    }
-    const target=step?.targets[0];
-    for(const el of grid.querySelectorAll('button')){
-      const key=el.dataset.check||Number(el.dataset.cell);
-      const relevant=step&&(typeof target==='number'?el.hasAttribute('data-cell'):
-        target==='matita'?key===target:target.startsWith('vista')?el.hasAttribute('data-edge'):el.hasAttribute('data-floor'));
-      el.disabled=!!demo||!relevant;
-      if(el.classList.contains('sky-lot')&&!v.all&&!el.classList.contains('in-view'))el.classList.add('learn-past');
-      if(el.dataset.floor&&!relevant)el.classList.add('learn-dim');
-      if(key===target&&typeof key==='string'&&key.startsWith('vista'))el.classList.add('look-here');
-    }
-  }
-  return {create,tutorial,teach,rules};
+  return {create,map,keys,rules};
 })();

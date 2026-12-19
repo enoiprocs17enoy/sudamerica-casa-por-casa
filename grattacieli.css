@@ -157,22 +157,6 @@
  @keyframes sky-rise{0%{transform:translateY(8%) scale(.6)}65%{transform:scale(1.09)}}
  #sim .towers .sky-keys button:enabled:active{transform:translateY(1px);background:#39116f}
 }
-/* Keep the practice keys below the map, as in the game. */
-#sim .learn .towers .sky-demo{
- display:grid;padding:0;gap:3%;justify-items:center;grid-template-columns:100%;grid-template-rows:76% 21%;
- background:transparent;box-shadow:none
-}
-#sim .learn .sky-map{margin:0;width:76%;height:100%;gap:2px;padding:3px;border-radius:13px}
-#sim .learn .sky-map .sky-lot{font-size:clamp(16px,11cqw,29px)}
-#sim .learn .sky-map .sky-edge{font-size:clamp(14px,8cqw,24px)}
-#sim .learn .sky-map .sky-edge.look-here{outline:3px dashed #ffd339;outline-offset:-3px}
-#sim .learn .sky-keys{width:76%;gap:4%;max-height:56px}
-#sim .learn .sky-keys:has([data-check=matita]){width:100%;gap:3%}
-#sim .learn .sky-keys button[data-check=matita]{flex:1.55;font-size:clamp(12px,5cqw,17px)}
-#sim .learn .sky-keys button{height:auto;min-height:0;font-size:clamp(20px,8cqw,25px)}
-#sim .learn .sky-demo .learn-finger{width:clamp(24px,74%,47px);height:auto;left:34%}
-#sim .learn .sky-keys .learn-finger{left:10%}
-#sim .learn .sky-demo .learn-wrong{outline:3px dashed #bf1547;outline-offset:-3px}
 /* Keep the finished city and the three end-of-game actions together. */
 .towers .cup-body>.meadow-win{margin:9px auto 0;padding:6px;max-width:495px}
 .towers .meadow-win strong{font-size:19px}

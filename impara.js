@@ -162,15 +162,16 @@ window.Impara=(()=>{
     '<rect x="16" y="42" width="24" height="8" rx="3" fill="#ffcb36" stroke="#35116d" stroke-width="2.6"/></svg>';
 
   function open(parent,mode,inGame,leave){
-    const city=mode==='quartieri',sky=mode==='grattacieli'?Viale.tutorial():null;
-    const board=sky?sky.board:city?PartiteLogiche.decode(houseMap,true):smallField();
-    const lessons=sky?sky.lessons:city?districts(board):miccia();
-    const name=sky?'Grattacieli':city?'Quartieri':'Miccia corta';
+    if(mode==='grattacieli')return ScuolaGrattacieli.open(parent,inGame,leave,finger);
+    const city=mode==='quartieri';
+    const board=city?PartiteLogiche.decode(houseMap,true):smallField();
+    const lessons=city?districts(board):miccia();
+    const name=city?'Quartieri':'Miccia corta';
     const dialog=document.createElement('dialog');
     dialog.className='learn';
     dialog.setAttribute('aria-label','Impara a giocare a '+name);
-    dialog.innerHTML='<div class="cup-window meadow '+(sky?'towers':city?'districts':'worksites')+'">'+
-      '<div class="cup-head"><span aria-hidden="true" class="bloom-icon"><span class="'+(sky?'tower-icon':city?'villa':'site-icon')+'"></span></span>'+
+    dialog.innerHTML='<div class="cup-window meadow '+(city?'districts':'worksites')+'">'+
+      '<div class="cup-head"><span aria-hidden="true" class="bloom-icon"><span class="'+(city?'villa':'site-icon')+'"></span></span>'+
       '<div><small>IMPARA A GIOCARE</small><strong>'+name+'</strong></div><button class="exit" data-learn="close" aria-label="Chiudi tutorial"><span>Chiudi</span></button></div>'+
       '<div class="learn-body"><div class="learn-card">'+
         '<div class="learn-top"><strong></strong><div class="learn-track" aria-hidden="true"></div><button data-learn="play"></button></div>'+
@@ -181,7 +182,6 @@ window.Impara=(()=>{
     parent.append(dialog);
     const get=selector=>dialog.querySelector(selector);
     const grid=get('.meadow-board'),tip=get('.learn-tip'),title=get('h2'),copy=get('.learn-copy p');
-    if(sky)grid.classList.add('sky-demo');
     const play=get('[data-learn=play]'),prev=get('[data-learn=prev]'),next=get('[data-learn=next]'),skip=get('[data-learn=skip]');
     const last=lessons.length-1;
     const progress=new Map();
@@ -206,7 +206,6 @@ window.Impara=(()=>{
       if(!el.querySelector('.learn-finger'))el.insertAdjacentHTML('beforeend',finger);
     }
     function paint(view={},step,selected=[]){
-      if(sky)return Viale.teach(grid,board,view,step,demo);
       const {marks=[],open=[],focus,given=[],edge,fixed=[],spots=[],common=[]}=view;
       const cells=board.ids.map(i=>marks.includes(i)?1:open.includes(i)?2:0);
       if(['mark','open'].includes(step?.collect))for(const i of selected)cells[i]=2;
