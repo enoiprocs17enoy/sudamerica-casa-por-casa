@@ -55,7 +55,7 @@ window.Prato=(()=>{
     const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola danno i totali per riga e colonna. Quelli chiari contano solo i fiori nelle otto caselle vicine, diagonali incluse.';
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
     const key=keyFor(house);
-    let date=day(),level=0,board,state,tool=1,screen='home',message='';
+    let date=day(),level=0,board,state,tool=1,screen='home',message='',logic,step;
     const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
     const book=h=>read(keyFor(h))||{};
     const record=()=>book(house)[date+'/'+level];
@@ -77,21 +77,25 @@ window.Prato=(()=>{
       const totals=scores(house,false),entries=book(house);
       return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'La città del giorno':'Il prato del giorno')+'</h2>'+
         '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
-        '<h3>Sfide avanzate</h3><p>'+advancedGuide+'</p><p class="note">Nessun suggerimento automatico. Puoi provare un’ipotesi e scartarla senza penalità.</p>'+
+        '<h3>Sfide avanzate</h3><p>'+advancedGuide+'</p><p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
         [3,4,0,1,2].map(i=>{
           const label=levels[i],size=5+i+(city&&i>=3?1:0);
           const r=entries[date+'/'+i];
           return (i===0?'<h3>Classici</h3>':'')+btn('level'+i,'<span>'+label+' · '+size+' × '+size+'<small>'+(r?.done?r.xp+' EXP · '+r.points+' punti':(i+1)*10+' EXP · fino a '+(i+1)*100+' punti')+'</small></span><b>'+(r?.done?'✓ Rivedi':r?'Riprendi →':'Gioca →')+'</b>','difficulty');
         }).join('')+btn('today','🏆 Classifiche','primary')+
         '<details><summary>Come si gioca e come si vince</summary>'+rules()+
-        '<p>Ogni verifica sbagliata costa 10 punti. Solo nei classici puoi chiedere un aiuto per 20 punti. Conservi almeno 10 punti e tutte le EXP del livello.</p></details>'+
+        '<p>Completa lo schema per ottenere il premio. Le mosse non dimostrate vengono bloccate senza penalità.</p></details>'+
         '<p class="note">Premi simulati una volta per livello al giorno. Nuovi schemi a mezzanotte UTC. Classifiche locali a questo browser.</p>';
     }
     function rules(){
-      if(screen==='play'&&board.advanced)return '<p>'+advancedGuide+' Usa × per escludere una casella. Con “Ipotesi” salvi la posizione. “Scarta” la ripristina, “Mantieni” conferma le modifiche. I numeri e i confini sono fissi.</p>';
-      if(screen==='home')return '<p>Nei livelli avanzati puoi usare × per escludere caselle e “Ipotesi” per provare una catena di mosse. Le regole dei classici sono descritte in ogni livello.</p>';
-      if(city)return '<p>'+guide+' Le lettere identificano i quartieri. I puntini indicano le caselle escluse dalle case già piazzate. Usa la × per prendere appunti. Il contorno rosso indica un conflitto.</p>';
-      return '<p>Metti un solo fiore in ogni riga e colonna. I numeri indicano quanti fiori toccano quella casella, anche in diagonale. Lo zero esclude tutte le caselle vicine.</p>';
+      const intro=screen==='home'?'':board.advanced?advancedGuide:city?guide:'Un fiore per riga e colonna. Ogni numero conta i fiori nelle caselle adiacenti, anche in diagonale.';
+      return '<p>'+intro+'</p><p>Segna con × le caselle che puoi escludere. Ogni segno aiuta a dimostrare la mossa successiva. Le posizioni dorate sono già certe e non si spostano.</p>'+
+        '<p>Se una mossa richiede passaggi intermedi, segnali prima sulla griglia. “Spiega una mossa” evidenzia una deduzione possibile senza giocare al tuo posto. R indica la riga, C la colonna.</p>';
+    }
+    function explain(proof){
+      const what=proof.value===2?'Escludi con ×':city?'Posiziona una casa in':'Posiziona un fiore in';
+      if(proof.targets.length>2)return proof.why+' '+(proof.value===2?'Escludi le caselle tratteggiate con ×.':'Occupa tutte le caselle tratteggiate.');
+      return proof.why+' '+what+' '+proof.targets.map(logic.label).join(', ')+'.';
     }
     function ranking(){
       const today=screen==='today';
@@ -132,20 +136,28 @@ window.Prato=(()=>{
         '<div class="meadow-guide">'+(board.advanced?advancedGuide:city?guide:'Un fiore per riga e colonna. Ogni numero conta i fiori vicini, anche in diagonale.')+'</div><div class="meadow-tools">'+btn('flower',city?'🏠 Casa':'🌼 Fiore',tool===1?'gold':'')+btn('exclude','× Escludi',tool===2?'gold':'')+'</div>')+
         '<div class="meadow-board'+(board.advanced?' advanced':'')+'" style="--n:'+(board.rows?n+1:n)+'">'+cells+'</div>'+
         (state.done?btn('today','🏆 Classifiche','primary'):
-        '<div class="meadow-msg" role="status">'+(message||(conflicts.length?(city?'Sposta una delle case evidenziate in rosso.':'Un solo fiore per riga e colonna.'):'Tocca di nuovo per cancellare.'))+'</div>'+
-        (board.advanced?'<div class="meadow-tools trial">'+(state.trial?btn('revert','Scarta')+btn('keep','Mantieni'):btn('trial','Ipotesi'))+btn('undo','Annulla')+'</div>':'')+
-        '<div class="meadow-tools">'+(board.advanced?'':btn('hint','Aiuto −20'))+btn('check','Verifica','gold')+'</div>'+
-        '<p class="note">Verifica errata −10 · In palio '+points()+' punti e '+10*(level+1)+' EXP</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
+        '<div class="meadow-msg" role="status">'+(message||'Segna le esclusioni con × per ricavare altre certezze.')+'</div>'+
+        '<div class="meadow-tools reasoning">'+(placed<board.flowers.length?btn('explain','Spiega una mossa'):'')+btn('undo','Annulla mossa')+'</div>'+
+        (placed===board.flowers.length?btn('check','Completa lo schema','primary'):'')+
+        '<p class="note">In palio '+points()+' punti e '+10*(level+1)+' EXP · Nessuna penalità per le mosse bloccate.</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
     }
     const points=()=>Math.max(10,100*(level+1)-10*state.errors-20*state.hints);
     function render(focus){
       root.innerHTML=(screen==='home'?home():screen==='play'?play():ranking())+
         (temporary?'<p>Memoria del browser non disponibile. Risultati temporanei.</p>':'');
-      if(screen==='play'&&state.trial&&!state.done){
+      if(screen==='play'&&!state.done){
         root.querySelectorAll('[data-cell]').forEach(el=>{
-          if(state.trial[el.dataset.cell]!==state.cells[el.dataset.cell])el.classList.add('tentative');
+          const i=Number(el.dataset.cell);
+          if(logic.fixed.has(i)){
+            el.classList.add('given');
+            el.disabled=true;
+            el.setAttribute('aria-label',el.getAttribute('aria-label')+', indizio iniziale');
+          }
+          if(step?.targets.includes(i))el.classList.add('deduced');
+          else if(step?.context.includes(i))el.classList.add('premise');
         });
-        root.querySelector('.meadow-msg').prepend('Ipotesi attiva · ');
+        if(step)root.querySelector('[data-meadow=explain]').textContent='Nascondi spiegazione';
+        if(!state.undo?.length)root.querySelector('[data-meadow=undo]').disabled=true;
       }
       if(focus)root.querySelector(focus)?.focus({preventScroll:true});
     }
@@ -155,49 +167,66 @@ window.Prato=(()=>{
       const action=b.dataset.meadow;
       if(day()!==date){date=day();screen='home';render();return;}
       message='';
+      if(b.dataset.cell===undefined&&!['flower','exclude','explain'].includes(action))step=null;
       if(['home','today','total'].includes(action)){
         screen=action;root.scrollTop=0;render();return;
       }
       if(action?.startsWith('level')){
         level=Number(action.at(-1));board=level>=3?SfideLogiche.puzzle(date,level,city):city?Quartieri.puzzle(date,level):puzzle(date,level);
         state=record()||{cells:board.ids.map(()=>0),errors:0,hints:0};
+        if(!state.done){
+          logic=Deduzioni.prepare(board);
+          if(!state.deduction){
+            // Preserve correct progress from the former free-play mode.
+            state.cells=board.ids.map(i=>logic.fixed.has(i)?1:state.cells[i]===(board.flowers.includes(i)?1:2)?state.cells[i]:0);
+            delete state.trial;state.undo=[];state.deduction=true;
+          }
+          if(logic.fixed.size)message='Il bordo dorato indica le posizioni iniziali già certe.';
+        }
         screen='play';tool=1;root.scrollTop=0;render();return;
       }
       if(screen!=='play'||state.done)return;
-      const slot=b.dataset.cell;
-      if(slot!==undefined){
-        if(board.advanced){
-          state.undo??=[];
-          state.undo.push([slot,state.cells[slot]]);
-          if(state.undo.length>200)state.undo.shift();
+      const slot=Number(b.dataset.cell);
+      if(Number.isInteger(slot)){
+        if(logic.fixed.has(slot))return;
+        const proof=step?.targets.includes(slot)?step:logic.moves(state.cells).get(slot);
+        if(step&&step.value!==tool)step=null;
+        if(state.cells[slot]){
+          message='Per correggere l’ultima mossa usa Annulla mossa.';
+        }else if(!proof||proof.value!==tool){
+          message='Mossa non dimostrata. Segna prima le esclusioni oppure chiedi una spiegazione.';
+        }else{
+          state.undo.push(slot);
+          state.cells[slot]=tool;
+          message=proof.why;
+          if(step?.targets.includes(slot)){
+            step.targets=step.targets.filter(i=>i!==slot);
+            if(!step.targets.length)step=null;
+            else message='Continua con le caselle tratteggiate.';
+          }else step=null;
         }
-        state.cells[slot]=state.cells[slot]===tool?0:tool;
       }else if(action==='flower'||action==='exclude'){
         tool=action==='flower'?1:2;
-      }else if(action==='trial'){
-        state.trial=state.cells.slice();state.undo=[];message='Prova le mosse, poi scegli se mantenerle.';
-      }else if(action==='revert'||action==='keep'){
-        if(action==='revert')state.cells=state.trial;
-        delete state.trial;state.undo=[];
+        if(step&&step.value!==tool)step=null;
+        if(step)message=explain(step);
+      }else if(action==='explain'){
+        step=step?null:logic.moves(state.cells,true).values().next().value;
+        if(step){
+          tool=step.value;
+          message=explain(step);
+        }
       }else if(action==='undo'){
-        const last=state.undo?.pop();
-        if(last)state.cells[last[0]]=last[1];
-        else message='Nessuna mossa da annullare.';
-      }else if(action==='hint'&&!board.advanced){
-        const missing=board.flowers.find(i=>state.cells[i]!==1);
-        if(missing!==undefined){
-          state.cells[missing]=1;state.hints++;
-          message=(city?'Casa aggiunta':'Fiore aggiunto')+' alla riga '+(1+Math.floor(missing/board.n))+', colonna '+(1+missing%board.n)+'.';
-        }else message='Tutte le posizioni corrette sono occupate. Verifica la griglia.';
-      }else if(action==='check'){
-        if(state.cells.filter(v=>v===1).length!==board.flowers.length)message='Servono esattamente '+board.flowers.length+(city?' case.':' fiori.');
-        else if(board.flowers.every(i=>state.cells[i]===1)){
-          delete state.undo;delete state.trial;state.done=true;state.points=points();state.xp=10*(level+1);root.scrollTop=0;
-        }else{state.errors++;message=board.advanced?'La soluzione non rispetta tutti i vincoli. −10 punti.':city?'Controlla i conflitti in rosso. −10 punti.':'Riprova. Controlla le righe e i numeri. −10 punti.';}
+        const last=state.undo.pop();
+        if(last!==undefined)state.cells[last]=0;
+      }else if(action==='check'&&board.flowers.every(i=>state.cells[i]===1)&&state.cells.filter(v=>v===1).length===board.flowers.length){
+        delete state.undo;state.done=true;state.points=points();state.xp=10*(level+1);root.scrollTop=0;
+      }
+      if(!state.done&&board.flowers.every(i=>state.cells[i]===1)){
+        step=null;message='Tutte le posizioni sono certe. Completa lo schema per ricevere il premio.';
       }
       persist();
       state=record()||state;
-      render(slot!==undefined?'[data-cell="'+slot+'"]':'[data-meadow="'+action+'"]');
+      render(Number.isInteger(slot)?'[data-cell="'+slot+'"]':'[data-meadow="'+action+'"]');
     };
     render();
   }
