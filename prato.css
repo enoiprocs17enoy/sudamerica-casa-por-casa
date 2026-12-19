@@ -67,3 +67,7 @@
 .meadow .meadow-msg{line-height:1.3}
 .meadow .meadow-tools button:disabled{opacity:.55}
 .road-corner::before{content:"";width:64%;aspect-ratio:1;background:url(cantiere.svg) center/contain no-repeat}
+.cup-page #sim .meadow .resume-game{background:#fff3c6;border-color:#eaa22d;box-shadow:0 3px 0 #f3cb7c}
+.cup-page #sim .meadow .difficulty b{font-size:15px;text-align:right}
+.cup-page #sim .meadow .review-game{background:none;border:0;text-decoration:underline;font-size:14px;min-height:36px;padding:4px 8px}
+.meadow .cup-body h2{padding-top:6px}

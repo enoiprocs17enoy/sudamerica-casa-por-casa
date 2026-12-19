@@ -1,0 +1,88 @@
+'use strict';
+window.PartiteLogiche=(()=>{
+  function shuffle(items){
+    const bag=items.slice();
+    for(let i=bag.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [bag[i],bag[j]]=[bag[j],bag[i]];
+    }
+    return bag;
+  }
+  function encode(b){
+    return b.ids.map(i=>{
+      if(!b.zones)return b.flowers.includes(i)?'*':b.clues.has(i)?'#':'.';
+      const letter='ABCDEFGHIJ'[b.zones[i]];
+      return b.flowers.includes(i)?letter:letter.toLowerCase();
+    }).join('');
+  }
+  function decode(layout,city){
+    const n=Math.sqrt(layout.length);
+    if(!Number.isInteger(n)||n<5||n>10)throw Error('Schema non valido');
+    const ids=Array.from({length:layout.length},(_,i)=>i);
+    const flowers=ids.filter(i=>city?/[A-Z]/.test(layout[i]):layout[i]==='*');
+    if(city){
+      const zones=ids.map(i=>layout.toUpperCase().charCodeAt(i)-65);
+      const conflict=(i,j)=>i%n===j%n||Math.floor(i/n)===Math.floor(j/n)||zones[i]===zones[j]||
+        (Math.abs(i%n-j%n)===1&&Math.abs(Math.floor(i/n)-Math.floor(j/n))===1);
+      return {ids,n,flowers,zones,advanced:n>=9,conflict};
+    }
+    const neighbors=ids.map(i=>ids.filter(j=>Math.max(Math.abs(i%n-j%n),Math.abs(Math.floor(i/n)-Math.floor(j/n)))===1));
+    const clues=new Map(ids.filter(i=>layout[i]==='#').map(i=>[i,neighbors[i].filter(j=>layout[j]==='*').length]));
+    const lines=ids.slice(0,n);
+    const rows=lines.map(r=>flowers.filter(i=>Math.floor(i/n)===r).length);
+    const cols=lines.map(c=>flowers.filter(i=>i%n===c).length);
+    return {ids,n,flowers,clues,neighbors,rows,cols,advanced:true};
+  }
+  function sites(n){
+    // Give each street at least one construction site, then vary its quota.
+    const cols=Array.from({length:n},(_,i)=>i);
+    const tiles=Array(n*n).fill('.');
+    const rows=cols.map(()=>1),counts=rows.slice();
+    shuffle(cols).forEach((x,y)=>tiles[y*n+x]='*');
+    let left=n;
+    for(const i of shuffle(tiles.map((_,i)=>i))){
+      const y=Math.floor(i/n),x=i%n;
+      if(tiles[i]==='*'||rows[y]>=4||counts[x]>=4)continue;
+      tiles[i]='*';rows[y]++;counts[x]++;
+      if(!--left)break;
+    }
+    if(new Set(rows).size===1||new Set(counts).size===1)return null;
+    const free=shuffle(tiles.map((_,i)=>i).filter(i=>tiles[i]==='.'));
+    for(const i of free.slice(0,n+2))tiles[i]='#';
+    return tiles.join('');
+  }
+  function districts(level){
+    // Start from a legal house arrangement and redraw district borders.
+    // Only transfer vacant plots if both districts remain connected.
+    const date=new Date(Math.floor(Math.random()*(level<3?512:384))*86400000).toISOString().slice(0,10);
+    const b=level<3?Quartieri.puzzle(date,level):SfideLogiche.puzzle(date,level,true);
+    const {n,zones,ids,flowers}=b;
+    const adj=ids.map(i=>ids.filter(j=>Math.abs(i%n-j%n)+Math.abs(Math.floor(i/n)-Math.floor(j/n))===1));
+    let changes=0;
+    for(const i of shuffle(ids)){
+      if(flowers.includes(i))continue;
+      const from=zones[i],to=shuffle(adj[i]).find(j=>zones[j]!==from);
+      if(to===undefined)continue;
+      const rest=ids.filter(j=>j!==i&&zones[j]===from);
+      if(rest.length<(b.advanced?4:2))continue;
+      const reached=new Set([rest[0]]);
+      for(const j of reached)for(const k of adj[j])if(k!==i&&zones[k]===from)reached.add(k);
+      if(reached.size!==rest.length)continue;
+      zones[i]=zones[to];
+      if(++changes===n)break;
+    }
+    return encode(b);
+  }
+  function generate(level,city,seen){
+    let best;
+    for(let k=0;k<40;k++){
+      const layout=city?districts(level):sites(level+5);
+      if(!layout||seen.has(layout))continue;
+      const board=decode(layout,city),logic=Deduzioni.prepare(board);
+      if(!best||logic.fixed.size<best.logic.fixed.size)best={layout,board,logic};
+      if(logic.fixed.size<=Math.floor(board.flowers.length/4))break;
+    }
+    return best;
+  }
+  return {generate,decode,encode};
+})();
