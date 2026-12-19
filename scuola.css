@@ -289,3 +289,41 @@
 .tutor .film.paused [data-nav=pause]::before{
  width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:none
 }
+
+/* Jump between the three parts, or read the rules at your own pace. */
+.film-chapters{margin:0;display:flex;gap:4px;padding:3px;background:#efe5fb;border-radius:20px}
+#sim .tutor .film-chapters button{
+ display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-width:0;
+ min-height:var(--path);margin:0;padding:2px;border-radius:18px;border:0;box-shadow:none;
+ color:#461779;background:none;font-size:clamp(13px,4cqw,16px);font-weight:900
+}
+#sim .tutor .film-chapters [aria-current]{background:#6021a9;color:#fff}
+.film-chapters span{
+ display:grid;place-items:center;width:1.45em;height:1.45em;
+ background:#fff;color:#431272;border-radius:50%;font-size:.88em
+}
+.film-chapters [aria-current] span{background:#ffcf37}
+.tutor .film.watching .tutor-intro{display:flex;flex-direction:column;padding-bottom:var(--pad)}
+.tutor .film.watching .tutor-idea{min-height:calc(var(--idea) - var(--path) - 10px)}
+.tutor .film.watching .tutor-path{order:1}
+.tutor .film.watching .tutor-path b,.tutor .film:not(.watching) .film-chapters{display:none}
+.tutor .film-guide{display:block;scroll-padding-top:65px}
+.tutor .film-guide-title{
+ position:sticky;top:-14px;z-index:1;background:#fffbf2;padding:10px 0;
+ display:flex;align-items:center;gap:18px;border-bottom:1px solid #e6daf6
+}
+#sim .tutor .film-guide h3{margin:14px 0 3px;color:#511793;font-size:17px}
+#sim .tutor .film-guide p{font-size:16px;line-height:1.36}
+#sim .tutor .film-guide [data-jump]{width:100%;margin-top:7px}
+#sim .tutor .film .lesson-field.gesture-tile{
+ width:46%;height:46%;position:absolute;inset:27%;padding:5px;
+ grid-template-columns:1fr;grid-template-rows:1fr;border-radius:23%;
+ box-shadow:0 6px 0 #200c45,0 13px 22px #27075254
+}
+#sim .tutor .film .gesture-tile :is(.clue,.lot){border-radius:21%;font-size:50cqw}
+.tutor .gesture-tile .site-icon{width:74%;height:74%}
+@media(orientation:landscape) and (max-height:570px) and (min-width:540px){
+ .tutor .film.watching .tutor-idea{min-height:0;padding:6px 0}
+ .tutor .film.watching{grid-template-rows:auto auto}
+ #sim .tutor .film .tutor-path button,#sim .tutor .film-chapters button{font-size:13px;padding:2px 6px}
+}

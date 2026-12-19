@@ -32,13 +32,13 @@ window.Impara=(()=>{
       return {x:r.left+r.width/2,y:r.top+r.height*offset,height:r.height};
     };
     const direction=find(target).classList.contains('given')||point(target).x>modal.clientWidth*.68?-1:1;
-    const travel=550,interval=350;
+    const travel=cues?380:550,interval=350,lead=cues?180:400;
     // Each line of commentary has its own reading time. Only the final
     // destination is pressed, even when several clues are pointed out.
-    let start=400;
+    let start=lead;
     const stops=path.map((key,i)=>{
       const at=start;
-      const hold=cues?Math.max(1650,45*cues[i][1].length):410;
+      const hold=cues?Math.max(650,30*cues[i][1].length):410;
       start+=travel+hold;
       return at;
     });
@@ -63,7 +63,7 @@ window.Impara=(()=>{
       if(!modal.open){stop();return;}
       // Don't lose a gesture if a browser tab was suspended mid-demonstration.
       time+=Math.min(65,now-(previous??now));previous=now;
-      const elapsed=Math.max(0,time-400);
+      const elapsed=Math.max(0,time-lead);
       let i=0;
       while(i+1<stops.length&&time>=stops[i+1])i++;
       if(player){
@@ -150,7 +150,14 @@ window.Impara=(()=>{
     let pause,paused=false;
     if(film){
       page.classList.add('film');
-      get('[data-nav=index]').textContent='☰ Mosse';
+      get('[data-nav=index]').textContent='Leggi le regole';
+      const chapters=document.createElement('nav');
+      chapters.className='film-chapters';
+      chapters.setAttribute('aria-label','Parti del tutorial');
+      chapters.innerHTML=course.chapters.map(({name,start},i)=>
+        '<button type="button" data-jump="'+start+'"><span>'+(i+1)+'</span>'+name+'</button>').join('');
+      get('.tutor-intro').prepend(chapters);
+      list.classList.add('film-guide');
       pause=document.createElement('button');
       pause.dataset.nav='pause';
       tryIt.before(pause);
@@ -189,11 +196,19 @@ window.Impara=(()=>{
       else el.insertAdjacentHTML('beforeend',hand);
     }
     function controlsForStep(){
-      tryIt.hidden=replay.hidden=!watching;
+      replay.hidden=!watching;
+      tryIt.hidden=!watching||!!current()?.example;
       prev.hidden=watching&&!pos;
       page.classList.toggle('watching',watching);
       stage.inert=controls.inert=watching;
-      if(film)pause.hidden=!watching||passed&&pos===last-1;
+      if(film){
+        pause.hidden=!watching||passed&&pos===last-1;
+        const chapter=course.chapters.filter(c=>c.start<=pos).at(-1);
+        for(const tab of page.querySelectorAll('.film-chapters button')){
+          if(Number(tab.dataset.jump)===chapter.start)tab.setAttribute('aria-current','step');
+          else tab.removeAttribute('aria-current');
+        }
+      }
       if(watching){
         prev.textContent='← Indietro';
         action.textContent=pos===last-1?'Prova finale →':'Successivo →';
@@ -212,16 +227,22 @@ window.Impara=(()=>{
       else stopClip?.();
       pending=stroke=null;
       page.hidden=true;list.hidden=false;
-      list.innerHTML='<button data-nav="resume">← Riprendi</button><h2 tabindex="-1">Scegli una lezione</h2>'+
-        (film?'<p>La mano gioca fino alla vittoria. Puoi fermarla con “Pausa”, rivedere una mossa o provarla tu.</p>':
-          hasClips?'<p>Segui la mano. Con “Rivedi” ripeti la scena, con “Prova tu” rifai la mossa. La partita resta al sicuro.</p>':
-          '<p>Puoi ripetere ogni prova. Qui non perdi punti e la tua partita resta al sicuro.</p>')+
-        [...lessons.map(l=>l.title),'Prova finale'].map((title,i)=>
-          '<button data-jump="'+i+'" '+(i===pos?'aria-current="step"':'')+'><span>'+
-          (complete.has(i)?'✓':i+1)+'</span>'+title+'</button>').join('')+
-        '<h3>Quando giochi per i punti</h3><p>'+course.rules+'</p>'+
-        '<p>Con gli aiuti la partita diventa un allenamento. Non dà punti o EXP e non entra in classifica. EXP sono i punti esperienza della tua casa.</p>'+
-        '<p>Dal Menu puoi cambiare difficoltà, iniziare una partita o riprenderne una salvata. Ogni giorno puoi vincere un premio per difficoltà.</p>';
+      const resume='<button data-nav="resume">← Riprendi</button>';
+      const jumps=[...lessons.map(l=>l.title),'Prova finale'].map((title,i)=>
+        '<button data-jump="'+i+'" '+(i===pos?'aria-current="step"':'')+'><span>'+
+        (complete.has(i)?'✓':i+1)+'</span>'+title+'</button>').join('');
+      if(film){
+        list.innerHTML='<div class="film-guide-title">'+resume+'<h2 tabindex="-1">Regole</h2></div>'+
+          course.rules.map(([title,text])=>'<h3>'+title+'</h3><p>'+text+'</p>').join('')+
+          '<h3>Vai a una scena</h3>'+jumps;
+      }else{
+        list.innerHTML=resume+'<h2 tabindex="-1">Scegli una lezione</h2>'+
+          (hasClips?'<p>Segui la mano. Con “Rivedi” ripeti la scena, con “Prova tu” rifai la mossa. La partita resta al sicuro.</p>':
+            '<p>Puoi ripetere ogni prova. Qui non perdi punti e la tua partita resta al sicuro.</p>')+
+          jumps+'<h3>Quando giochi per i punti</h3><p>'+course.rules+'</p>'+
+          '<p>Con gli aiuti la partita diventa un allenamento. Non dà punti o EXP e non entra in classifica. EXP sono i punti esperienza della tua casa.</p>'+
+          '<p>Dal Menu puoi cambiare difficoltà, iniziare una partita o riprenderne una salvata. Ogni giorno puoi vincere un premio per difficoltà.</p>';
+      }
       list.scrollTop=0;list.querySelector('h2').focus({preventScroll:true});
     }
     function board(between=false){
@@ -255,15 +276,15 @@ window.Impara=(()=>{
       description.textContent=passed&&pos===last?course.finish:failed?exam.reason:(
         s?.why||course.challenge);
       const movie=film&&pos<last;
+      description.hidden=film&&watching;
       bar.max=movie?last:last+1;
       if(!movie||!watching||!passed)bar.value=pos+(passed?1:0);
-      if(movie)bar.setAttribute('aria-label','Mossa '+(pos+1)+' di '+last);
+      if(movie)bar.setAttribute('aria-label','Scena '+(pos+1)+' di '+last);
       else bar.removeAttribute('aria-label');
       get('.tutor-path b').textContent=movie?(pos+1)+' / '+last:(pos+1)+' di '+(last+1);
       if(film&&pos===last)get('.tutor-path b').textContent=passed?'Completata':'Tocca a te';
       if(watching&&s?.won&&passed){
         heading.textContent='Partita vinta!';
-        description.textContent='Abbiamo aperto tutti i posti sicuri. Ora puoi provare tu le ultime mosse.';
         bar.value=last;
       }
       page.classList.toggle('passed',passed);
@@ -279,10 +300,10 @@ window.Impara=(()=>{
           return;
         }
         passed=true;complete.add(pos);
-        answers.add(s.targets[0]);
+        if(s.targets.length)answers.add(s.targets[0]);
         board();refresh();say(s.ok,'good');
       },film?{
-        readTime:Math.max(3000,s.ok.length*48),
+        readTime:Math.max(1200,s.ok.length*32),
         cue(i){
           course.annotate(stage,s,i);
           if(i)say(s.watch.cues[i][1],'demo');
