@@ -647,7 +647,7 @@ function houseLogin(){
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login',mode==='quartieri'?'Entra nei quartieri':mode==='prato'?'Entra nel prato':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
+    '<div id="codeError" role="alert"></div>'+button('login',mode==='quartieri'?'Entra nei quartieri':mode==='prato'?'Entra nei cantieri':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
@@ -801,7 +801,7 @@ const categories=[
   {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case e guadagna premi simulati.',
     games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'},
       {action:'quartieri',title:'Quartieri di MundoCity',description:'Una casa per quartiere, riga e colonna. Riesci a sistemarle tutte senza farle toccare?'},
-      {action:'prato',title:'Prato in fiore',description:'Risolvi il rompicapo del giorno, guadagna EXP e punti e scala la classifica delle case.'}]},
+      {action:'prato',title:'Cantieri di MundoCity',description:'Localizza i cantieri sulla mappa. Incrocia i totali delle strade con gli indizi degli isolati.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
     games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
@@ -814,7 +814,7 @@ function gameMenu(){
   }
   return '<a class="categories-back" href="#minigiochi">← Tutte le categorie</a>'+
     '<h2>'+category.name+'</h2><p>Scegli a cosa giocare</p><div class="game-list game-list-'+category.id+'">'+
-    category.games.map(g=>button(g.action,'<span class="game-art">'+(g.images?g.images.map(i=>photo(catalog[i])).join(''):g.action==='quartieri'?'<span class="district-cover" aria-hidden="true"><span class="villa"></span></span>':'<span class="meadow-cover" aria-hidden="true">🌷🌼🌷</span>')+
+    category.games.map(g=>button(g.action,'<span class="game-art">'+(g.images?g.images.map(i=>photo(catalog[i])).join(''):g.action==='quartieri'?'<span class="district-cover" aria-hidden="true"><span class="villa"></span></span>':'<span class="meadow-cover" aria-hidden="true"><span class="site-icon"></span></span>')+
       '</span><span class="game-info"><strong>'+g.title+'</strong><span>'+g.description+'</span>'+
       '<b>Gioca →</b></span>','game-tile')).join('')+'</div>'+
     (category.id==='competitivi'?button('dev','Sviluppatore · Mondiali','wide'):'');
@@ -833,7 +833,7 @@ function draw(){
   document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||mode==='prato'||mode==='quartieri');
   if(mode==='prato'||mode==='quartieri'){
     const city=mode==='quartieri';
-    app.innerHTML='<div class="cup-window meadow'+(city?' districts':'')+'" ><div class="cup-head"><span class="bloom-icon">'+(city?'🏘️':'🌼')+'</span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+(city?'Quartieri di MundoCity':'Prato in fiore')+'</strong></div>'+
+    app.innerHTML='<div class="cup-window meadow'+(city?' districts':' worksites')+'" ><div class="cup-head"><span class="bloom-icon">'+(city?'🏘️':'<span class="site-icon"></span>')+'</span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+(city?'Quartieri di MundoCity':'Cantieri di MundoCity')+'</strong></div>'+
       button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
     if(signedIn)Prato.mount(app.querySelector('.cup-body'),game.house,houses,city);
     return;
