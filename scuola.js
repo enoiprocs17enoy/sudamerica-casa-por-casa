@@ -7,8 +7,8 @@ window.Impara=(()=>{
   const hand='<svg class="tutor-hand" viewBox="0 0 42 46" aria-hidden="true"><path d="M12 37C10 31 1 24 3 21Q5 17 12 23V6a3.7 3.7 0 0 1 7 0v12c0-6 7-6 7-1 1-4 7-3 7 1 3-2 6 0 6 5 0 7-3 10-5 14Z" fill="#fffaf0" stroke="#351263" stroke-width="2.6" stroke-linejoin="round"/><rect x="11" y="35" rx="3" width="24" height="8" fill="#ffbf23" stroke="#351263" stroke-width="2.6"/></svg>';
   // Only the tutorial board changes. The fingertip follows the actual DOM
   // targets, even when the phone turns or the number pad moves.
-  function playClip(modal,find,clip,onContact){
-    const {path,taps=0}=clip;
+  function playClip(modal,find,clip,onContact,player){
+    const {path,taps=0,cues}=clip;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const cursor=document.createElement('div');
     cursor.className='tutor-finger';
@@ -23,17 +23,37 @@ window.Impara=(()=>{
     modal.append(cursor);
     const finger=cursor.firstElementChild,badge=cursor.lastElementChild;
     const clamp=n=>Math.min(1,Math.max(0,n));
+    const target=path.at(-1);
     const point=key=>{
       const r=find(key).getBoundingClientRect();
-      return {x:r.left+r.width/2,y:r.top+r.height*(taps ? .5 : .79),height:r.height};
+      // Point under a clue so the number remains readable. Press the
+      // centre of the actual move, not the clues used to decide it.
+      const offset=player&&key!==target ? .82 : taps ? .5 : .79;
+      return {x:r.left+r.width/2,y:r.top+r.height*offset,height:r.height};
     };
-    const target=path.at(-1);
     const direction=find(target).classList.contains('given')||point(target).x>modal.clientWidth*.68?-1:1;
-    const travel=550,hold=410,beat=travel+hold,interval=350;
-    const arrive=400+(path.length-1)*beat+travel;
-    const first=arrive+(taps?340:500),last=first+(taps===2?interval:0);
-    const end=last+680;
-    let frame,previous,time=0,contacts=0,marked;
+    const travel=550,interval=350;
+    // Each line of commentary has its own reading time. Only the final
+    // destination is pressed, even when several clues are pointed out.
+    let start=400;
+    const stops=path.map((key,i)=>{
+      const at=start;
+      const hold=cues?Math.max(1650,45*cues[i][1].length):410;
+      start+=travel+hold;
+      return at;
+    });
+    const arrive=stops.at(-1)+travel;
+    const first=cues?start:arrive+(taps?340:500),last=first+(taps===2?interval:0);
+    const end=last+(player?player.readTime:680);
+    let frame,previous,time=0,contacts=0,marked,active=-1,paused=false;
+    stop.pause=(value,hide=false)=>{
+      if(!cursor.isConnected)return;
+      cursor.hidden=hide||time>=last+680;
+      if(paused===value)return;
+      paused=value;
+      if(paused)cancelAnimationFrame(frame);
+      else{previous=undefined;frame=requestAnimationFrame(tick);}
+    };
     function stop(){
       cancelAnimationFrame(frame);
       marked?.classList.remove('tutor-follow');
@@ -44,8 +64,19 @@ window.Impara=(()=>{
       // Don't lose a gesture if a browser tab was suspended mid-demonstration.
       time+=Math.min(65,now-(previous??now));previous=now;
       const elapsed=Math.max(0,time-400);
-      const i=Math.min(path.length-1,Math.floor(elapsed/beat));
-      const part=clamp((elapsed-i*beat)/travel);
+      let i=0;
+      while(i+1<stops.length&&time>=stops[i+1])i++;
+      if(player){
+        if(i!==active){active=i;player.cue(i);}
+        player.progress(time/end);
+        if(time>=last+680){
+          cursor.hidden=true;
+          if(time<end)frame=requestAnimationFrame(tick);
+          else{stop();player.finish();}
+          return;
+        }
+      }
+      const part=clamp((time-stops[i])/travel);
       const u=reduced?1:part*part*(3-2*part);
       const to=point(path[i]),from=i?point(path[i-1]):{x:to.x-64*direction,y:to.y+72};
       const retreat=reduced?0:clamp((time-last-260)/420);
@@ -63,7 +94,7 @@ window.Impara=(()=>{
           el.classList.add('tutor-follow');marked=el;
         }
       }
-      if(taps&&time>=arrive){
+      if(taps&&time>=arrive&&(!player||time>=first-800)){
         badge.hidden=false;
         badge.style.bottom=Math.round(to.height/2+6)+'px';
         badge.style.left=(Math.max(45,Math.min(x,modal.clientWidth-45))-x)+'px';
@@ -115,6 +146,21 @@ window.Impara=(()=>{
       get('.tutor-path').append(tryIt);
       action.before(replay);
     }
+    const film=!!lessons[0]?.watch?.cues;
+    let pause,paused=false;
+    if(film){
+      page.classList.add('film');
+      get('[data-nav=index]').textContent='☰ Mosse';
+      pause=document.createElement('button');
+      pause.dataset.nav='pause';
+      tryIt.before(pause);
+    }
+    function playback(value){
+      paused=value;
+      pause.textContent=value?'Riprendi':'Pausa';
+      pause.setAttribute('aria-label',value?'Riprendi la partita guidata':'Metti in pausa');
+      page.classList.toggle('paused',value);
+    }
     const complete=new Set(),answers=new Set(),last=lessons.length;
     let pos=0,passed=false,pending,exam,stroke,helping=false,failed=false;
     let watching=false,stopClip;
@@ -147,6 +193,7 @@ window.Impara=(()=>{
       prev.hidden=watching&&!pos;
       page.classList.toggle('watching',watching);
       stage.inert=controls.inert=watching;
+      if(film)pause.hidden=!watching||passed&&pos===last-1;
       if(watching){
         prev.textContent='← Indietro';
         action.textContent=pos===last-1?'Prova finale →':'Successivo →';
@@ -161,11 +208,13 @@ window.Impara=(()=>{
       action.classList.toggle('helping',helping);
     }
     function showIndex(){
-      stopClip?.();
+      if(film&&watching)stopClip.pause(true,true);
+      else stopClip?.();
       pending=stroke=null;
       page.hidden=true;list.hidden=false;
       list.innerHTML='<button data-nav="resume">← Riprendi</button><h2 tabindex="-1">Scegli una lezione</h2>'+
-        (hasClips?'<p>Segui la mano. Con “Rivedi” ripeti la scena, con “Prova tu” rifai la mossa. La partita resta al sicuro.</p>':
+        (film?'<p>La mano gioca fino alla vittoria. Puoi fermarla con “Pausa”, rivedere una mossa o provarla tu.</p>':
+          hasClips?'<p>Segui la mano. Con “Rivedi” ripeti la scena, con “Prova tu” rifai la mossa. La partita resta al sicuro.</p>':
           '<p>Puoi ripetere ogni prova. Qui non perdi punti e la tua partita resta al sicuro.</p>')+
         [...lessons.map(l=>l.title),'Prova finale'].map((title,i)=>
           '<button data-jump="'+i+'" '+(i===pos?'aria-current="step"':'')+'><span>'+
@@ -186,6 +235,7 @@ window.Impara=(()=>{
       page.classList.toggle('has-tools',!!controls.querySelector('.tower-tools'));
       if(pos<last){
         const s=current();
+        if(film&&(passed||between||!watching))course.annotate(stage,s,s.watch.cues.length-1);
         for(const el of page.querySelectorAll('[data-key]')){
           const key=keyOf(el);
           const focus=passed&&s.afterFocus||s.focus;
@@ -204,14 +254,25 @@ window.Impara=(()=>{
       heading.textContent=passed&&pos===last?'Ci sei riuscito!':failed?'Bomba scoperta!':s?.title||'Prova finale';
       description.textContent=passed&&pos===last?course.finish:failed?exam.reason:(
         s?.why||course.challenge);
-      bar.max=last+1;bar.value=pos+(passed?1:0);
-      get('.tutor-path b').textContent=(pos+1)+' di '+(last+1);
+      const movie=film&&pos<last;
+      bar.max=movie?last:last+1;
+      if(!movie||!watching||!passed)bar.value=pos+(passed?1:0);
+      if(movie)bar.setAttribute('aria-label','Mossa '+(pos+1)+' di '+last);
+      else bar.removeAttribute('aria-label');
+      get('.tutor-path b').textContent=movie?(pos+1)+' / '+last:(pos+1)+' di '+(last+1);
+      if(film&&pos===last)get('.tutor-path b').textContent=passed?'Completata':'Tocca a te';
+      if(watching&&s?.won&&passed){
+        heading.textContent='Partita vinta!';
+        description.textContent='Abbiamo aperto tutti i posti sicuri. Ora puoi provare tu le ultime mosse.';
+        bar.value=last;
+      }
       page.classList.toggle('passed',passed);
       controlsForStep();
     }
     function demonstrate(){
       const s=current();
-      say(s.watch.text,'demo');
+      if(film)playback(false);
+      say(film?s.watch.cues[0][1]:s.watch.text,'demo');
       stopClip=playClip(modal,find,s.watch,done=>{
         if(!done){
           if(s.between)board(true);
@@ -220,7 +281,17 @@ window.Impara=(()=>{
         passed=true;complete.add(pos);
         answers.add(s.targets[0]);
         board();refresh();say(s.ok,'good');
-      });
+      },film?{
+        readTime:Math.max(3000,s.ok.length*48),
+        cue(i){
+          course.annotate(stage,s,i);
+          if(i)say(s.watch.cues[i][1],'demo');
+        },
+        progress(fraction){
+          if((!s.won||!passed)&&pos+fraction-bar.value>.015)bar.value=pos+fraction;
+        },
+        finish(){if(pos<last-1)lesson(pos+1);}
+      }:undefined);
     }
     function lesson(i,manual=false){
       stopClip?.();
@@ -311,11 +382,16 @@ window.Impara=(()=>{
       if(command==='leave'){stopClip?.();leave();return;}
       if(command==='index'){showIndex();return;}
       if(command==='resume'){
+        if(film&&watching){
+          list.hidden=true;page.hidden=false;stopClip.pause(paused);
+          heading.focus({preventScroll:true});return;
+        }
         if(watching&&!passed){lesson(pos);return;}
         list.hidden=true;page.hidden=false;heading.focus({preventScroll:true});return;
       }
       if(watching){
-        if(command==='try')lesson(pos,true);
+        if(command==='pause'&&film){playback(!paused);stopClip.pause(paused);}
+        else if(command==='try')lesson(pos,true);
         else if(command==='replay')lesson(pos);
         else if(command==='back'&&pos)lesson(pos-1);
         else if(command==='action')lesson(pos+1);

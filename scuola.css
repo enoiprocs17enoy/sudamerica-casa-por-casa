@@ -248,3 +248,44 @@
 /* Keep the street captions clear of the hand below the roofs. */
 .tutor .tutor-page.watching .one-street .street-label{top:auto;bottom:calc(100% + 15px)}
 .tutor .tutor-page.watching .street-direction{bottom:calc(63% + 40px)}
+
+/* Miccia corta plays a whole round, with one continuous progress bar. */
+.tutor .film.watching .tutor-path{justify-content:space-between;gap:3px}
+#sim .tutor .film .tutor-path button{padding-inline:clamp(6px,2.4cqw,12px);font-size:clamp(13px,4cqw,15px)}
+#sim .tutor .film [data-nav=pause]{background:#451685;color:#fff}
+#sim .tutor .film.paused [data-nav=pause]{background:#ffcf37;color:#371061}
+.tutor .film.watching .tutor-intro{position:relative;overflow:hidden}
+.tutor .film.watching progress{position:absolute;bottom:0;left:0;width:100%;height:6px;border-radius:0}
+.tutor .film.watching .tutor-message.demo{background:#391361;color:#fff}
+.tutor .film .tutor-message{text-wrap:pretty}
+.tutor .film .tutor-message.good{background:#d5f8e6;color:#064533}
+#sim .tutor .film .lesson-field{gap:2px;padding:4px}
+#sim .tutor .film .lesson-field :is(.clue,.lot){font-size:clamp(20px,8cqw,32px)}
+#sim .tutor .film .lesson-field .quota{font-size:clamp(17px,7cqw,28px)}
+#sim .tutor .film .lesson-field .film-source{
+ outline:3px solid #ffc426;outline-offset:-3px;box-shadow:inset 0 0 0 5px white
+}
+#sim .tutor .film .lesson-field .film-counted{
+ outline:3px solid #ffbc12;outline-offset:-3px;box-shadow:inset 0 0 0 5px #fffde0
+}
+.tutor .film-links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#sim .tutor .film .lesson-field :is(.film-open,.film-mark){
+ outline:3px solid #007156;outline-offset:-4px;box-shadow:inset 0 0 0 6px white;border-radius:22%
+}
+#sim .tutor .film .lesson-field .film-mark{outline-color:#a53f07}
+#sim .tutor .film .lesson-field.film-won{
+ background:#12694e;box-shadow:0 0 0 3px #ffd75e,0 6px 12px #37126040
+}
+.tutor .film-won .tutor-muted{filter:none}
+@media(prefers-reduced-motion:no-preference){
+ .tutor .film-counted .site-icon{animation:tutor-reveal .38s ease-out}
+ .tutor .film-won{animation:film-finish .65s ease-out}
+ @keyframes film-finish{45%{transform:scale(.97)}}
+}
+.tutor .film [data-nav=pause]::before{
+ content:"";display:inline-block;width:4px;height:10px;margin-right:6px;box-sizing:content-box;
+ border-inline:3px solid currentColor
+}
+.tutor .film.paused [data-nav=pause]::before{
+ width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:none
+}
