@@ -647,7 +647,7 @@ function houseLogin(){
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login',mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
+    '<div id="codeError" role="alert"></div>'+button('login',mode==='prato'?'Entra nel prato':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale','primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
@@ -798,8 +798,9 @@ function podium(){
   return html+button('tree','Vedi tutto il tabellone','tree-open');
 }
 const categories=[
-  {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case con EXP e crediti simulati.',
-    games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'}]},
+  {id:'competitivi',name:'Giochi competitivi',icon:'🏆',description:'Sfida le altre case e guadagna premi simulati.',
+    games:[{action:'guest',title:'Mondiali dei sapori',images:[0,3],description:'Vota i piatti di tutto il mondo insieme alle case virtuali, dalle qualificazioni alla finale.'},
+      {action:'prato',title:'Prato in fiore',description:'Risolvi il rompicapo del giorno, guadagna EXP e punti e scala la classifica delle case.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
     games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
@@ -812,7 +813,7 @@ function gameMenu(){
   }
   return '<a class="categories-back" href="#minigiochi">← Tutte le categorie</a>'+
     '<h2>'+category.name+'</h2><p>Scegli a cosa giocare</p><div class="game-list game-list-'+category.id+'">'+
-    category.games.map(g=>button(g.action,'<span class="game-art">'+g.images.map(i=>photo(catalog[i])).join('')+
+    category.games.map(g=>button(g.action,'<span class="game-art">'+(g.images?g.images.map(i=>photo(catalog[i])).join(''):'<span class="meadow-cover" aria-hidden="true">🌷🌼🌷</span>')+
       '</span><span class="game-info"><strong>'+g.title+'</strong><span>'+g.description+'</span>'+
       '<b>Gioca →</b></span>','game-tile')).join('')+'</div>'+
     (category.id==='competitivi'?button('dev','Sviluppatore · Mondiali','wide'):'');
@@ -828,7 +829,13 @@ function showMenu(){
 }
 function draw(){
   document.querySelector('.tree-dialog[open]')?.close();
-  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo');
+  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||mode==='prato');
+  if(mode==='prato'){
+    app.innerHTML='<div class="cup-window meadow"><div class="cup-head"><span class="bloom-icon">🌼</span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>Prato in fiore</strong></div>'+
+      button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
+    if(signedIn)Prato.mount(app.querySelector('.cup-body'),game.house,houses);
+    return;
+  }
   if(mode==='solo')return soloScreen();
   if(!mode){
     signedIn=false;
@@ -956,7 +963,7 @@ app.addEventListener('click',async e=>{
     case 'back':
       if(history.state?.gameEntry){history.back();return;}
       showMenu();return;
-    case 'solo':case 'guest':
+    case 'prato':case 'solo':case 'guest':
       history.pushState({gameEntry:action},'',location.href);
       mode=action;game=create();signedIn=false;break;
     case 'preview':mode='preview';signedIn=false;break;
@@ -1029,7 +1036,7 @@ app.addEventListener('click',async e=>{
 $('rules').onclick=e=>{e.preventDefault();$('guida').open=true;$('guida').scrollIntoView();};
 window.addEventListener('popstate',()=>{
   if(location.hash==='#guida')return;
-  if(history.state?.gameEntry&&['guest','solo'].includes(history.state.gameEntry)){
+  if(history.state?.gameEntry&&['guest','solo','prato'].includes(history.state.gameEntry)){
     signedIn=false;mode=history.state.gameEntry;game=create();draw();
   }else showMenu();
 });

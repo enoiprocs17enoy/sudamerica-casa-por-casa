@@ -1,0 +1,169 @@
+'use strict';
+window.Prato=(()=>{
+  const levels=['Facile','Medio','Difficile'];
+  const day=()=>new Date().toISOString().slice(0,10);
+  const memory=new Map();
+  let temporary=false;
+  function read(key){
+    if(temporary&&memory.has(key))return memory.get(key);
+    try{return JSON.parse(localStorage.getItem(key))||memory.get(key);}
+    catch{return memory.get(key);}
+  }
+  function save(key,value){
+    memory.set(key,value);
+    try{localStorage.setItem(key,JSON.stringify(value));}catch{temporary=true;}
+  }
+  // One permutation of columns gives one flower per row and column.
+  // Eliminate alternative permutations until the numbered clues force a unique garden.
+  function puzzle(date,level){
+    const n=5+level;
+    let seed=Number(date.replaceAll('-',''))*13+level;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    function mix(a){
+      for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+    const ids=Array.from({length:n*n},(_,i)=>i);
+    const cols=ids.slice(0,n);
+    const answer=mix([...cols]);
+    const neighbors=ids.map(i=>ids.filter(j=>i!==j&&Math.abs(i%n-j%n)<=1&&Math.abs(Math.floor(i/n)-Math.floor(j/n))<=1));
+    const flower=(p,i)=>p[Math.floor(i/n)]===i%n;
+    const count=(p,i)=>neighbors[i].reduce((sum,j)=>sum+Number(flower(p,j)),0);
+    let options=[];
+    function enumerate(p){
+      if(p.length===n){options.push(p);return;}
+      for(const c of cols)if(!p.includes(c))enumerate([...p,c]);
+    }
+    enumerate([]);
+    const clues=new Map();
+    for(const i of mix(ids.filter(i=>!flower(answer,i)))){
+      const value=count(answer,i);
+      const rest=options.filter(p=>!flower(p,i)&&count(p,i)===value);
+      if(rest.length<options.length||clues.size<n+2-level){
+        clues.set(i,value);
+        options=rest;
+      }
+      if(options.length===1&&clues.size>=n+2-level)break;
+    }
+    return {n,ids,neighbors,clues,flowers:ids.filter(i=>flower(answer,i))};
+  }
+  const keyFor=h=>'mc-prato-v1-'+h.number;
+  function mount(root,house,houses){
+    const key=keyFor(house);
+    let date=day(),level=0,board,state,tool=1,screen='home',message='';
+    const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
+    const book=h=>read(keyFor(h))||{};
+    const record=()=>book(house)[date+'/'+level];
+    function scores(h,today){
+      const result={points:0,xp:0,wins:0};
+      for(const [id,r] of Object.entries(book(h))){
+        if(!r?.done||(today&&!id.startsWith(date+'/'))||!Number.isInteger(r.points)||!Number.isInteger(r.xp))continue;
+        result.points+=r.points;result.xp+=r.xp;result.wins++;
+      }
+      return result;
+    }
+    function persist(){
+      const entries=book(house),id=date+'/'+level;
+      if(entries[id]?.done)return;
+      entries[id]=state;
+      save(key,entries);
+    }
+    function home(){
+      const totals=scores(house,false),entries=book(house);
+      return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>Il prato del giorno</h2>'+
+        '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
+        '<p>Trova tutti i fiori con la logica. Ogni giorno ci sono tre prati uguali per tutte le case.</p>'+
+        levels.map((label,i)=>{
+          const r=entries[date+'/'+i];
+          return btn('level'+i,'<span>'+label+' · '+(5+i)+' × '+(5+i)+'<small>'+(r?.done?r.xp+' EXP · '+r.points+' punti':(i+1)*10+' EXP · fino a '+(i+1)*100+' punti')+'</small></span><b>'+(r?.done?'✓ Rivedi':r?'Riprendi →':'Gioca →')+'</b>','difficulty');
+        }).join('')+btn('today','🏆 Classifiche','primary')+
+        '<details><summary>Come si gioca e come si vince</summary>'+rules()+
+        '<p>Ogni verifica sbagliata costa 10 punti. Un aiuto indica un fiore e costa 20 punti. Conservi almeno 10 punti e tutte le EXP del livello.</p></details>'+
+        '<p class="note">Premi simulati una volta per livello al giorno. Nuovi prati a mezzanotte UTC. Classifiche locali a questo browser.</p>';
+    }
+    function rules(){
+      return '<p>Metti un solo fiore in ogni riga e colonna. I numeri indicano quanti fiori toccano quella casella, anche in diagonale. Lo zero esclude tutte le caselle vicine.</p>';
+    }
+    function ranking(){
+      const today=screen==='today';
+      const list=houses.map(h=>({h,...scores(h,today)})).filter(r=>r.wins).sort((a,b)=>b.points-a.points||b.xp-a.xp);
+      let place=0;
+      return '<h2>Classifica delle case</h2><div class="meadow-tools">'+btn('today','Oggi',today?'gold':'')+btn('total','Generale',today?'':'gold')+'</div>'+
+        '<p class="note">Case di prova su questo browser · '+(today?date+' UTC':'Tutti i giorni')+'</p>'+
+        (list.map((r,i)=>{
+          if(!i||r.points!==list[i-1].points||r.xp!==list[i-1].xp)place=i+1;
+          return '<div class="meadow-result '+(r.h===house?'mine':'')+'"><b>'+place+'°</b><span>Casa '+r.h.number+' · '+r.h.city+(r.h===house?' (tu)':'')+'<small>'+r.wins+(r.wins===1?' prato completato':' prati completati')+' · '+r.xp+' EXP</small></span><strong>'+r.points+' pt</strong></div>';
+        }).join('')||'<p>Ancora nessun risultato. Completa un prato per entrare in classifica.</p>')+
+        '<p class="note">Conta il totale dei punti. A parità prevalgono le EXP.</p>'+btn('home','← Torna ai prati','wide');
+    }
+    function play(){
+      const {n,ids,clues,neighbors}=board;
+      const flowers=ids.filter(i=>state.cells[i]===1);
+      const conflicts=flowers.filter(i=>flowers.some(j=>j!==i&&(j%n===i%n||Math.floor(j/n)===Math.floor(i/n))));
+      const cells=ids.map(i=>{
+        const position='Riga '+(1+Math.floor(i/n))+', colonna '+(i%n+1);
+        if(clues.has(i)){
+          const value=clues.get(i),actual=neighbors[i].filter(j=>state.cells[j]===1).length;
+          return '<span class="clue '+(actual>value?'bad':actual===value?'met':'')+'" aria-label="'+position+', indizio '+value+'">'+value+'</span>';
+        }
+        const v=state.cells[i],bad=conflicts.includes(i);
+        return '<button type="button" data-cell="'+i+'" aria-label="'+position+(v===1?', fiore':v===2?', esclusa':', libera')+(bad?', conflitto':'')+'" class="grass '+(bad?'bad':v===1?'flower':'')+'" '+(state.done?'disabled':'')+'>'+(v===1?'🌼':v===2?'×':'')+'</button>';
+      }).join('');
+      return '<div class="row">'+btn('home','← Prati')+'<strong>'+levels[level]+'</strong><b>🌼 '+flowers.length+' / '+n+'</b></div>'+
+        (state.done?'<div class="meadow-win" role="status">Prato completato!<br>+'+state.xp+' EXP · +'+state.points+' punti</div>':
+        '<div class="meadow-guide">Un fiore per riga e colonna. Ogni numero conta i fiori vicini, anche in diagonale.</div><div class="meadow-tools">'+btn('flower','🌼 Fiore',tool===1?'gold':'')+btn('exclude','× Escludi',tool===2?'gold':'')+'</div>')+
+        '<div class="meadow-board" style="--n:'+n+'">'+cells+'</div>'+
+        (state.done?btn('today','🏆 Classifiche','primary'):
+        '<div class="meadow-msg" role="status">'+(message||(conflicts.length?'Un solo fiore per riga e colonna.':'Tocca di nuovo per cancellare.'))+'</div>'+
+        '<div class="meadow-tools">'+btn('hint','Aiuto −20')+btn('check','Verifica','gold')+'</div>'+
+        '<p class="note">Verifica errata −10 · In palio '+points()+' punti e '+10*(level+1)+' EXP</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
+    }
+    const points=()=>Math.max(10,100*(level+1)-10*state.errors-20*state.hints);
+    function render(focus){
+      root.innerHTML=(screen==='home'?home():screen==='play'?play():ranking())+
+        (temporary?'<p>Memoria del browser non disponibile. Risultati temporanei.</p>':'');
+      if(focus)root.querySelector(focus)?.focus({preventScroll:true});
+    }
+    root.onclick=e=>{
+      const b=e.target.closest('button');
+      if(!b||b.disabled)return;
+      const action=b.dataset.meadow;
+      if(day()!==date){date=day();screen='home';render();return;}
+      message='';
+      if(['home','today','total'].includes(action)){
+        screen=action;root.scrollTop=0;render();return;
+      }
+      if(action?.startsWith('level')){
+        level=Number(action.at(-1));board=puzzle(date,level);
+        state=record()||{cells:board.ids.map(()=>0),errors:0,hints:0};
+        screen='play';tool=1;root.scrollTop=0;render();return;
+      }
+      if(screen!=='play'||state.done)return;
+      const slot=b.dataset.cell;
+      if(slot!==undefined){
+        state.cells[slot]=state.cells[slot]===tool?0:tool;
+      }else if(action==='flower'||action==='exclude'){
+        tool=action==='flower'?1:2;
+      }else if(action==='hint'){
+        const missing=board.flowers.find(i=>state.cells[i]!==1);
+        if(missing!==undefined){
+          state.cells[missing]=1;state.hints++;
+          message='Fiore aggiunto alla riga '+(1+Math.floor(missing/board.n))+', colonna '+(1+missing%board.n)+'.';
+        }else message='Tutti i fiori corretti sono presenti. Controlla se ne hai in più.';
+      }else if(action==='check'){
+        if(state.cells.filter(v=>v===1).length!==board.n)message='Servono esattamente '+board.n+' fiori.';
+        else if(board.flowers.every(i=>state.cells[i]===1)){
+          state.done=true;state.points=points();state.xp=10*(level+1);root.scrollTop=0;
+        }else{state.errors++;message='Riprova. Controlla le righe e i numeri. −10 punti.';}
+      }
+      persist();
+      state=record()||state;
+      render(slot!==undefined?'[data-cell="'+slot+'"]':'[data-meadow="'+action+'"]');
+    };
+    render();
+  }
+  return {mount};
+})();
