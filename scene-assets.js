@@ -39,7 +39,8 @@
 
  function load(){
   if(scenePromise)return scenePromise;
-  const three=script(engineUrl,'THREE');
+  const three=script('vendor/three-0.152.2/three.min.js','THREE')
+   .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),

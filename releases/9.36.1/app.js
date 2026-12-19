@@ -10578,7 +10578,24 @@ document.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','A
 
 function ensureRegionalCatalog(city){const atlas=window.WorldAtlas;if(!atlas||atlas.regionReady(city))return Promise.resolve();if(regionalLoad?.id===city.id)return regionalLoad.promise;const promise=CityLoading.run(async()=>{await atlas.loadRegion(city);if(!active||currentCity.id!==city.id)return;WorldRoads.sync(true);await rebuildResponsive();updateCamera();},{phase:'region',priority:25,title:'Il mondo continua, intorno a te.',place:city.name,detail:'Prepariamo le città vicine, le strade e il paesaggio.'}).catch(e=>{console.warn('Catalogo dei dintorni non disponibile',e);});const record={id:city.id,promise};regionalLoad=record;void promise.finally(()=>{if(regionalLoad===record)regionalLoad=null;});return promise;}
 const cityLoadingMessage='Non è stato possibile completare il caricamento. Puoi riprovare.';
-function cityLoadingError(error){console.error('Caricamento città',error);$('status').textContent=cityLoadingMessage;return false;}
+function cityLoadingError(error){
+ console.error('Caricamento città',error);
+ const reason=String(error?.message||'');
+ let text=cityLoadingMessage;
+ if(/WebGL context lost/i.test(reason)){
+  text='Il browser ha interrotto la grafica 3D. Chiudi le altre schede e ricarica la pagina. [GPU-02]';
+ }else if(/WebGL/i.test(reason)){
+  text='Il browser non riesce ad avviare WebGL. Verifica che l’accelerazione grafica sia attiva o prova un altro browser. [GPU-01]';
+ }else if(/three\.min\.js|3D engine unavailable/.test(reason)){
+  text='Impossibile scaricare il motore 3D. Verifica la connessione e riprova. [3D-01]';
+ }else if(reason.startsWith('Risorsa 3D non disponibile')){
+  text='Un componente della scena 3D non è disponibile. Ricarica la pagina e riprova. [3D-02]';
+ }else if(error?.cityStage){
+  text='Caricamento interrotto durante la fase «'+error.cityStage+'». Riprova.';
+ }
+ $('status').textContent=text;
+ return text;
+}
 function recoverCityEntry(error,id){
  if(id!==currentCity.id)return false;
  if(renderer&&!threeReady){
@@ -10590,10 +10607,10 @@ function recoverCityEntry(error,id){
  const wasSuppressed=suppressMapEntry;
  suppressMapEntry=true;
  try{map.invalidateSize({pan:false});}finally{suppressMapEntry=wasSuppressed;}
- cityLoadingError(error);
+ const failureMessage=cityLoadingError(error);
  $('cityLoadRetryNotice')?.remove();
  const notice=document.createElement('div');notice.id='cityLoadRetryNotice';notice.className='city-load-retry';
- const message=document.createElement('p');message.setAttribute('role','alert');message.textContent=cityLoadingMessage;
+ const message=document.createElement('p');message.setAttribute('role','alert');message.textContent=failureMessage;
  const retry=document.createElement('button');retry.type='button';retry.textContent='🌎 Entra nel 3D';
  retry.onclick=async()=>{if(!await enter())$('cityLoadRetryNotice')?.querySelector('button')?.focus({preventScroll:true});};
  notice.append(message,retry);$('status').after(notice);
@@ -10606,10 +10623,14 @@ function enter(){
  cityEntryPromise=CityLoading.run(async()=>{
   if(currentCity.id!==id)return false;
   const review=window.ReviewPerformance;
-  const stage=(name,load)=>{
-   if(!review)return load();
+  const stage=async(name,load)=>{
    const started=performance.now();
-   return Promise.resolve(load()).finally(()=>review.recordStage(name,performance.now()-started));
+   try{return await load();}
+   catch(error){
+    const failure=new Error(error?.message||name,{cause:error});
+    failure.cityStage=name;
+    throw failure;
+   }finally{review?.recordStage(name,performance.now()-started);}
   };
   const atlas=window.WorldAtlas;
   const assets=stage('Dipendenze scena',()=>window.SceneAssets?.load());
