@@ -13,7 +13,7 @@ window.Prato=(()=>{
     memory.set(key,value);
     try{localStorage.setItem(key,JSON.stringify(value));}catch{temporary=true;}
   }
-  function mount(root,house,houses,city=false){
+  function mount(root,house,houses,city=false,challenge){
     const keyFor=h=>(city?'mc-quartieri-v1-':'mc-prato-v1-')+h.number;
     const advancedGuide=city?'Due case per riga, colonna e quartiere. Non devono toccarsi, nemmeno in diagonale.':'I numeri viola indicano le bombe di ogni riga e colonna. Quelli chiari contano le bombe vicine, anche in diagonale.';
     const guide='Una casa per riga, colonna e quartiere colorato. Le case non possono toccarsi, nemmeno in diagonale.';
@@ -37,7 +37,14 @@ window.Prato=(()=>{
       }
       save(gamesKey,imported);
     }
-    function openGame(index,resume){
+    const gameName=city?'Quartieri':'Miccia corta';
+    const dailySeed=()=>Math.floor(Date.now()/86400000);
+    function startChallenge(difficulty,seed){
+      const existing=games().find(s=>s.seed===seed&&s.level===difficulty);
+      if(existing)openGame(existing.id,true);
+      else openGame(difficulty,false,seed);
+    }
+    function openGame(index,resume,seed){
       const list=games();
       if(resume){
         state=list.find(s=>s.id===index);
@@ -47,10 +54,20 @@ window.Prato=(()=>{
         logic=Deduzioni.prepare(board);
       }else{
         level=index;
-        const game=PartiteLogiche.generate(level,city,new Set(list.map(s=>s.layout)));
+        const seen=new Set(list.map(s=>s.layout)),invited=seed!==undefined;
+        let game;
+        for(let attempt=0;attempt<20;attempt++){
+          if(!invited)seed=100000+Math.floor(Math.random()*4294800000);
+          game=PartiteLogiche.generate(level,city,new Set(),seed);
+          if(invited||game&&!seen.has(game.layout))break;
+          game=null;
+        }
         if(!game){alert('Non ho trovato uno schema nuovo. Riprova.');return;}
         board=game.board;logic=game.logic;
-        state={id:list.length+1,level,layout:game.layout,cells:board.ids.map(()=>0),errors:0,hints:0};
+        state={id:list.length+1,level,seed,layout:game.layout,cells:board.ids.map(()=>0),errors:0,hints:0};
+      }
+      if(history.state?.challenge&&(state.seed!==history.state.challenge.seed||level!==history.state.challenge.level)){
+        history.replaceState({gameEntry:city?'quartieri':'prato'},'','#competitivi');
       }
       if(city&&!state.gestures){
         state.undo=[];state.errors=0;state.gestures=true;
@@ -104,16 +121,61 @@ window.Prato=(()=>{
         return btn('resume'+s.id,'<span>'+levels[s.level]+' · #'+s.id+'<small>'+placed+' '+unit+' · '+excluded+(city?(excluded===1?' esclusione':' esclusioni'):(excluded===1?' casella aperta':' caselle aperte'))+'</small></span><b>Continua →</b>','difficulty resume-game');
       };
       if(!active.length)return '';
-      return '<h3>Partita in corso</h3>'+resume(active[0])+(active.length>1?
+      return '<h3>Riprendi una partita</h3>'+resume(active[0])+(active.length>1?
         '<details><summary>Altre partite in corso ('+(active.length-1)+')</summary>'+active.slice(1).map(resume).join('')+'</details>':'');
     }
+    function shareButton(){
+      if(!Number.isInteger(state.seed))return '';
+      return btn('share','Sfida un amico','challenge-share')+'<div class="share-feedback" role="status"></div>';
+    }
+    function resultText(){
+      const helps=state.helps||0;
+      return (city?state.errors+(state.errors===1?' errore':' errori')+' · ':'')+(helps===0?'Senza aiuti':helps+(helps===1?' aiuto':' aiuti'));
+    }
+    async function share(button){
+      const url=new URL(location.pathname,location.origin);
+      url.hash='sfida-1-'+(city?'quartieri':'miccia')+'-'+level+'-'+state.seed.toString(16).padStart(8,'0');
+      const result=!state.done?'Ti sfido sulla mia griglia!':state.hit===undefined?'Completata! '+resultText()+'. Riesci anche tu?':'Ho fatto esplodere una bomba. Riesci a finire questa griglia?';
+      const text=gameName+' · '+levels[level]+' · MundoCity\n'+result;
+      const feedback=button.nextElementSibling;
+      if(navigator.share){
+        try{await navigator.share({title:gameName+' · MundoCity',text,url:url.href});return;}
+        catch(error){if(error.name==='AbortError')return;}
+      }
+      try{
+        await navigator.clipboard.writeText(text+'\n'+url.href);
+        feedback.textContent='Sfida copiata! Incollala in chat.';
+      }catch{
+        const input=document.createElement('input');
+        input.readOnly=true;input.value=url.href;input.setAttribute('aria-label','Link alla sfida');
+        feedback.textContent='Copia questo link';feedback.append(input);input.select();
+      }
+    }
+    function victory(){
+      return '<div class="meadow-win" role="status"><strong>'+(city?'Città completata!':'Hai vinto!')+'</strong><span>'+
+        (state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</span>'+
+        (state.seed!==undefined?'<small>'+resultText()+'</small>':'')+'</div>';
+    }
+    function finish(){
+      return '<div class="finish-actions">'+btn('level'+level,'Nuova partita','primary')+shareButton()+btn('today','Classifiche','wide')+'</div>';
+    }
     function menu(counter){
-      return '<details class="game-options"><summary><span>☰ Menu</span><strong>'+levels[level]+' ▾</strong>'+counter+'</summary><div class="game-choices"></div></details>';
+      const daily=state.seed===dailySeed()&&level===dailySeed()%5;
+      const label=daily?'Sfida del giorno':history.state?.challenge?'Tra amici':'';
+      const total=city?board.flowers.length:board.ids.length-board.flowers.length-board.clues.size;
+      const solved=state.cells.filter(v=>v===(city?1:2)).length;
+      return '<details class="game-options"><summary><span>☰ Menu</span><strong>'+(label?'<small>'+label+'</small>':'')+levels[level]+' ▾</strong>'+counter+'</summary><div class="game-choices"></div></details>'+
+        '<div class="arc-progress" role="progressbar" aria-label="'+(city?'Case trovate':'Caselle sicure aperte')+'" aria-valuenow="'+solved+'" aria-valuemax="'+total+'"><i style="width:'+100*solved/total+'%"></i></div>';
+
     }
     function choices(){
       const totals=scores(house,false),entries=book(house),list=games();
+      const seed=dailySeed(),difficulty=seed%5;
+      const daily=list.find(s=>s.seed===seed&&s.level===difficulty);
+      const action=daily?.done?'Rivedi':daily?'Continua':'Gioca';
       return '<div class="game-score">Casa '+house.number+' · '+totals.xp+' EXP · '+totals.points+' punti</div>'+
-        btn('today','🏆 Classifiche','wide')+
+        btn('daily','<span>Sfida del giorno<small>'+levels[difficulty]+' · Stessa griglia per tutti</small></span><b>'+action+' →</b>','daily-game')+
+        '<div class="social-tools">'+btn('today','Classifiche','wide')+shareButton()+'</div>'+
         '<h3>Nuova partita</h3><p class="note">Scegli la difficoltà. La partita in corso resta salvata.</p>'+
         [0,1,2,3,4].map(i=>{
           const label=levels[i],size=5+i;
@@ -134,9 +196,15 @@ window.Prato=(()=>{
         '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
     }
     function explain(proof){
-      const what=proof.value===2?'Escludi con ×':city?'Posiziona una casa in':'Segna una bomba in';
-      if(proof.targets.length>2)return proof.why+' '+(proof.value===2?'Escludi le caselle tratteggiate con ×.':'Occupa tutte le caselle tratteggiate.');
-      return proof.why+' '+what+' '+proof.targets.map(logic.label).join(', ')+'.';
+      const [a,b]=proof.sources||[];
+      let why=proof.why.replace(/ in R[0-9]+ C[0-9]+/g,' evidenziata').replace(/Riga [0-9]+/g,'La riga evidenziata').replace(/Colonna [0-9]+/g,'La colonna evidenziata');
+      if(!board.advanced&&a){
+        const area=a.name.startsWith('Riga')?'La riga':a.name.startsWith('Colonna')?'La colonna':'Il quartiere';
+        const common=g=>g.name.startsWith('Riga')?'riga':g.name.startsWith('Colonna')?'colonna':g.name.toLowerCase();
+        why=b?'La casa per '+common(a)+' e '+common(b)+' deve stare dove i due gruppi si incrociano.':
+          area+(area==='Il quartiere'?' evidenziato':' evidenziata')+(a.left?' ha un solo posto libero.':' ha già la sua casa.');
+      }
+      return why+(proof.value===2?' Segna con × le caselle tratteggiate.':' Tocca due volte la casella tratteggiata.');
     }
     function ranking(){
       const today=screen==='today';
@@ -194,11 +262,11 @@ window.Prato=(()=>{
       const marked=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
       review=lost?field.loss():null;
-      const status=lost?review.html:state.done?'<div class="meadow-win" role="status">Hai vinto! Hai scoperto tutte le caselle sicure.<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
+      const status=lost?review.html:state.done?victory():
         '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Segna o togli</span><span><b>2 tocchi</b> Scopri</span></div>';
       return menu('<b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells()+'</div>'+
-        (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
+        (state.done?finish():
         '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
         '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+(message||'Scopri tutte le caselle sicure. Se trovi una bomba, perdi.')+'</div>'+
         btn('explain','Spiega una mossa','wide')+
@@ -210,12 +278,13 @@ window.Prato=(()=>{
       const placed=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
       const status=lost?'<div class="meadow-win" role="alert">Partita conclusa con le regole precedenti. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
-        state.done?'<div class="meadow-win" role="status">Città completata!<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
-        '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'<br><b>'+controls+'</b></div>';
-      return menu('<b>🏠 '+placed+'/'+board.flowers.length+'</b>')+
+        state.done?victory():
+        '<div class="meadow-guide tap-guide"><span><b>1 tocco</b> Metti o togli ×</span><span><b>2 tocchi</b> Metti casa</span></div>'+
+        '<div class="district-rule">'+(board.advanced?advancedGuide:'Una casa per riga, colonna e colore. Niente contatti, neanche in diagonale.')+'</div>';
+      return menu('<b><span class="villa" aria-hidden="true"></span> '+placed+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board'+(board.n>=8?' advanced':'')+'" style="--n:'+board.n+'">'+Quartieri.cells(board,state)+'</div>'+
-        (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
-        '<div class="meadow-msg" role="status">'+message+'</div>'+
+        (state.done?finish():
+        '<div class="meadow-msg" role="status">'+(message||'Trascina per mettere più ×. Parti da una × per cancellare.')+'</div>'+
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
         '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Tentativi illimitati.</p><details><summary>Come si gioca</summary>'+rules()+'</details>');
     }
@@ -229,9 +298,10 @@ window.Prato=(()=>{
       if(!tap){render();return;}
       // Preserve pointer handlers between the two taps.
       const el=root.querySelector('[data-cell="'+path[0]+'"]');
-      el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (libera|esclusa)$/,value?', esclusa':', libera'));
-      root.querySelectorAll('.premise,.deduced').forEach(b=>b.classList.remove('premise','deduced'));
-      root.querySelector('.meadow-msg').textContent='';
+      el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (libera|esclusa)(, mossa suggerita|, errore)?$/,value?', esclusa':', libera'));
+      root.querySelectorAll('.premise,.deduced,.bad-choice').forEach(b=>b.classList.remove('premise','deduced','bad-choice'));
+      root.querySelectorAll('.plot[aria-label]').forEach(tile=>tile.setAttribute('aria-label',tile.getAttribute('aria-label').replace(/, (mossa suggerita|errore)$/,'')));
+      root.querySelector('.meadow-msg').textContent='Trascina per mettere più ×. Parti da una × per cancellare.';
       root.querySelector('[data-meadow=explain]').textContent='Spiega una mossa';
       root.querySelector('[data-meadow=undo]').disabled=false;
     }
@@ -252,12 +322,13 @@ window.Prato=(()=>{
         const quota=board.advanced?2:1;
         const full=test=>placed.filter(test).length===quota;
         const proof=logic.moves(state.cells.map((v,j)=>v===1||v===2&&j!==i&&!board.flowers.includes(j)?v:0)).get(i);
-        const reason=neighbor!==undefined?'Toccherebbe la casa in '+logic.label(neighbor)+'.':
+        const reason=neighbor!==undefined?'Toccherebbe la casa evidenziata.':
           full(j=>row(j)===row(i))?'La riga è già completa.':
           full(j=>i%n===j%n)?'La colonna è già completa.':
           full(j=>zones[i]===zones[j])?'Il quartiere è già completo.':
-          proof?.why||'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.';
-        message='Casa errata in '+logic.label(i)+'. '+reason;
+          (proof?explain(proof).split(' Segna con ×')[0]:'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.');
+        step={error:true,targets:[i],context:neighbor!==undefined?[neighbor]:proof?.context||placed.filter(j=>row(j)===row(i)||i%n===j%n||zones[i]===zones[j])};
+        message='Casa errata. '+reason;
       }
       for(const op of state.undo)op.changed=op.changed.filter(j=>j!==i);
       state.undo=state.undo.filter(op=>op.changed.length);
@@ -308,10 +379,13 @@ window.Prato=(()=>{
             el.disabled=true;
             el.setAttribute('aria-label',el.getAttribute('aria-label')+', indizio iniziale');
           }
-          if(step?.targets.includes(i))el.classList.add('deduced');
+          if(step?.targets.includes(i)){
+            el.classList.add(step.error?'bad-choice':'deduced');
+            el.setAttribute('aria-label',el.getAttribute('aria-label')+(step.error?', errore':', mossa suggerita'));
+          }
           else if(step?.context.includes(i))el.classList.add('premise');
         });
-        if(step)root.querySelector('[data-meadow=explain]').textContent='Nascondi spiegazione';
+        if(step&&!step.error)root.querySelector('[data-meadow=explain]').textContent='Nascondi spiegazione';
         if(city){
           const grid=root.querySelector('.meadow-board');
           Quartieri.gestures(grid,state,board.n,place,mark);
@@ -348,12 +422,31 @@ window.Prato=(()=>{
       if(state.done){lastTap=null;root.scrollTop=0;}
       persist();render('[data-cell="'+slot+'"]');
     }
+    root.onkeydown=e=>{
+      if(e.key==='Escape'){
+        const menu=root.querySelector('.game-options[open]');
+        if(menu){menu.open=false;menu.querySelector('summary').focus();root.scrollTop=0;}
+      }
+      const tile=e.target.closest('[data-cell]');
+      if(!tile||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();
+      const n=board.n,start=Number(tile.dataset.cell);
+      const delta={ArrowUp:-n,ArrowDown:n,ArrowLeft:-1,ArrowRight:1}[e.key];
+      for(let i=start+delta;i>=0&&i<n*n;i+=delta){
+        if(Math.abs(delta)===1&&Math.floor(i/n)!==Math.floor(start/n))break;
+        const next=root.querySelector('[data-cell="'+i+'"]:enabled');
+        if(next){next.focus();break;}
+      }
+    };
     root.onclick=e=>{
       const b=e.target.closest('button');
       if(!b||b.disabled)return;
       if(b.dataset.proof){reviewStep(review.index+Number(b.dataset.proof));return;}
       const action=b.dataset.meadow;
       date=day();
+      if(action==='share'){share(b);return;}
+      if(action==='daily'){message='';startChallenge(dailySeed()%5,dailySeed());return;}
+      if(action==='explain'&&(!step||step.error)){state.helps=(state.helps||0)+1;persist();}
       message='';
       if(action){lastTap=null;if(action!=='explain')step=null;}
       if(['play','today','total'].includes(action)){
@@ -377,12 +470,12 @@ window.Prato=(()=>{
         return;
       }
       if(action==='explain'){
-        if(step)step=null;
+        if(step&&!step.error)step=null;
         else{
           const wrong=board.flowers.find(i=>state.cells[i]===2);
           if(wrong!==undefined){
             step={targets:[wrong],context:[]};
-            message='Togli la × in '+logic.label(wrong)+'. Questa esclusione impedisce di completare lo schema.';
+            message='Togli la × nella casella tratteggiata. Serve per completare lo schema.';
           }else{
             step=logic.moves(state.cells,true).values().next().value;
             if(step)message=explain(step);
@@ -396,8 +489,9 @@ window.Prato=(()=>{
       render(Number.isInteger(slot)?'[data-cell="'+slot+'"]':'[data-meadow="'+action+'"]');
     };
     const list=games(),current=list.find(s=>!s.done);
-    if(current)openGame(current.id,true);
+    if(challenge)startChallenge(challenge.level,challenge.seed);
+    else if(current)openGame(current.id,true);
     else openGame(list[0]?.level??0,false);
   }
-  return {mount};
+  return {mount,levels};
 })();

@@ -1,0 +1,155 @@
+/* The game window owns the scenery. Keep the playing surface opaque. */
+.cup-page.playing #sim .cup-window.meadow{
+ --ink:#35116d;--accent:#5d19b0;--gold:#ffcc37;
+ background:url(arcade-city.svg) center bottom / 760px 360px repeat-x,
+ radial-gradient(ellipse at 50% 20%,#fff8e9 0%,transparent 66%),linear-gradient(#e9dcff,#fff0d9 83%);
+}
+.cup-page.playing #sim .cup-window.districts{
+ background-color:#c8efff;background-image:url(arcade-city.svg),linear-gradient(#cef0ff,#fff1ce 85%)
+}
+#sim .meadow .cup-head{
+ background:linear-gradient(112deg,#361069dc,#701cc2dc 56%,#4a1186dc),url(assets/brand/city.svg) bottom center/auto 62px repeat-x,#501189;
+ box-shadow:inset 0 -3px #ffbf22;position:relative;z-index:3;gap:10px
+}
+.meadow .cup-head .bloom-icon{display:grid;place-items:center;flex:none;width:46px;height:46px;filter:drop-shadow(0 2px 1px #23064170)}
+.bloom-icon .villa{width:100%}
+.meadow .cup-head strong{font-size:clamp(16px,4.4vw,21px);letter-spacing:-.02em}
+.meadow .cup-body{
+ background:#fffbf2;box-shadow:0 12px 64px #38116825;scrollbar-width:thin;scrollbar-color:#ad8ad0 transparent
+}
+.meadow .game-options>summary{padding:0;font-size:16px}
+.game-options>summary>span{box-shadow:inset 0 -3px #33097755;padding:10px 13px}
+.game-options>summary>b{display:flex;align-items:center;gap:5px;background:#eee6ff;padding:7px 10px;border-radius:20px;white-space:nowrap;line-height:1;font-variant-numeric:tabular-nums}
+.game-options .villa{width:25px}
+.game-options>summary>strong{text-align:center}
+.game-options>summary small{font-size:11px;color:#764d16;margin:0}
+.game-options[open]>summary{box-shadow:0 5px 10px #fffbf2}
+.game-options[open]~*{display:none!important}
+.meadow .cup-body details.game-options{margin:0 0 7px}
+.arc-progress{height:6px;border-radius:10px;background:#e6dcf3;box-shadow:inset 0 1px 2px #39106228;overflow:hidden}
+.arc-progress i{height:100%;display:block;background:linear-gradient(90deg,#ff9825,#ffcf32);border-radius:inherit}
+.districts .arc-progress i{background:linear-gradient(90deg,#008479,#2acce0)}
+.meadow .tap-guide{display:flex;align-items:center;justify-content:center;gap:4px;text-align:center;margin:10px 0 12px;line-height:1.28;font-size:15px;color:var(--ink)}
+.meadow .tap-guide b{display:inline-block;background:#ede2ff;color:#521699;border-radius:8px;font-size:.92em;padding:3px 6px;margin-right:4px}
+.meadow .tap-guide span+span{border:0}
+.meadow .meadow-board{box-shadow:0 4px #210943,0 8px 14px #2c064527}
+.cup-page.playing #sim .worksites .lot:not(.occupied,.hit,.mistaken,.deduced){
+ background:linear-gradient(155deg,#f3ecff,#cfbdfd);box-shadow:inset 0 2px #ffffff90,inset 0 -3px #a18ace
+}
+.worksites .meadow-board .quota:not(.check-number,.proof-source){background:linear-gradient(150deg,#7435c6,#511598)}
+.worksites .meadow-board .clue:not(.check-number,.proof-source){background:#fffaf0;color:#30144c}
+.meadow .meadow-msg{color:#42176e;text-wrap:pretty}
+#sim .meadow [data-meadow=explain],#sim .meadow [data-meadow=undo],#sim .meadow [data-meadow=today]{
+ background:#efe8ff;border:1px solid #c8b0fb;box-shadow:0 2px #bea1ed;color:#44118b;font-size:15px
+}
+#sim .meadow [data-meadow=explain]::before{content:'✦';margin-right:6px}
+#sim .meadow [data-meadow=undo]:disabled{opacity:.55}
+.meadow .cup-body>.note{text-align:center;color:#684e80;font-size:14px;margin:8px 0 2px}
+.meadow .cup-body>details:last-child{margin:0}
+.meadow .cup-body>details:last-child summary{text-align:center;color:#512390;font-size:15px;padding:7px}
+.districts .cup-body:has(.tap-guide){container-type:size;padding-block:8px;overflow-anchor:none}
+.district-rule{font-size:15px;line-height:1.3;text-align:center;font-weight:700;color:var(--ink);max-width:42ch;margin:0 auto 10px}
+.districts .tap-guide~.meadow-board{width:min(100%,520px,max(280px,100cqh - 354px))}
+.districts .tap-guide~.meadow-msg{min-height:3.9em;display:grid;align-items:center;margin:9px 0 0}
+.districts .reasoning{margin:5px 0}
+.cup-page.playing #sim .districts .plot:not(.deduced){box-shadow:inset 0 2px #ffffff45,inset 0 -3px #2e005511}
+.districts .plot small{font-size:clamp(10px,2.4vw,13px);line-height:1.2;color:#331455}
+.districts .plot .villa{width:78%;filter:drop-shadow(0 2px 1px #2d164131)}
+.cup-page.playing #sim .districts .plot.bad-choice{outline:3px dashed #aa0038;outline-offset:-5px;color:#a00031}
+.cup-page.playing #sim .districts .plot.premise{box-shadow:inset 0 0 0 3px #fff}
+.districts .meadow-board:has(.bad-choice)~.meadow-msg{color:#a30839}
+#sim .meadow button.daily-game,.invite{
+ background:linear-gradient(110deg,#3b0f7de8,#7b26cbbc),url(assets/brand/city.svg) center bottom/auto 80px repeat-x,#461071;
+ color:white;padding:15px 12px;border-radius:18px;border:0;box-shadow:0 4px #371268;width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;font-size:19px;margin:12px 0
+}
+.daily-game small{color:white;font-size:13px;font-weight:600;margin:3px 0 0}
+.daily-game b{color:#35116d;background:#ffcd3c;border-radius:14px;padding:9px;font-size:14px}
+.social-tools,.finish-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:center}
+.social-tools .share-feedback,.finish-actions .share-feedback,.finish-actions .primary{grid-column:1/-1}
+.finish-actions{margin-top:14px}
+.finish-actions .share-feedback{grid-row:3}
+.share-feedback{text-align:center;font-size:14px;font-weight:750;color:#156353}
+.share-feedback:empty{display:none}
+#sim .meadow .challenge-share{background:#5918b3;color:white;border:0;border-radius:14px;font-size:15px;padding:8px;box-shadow:0 3px #340d7d}
+#sim .meadow .finish-actions .primary{margin:0;background:linear-gradient(#ffdc54,#ffc02f);color:#341254;box-shadow:0 3px #d99209}
+.meadow .meadow-win{display:grid;gap:3px;text-align:center;padding:12px;background:linear-gradient(120deg,#fff1a7,#ffda55);color:#391567;border:2px solid #ffbd24;border-radius:18px;margin:12px 0;line-height:1.25}
+.meadow-win strong{font-size:22px}
+.meadow-win strong::before,.meadow-win strong::after{content:" ✦ ";color:#8e4a04}
+.meadow-win small{margin:0;color:#5a3870}
+.meadow .cup-body:has(#demoCode){padding-top:clamp(16px,6vh,64px)}
+#sim .meadow .sample{border-radius:15px}
+@media(min-width:660px){
+ .meadow .cup-body{border-inline:1px solid #fff;max-width:588px;padding-inline:18px}
+ .meadow .cup-head{padding-inline:max(18px,50% - 276px)}
+}
+@media(max-width:410px){
+ .meadow .tap-guide{font-size:14px}
+ .meadow .tap-guide b{margin-right:2px}
+ .meadow .game-options>summary{font-size:14px}
+ .game-options>summary>span{padding:10px}
+ .game-options>summary>b{padding:6px 8px}
+ .meadow .cup-head .bloom-icon{width:39px;height:39px}
+}
+@media(max-width:355px){
+ .meadow .tap-guide{font-size:13px}
+ .meadow .tap-guide b{padding:3px}
+ #sim .meadow [data-meadow=explain],#sim .meadow [data-meadow=undo],#sim .meadow .challenge-share{font-size:13px;padding-inline:4px}
+ .meadow .cup-head small{font-size:9px;letter-spacing:.03em}
+}
+@container(max-height:820px){
+ .meadow .tap-guide{margin:6px 0 8px}
+ .districts .tap-guide~.meadow-board{width:min(100%,520px,max(280px,100cqh - 328px))}
+ .districts .tap-guide~.meadow-msg{font-size:14px}
+ .district-rule{font-size:14px}
+}
+@container(max-height:620px){
+ .meadow .tap-guide~details:last-child{display:none}
+ .meadow .cup-body>.note{font-size:13px}
+ .districts .tap-guide~.meadow-msg{font-size:13px;min-height:2.6em}
+ .districts .tap-guide~.meadow-board{width:min(100%,max(270px,100cqh - 263px))}
+ .district-rule{font-size:13px;margin:0 auto 6px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .meadow .lot:active,.meadow .plot:active{filter:brightness(.91)}
+ .meadow-win strong{animation:arc-win .4s ease-out}
+ @keyframes arc-win{from{transform:translateY(4px) scale(.9);opacity:.2}}
+}
+@container(max-height:550px){
+ .meadow .tap-guide~.note{display:none}
+ .meadow .tap-guide~.meadow-msg{margin-top:7px;min-height:2.6em;font-size:13px}
+ .meadow .tap-guide{margin:4px 0}
+ .meadow .tap-guide~.meadow-board{width:min(100%,max(260px,100cqh - 238px))}
+}
+@container(max-height:550px){
+ .worksites .tap-guide~.meadow-msg{min-height:3.9em}
+}
+#sim .meadow .challenge-share::after{
+ content:'';display:inline-block;width:16px;height:16px;margin-left:5px;vertical-align:-2px;
+ background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none'%3E%3Cpath d='M7 11 17 6M7 13l10 5'/%3E%3Ccircle cx='5' cy='12' r='3'/%3E%3Ccircle cx='19' cy='5' r='3'/%3E%3Ccircle cx='19' cy='19' r='3'/%3E%3C/svg%3E")
+}
+@media(min-width:660px){
+ .cup-page.playing #sim .cup-window.worksites{
+  background:url(arcade-city.svg) center bottom / 760px 360px repeat-x,
+  radial-gradient(circle at 16% 26%,#fff5b4 0 31px,#fff0ac52 32px,transparent 90px),
+  radial-gradient(1.6px 1.6px at 21px 38px,#fffc 75%,transparent) 0 0/143px 166px,
+  radial-gradient(1px 1px at 44px 21px,#fffa 75%,transparent) 0 0/67px 99px,
+  linear-gradient(#463483,#8c68ca 44%,#ffc798 86%);
+ }
+}
+.meadow .cup-body:has(#demoCode){padding:clamp(12px,4vh,44px) clamp(16px,5vw,36px)}
+.meadow .cup-body:has(#demoCode)::before{
+ content:"";display:block;width:100%;height:clamp(92px,17vh,164px);margin-bottom:24px;
+ border-radius:24px;box-shadow:0 4px #ffbd23;
+ background:url(miccia-corta.svg) center/auto 80% no-repeat,url(assets/brand/city.svg) bottom center/auto 85% repeat-x,radial-gradient(ellipse at 50% 80%,#a276f8,#511790)
+}
+.districts .cup-body:has(#demoCode)::before{
+ background:url(quartieri-casa.svg) center/auto 78% no-repeat,url(arcade-city.svg) bottom center/auto 96% repeat-x,linear-gradient(#8fdff5,#ffe9a7)
+}
+#sim .meadow .cup-body:has(#demoCode) h2{font-size:24px;margin-bottom:4px}
+.meadow .cup-body:has(#demoCode) label{display:block;font-weight:800;font-size:15px;margin-top:18px}
+#sim .meadow .sample{min-height:44px;background:white;border-color:#dac6f9;box-shadow:0 2px #e6d6f9;margin-block:8px}
+#sim .meadow .sample b{letter-spacing:.04em}
+#sim .meadow .invite{margin-top:0;font-size:16px;justify-content:center;padding:10px}
+@media(max-height:700px){
+ .meadow .cup-body:has(#demoCode)::before{display:none}
+}
