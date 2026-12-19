@@ -1,100 +1,97 @@
 'use strict';
 Impara.register('prato',()=>{
-  const board=PartiteLogiche.decode('#.*'+'.##'+'*##',false,3);
-  const example=PartiteLogiche.decode('*##'+'.#.'+'##*',false,3);
-  const engine=(state,layout=board)=>Cantieri.create(layout,{fixed:new Set()},state);
-  const empty=()=>board.ids.map(()=>0);
+  const board=PartiteLogiche.decode('*.#'+'#.*'+'*#.',false,3);
+  const fixed=new Set([0,5]);
+  const engine=state=>Cantieri.create(board,{fixed},state);
+  const initial=()=>({cells:board.ids.map(i=>Number(fixed.has(i)))});
   const row=r=>['Riga'+r,...board.ids.filter(i=>Math.floor(i/board.n)===r)];
   const column=c=>['Colonna'+c,...board.ids.filter(i=>i%board.n===c)];
   const lessons=[],chapters=[];
   function chapter(name){
     chapters.push({name,start:lessons.length});
   }
-  // Both the isolated tile and the short match use real moves. A double
-  // tap briefly shows the mark before opening the original unmarked tile.
-  function move(state,title,focus,cues,key,mark,ok){
-    const cells=state.cells.slice(),between=cells.slice();
+  // Build one timeline. Seeking or trying a move restores its exact position.
+  const game=initial(),field=engine(game);
+  function move(title,focus,cues,key,mark,ok){
+    const cells=game.cells.slice(),between=cells.slice();
     if(!mark)engine({cells:between}).move(key,true);
-    const field=engine(state);
     field.move(key,mark);
-    const gesture=state===sample;
-    const task=mark?(cells[key]?'Tocca il segno per toglierlo.':'Tocca una volta per segnare la bomba.'):
+    const task=mark?(cells[key]?'Tocca il segno per toglierlo.':'Tocca una volta per mettere un segno.'):
       'Tocca due volte di fila per aprire.';
-    lessons.push({title,why:task,task,focus,targets:[key],twice:!mark,ok,gesture,
-      cells,between,after:state.cells.slice(),won:field.won(),
+    lessons.push({title,why:task,task,focus,targets:[key],twice:!mark,ok,
+      cells,between,after:game.cells.slice(),won:field.won(),
       hint:cues.at(-1)[1],retry:'Guarda la casella evidenziata. '+task,
       watch:{cues,path:cues.map(c=>c[0]),taps:mark?1:2}});
   }
-  chapter('Gesti');
-  const sample={cells:empty()};
-  move(sample,'Un tocco per segnare',[1],[[1,'Pensi che ci sia una bomba?']],
-    1,true,'Hai messo un segno. La casella resta chiusa.');
-  move(sample,'Un tocco per togliere',[1],[[1,'Hai cambiato idea? Tocca il segno.']],
-    1,true,'Il segno è sparito. Ora puoi aprire.');
-  move(sample,'Due tocchi per aprire',[1],[[1,'Due tocchi rapidi nello stesso punto.']],
-    1,false,'È uscito un numero. La casella era sicura!');
-
-  chapter('Regole');
-  const marked=example.ids.map(i=>Number(example.flowers.includes(i)));
   function rule(title,focus,cues,ok){
-    lessons.push({title,focus,ok,example:true,targets:[],cells:marked,after:marked,
+    const cells=game.cells.slice();
+    lessons.push({title,focus,ok,example:true,targets:[],cells,after:cells,
       watch:{cues,path:cues.map(c=>c[0]),taps:0}});
   }
-  rule('I numeri sul bordo',null,[
-    ['Riga0','A sinistra si contano le bombe della riga.'],
-    [0,'Qui ce n’è una.'],
-    ['Colonna2','In alto si contano quelle della colonna.'],
-    [8,'Anche qui ce n’è una.']
-  ],'Se sul bordo leggi 0, tutta la fila è sicura.');
-  rule('I numeri dentro la griglia',[4,...example.neighbors[4]],[
-    [4,'Il 2 sul bianco conta due bombe vicine.'],
-    [0,'Una qui, in alto a sinistra.',true],
-    [8,'E una qui. Conta anche la diagonale.',true]
-  ],'Apri tutte le caselle sicure. Se apri una bomba perdi.');
+  chapter('Gesti');
+  move('Un tocco per segnare',[1],[[1,'Proviamo a mettere un segno.']],
+    1,true,'È un promemoria. Solo le bombe col lucchetto sono certe.');
+  move('Un tocco per togliere',[1],[[1,'Tocchiamo di nuovo il nostro segno.']],
+    1,true,'Il segno è sparito. Se apri una bomba, perdi.');
+  move('Due tocchi per aprire',column(1),[
+    ['Colonna1','Qui sopra c’è 0. Sotto non ci sono bombe.'],
+    [1,'Qui è sicuro. Due tocchi rapidi.']
+  ],1,false,'È uscito un 2. Cosa conta?');
+
+  chapter('Regole');
+  rule('Le bombe vicine',[1,...board.neighbors[1]],[
+    [1,'Il 2 conta le bombe che toccano la casella.'],
+    [0,'Una a sinistra, lungo il lato.',true],
+    [5,'Due! Questa tocca solo un angolo.',true]
+  ],'Contano anche le bombe in diagonale.');
+  rule('In alto ↓ Colonne',column(1),[
+    ['Colonna1','Ogni numero in alto conta le bombe sotto di sé.'],
+    [1],[4],[7,'Tutte e tre le caselle formano una colonna.']
+  ],'Qui c’è 0. Tutta la colonna è sicura.');
+  rule('A sinistra → Righe',row(1),[
+    ['Riga1','Ogni numero a sinistra conta le bombe alla sua destra.'],
+    [3],[4],[5,'Questa è una riga. Vedi la bomba in fondo?']
+  ],'L’1 dice che in questa riga c’è una sola bomba.');
 
   chapter('Partita');
-  const game={cells:empty()};
-  move(game,'Partiamo dallo zero',column(1),[
-    ['Colonna1','Zero bombe in questa colonna.'],
-    [1,'Possiamo aprire qui.']
-  ],1,false,'Una casella sicura è aperta.');
-  move(game,'La prima bomba',row(0),[
-    ['Riga0','Una bomba in questa riga.'],
-    [2,'Resta un solo posto lilla. Segniamolo.']
-  ],2,true,'Prima bomba segnata!');
-  move(game,'La seconda bomba',row(2),[
-    ['Riga2','Anche qui serve una bomba.'],
-    [6,'Può stare solo a sinistra.']
-  ],6,true,'Due bombe segnate. Resta una casella.');
-  move(game,'L’ultima casella',[4,...board.neighbors[4]],[
-    [4,'Il 2 al centro conta due bombe.'],
-    [2,'Ecco la prima.',true],
-    [6,'E la seconda.',true],
-    [3,'Non può essercene una terza. Apriamo!']
-  ],3,false,'Vittoria! Abbiamo aperto tutti i posti sicuri.');
+  move('Apriamo al centro',column(1),[
+    ['Colonna1','Ricordi lo 0? Nessuna bomba sotto.'],
+    [1],[4,'Al centro possiamo aprire.']
+  ],4,false,'Rimangono due caselle lilla.');
+  move('La bomba nascosta',column(0),[
+    ['Colonna0','In questa colonna ci sono due bombe.'],
+    [0,'Una ha il lucchetto.'],
+    [3],[6,'Resta un solo posto per la seconda. Segniamola!']
+  ],6,true,'Due bombe nella colonna. Ci siamo!');
+  move('L’ultima casella',row(2),[
+    ['Riga2','In questa riga c’è una sola bomba.'],
+    [6,'L’abbiamo appena segnata.'],
+    [7],[8,'Qui è sicuro. Apriamo!']
+  ],8,false,'Vittoria! Abbiamo aperto tutte le caselle sicure.');
 
-  function grid(stage,state,layout=board){
-    const size=layout.n+1;
-    stage.innerHTML='<div class="meadow-board lesson-field" style="--n:'+size+'">'+Prato.siteCells(layout,state,engine(state,layout))+'</div>';
+  function grid(stage,state){
+    const size=board.n+1;
+    stage.innerHTML='<div class="meadow-board lesson-field" style="--n:'+size+'">'+Prato.siteCells(board,state,engine(state))+'</div>';
+    for(const i of fixed){
+      const el=stage.querySelector('[data-cell="'+i+'"]');
+      el.classList.add('given');
+      el.disabled=true;
+      el.setAttribute('aria-label',el.getAttribute('aria-label').replace(', segno',', bomba confermata'));
+    }
     for(const el of stage.querySelectorAll('[data-check]')){
       el.dataset.key=el.classList.contains('clue')?el.dataset.check.slice(6):el.dataset.check;
     }
   }
   function annotate(stage,s,index){
-    if(s.gesture)return;
     const cues=s.watch.cues;
     const tile=k=>stage.querySelector('[data-key="'+k+'"]');
-    const border=s.example&&typeof cues[0][0]==='string';
-    const source=border&&index>=2?'Colonna2':cues[0][0];
-    if(border){
-      const focus=source==='Riga0'?row(0):column(2);
-      for(const el of stage.querySelectorAll('[data-key]')){
-        el.classList.remove('film-source');
-        el.classList.toggle('tutor-muted',!focus.some(k=>String(k)===el.dataset.key));
-      }
-    }
+    const source=cues[0][0];
     tile(source).classList.add('film-source');
-    // Keep each link visible while the hand counts the next bomb.
+    // Leave a trail along the cells already reached by the hand.
+    if(typeof source==='string'){
+      const direction=source.startsWith('Colonna')?'film-down':'film-right';
+      for(const [key] of cues.slice(1,index+1))tile(key).classList.add(direction);
+    }
     const links=cues.slice(0,index+1).filter(c=>c[2]);
     for(const [key] of links)tile(key).classList.add('film-counted');
     if(links.length){
@@ -111,47 +108,42 @@ Impara.register('prato',()=>{
     if(!s.example&&index===cues.length-1)tile(s.targets[0]).classList.add(s.twice?'film-open':'film-mark');
   }
   function draw(stage,controls,s,answers,passed,between){
-    grid(stage,{cells:passed?s.after:between?s.between:s.cells},s.example?example:board);
-    if(s.gesture){
-      const box=stage.firstElementChild;
-      const tile=box.querySelector('[data-cell="1"],[data-key="1"]');
-      box.replaceChildren(tile);
-      box.classList.add('gesture-tile');
-    }
+    grid(stage,{cells:passed?s.after:between?s.between:s.cells});
     if(passed&&s.won)stage.firstElementChild.classList.add('film-won');
   }
   function practice(){
-    const state={cells:empty()},field=engine(state);
-    const task='Apri le due caselle sicure con due tocchi rapidi su ciascuna.';
+    const state=initial(),field=engine(state);
+    const task='Apri le tre caselle sicure. Fai due tocchi rapidi su ciascuna.';
     let before;
     function play([i],twice,repeat){
       if(state.cells[i]===2||board.clues.has(i))return {wrong:'Questa casella è già aperta.'};
       if(repeat)state.cells[i]=before;
       before=state.cells[i];
       const text=field.move(i,!twice);
-      if(state.done)return {lost:true,text:i===2?'L’1 a destra in alto indica una bomba nella colonna. Qui era l’unico posto possibile.':
-        'L’1 a sinistra indica una bomba nell’ultima riga. Era l’unico posto coperto.'};
+      if(state.done)return {lost:true,text:'Il 2 in alto conta due bombe. Una ha il lucchetto. Questo era l’unico posto per l’altra.'};
       if(state.cells[i]===1&&!board.flowers.includes(i))return {bad:true,text:'Un tocco mette un segno. Toglilo con un tocco, poi fai due tocchi rapidi per aprire.'};
       if(board.flowers.includes(i))return {text:state.cells[i]===1?'Bomba segnata! Ora cerca una casella sicura.':'Hai tolto il segno. Qui c’è una bomba.'};
-      return {won:field.won(),text:twice?'Bene! Resta una casella sicura da aprire.':text};
+      const left=safeLeft().length;
+      return {won:field.won(),text:twice?(left===1?'Resta una casella sicura da aprire.':'Restano due caselle sicure da aprire.'):text};
     }
+    const safeLeft=()=>[1,4,8].filter(i=>state.cells[i]!==2);
     function hint(){
-      const key=[1,3].find(i=>state.cells[i]!==2);
+      const key=safeLeft()[0];
       if(state.cells[key]===1)return {key,text:'Questa casella è sicura. Togli il segno con un tocco.'};
-      return {key,twice:true,text:key===1?'Sotto lo 0 non ci sono bombe. Apri qui con due tocchi.':'La riga con lo 0 non ha bombe. Apri qui con due tocchi.'};
+      return {key,twice:true,text:key===8?'L’1 in alto a destra conta la bomba col lucchetto. Sotto è sicuro.':'Sotto lo 0 non ci sono bombe. Apri qui con due tocchi.'};
     }
     return {task,reason:'Hai aperto una bomba. Puoi riprovare senza perdere punti.',play,hint,gestures:true,draw:stage=>grid(stage,state)};
   }
   return {name:'Miccia corta',theme:'worksites',icon:'site-icon',chapters,lessons,draw,practice,annotate,
-    challenge:'Rigioca la stessa partita. Sul bordo cerca gli zeri.',
+    challenge:'Rigioca la stessa partita. Cerca lo 0 in alto.',
     finish:'Hai aperto tutti i posti sicuri. Hai vinto!',
     win:'Puoi usare quello che hai imparato nella tua partita.',
     rules:[
       ['Come si vince','Apri tutte le caselle senza bombe. Se apri una bomba, perdi. Segnare le bombe è facoltativo.'],
       ['Un tocco','Metti o togli un segno. È un promemoria. Solo una bomba con il lucchetto è già confermata dal gioco.'],
       ['Due tocchi rapidi','Apri una casella lilla. Se è segnata, togli prima il segno con un tocco.'],
-      ['Sul bordo viola','Il numero a sinistra conta le bombe in tutta la riga. Quello in alto conta le bombe sotto di lui, in tutta la colonna. Con uno 0 puoi aprire tutta la fila.'],
       ['Su fondo bianco','Il numero conta le bombe che toccano la casella, anche in diagonale. Se esce 0, il gioco apre anche le caselle sicure vicine.'],
+      ['Sul bordo viola','In alto leggi quante bombe ci sono sotto, in tutta la colonna. A sinistra leggi quante ce ne sono a destra, in tutta la riga. Con uno 0 puoi aprire tutta la fila.'],
       ['Quando aprire','Se il 2 tocca già due bombe certe, tutte le altre caselle vicine sono sicure. Se in una riga manca una bomba e resta un solo posto chiuso, la bomba è lì.'],
       ['Contatore e aiuti','Il contatore confronta i segni con il totale delle bombe. “Spiega una mossa” passa la partita in allenamento, senza punti, EXP o classifica. Il tutorial lascia intatta la tua partita.']
     ]};

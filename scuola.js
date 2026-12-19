@@ -22,6 +22,7 @@ window.Impara=(()=>{
       '<span class="tutor-count" hidden></span>';
     modal.append(cursor);
     const finger=cursor.firstElementChild,badge=cursor.lastElementChild;
+    const filmStage=player&&modal.querySelector('.tutor-stage');
     const clamp=n=>Math.min(1,Math.max(0,n));
     const target=path.at(-1);
     const point=key=>{
@@ -38,7 +39,9 @@ window.Impara=(()=>{
     let start=lead;
     const stops=path.map((key,i)=>{
       const at=start;
-      const hold=cues?Math.max(650,30*cues[i][1].length):410;
+      // A waypoint without a caption keeps the hand moving along the line.
+      const caption=cues?.[i][1];
+      const hold=!cues?410:caption?Math.max(650,32*caption.length):0;
       start+=travel+hold;
       return at;
     });
@@ -81,12 +84,15 @@ window.Impara=(()=>{
       const to=point(path[i]),from=i?point(path[i-1]):{x:to.x-64*direction,y:to.y+72};
       const retreat=reduced?0:clamp((time-last-260)/420);
       const x=from.x+(to.x-from.x)*u+direction*28*retreat;
-      const y=from.y+(to.y-from.y)*u-(reduced?0:Math.sin(Math.PI*u)*14)+38*retreat;
+      const tip=from.y+(to.y-from.y)*u-(reduced?0:Math.sin(Math.PI*u)*14);
+      // Turn the wrist sideways at the bottom instead of covering the caption.
+      const edge=filmStage?clamp(1-(filmStage.getBoundingClientRect().bottom-tip)/58):0;
+      const y=tip+38*retreat*(1-edge);
       cursor.style.transform='translate('+x+'px,'+y+'px)';
       cursor.style.opacity=reduced?1:Math.min(clamp(elapsed/200),1-retreat);
       const delta=Math.min(Math.abs(time-first),Math.abs(time-last));
       const press=taps&&!reduced?clamp(1-delta/155):0;
-      finger.style.transform='scaleX('+direction+') rotate('+(-22+11*press)+'deg) scale('+(1-.2*press)+')';
+      finger.style.transform='scaleX('+direction+') rotate('+(-22-56*edge+11*press)+'deg) scale('+(1-.2*press)+')';
       if(part>.72&&time<last){
         const el=find(path[i]);
         if(el!==marked){
@@ -306,7 +312,7 @@ window.Impara=(()=>{
         readTime:Math.max(1200,s.ok.length*32),
         cue(i){
           course.annotate(stage,s,i);
-          if(i)say(s.watch.cues[i][1],'demo');
+          if(i&&s.watch.cues[i][1])say(s.watch.cues[i][1],'demo');
         },
         progress(fraction){
           if((!s.won||!passed)&&pos+fraction-bar.value>.015)bar.value=pos+fraction;
