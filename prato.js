@@ -113,7 +113,7 @@ window.Prato=(()=>{
       return '<div class="meadow-banner"><small>CASA '+house.number+' · '+house.city+'</small><h2>'+(city?'Quartieri di MundoCity':'Cantieri di MundoCity')+'</h2>'+
         '<strong>'+totals.xp+' EXP · '+totals.points+' punti</strong></div>'+
         savedGames(list)+'<h2>Nuova partita</h2>'+
-        (city?'<p><b>'+guide+'</b></p><p>'+controls+' Hai tre vite.</p>':'<p><b>Scopri tutti i lotti liberi. Se apri un cantiere, perdi.</b></p><p>'+advancedGuide+'</p>')+'<p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
+        (city?'<p><b>'+guide+'</b></p><p>'+controls+' Puoi riprovare quante volte vuoi.</p>':'<p><b>Scopri tutti i lotti liberi. Se apri un cantiere, perdi.</b></p><p>'+advancedGuide+'</p>')+'<p class="note">Ogni schema si risolve per deduzione. Le posizioni con un bordo dorato sono indizi di partenza.</p>'+
         [0,1,2,3,4].map(i=>{
           const label=levels[i],size=5+i;
           const r=entries[date+'/'+i];
@@ -130,7 +130,7 @@ window.Prato=(()=>{
         '<p>Con Segna puoi mettere o togliere una barriera. Le barriere dorate sono indizi fissi. Vinci quando tutti i lotti liberi sono aperti. Se hai un dubbio, scegli “Spiega una mossa”. R indica la riga, C la colonna.</p>';
       return '<p>'+(screen==='play'&&board.advanced?advancedGuide:guide)+'</p><p>'+controls+'</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
-        '<p>Le × sono appunti liberi. Una casa nel posto sbagliato costa una vita e 10 punti. Al terzo errore perdi. Trova tutte le case per vincere.</p>';
+        '<p>Le × sono appunti liberi. Ogni casa sbagliata riduce il premio di 10 punti, fino a un minimo di 10. Puoi sempre continuare. Trova tutte le case per vincere.</p>';
     }
     function explain(proof){
       const what=proof.value===2?'Escludi con ×':city?'Posiziona una casa in':'Segna un cantiere in';
@@ -188,15 +188,15 @@ window.Prato=(()=>{
       if(!city)return sitePlay();
       const placed=state.cells.filter(v=>v===1).length;
       const lost=state.hit!==undefined;
-      const status=lost?'<div class="meadow-win" role="alert">Hai perso le tre vite. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
+      const status=lost?'<div class="meadow-win" role="alert">Partita conclusa con le regole precedenti. '+state.reason.replaceAll('<','&lt;')+' Le case chiare mostrano quelle che mancavano. Nessun premio.</div>':
         state.done?'<div class="meadow-win" role="status">Città completata!<br>'+(state.replayOnly?'Premio di oggi già assegnato':'+'+state.xp+' EXP · +'+state.points+' punti')+'</div>':
         '<div class="meadow-guide">'+(board.advanced?advancedGuide:guide)+'<br><b>'+controls+'</b></div>';
-      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><span class="lives">♥ '+(3-state.errors)+'/3</span><b>🏠 '+placed+'/'+board.flowers.length+'</b></div>'+
+      return '<div class="row">'+btn('home','← Livelli')+'<strong>'+levels[level]+'</strong><b>🏠 '+placed+'/'+board.flowers.length+'</b></div>'+
         status+'<div class="meadow-board'+(board.n>=8?' advanced':'')+'" style="--n:'+board.n+'">'+Quartieri.cells(board,state)+'</div>'+
         (state.done?btn('level'+level,'Nuova partita','primary')+btn('today','🏆 Classifiche','wide'):
         '<div class="meadow-msg" role="status">'+message+'</div>'+
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
-        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Una casa errata costa una vita.</p><details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
+        '<p class="note">'+(state.replayOnly?'Premio di oggi già assegnato':'In palio '+points()+' punti e '+10*(level+1)+' EXP')+' · Tentativi illimitati.</p><details><summary>Come si gioca</summary>'+rules()+'</details>'+btn('level'+level,'Nuova partita','wide'));
     }
     function mark(path,value,tap=false){
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
@@ -235,9 +235,8 @@ window.Prato=(()=>{
           full(j=>row(j)===row(i))?'La riga è già completa.':
           full(j=>i%n===j%n)?'La colonna è già completa.':
           full(j=>zones[i]===zones[j])?'Il quartiere è già completo.':
-          proof?.why||(state.errors>=3?'In questa riga la soluzione richiede '+board.flowers.filter(j=>row(j)===row(i)).map(logic.label).join(' e ')+'.':'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.');
+          proof?.why||'Con una casa qui non puoi completare la griglia. Prova “Spiega una mossa”.';
         message='Casa errata in '+logic.label(i)+'. '+reason;
-        if(state.errors>=3){state.done=true;state.hit=i;state.reason=message;}
       }
       for(const op of state.undo)op.changed=op.changed.filter(j=>j!==i);
       state.undo=state.undo.filter(op=>op.changed.length);
