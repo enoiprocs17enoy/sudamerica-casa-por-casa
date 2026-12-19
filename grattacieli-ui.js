@@ -7,7 +7,45 @@ window.Viale=(()=>{
     '<p>Controlla mostra le case da correggere. Aiuto spiega una mossa. Se usi uno dei due, giochi in allenamento senza premi.</p>';
   const floors=h=>h===1?'1 piano':h+' piani';
   const from=(b,e)=>e<2*b.n?(e%2?'Da destra':'Da sinistra'):(e%2?'Dal basso':'Dall’alto');
-  const home=h=>'<span class="sky-home" aria-hidden="true"><b>'+h+'</b></span>';
+  // Orthographic camera. All vertices use the same local axes (width, height,
+  // depth). Cache the six possible models per board size, including the eaves.
+  const buildings=new Map();
+  function home(h,n){
+    const id=n+'-'+h;
+    if(buildings.has(id))return buildings.get(id);
+    const project=([x,y,z])=>[+(40+x+z*.6).toFixed(2),+(89+x*.12-y-z*.32).toFixed(2)].join(',');
+    const face=(color,points,stroke=0)=>
+      '<polygon fill="'+color+'" points="'+points.map(project).join(' ')+'"'+
+      (stroke?' stroke="#3b1a68" stroke-width="'+stroke+'"':'')+'/>';
+    const height=26+40*(h-1)/(n-1),rise=height/h;
+    const rect=(x1,y1,x2,y2,z)=>[[x1,y1,z],[x2,y1,z],[x2,y2,z],[x1,y2,z]];
+    const side=(x,y1,y2,z1,z2)=>[[x,y1,z1],[x,y1,z2],[x,y2,z2],[x,y2,z1]];
+    let svg='<svg viewBox="0 0 100 100" stroke-linejoin="round" fill="none">'+
+      '<ellipse cx="52" cy="88" rx="43" ry="8" fill="#341351" opacity=".19"/>'+
+      face('#fffcdf',rect(-28,0,28,height,0),2.6)+
+      face('#b599e5',side(28,0,height,0,31),2.6);
+    for(let i=0;i<h;i++){
+      const lo=i*rise,hi=lo+rise;
+      svg+='<g class="sky-storey">'+
+        face('#ffc053',rect(-27,lo+1,27,lo+2.6,0))+
+        face('#7655b6',side(28,lo+1,lo+2.6,1,30));
+      const bottom=lo+rise*.26,top=hi-rise*.17;
+      for(const x of [-24,15]){
+        svg+=face('#4c3593',rect(x,bottom,x+9,top,0))+
+          face('#78e4ff',rect(x+1.6,bottom,x+9,top-1.6,0));
+      }
+      svg+=face('#45247e',side(28,bottom,top,7,24))+
+        face('#85e0ff',side(28,bottom,top-1.4,9,24))+'</g>';
+    }
+    const ridge=height+11;
+    svg+=face('#ffda71',[[-30,height,0],[0,ridge,0],[30,height,0]],2)+
+      face('#ed7915',[[0,ridge,0],[0,ridge,31],[32,height,31],[32,height,0]],2.5)+
+      face('#ffbe23',[[-32,height,0],[-32,height,31],[0,ridge,31],[0,ridge,0]],2.5)+
+      face('#ffdc56',[[-33,height,0],[0,ridge+2,0],[33,height,0],[33,height-5,0],[0,ridge-3,0],[-33,height-5,0]],2)+'</svg>';
+    const html='<span class="sky-home" style="--middle:'+(84-height/2)+'%" aria-hidden="true">'+svg+'<b>'+h+'</b></span>';
+    buildings.set(id,html);
+    return html;
+  }
   function map(b,v){
     const {n,edges}=b,{cells,edge,pick,errors,cross}=v;
     const line=b.road(edge);
@@ -29,7 +67,7 @@ window.Viale=(()=>{
         (given?' sky-fixed':'')+(v.last===i?' rising':'');
       const label='Riga '+(1+Math.floor(i/n))+', colonna '+(1+i%n)+', '+(h?floors(h):mask?'appunti '+candidates(mask,n).filter(Boolean).join(', '):'terreno libero')+(given?', casa iniziale fissa':'')+(err?', altezza errata':'');
       return '<button type="button" class="sky-lot'+style+'" data-cell="'+i+'" aria-pressed="'+selected+'" aria-label="'+label+'">'+
-        (h?home(h):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'')+'</button>';
+        (h?home(h,n):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'')+'</button>';
     }
     return border(0)+ids.map(r=>flag(2*r)+ids.map(c=>lot(n*r+c)).join('')+flag(2*r+1)).join('')+border(1);
   }

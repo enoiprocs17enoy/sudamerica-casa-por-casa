@@ -1,0 +1,189 @@
+/* The tutorial lives in its own full-screen dialog. The game stays mounted. */
+#sim .meadow .learn-link{
+ display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto;
+ min-height:46px;color:#4a128c;background:#fff9e9;border:2px solid #6c26b0;box-shadow:0 3px #4a128c;border-radius:16px
+}
+#sim .meadow .learn-link span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#6021af;color:#ffdc47;font-size:12px}
+#sim .meadow .cup-body>.learn-link{margin:0 auto 16px}
+#sim .meadow .cup-body:has(>.learn-link)::before{margin-bottom:14px;height:clamp(90px,13dvh,140px)}
+@media(max-height:740px){
+ #sim .meadow .cup-body:has(>.learn-link)::before{display:none}
+ #sim .meadow .cup-body:has(>.learn-link){padding-block:12px}
+}
+.tutor{
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;
+ padding:0;margin:0;border:none;color:#351454;background:#fff8ea
+}
+.tutor::backdrop{background:#381668}
+#sim .tutor [hidden]{display:none}
+.tutor .cup-window{overscroll-behavior:contain;overflow:auto}
+.tutor .cup-head small{letter-spacing:.1em}
+.tutor .cup-head strong{display:block}
+.tutor .cup-head .site-icon{width:100%}
+.tutor-area{
+ width:min(100%,458px);margin:0 auto;flex:1;min-height:0;container-type:size;
+ padding:5px 12px 12px;text-align:center;user-select:none;-webkit-user-select:none
+}
+.tutor-page{
+ --gap:12px;--pad:12px;--title:clamp(21px,6cqw,26px);--font:clamp(15px,4.35cqw,17px);
+ --idea:110px;--message:80px;--nav:47px;--path:39px;--key:46px;--tools:42px;
+ --board:min(100%,374px,max(194px,100cqh - var(--idea) - var(--path) - var(--message) - var(--nav) - var(--gap)*3 - var(--pad)*4 - var(--extra,0px) - 6px));
+ display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;
+ padding-top:clamp(0px,(100cqh - 855px)*.35,48px);gap:var(--gap);color:#38155c;min-height:min(100%,818px)
+}
+.tutor-intro,.tutor-panel,.tutor-index{
+ background:#fffbf2;color:#37125f;box-shadow:0 3px 0 #41146b,0 6px 12px #37126025;
+ border:2px solid #4d1e82;border-radius:23px;width:100%;padding:var(--pad,14px);
+}
+.tutor-intro{padding-bottom:calc(var(--pad) - 4px)}
+.tutor-path{display:flex;align-items:center;gap:12px;font-size:14px;color:#55228e}
+.tutor-path b{font-weight:850;font-variant-numeric:tabular-nums}
+.tutor progress{height:9px;min-width:0;flex:1;appearance:none;color:#6328ae;background:#eadcf9;border:0;border-radius:18px;overflow:hidden}
+.tutor progress::-webkit-progress-bar{background:transparent}
+.tutor progress::-webkit-progress-value{background:linear-gradient(90deg,#6520aa,#9945e6);border-radius:18px}
+.tutor progress::-moz-progress-bar{background:#6725ad}
+#sim .tutor :is(.tutor-path,.tutor-buttons,.tutor-index) button{
+ border:0;background:#eee3fc;border-radius:14px;min-height:var(--nav,46px);margin:0;
+ color:#481280;box-shadow:none;padding:5px 9px;font-size:var(--font,16px);font-weight:850;line-height:1.12
+}
+#sim .tutor .tutor-path button{min-height:var(--path);font-size:14px;padding:4px 11px;border-radius:25px}
+.tutor-idea{display:grid;align-content:center;min-height:var(--idea);gap:5px}
+#sim .tutor h2{color:#481384;letter-spacing:-.03em;font-size:var(--title,23px);line-height:1.1;font-weight:950;margin:0}
+#sim .tutor h2:focus{outline:none}
+#sim .tutor p{margin:0;color:#3e285c;font-size:var(--font,16px);font-weight:680;line-height:1.22;text-wrap:pretty}
+.tutor-panel{display:grid;gap:var(--gap)}
+.tutor-message{
+ display:grid;align-content:center;padding:5px 10px;width:100%;min-height:var(--message);
+ font-size:var(--font);line-height:1.19;font-weight:810;text-wrap:balance;color:#40166b;
+ background:#fff0bf;border-radius:15px
+}
+.tutor-message.good{background:#d7f6e8;color:#07563e}
+.tutor-message.retry{color:#99153a;background:#ffe5dd}
+.tutor-message.demo{color:#154670;background:#e1f4ff}
+.tutor-buttons{display:grid;grid-template-columns:1fr 1.48fr;gap:8px}
+#sim .tutor .tutor-buttons [data-nav=action]{color:white;background:#6021a9}
+#sim .tutor .tutor-buttons .ready{background:#ffcf37;color:#371061;box-shadow:inset 0 -3px #efa819}
+#sim .tutor .tutor-buttons .helping{background:#12597c}
+.tutor-index{max-height:100%;overflow:auto;overscroll-behavior:contain;text-align:left;display:grid;gap:10px}
+#sim .tutor-index [data-jump]{display:flex;align-items:center;gap:10px;text-align:left;background:#f4ecff}
+#sim .tutor-index [aria-current=step]{background:#ffdf77}
+.tutor-index [data-jump] span{display:grid;place-items:center;border-radius:50%;width:30px;height:30px;background:#59209d;color:white}
+.tutor-index h3{margin:10px 0 0}
+#sim .tutor button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tutor-stage{width:var(--board);aspect-ratio:1;align-self:center;position:relative}
+#sim .tutor .tutor-stage .meadow-board{
+ width:100%;height:100%;margin:0;container-type:inline-size;overflow:visible;
+ grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:repeat(var(--n),minmax(0,1fr))
+}
+#sim .tutor .tutor-stage .sky-map{
+ grid-template-columns:.73fr repeat(4,minmax(0,1fr)) .73fr;
+ grid-template-rows:.73fr repeat(4,minmax(0,1fr)) .73fr;padding:4px;gap:2px
+}
+#sim .tutor .districts .meadow-board{border-radius:10px}
+#sim .tutor .tutor-stage :is(.lot,.clue,.quota,.plot){
+ position:relative;min-width:0;min-height:0;padding:0;line-height:1;font-size:clamp(16px,7cqw,29px);opacity:1
+}
+#sim .tutor .tutor-stage .clue{border:0;box-shadow:none;border-radius:18%;background:#fffcf2;color:#32174d}
+#sim .tutor .tutor-stage .quota{
+ font-size:clamp(15px,6.1cqw,24px);background:linear-gradient(150deg,#7435c6,#511598);
+ color:white;border:1px solid #b88dff;border-radius:6px;box-shadow:none
+}
+.cup-page.playing #sim .tutor .districts .plot{font-size:clamp(22px,10cqw,42px)}
+.tutor-stage .plot small{font-size:clamp(9px,3.8cqw,13px)}
+.tutor .tutor-muted{filter:saturate(.62) brightness(.87)}
+#sim .tutor .tutor-did{outline:3px solid #0a765f;outline-offset:-4px}
+#sim .tutor .tutor-source{outline:3px solid #ed8500;outline-offset:-3px}
+#sim .tutor .tutor-wrong{outline:3px dashed #ba123c;outline-offset:-4px;filter:none}
+#sim .tutor .tutor-wait{outline:3px solid white;outline-offset:-4px;filter:brightness(.85)}
+.tutor :is(.tutor-cue,.tutor-point)::before{
+ content:"";position:absolute;inset:4%;border:3px solid #fff;box-shadow:0 0 0 2px #4e0a93,inset 0 0 0 2px #4e0a93;
+ border-radius:50%;pointer-events:none;z-index:1
+}
+.tutor .tutor-point{z-index:3;overflow:visible;filter:none}
+.tutor-hand{position:absolute;width:clamp(29px,12cqw,48px);left:42%;top:48%;pointer-events:none;z-index:4;filter:drop-shadow(0 2px 2px #3c12685c)}
+.tutor .side-h.reverse .tutor-hand,.tutor .tutor-controls button:last-child .tutor-hand{left:0;max-width:100%}
+.tutor .side-v.reverse .tutor-hand{top:auto;bottom:40%;scale:1 -1}
+.tutor-spot{display:grid;place-items:center;width:65%;height:65%;border-radius:50%;background:#4f178e;color:white;font-size:.73em}
+.tutor .tutor-possible .mark{color:#5d089e}
+.tutor-possible .mark em{position:absolute;right:0;bottom:0;background:white;line-height:.9;border-radius:50%;font-size:.72em;font-style:normal}
+.tutor-ghost .villa{outline:2px dashed #6b169c;outline-offset:1px;border-radius:40%}
+#sim .tutor .sky-lot.tutor-visible{background:#b3f5d9}
+#sim .tutor .sky-lot.tutor-hidden{background:repeating-linear-gradient(130deg,#dad3ed 0 5px,#cfc8e3 5px 9px)}
+.tutor-hidden .sky-home{filter:saturate(.2);opacity:.73}
+.tutor-eye{
+ display:grid;place-items:center;position:absolute;top:1%;left:1%;width:32%;padding:2%;
+ border-radius:50%;background:#086851;pointer-events:none
+}
+.tutor-eye svg{width:100%}
+.tutor-hidden .tutor-eye{background:#5a4871}
+.tutor-controls:empty{display:none}
+.tutor-controls{min-width:0}
+#sim .tutor .towers .sky-keys button{height:var(--key);font-size:clamp(19px,6cqw,26px)}
+#sim .tutor .towers .sky-keys [data-tower=pencil]{font-size:14px;flex:1.6}
+#sim .tutor .towers .sky-keys button:disabled{background:#e8e1f4;color:#735d88}
+#sim .tutor .towers .tower-tools button{min-height:var(--tools);margin-top:4px;padding-block:2px;line-height:1.05;background:#eee3fc}
+#sim .tutor .towers .tower-tools [aria-pressed=true]{background:#ffce55}
+.towers .tutor-page{--extra:calc(var(--key) + var(--gap))}
+.towers .tutor-page.has-tools{--extra:calc(var(--key) + var(--gap) + var(--tools) + 4px)}
+@container(max-height:705px){
+ .tutor-page{--gap:9px;--pad:9px;--title:21px;--font:15px;--idea:102px;--message:70px;--nav:44px;--path:34px;--key:43px;--tools:37px}
+ .tutor-idea{gap:4px}
+ .tutor-message{padding:4px 6px}
+}
+@container(max-height:605px){
+ .tutor-page{--gap:7px;--pad:7px;--title:19px;--font:14px;--idea:87px;--message:65px;--nav:39px;--path:31px;--key:40px;--tools:35px}
+ .tutor-path{font-size:13px}
+ .tutor-idea{gap:3px}
+ .tutor-message{padding:4px}
+}
+@container(max-height:540px){
+ .tutor-page{--gap:5px;--pad:5px;--font:13.5px;--title:18px;--nav:36px;--path:29px;--key:36px;--tools:32px;--message:56px;--idea:77px}
+ .tutor-intro,.tutor-panel{border-radius:16px}
+ .tutor-page.has-tools .tutor-idea{min-height:70px}
+ .tutor-page.has-tools .tutor-idea p{font-size:13px}
+}
+@media(max-height:665px){
+ .tutor-area{padding:3px 7px 8px}
+}
+@media(orientation:landscape) and (max-height:570px) and (min-width:540px){
+ .tutor-area{width:min(100%,920px);padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
+ .tutor-page{
+  grid-template-columns:min(45%,100cqh - 12px) minmax(0,1fr);grid-template-rows:1fr 1fr;
+  column-gap:14px;min-height:100%;align-items:center;align-content:center
+ }
+ .tutor-intro{grid-column:2;align-self:end}
+ .tutor-stage{grid-column:1;grid-row:1/3;contain:size;width:100%}
+ .tutor-panel{grid-column:2;align-self:start}
+ .tutor-page.has-keys{grid-template-rows:auto auto}
+ .tutor-page .tutor-idea,.tutor-page.has-tools .tutor-idea{min-height:0;padding-block:5px 3px}
+ .tutor-page .tutor-message{min-height:42px}
+ .tutor-page .tutor-buttons button{font-size:14px}
+ .tutor .tutor-controls .tutor-hand{width:32px}
+}
+@container(max-height:335px){
+ .tutor-page{--font:13px;--path:28px;--gap:5px;--nav:34px;--key:32px;--tools:32px;--pad:5px}
+ .tutor-page .tutor-idea{padding:2px 0 4px}
+ .tutor-page .tutor-message{padding-block:2px;line-height:1.14;min-height:34px}
+ .tutor-page.has-tools .tutor-intro{position:relative}
+ .tutor-page.has-tools .tutor-path{position:absolute;top:3px;left:4px}
+ .tutor-page.has-tools .tutor-path :is(progress,b){display:none}
+ #sim .tutor .has-tools .tutor-path button{font-size:12px;padding:2px 6px}
+ #sim .tutor .has-tools h2{padding-left:70px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .tutor-hand{animation:tutor-tap 1.45s ease-in-out infinite}
+ .tutor-twice .tutor-hand{animation-name:tutor-double}
+ .tutor-hand.tutor-swipe{animation:tutor-slide 2s ease-in-out infinite}
+ @keyframes tutor-slide{
+   0%,12%{opacity:1;transform:translate(0,0)}
+   74%,87%{opacity:1;transform:translate(var(--dx),var(--dy))}
+   100%{opacity:0;transform:translate(var(--dx),var(--dy))}
+ }
+ .tutor-eye{animation:tutor-reveal .35s calc(var(--order)*150ms) backwards}
+ .tutor-trace{animation:tutor-step .5s calc(var(--order)*130ms)}
+ .tutor-possible .mark,.tutor-ghost .mark{animation:tutor-reveal .3s ease-out}
+ @keyframes tutor-tap{0%,55%,100%{transform:translate(5%,6%)}25%{transform:scale(.8) translate(-9%,-10%)}}
+ @keyframes tutor-double{0%,20%,40%,100%{transform:translate(5%,6%)}10%,30%{transform:scale(.8) translate(-9%,-10%)}}
+ @keyframes tutor-reveal{from{transform:scale(.4);opacity:0}70%{transform:scale(1.08)}}
+ @keyframes tutor-step{50%{transform:translateY(-3px);filter:brightness(1.22)}}
+}
