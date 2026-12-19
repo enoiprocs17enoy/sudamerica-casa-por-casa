@@ -153,3 +153,55 @@
 @media(max-height:700px){
  .meadow .cup-body:has(#demoCode)::before{display:none}
 }
+/* Give the grid first use of a phone's width. */
+@media(max-width:480px) and (orientation:portrait){
+ .worksites .tap-guide~.meadow-board{width:min(100%,max(280px,100cqh - 275px))}
+ .districts .tap-guide~.meadow-board{width:min(100%,max(260px,100cqh - 313px))}
+ .districts .tap-guide~.meadow-msg{margin-top:7px}
+ .meadow .tap-guide~.note{margin-top:4px}
+ .meadow .tap-guide~details:last-child summary{padding:4px}
+ .meadow .tap-guide~.meadow-board .lot,.meadow .game-options>summary{touch-action:manipulation}
+ .districts .advanced .plot small{font-size:9px}
+}
+@media(max-width:480px) and (max-height:685px) and (orientation:portrait){
+ .worksites .tap-guide~.meadow-board{width:min(100%,max(280px,100cqh - 243px))}
+ .districts .tap-guide~.meadow-board{width:min(100%,max(260px,100cqh - 257px))}
+ .worksites .tap-guide~.meadow-msg{font-size:13px;min-height:3.9em}
+ .meadow .cup-body:has(.tap-guide){padding-block:4px}
+ .meadow .tap-guide~details:last-child{display:none}
+}
+@media(max-width:480px) and (max-height:610px) and (orientation:portrait){
+ .worksites .tap-guide~.meadow-board{width:min(100%,max(274px,100cqh - 220px))}
+ .districts .tap-guide~.meadow-board{width:min(100%,max(260px,100cqh - 235px))}
+ .meadow .tap-guide~.note{display:none}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:540px){
+ #sim .meadow .cup-head{padding:3px max(10px,env(safe-area-inset-right)) 4px max(10px,env(safe-area-inset-left))}
+ #sim .meadow .cup-head .bloom-icon{height:36px;width:36px;font-size:23px}
+ #sim .meadow .cup-head small{display:none}
+ .cup-page.playing #sim .meadow .cup-head .exit{min-height:38px;padding:4px 12px}
+ .meadow .cup-body:has(.meadow-board):not(:has(.game-options[open])){
+  max-width:900px;display:grid;container-type:size;
+  padding:6px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));
+  grid-template-columns:min(calc(100dvh - 60px - env(safe-area-inset-bottom)),48%) minmax(0,1fr);
+  column-gap:clamp(10px,2vw,24px);grid-auto-rows:max-content;align-content:start;
+ }
+ .cup-body:has(.meadow-board)>*{grid-column:2;min-width:0}
+ #sim .meadow .cup-body>.meadow-board{
+  grid-column:1;grid-row:1 / span 20;position:sticky;top:0;align-self:start;margin:0;
+  width:100%;aspect-ratio:1;grid-template-rows:repeat(var(--n),minmax(0,1fr));
+ }
+ #sim .worksites .cup-body>.meadow-board{padding:3px;gap:1px}
+ .meadow .game-options>summary{min-height:40px;font-size:14px}
+ .meadow .game-options>summary>span{padding:8px}
+ .meadow .game-options>summary>b{padding:6px}
+ .meadow .game-options>summary small{font-size:10px}
+ .meadow .tap-guide{font-size:13px;margin:6px 0}
+ .meadow .tap-guide b{padding:3px;margin:0 2px 0 0}
+ .meadow .tap-guide~.meadow-msg{min-height:2.6em;margin:4px 0}
+ .meadow .meadow-win{margin:4px 0}
+ .meadow .finish-actions{margin-top:4px}
+ .district-rule{margin-bottom:3px}
+ #sim .meadow .meadow-tools button,#sim .meadow .challenge-share{font-size:13px;padding-inline:3px}
+ .meadow .tap-guide~.note{display:block}
+}
