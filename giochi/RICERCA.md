@@ -10,7 +10,7 @@ Il confronto riguarda la decisione che si prende con il dito, il modo in cui l'e
 
 La [scheda di Crossy Road](https://github.com/chromebookunlocked/chromebookunlocked.github.io/blob/1befb7de0f56380a11bad4ed6a9e8ec55128391f/data/Crossy%20Road.json) e la [guida ai gesti](https://github.com/Budsin/budsin-games-web/blob/ac29b07b209a69c24283c3f67cf48b47320fed23/public/Crossy%20Road.html) descrivono un salto alla volta, ostacoli che si muovono lateralmente e appoggi mobili sull'acqua. La decisione importante è quando lasciare la zona sicura.
 
-Un tocco fa avanzare il robot di una fila. Scorri di lato per allinearti alla barca o verso il basso per tornare indietro. Ogni tre stelle i tram si fermano per quattro secondi. Il robot può ancora cadere in acqua. La vista 3D ortografica obliqua segue il salto mantenendo visibili le corsie successive. Le facce dei volumi sono proiettate e conservate in memoria per evitare di ridisegnare ogni finestrino a ogni fotogramma.
+Un tocco fa avanzare il pinguino di una fila. Scorri di lato per allinearti a un tronco o a una barca, oppure verso il basso per tornare sulla neve. Ogni tre stelle auto e tram si fermano per quattro secondi. I treni passano anche durante il bonus. I semafori e un messaggio avvisano prima del passaggio. Le impronte mostrano dove sei atterrato. La vista 3D ortografica obliqua segue il salto mantenendo visibili le corsie successive. Le facce dei volumi sono proiettate e conservate in memoria per evitare di ridisegnare ogni finestrino a ogni fotogramma.
 
 ### [Piano su piano](https://mundo.city/mondiali.html#attico)
 

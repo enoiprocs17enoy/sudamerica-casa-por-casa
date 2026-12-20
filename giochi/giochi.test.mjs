@@ -25,19 +25,43 @@ for(const [id,g] of Object.entries({passi,attico,prismi,ponteggi,tetti,borghi,vo
     assert.ok(s.score>0);assert.equal(other.score,0);
   });
 }
-test('Passi · sul tram si perde, le barche trasportano, il terreno resta limitato',()=>{
+test('Passi · sul tram si perde, i tronchi trasportano, il terreno resta limitato',()=>{
   const s=passi.create(seeded(134));
   s.row=2;s.lanes[2].offset=0;
   run(passi,s,1);assert.match(s.over,/tram/);
   const a=passi.create(seeded(98));
   a.row=7;a.lanes[7].offset=0;
   run(passi,a,30);assert.ok(Math.abs(a.x)>.3);assert.equal(a.over,'');
-  run(passi,a,300);assert.match(a.over,/canale/);
+  run(passi,a,300);assert.match(a.over,/fiume/);
   const b=passi.create(seeded(44));
   for(let i=0;i<200;i++){
     b.lanes.forEach(a=>a.type='park');passi.act(b);run(passi,b,12);
   }
   assert.equal(b.top,200);assert.ok(b.lanes.length<=20);
+});
+test('Passi · treni segnalati in anticipo e automobili distinte dai tram',()=>{
+  const s=passi.create(seeded(98));
+  s.row=8;s.lanes[9].offset=-12;assert.match(passi.info(s),/Aspetta/);
+  s.lanes[9].offset=10;assert.match(passi.info(s),/Via libera/);
+  s.row=9;s.lanes[9].offset=0;run(passi,s,1);assert.match(s.over,/treno/);
+  const a=passi.create(seeded(98));
+  a.row=4;a.lanes[4].offset=0;run(passi,a,1);assert.match(a.over,/auto/);
+  const b=passi.create(seeded(41));
+  b.row=6;assert.match(passi.info(b),/tronco/);
+  b.row=10;assert.match(passi.info(b),/barca/);
+  b.row=11;b.lanes[11].offset=0;run(passi,b,30);
+  assert.equal(b.over,'');assert.ok(Math.abs(b.x)>.3);
+});
+test('Passi · le stelle fermano solo auto e tram, le impronte restano limitate',()=>{
+  const s=passi.create(seeded(99));
+  s.stars=2;passi.act(s);run(passi,s,12);
+  assert.equal(s.stars,0);assert.ok(s.freeze>3.9);
+  const before=s.lanes.map(a=>a.offset);run(passi,s,50);
+  for(const i of [2,4,5])assert.equal(s.lanes[i].offset,before[i]);
+  for(const i of [7,9,11])assert.notEqual(s.lanes[i].offset,before[i]);
+  run(passi,s,220);assert.equal(s.freeze,0);
+  for(let i=0;i<12;i++){passi.act(s,0,0,i%2?40:-40,0);run(passi,s,13);}
+  assert.equal(s.tracks.length,6);
 });
 test('Attico · taglio sui due assi, espansione con tre centri e caduta',()=>{
   const s=attico.create(seeded(23));
