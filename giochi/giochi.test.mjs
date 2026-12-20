@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advance} from './sala.js';
-import {seeded} from './arte.js?v=6';
+import {seeded} from './arte.js?v=7';
 import * as passi from './passi.js';
 import * as attico from './attico.js';
 import * as prismi from './prismi.js';

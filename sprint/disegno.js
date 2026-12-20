@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=2';
 import {Stage,pose,rgb} from './spazio.js?v=4';
 import {street,LENGTH,LANE} from './strada.js?v=4';
-import {props} from './pezzi.js?v=4';
+import {props} from './pezzi.js?v=5';
 import {Athlete} from './atleta.js?v=4';
-import {LEG} from './corsa.js?v=3';
+import {LEG} from './corsa.js?v=4';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -122,6 +122,14 @@ export class Scene {
     }
     const a=this.assets;
     g.draw(a.shadow,pose(r.x*LANE,.013,-.036));
+    if(r.ghost){
+      for(let j=1;j<=3;j++){
+        const i=Math.floor(r.distance/6)+j;
+        if(r.ghost[i]===undefined)break;
+        const x=(r.ghost[i]/12-1)*LANE,z=(i*6-r.distance)*metres;
+        if(z>1)g.draw(a.trace,pose(x,0,z));
+      }
+    }
     this.athlete.draw(r,clock);
     for(const o of r.items){
       const z=(o.z-r.distance)*metres;
@@ -131,10 +139,12 @@ export class Scene {
       const x=o.x*LANE;
       if(o.kind==='star'){
         const t=clock*3.1+o.z;
-        g.draw(a.star,pose(x,.9+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
+        g.draw(o.gem?a.gem:a.star,pose(x,.9+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
         if(z<(this.quality<.9?6:14))g.draw(a.spark,pose(x+.288,1.108+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
+        const district=wrap(city+Math.floor(o.z/LEG))%12;
         const shape=o.kind==='barrier'?(o.dir>0?a.right:a.left):
+          o.kind==='awning'&&(district===3||district===5)?a.lantern:
           o.festival?(o.kind==='pot'?a.market:a.festival):a[o.kind];
         g.draw(shape,pose(x,0,z));
       }

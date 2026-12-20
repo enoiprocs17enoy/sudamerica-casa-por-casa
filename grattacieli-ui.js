@@ -136,11 +136,21 @@ window.Viale=(()=>{
         action('check',help?.check?'Chiudi':'Controlla',!cells.some((v,i)=>v&&!b.given[i]))+
         '<button type="button" data-meadow="explain" aria-label="'+(help&&!help.check?'Chiudi aiuto':'Spiega una mossa')+'">'+(help&&!help.check?'Chiudi':'Aiuto')+'</button></div>';
     }
+    function lineOfSight(){
+      let tallest=0;
+      const seen=new Set();
+      for(const i of b.road(edge)){
+        if(cells[i]>tallest){tallest=cells[i];seen.add(i);}
+      }
+      return seen;
+    }
     function status(){
       if(help)return help.why;
       if(looking){
         const clue=edges[edge];
-        return from(b,edge)+(clue?' devi vedere '+(clue===1?'una casa':clue+' case')+'. Le più alte nascondono quelle dietro.':' non c’è un numero. Qui basta evitare i doppioni.');
+        const t=text=>window.GameI18n?.t(text)??text;
+        const goal=clue?(clue===1?'una casa':clue+' case'):'senza indizio';
+        return t(from(b,edge))+' → '+t(goal)+'. '+t('Case visibili adesso in giallo: '+lineOfSight().size+'.');
       }
       if(fixed)return 'È una casa iniziale. Puoi cambiare solo quelle senza lucchetto.';
       if(!cells.includes(0))return 'Griglia piena, ma qualcosa non torna. Tocca una casa per correggerla.';
@@ -156,11 +166,13 @@ window.Viale=(()=>{
       const grid=existing?'':'<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
       if(existing){
         map(b,view,existing);
-        if(looking&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        if(looking){
+          const seen=lineOfSight(),animate=!matchMedia('(prefers-reduced-motion: reduce)').matches;
           // Trace the actual sight line. Blank lots stay blank, even on an incorrect board.
           b.road(edge).forEach((i,j)=>{
             const tile=existing.querySelector('[data-cell="'+i+'"]');
-            tile.animate?.([{outline:'3px solid transparent',outlineOffset:'-4px'},{outline:'3px solid #ec7300',outlineOffset:'-4px'},{outline:'3px solid transparent',outlineOffset:'-4px'}],{duration:380,delay:j*85});
+            if(cells[i])tile.classList.add(seen.has(i)?'sky-visible':'sky-behind');
+            if(animate)tile.animate?.([{outline:'3px solid transparent',outlineOffset:'-4px'},{outline:'3px solid #ec7300',outlineOffset:'-4px'},{outline:'3px solid transparent',outlineOffset:'-4px'}],{duration:380,delay:j*85});
           });
         }
       }

@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=6';
+import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=7';
 export const hint='Tocca per partire. Ritocca per girare';
 export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
 export const demo=[
@@ -29,10 +29,11 @@ export function act(s){
   if(s.fall)return;
   if(!s.moving){s.moving=true;return;}
   // A turn only changes the velocity. Never move the centre onto a waypoint.
-  s.dir*=-1;s.tone=2;
+  s.dir*=-1;s.tone=2;s.turnedAt=s.time;
   for(const t of s.tiles){
     if(!t.turn||t.done||Math.abs(t.i-s.i)+Math.abs(t.x-s.x)>.999)continue;
     t.done=true;
+    if(Math.abs(t.i-s.i)+Math.abs(t.x-s.x)>.8){s.tip='Sul filo!';s.ttl=.48;}
     if(Math.hypot(t.i-s.i,t.x-s.x)<.22)reward(s,2,'Curva perfetta!',4);
     break;
   }
@@ -141,8 +142,14 @@ function marble(c){
 }
 export function draw(c,s,tile){
   const cx=center(s),sx=cx-X*s.x,sy=H+Y*s.i;
+  // Lean about the marble, leaving collision coordinates untouched.
+  c.save();
+  if(!s.reduced&&!s.low&&s.turnedAt!=null&&s.time-s.turnedAt<.52){
+    const t=(s.time-s.turnedAt)/.52;
+    c.translate(cx,H);c.rotate(s.dir*.022*Math.sin(t*Math.PI)*(1-t));c.translate(-cx,-H);
+  }
   const x=t=>sx+t.x*X,y=t=>sy-t.i*Y;
-  for(let u=mod(sx,W)-W;u<360;u+=W)for(let v=mod(sy+126+s.pad,B)-B-s.pad;v<600+s.tail;v+=B)
+  for(let u=mod(sx*.8,W)-W;u<375;u+=W)for(let v=mod(sy*.74+126+s.pad,B)-B-s.pad;v<620+s.tail;v+=B)
     if(v+B>=-s.pad)tile(c,'city',u,v,W+.3,B+.3,city);
   if(!s.low&&!s.reduced){
     const u=mod(s.time*11+sx*.17,488)-64;
@@ -188,7 +195,7 @@ export function draw(c,s,tile){
     c.beginPath();c.moveTo(0,-14);c.bezierCurveTo(bend*1.25,-8,bend*1.25,8,0,14);
     c.strokeStyle='#fff9b9be';c.lineWidth=2;c.stroke();
   }
-  c.restore();
+  c.restore();c.restore();
 }
 
 function roofline(c,s,tile,visible,x,y){

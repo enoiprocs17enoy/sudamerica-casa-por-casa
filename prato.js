@@ -138,6 +138,7 @@ window.Prato=(()=>{
         entries[id]={done:true,points:state.points,xp:state.xp};
         save(key,entries);
       }
+      if(!previous||JSON.stringify(previous)!==JSON.stringify(state))state.updated=Date.now();
       save(gamesKey,[state,...list.filter(s=>s.id!==state.id)]);
     }
     function savedGames(list){
@@ -197,7 +198,7 @@ window.Prato=(()=>{
         (state.seed!==undefined?'<small>'+resultText()+'</small>':'')+'</div>';
     }
     function finish(){
-      return '<div class="finish-actions">'+btn('level'+level,'Nuova partita','primary')+btn('today','Record locali','wide')+'</div>';
+      return '<div class="finish-actions">'+btn('level'+level,'Nuova partita','primary')+(!city&&!sky&&review?.steps.length?btn('review','Rivedi l’errore','wide'):'')+btn('today','Record locali','wide')+'</div>';
     }
     function menu(counter){
       const daily=state.seed===dailySeed()&&level===dailySeed()%5&&(state.version||1)===revision(level);
@@ -416,6 +417,12 @@ window.Prato=(()=>{
       highlightSources(proof);
       const targets=proof.sources.length===1?proof.sources[0].free:proof.targets;
       for(const i of targets)root.querySelector('[data-cell="'+i+'"]').classList.add('proof-target');
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        for(const el of root.querySelectorAll('.proof-source,.proof-target')){
+          el.animate?.([{transform:'scale(1)'},{transform:'scale(.89)'},{transform:'scale(1)'}],
+            {duration:420,delay:el.classList.contains('proof-source')?0:340});
+        }
+      }
       const final=index===review.steps.length-1;
       root.querySelector('.site-reason').textContent=field.explain(proof)+(final?
         ' La casella rossa andava segnata.':proof.value===1?' Le caselle tratteggiate contengono bombe.':' Le caselle tratteggiate sono sicure.');
@@ -426,8 +433,25 @@ window.Prato=(()=>{
         nav.lastElementChild.disabled=final;
       }
     }
-    let activeGame;
+    let activeGame,reviewTimer;
+    function stopReview(){
+      clearTimeout(reviewTimer);reviewTimer=null;
+      const button=root.querySelector('[data-meadow=review]');
+      if(button)button.textContent='Rivedi l’errore';
+    }
+    function replayLoss(button){
+      if(reviewTimer){stopReview();return;}
+      const loss=review;
+      function advance(i){
+        if(!button.isConnected||review!==loss||document.hidden||i>=loss.steps.length){stopReview();return;}
+        reviewStep(i);
+        button.textContent='Ferma';
+        reviewTimer=setTimeout(()=>advance(i+1),1900);
+      }
+      advance(0);
+    }
     function render(focus){
+      if(reviewTimer)stopReview();
       if(sky&&activeGame===state&&!state.done&&screen==='play'&&!temporary){
         field.play(advice,root.querySelector('.sky-map'));
         const built=state.cells.filter(Boolean).length;
@@ -449,7 +473,8 @@ window.Prato=(()=>{
       if(screen==='play'&&state.done){
         const valid=!assisted(state)&&!state.replayOnly&&state.hit===undefined&&state.points>0;
         const path=Number.isInteger(state.seed)?'#sfida-'+(state.version||1)+'-'+(mode==='prato'?'miccia':mode)+'-'+level+'-'+state.seed.toString(16).padStart(8,'0'):'';
-        MundoPlay.actions(root.querySelector('.finish-actions'),{id:mode,title:gameName,rank:true,team:house.number,
+        const mission=valid&&finished?Circuito.finish(house.number,mode,state.seed,state.points):'';
+        MundoPlay.actions(root.querySelector('.finish-actions'),{mission,id:mode,title:gameName,rank:true,team:house.number,
           result:state.hit!==undefined?'Da riprovare':valid?state.points+' punti':assisted(state)?'Allenamento':'Completato',
           detail:levels[level]+' · '+(board.n||0)+' × '+board.n,value:valid?state.points:0,noMedal:!valid,date:state.finishedOn,path});
         if(finished)MundoPlay.cue(mode,state.hit===undefined?5:6,true);
@@ -680,14 +705,16 @@ window.Prato=(()=>{
         render(finished?'.deduced':b.hasAttribute('data-cell')?'[data-cell="'+b.dataset.cell+'"]':'.trial-next');
         return;
       }
-      if(b.dataset.proof){reviewStep(review.index+Number(b.dataset.proof));return;}
+      if(b.dataset.meadow==="review"){replayLoss(b);return;}
+      if(b.dataset.proof){stopReview();reviewStep(review.index+Number(b.dataset.proof));return;}
       const action=b.dataset.meadow;
       date=day();
       if(action==='share'){share(b);return;}
       if(action==='daily'){message='';startChallenge(dailySeed()%5,dailySeed());return;}
       if((action==='explain'||sky&&b.dataset.tower==='check')&&!state.done&&(!step||step.error)&&!assisted(state)){
-        if(!confirm('Passare in allenamento? Con gli aiuti questa partita vale 0 punti e 0 EXP e non entra in classifica.'+
-          (book(house)[date+'/'+level]?.done?'':' Potrai ancora vincere il premio di oggi in una nuova partita senza aiuti.')))return;
+        const localize=t=>window.GameI18n?.t(t)??t;
+        if(!confirm(localize('Passare in allenamento? Con gli aiuti questa partita vale 0 punti e 0 EXP e non entra in classifica.')+
+          (book(house)[date+'/'+level]?.done?'':localize(' Potrai ancora vincere il premio di oggi in una nuova partita senza aiuti.'))))return;
       }
       message='';
       if(action){lastTap=null;if(action!=='explain')step=null;}

@@ -12,15 +12,31 @@ window.MundoPlay=(()=>{
     return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
   }
   function link(id,n,extra=0,sweets=false){
-    return '#gara-1-'+id+'-'+n.toString(16).padStart(8,'0')+'-'+extra+(sweets?'-dolci':'');
+    return '#gara-1-'+id+'-'+n.toString(16).padStart(8,'0')+'-'+extra+(sweets?'-'+(typeof sweets==='string'?sweets:'dolci'):'');
+  }
+  function splitLink(values){
+    return values.length>=3?'~'+values.slice(0,180).map(n=>n.toString(36)).join('.'):'';
   }
   function invite(hash){
-    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-dolci)?$/.exec(hash);
+    if(hash.length>1500)return;
+    const parts=hash.split('~');
+    if(parts.length>2)return;
+    hash=parts[0];
+    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa))?$/.exec(hash);
     if(!m)return;
     const id=m[1],extra=+m[3];
     if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:extra!==0)return;
     if(m[4]&&(id!=='solo'||extra!==8))return;
-    return {id,seed:parseInt(m[2],16),extra,sweets:!!m[4]};
+    const result={id,seed:parseInt(m[2],16),extra,sweets:m[5]==='dolci'};
+    if(m[5]&&!result.sweets)result.theme=m[5];
+    if(id==='solo'&&parts.length===2&&/^c[0-9]{1,2}$/.test(parts[1])){
+      result.winner=Number(parts[1].slice(1));return result;
+    }
+    if(parts.length>1){
+      if(id==='guest'||id==='solo'||!/^([0-9a-z]{1,5}\.){2,179}[0-9a-z]{1,5}$/.test(parts[1]))return;
+      result.ghost=parts[1].split('.').map(k=>parseInt(k,36));
+    }
+    return result;
   }
   const pitch={guest:440,solo:523,quartieri:494,prato:262,grattacieli:392,passi:659,attico:330,prismi:784,ponteggi:196,tetti:415,borghi:294,vortice:147,sprint:587};
   function unlock(){
@@ -47,6 +63,9 @@ window.MundoPlay=(()=>{
     gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.044,t+.008);
     gain.gain.exponentialRampToValueAtTime(.0001,t+.17);
     o.connect(gain);gain.connect(ctx.destination);o.start(t);o.stop(t+.18);
+  }
+  function music(beat,synth){
+    if(sound&&!document.hidden&&ctx?.state==='running')synth(ctx,beat);
   }
   function setting(kind){
     const on=kind==='tatto'?touch:sound;
@@ -92,7 +111,7 @@ window.MundoPlay=(()=>{
     if(!root)return;
     const active=info.rank&&Number.isInteger(info.team);
     const row=document.createElement('div');row.className='mc-links';
-    const progress=info.noMedal?'':milestone(info.id,info.value);
+    const progress=[info.mission,info.noMedal?'':milestone(info.id,info.value)].filter(Boolean).join(' · ');
     if(progress){
       const label=document.createElement('small');label.textContent=progress;row.append(label);
     }
@@ -103,18 +122,24 @@ window.MundoPlay=(()=>{
         if(b.disabled)return;
         b.disabled=true;
         try{
-          const mod=await import('./premi.js?v=1');
+          const mod=await import('./premi.js?v=2');
           if(b.isConnected)mod.open(info,tab,teams);
         }catch{b.textContent='Riprova';}
         finally{b.disabled=false;}
       };
       row.append(b);
     };
+    if(info.race){
+      const b=document.createElement('button');b.type='button';b.className='club-submit';
+      b.textContent='Coppa · Verifica il risultato';
+      b.onclick=()=>Circuito.show(b,info.team,info.race);
+      row.append(b);
+    }
     if(info.result)add('Condividi','share');
     if(active)add('Classifiche','ranks');
     root.append(row);
   }
-  return {seed,random,link,invite,settings:options,unlock,pulse,cue,actions,milestone,
+  return {seed,random,link,invite,splitLink,settings:options,unlock,pulse,cue,music,actions,milestone,
     get enabled(){return sound;},get reduced(){return reduced;},
     setTeams(houses){teams=houses.map(({number,city,code})=>({number,city,code}));}};
 })();

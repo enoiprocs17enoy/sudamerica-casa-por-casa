@@ -65,6 +65,34 @@ function arch(festival=false){
   chevron(m,0,1.55,-.28,Math.PI,1.15);
   return m;
 }
+function trace(){
+  const m=new Mesh();
+  for(const s of [-1,1]){
+    const x=s*.133,z=s*.12;
+    m.disc('#0a596c',x,.031,z,.10,.197);
+    m.disc('#67fff0',x,.036,z,.076,.155);
+    m.disc('#72fcff',x,.036,z-.24,.075,.047);
+  }
+  return m;
+}
+function gem(){
+  const m=new Mesh();
+  const rim=[[0,0,-.35],[.36,0,0],[0,0,.35],[-.36,0,0]];
+  for(let i=0;i<4;i++){
+    const a=rim[i],b=rim[(i+1)%4];
+    m.triangle(i%2?'#ffffff':'#50fffe',a,b,[0,.44,0]);
+    m.triangle(i%2?'#259dfd':'#5636dd',a,b,[0,-.42,0]);
+  }
+  return m;
+}
+function lantern(){
+  const m=arch(true);
+  for(const x of [-.49,.49]){
+    m.orb('#ff4729',x,1.58,-.34,.14,.22,.11,8,5);
+    for(const y of [1.36,1.81])m.box('#ffce4d',x,y,-.34,.17,.055,.18);
+  }
+  return m;
+}
 function star(){
   const m=new Mesh();
   function tip(i,z,r){
@@ -83,6 +111,6 @@ export function props(stage){
   const shine=new Mesh(),shadow=new Mesh();
   shine.orb('#fff798',0,0,0,.045,.086,.045,4,3);
   shadow.disc('#4c395e',0,0,0,.49,.35);
-  return {market:stage.add(market()),festival:stage.add(arch(true)),pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
+  return {lantern:stage.add(lantern()),gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market()),festival:stage.add(arch(true)),pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
     right:stage.add(barrier(-1)),star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)};
 }

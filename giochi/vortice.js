@@ -1,4 +1,4 @@
-import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=6';
+import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=7';
 export const hint='Trascina sulle stelle. Evita i rossi!';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 export const demo=[
@@ -83,7 +83,7 @@ function decide(s,b,rate){
     escape=target.score>b.score;
     if(!escape&&s.time>5){
       // Aim ahead of a moving rival instead of always following its trail.
-      const lead=Math.min(.38,Math.sqrt(nearest)/510)*(1+.4*(rate-1));
+      const lead=Math.min(.42,Math.sqrt(nearest)/510)*(1+.4*(rate-1))*(.76+b.id*.11);
       target={x:target.x+target.vx*lead,y:target.y+target.vy*lead};
     }
   }else{
@@ -147,11 +147,18 @@ export function update(s,d){
     if(a.fall<=0){a.gone=true;a.owner=null;s.falling.splice(i,1);}
   }
   const rate=pace(s);
+  let remaining=0;for(const b of s.bots)if(!b.dead)remaining++;
+  if(remaining===1&&!s.duel){s.duel=true;s.tip='Ultimo duello!';s.ttl=1.5;s.tone=4;}
   move(s,s,d,rate);
   for(const b of s.bots){
     if(b.dead)continue;
     b.think-=d;
-    if(b.think<=0)decide(s,b,rate);
+    if(b.think<=0){
+      if(s.duel&&b.score>s.score){
+        const x=s.x+s.vx*.2-b.x,y=s.y+s.vy*.2-b.y,l=Math.hypot(x,y)||1;
+        b.dx=x/l;b.dy=y/l;b.think=.13;
+      }else decide(s,b,rate);
+    }
     move(s,b,d,rate);
     duel(s,s,b);if(s.dead)return;
     for(const other of s.bots){
@@ -337,6 +344,16 @@ export function draw(c,s,tile){
         if(a.gone||a.fall||Math.abs(a.x-s.x)>vw+40||a.y<s.y-vh-19||a.y>s.y+vh+96)continue;
         drawItem(c,s,a);
       }
+    }
+  }
+  if(!s.low&&!s.reduced){
+    for(let i=0;i<4;i++){
+      const tx=(s.time*(44+i*4)+i*339)%edge,ty=(3*i+2)*unit;
+      if(Math.abs(tx-s.x)<vw&&Math.abs(ty-s.y)<vh)
+        tile(c,'taxi'+(i%2),tx-13,ty-6,26,12,t=>{
+          rect(t,1,1,24,10,i%2?'#ffda36':'#fe675a',4,ink,1);
+          rect(t,7,2,12,8,'#faf9e5',2);rect(t,16,3,3,6,'#6089ae');
+        });
     }
   }
   const signs=[];

@@ -13,31 +13,44 @@ export function places(teams,rows,period,nations){
   return [...best].sort((a,b)=>b[1]-a[1]);
 }
 function card(info){
-  const cv=document.createElement('canvas');cv.width=900;cv.height=600;
-  const c=cv.getContext('2d'),g=c.createLinearGradient(0,0,810,590);
+  const cv=document.createElement('canvas');cv.width=900;cv.height=1600;
+  const c=cv.getContext('2d'),g=c.createLinearGradient(0,0,810,1570);
   g.addColorStop(0,'#2d086c');g.addColorStop(.63,'#7024c4');g.addColorStop(1,'#ff7382');
-  c.fillStyle=g;c.fillRect(0,0,900,600);
+  c.fillStyle=g;c.fillRect(0,0,900,1600);
   for(let i=0;i<32;i++){
     c.fillStyle=i%2?'#ffffff61':'#ffce4688';
-    c.beginPath();c.arc(22+((131*i)%860),25+((37*i)%520),i%4+1,0,Math.PI*2);c.fill();
+    c.beginPath();c.arc(22+((131*i)%860),25+((37*i)%1350),i%4+1,0,Math.PI*2);c.fill();
   }
   for(let i=0;i<13;i++){
-    const x=i*75-15,y=516-(i*41%78);
-    c.fillStyle=i%2?'#34095e':'#50149c';c.fillRect(x,y,74,600-y);
+    const x=i*75-15,y=1360-(i*61%218);
+    c.fillStyle=i%2?'#34095e':'#50149c';c.fillRect(x,y,74,1600-y);
     c.beginPath();c.moveTo(x,y);c.lineTo(x+37,y-30);c.lineTo(x+74,y);c.fill();
     c.strokeStyle='#ffcb37';c.lineWidth=5;c.stroke();
     c.fillStyle='#ffce48';
-    for(let j=0;j<4;j++)c.fillRect(x+16+26*(j%2),y+9+24*(j>>1),12,16);
+    for(let j=0;j<22;j++)if((j+i)%3)c.fillRect(x+16+26*(j%2),y+9+24*(j>>1),12,16);
   }
   function line(value,y,size,color){
     c.fillStyle=color;c.textAlign='center';c.font='900 '+size+'px system-ui, sans-serif';
-    c.fillText(value,450,y,810);
+    c.fillText(globalThis.GameI18n?.t(value)??value,450,y,810);
   }
-  line('MundoCity',96,60,'#ffde42');line(info.title,194,44,'#ffffff');
-  line(info.result,312,84,'#ffde42');
-  line(info.detail||'Giochi di MundoCity',378,33,'#fff9e6');
-  c.fillStyle='#2d086c';c.fillRect(0,538,900,62);
-  line('mundo.city   ★   '+(info.path?'Tocca a te!':'Sala giochi'),580,29,'#fff');
+  c.save();c.translate(450,441);
+  for(let i=0;i<18;i++){
+    c.rotate(Math.PI/9);c.fillStyle='#ffefb61b';c.beginPath();c.moveTo(0,0);c.lineTo(-28,250);c.lineTo(28,250);c.fill();
+  }
+  for(const [r,color] of [[169,'#350459'],[157,'#ffb828'],[149,'#fff0a8'],[137,'#6a21b2']]){
+    c.fillStyle=color;c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.fill();
+  }
+  c.fillStyle='#ffdc54';c.beginPath();
+  for(let i=0;i<10;i++){
+    const r=i%2?54:113,a=i*Math.PI/5;c.lineTo(r*Math.sin(a),-r*Math.cos(a));
+  }
+  c.fill();c.restore();
+  line('MundoCity',160,74,'#ffde42');line(info.title,766,54,'#ffffff');
+  line(info.result,918,110,'#ffde42');
+  line(info.detail||'Giochi di MundoCity',1030,36,'#fff9e6');
+  c.fillStyle='#2d086c';c.fillRect(0,1400,900,200);
+  const prompt=info.path?'Tocca a te!':'Sala giochi';
+  line('mundo.city   ★   '+(globalThis.GameI18n?.t(prompt)??prompt),1490,41,'#fff');
   cv.setAttribute('aria-label',info.title+' · '+info.result);cv.setAttribute('role','img');
   return cv;
 }
@@ -67,14 +80,15 @@ export function open(info,tab,teams){
   dialog.showModal();
   if(tab==='share'){
     const url=new URL(location.pathname,location.origin);url.hash=info.path||'minigiochi';
-    const text=info.title+' · '+info.result+(info.path?' · Prova la stessa sfida!':'');
+    const t=v=>globalThis.GameI18n?.t(v)??v;
+    const text=t(info.title)+' · '+t(info.result)+(info.path?' · '+t('Prova la stessa sfida!'):'');
     const cv=card(info);
     main.append(cv);
     const share=async data=>{
       try{await navigator.share(data);}
       catch(e){if(e.name!=='AbortError')message.textContent='Prova a copiare il link o salvare la foto.';}
     };
-    if(info.path)add('p',info.invite||'Il link apre la stessa partita iniziale. Il codice casa resta privato.');
+    if(info.path)add('p',info.invite||(info.path.includes('~')?'Il link include i progressi della partita per sfidare un amico. Il codice resta privato.':'Il link apre la stessa partita iniziale. Il codice casa resta privato.'));
     if(navigator.share)button(info.path?'Sfida un amico':'Condividi risultato',()=>share({title:'MundoCity',text,url:url.href})).className='mc-go';
     const copy=button(info.path?'Copia link della sfida':'Copia risultato',async()=>{
       const content=info.path?url.href:text+' '+url.href;
@@ -85,11 +99,22 @@ export function open(info,tab,teams){
           input.setAttribute('aria-label',info.path?'Link della sfida':'Risultato');
           input.value=content;
         }
-        const field=main.querySelector('input');field.readOnly=true;field.focus();field.select();
+        const field=main.querySelector('input');field.value=content;field.readOnly=true;field.focus();field.select();
         message.textContent='Tieni premuto per copiare.';
       }
     });
     if(!navigator.share)copy.className='mc-go';
+    if(info.id==='solo'&&info.path&&info.winner>=0){
+      button('Copia la sfida con il mio campione',async()=>{
+        const comparison=url.href+'~c'+info.winner;
+        try{await navigator.clipboard.writeText(comparison);message.textContent='Copiato! Il tuo campione apparirà alla fine.';}
+        catch{
+          const field=main.querySelector('input')||add('input','');
+          field.value=comparison;field.readOnly=true;field.focus();field.select();
+          message.textContent='Tieni premuto per copiare.';
+        }
+      });
+    }
     cv.toBlob(blob=>{
       if(!blob||!dialog.open)return;
       const name='MundoCity-'+info.id+'.png';

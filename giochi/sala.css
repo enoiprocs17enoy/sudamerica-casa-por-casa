@@ -361,7 +361,7 @@
  padding:0 16px 14px;margin:auto;background:#fffaf0;border:2px solid #532190;border-radius:24px;
  box-shadow:0 6px #421378,0 12px 30px #27103045;font:inherit;line-height:1.3;text-align:center}
 .mc-dialog::backdrop{background:#1b093bd6}
-.cup-page .mc-dialog header{display:flex;align-items:center;gap:10px;padding:12px 15px;margin:0 -16px 13px;border:0;border-radius:0;background:#5615a9;color:white;box-shadow:none}
+.cup-page .mc-dialog header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:12px 15px;margin:0 -16px 13px;border:0;border-radius:0;background:#5615a9;color:white;box-shadow:none}
 .cup-page .mc-dialog header h2{flex:1;color:white;margin:0;font-size:19px;text-align:left}
 .cup-page .mc-dialog section{display:grid;grid-template-columns:1fr;gap:10px;padding:0;background:none;color:inherit;text-align:center}
 .mc-dialog section>div{display:flex;gap:5px}
@@ -412,3 +412,73 @@
 @media(prefers-reduced-motion:no-preference){
  .mc-fanfare{animation:mc-pop .38s ease-out}
 }
+
+/* Daily city challenge and the house's local progress. */
+.club{margin:14px auto;background:#361066;border:2px solid #40106f;border-radius:20px;overflow:hidden;box-shadow:0 4px #280c50}
+.club .club-day{display:flex;align-items:center;padding:8px 13px 10px 8px;gap:12px;background:radial-gradient(circle at 12% 110%,#ac56ee,transparent 42%),linear-gradient(112deg,#8039d7,#481394);color:white;text-decoration:none}
+.club-day span{flex:1}
+.club-day small,.club-profile small{margin:0 auto 2px;font-size:13px;font-weight:800}
+.club-day small{color:#fff3b7}
+.club-day strong{font-size:clamp(16px,4.7vw,21px);line-height:1.12;display:block}
+.club-day b{color:#361066;background:#ffcd36;border-radius:13px;box-shadow:0 3px #d88422;padding:9px 13px}
+.club-house{width:clamp(48px,16vw,76px);flex:none}
+.club-house.s0,.skins .s0 i{color:#7730ce}
+.club-house.s1,.skins .s1 i{color:#fe685f}
+.club-house.s2,.skins .s2 i{color:#04beb7}
+.club-house.s3,.skins .s3 i{color:#f09511}
+.cup-page #sim .club button{color:white;background:#35115f;font:inherit;font-weight:900;font-size:15px;margin:0;padding:9px 16px;box-shadow:none;border:0;border-radius:0;min-height:44px;width:100%;display:flex;align-items:center;justify-content:space-between}
+#sim .club button span{color:#ffdc51}
+.cup-page .mc-dialog .club-profile{display:flex;align-items:center;justify-content:center;text-align:left;gap:14px;background:#eee3ff;border-radius:16px;padding:7px}
+.cup-page .mc-dialog .club-profile small{color:#5617a2}
+.cup-page .mc-dialog :is(.club-missions,.skins){display:grid;grid-template-columns:1fr}
+.cup-page .mc-dialog .skins{grid-template-columns:1fr 1fr;gap:8px}
+.cup-page .mc-dialog .skins i{display:inline-block;background:currentColor;width:12px;height:12px;border-radius:50%;border:1px solid #410c74;margin-right:5px}
+.club-missions>div{display:flex;align-items:center;gap:7px;font-size:15px;text-align:left;font-weight:750}
+.club-missions .met{color:#146345}
+.club-missions b{flex:0 0 35px;text-align:center;border-radius:11px;padding:5px 0;background:#eee3ff}
+.club-missions .met b{background:#a7f4da}
+.cup-page .mc-dialog a.mc-go,.cup-page #sim .mc-links>button.club-submit{color:#371165;background:#ffce36;box-shadow:0 3px #e27f1b;border:0;text-decoration:none;flex-basis:100%}
+.cup-page #sim .arc-sheet .club-watch{width:100%;margin:4px 0 0;font-size:15px}
+.cup-page .mc-dialog .team-pick{font:inherit;margin:1px 0;padding:9px;width:100%;border:2px solid #d6befc;border-radius:13px;background:white;color:#410e80}
+.club-clock{position:absolute;top:66px;left:8px;font-size:13px;color:white;font-weight:950;border-radius:14px;padding:5px 8px;background:#371260ef;font-variant-numeric:tabular-nums;pointer-events:none}
+.club-clock[hidden]{display:none}
+.mc-dialog.club-replay canvas{max-height:68vh;width:auto;max-width:100%;margin:auto}
+.mc-dialog.club-replay{width:max-content}
+.cup-page .mc-dialog .cup-note{padding:9px;border-radius:14px;background:#fff0b0;font-size:15px}
+.cup-page .mc-dialog .club-tabs button{font-size:14px;padding:9px 5px}
+.cup-page .mc-dialog :is(button,a,select){-webkit-tap-highlight-color:transparent}
+@media(max-width:370px){
+ .club .club-day{padding:9px 8px;gap:6px}
+ .club-day small{font-size:12px}
+ .club-day b{font-size:15px;padding-inline:10px}
+}
+.cup-page .mc-dialog article{display:grid;min-width:0;gap:11px;background:none;color:inherit;padding:0}
+.cup-page .mc-dialog section{grid-template-columns:minmax(0,1fr)}
+.cup-page .mc-dialog .club-tabs{display:flex;gap:5px}
+.cup-page .mc-dialog :is(button,select)[hidden]{display:none}
+.cup-page .mc-dialog article small{color:#573873}
+.cup-page .mc-dialog article b{white-space:normal}
+.cup-page .mc-dialog section canvas{width:auto;max-height:42vh;max-width:100%;margin:auto}
+.cup-page .mc-dialog[open] [data-send][hidden]{display:none}
+#sim .club .club-day{color:white}
+.cup-page #sim .club button span{color:#ffdc51}
+
+.cup-page.playing #earthControls{display:none!important}
+.cup-page #languageSwitcher{display:flex;align-items:center;justify-content:end;gap:6px;margin-block:6px}
+.cup-page #languagePicker{min-height:44px;width:auto;max-width:70vw;font:700 1rem Nunito,system-ui,sans-serif;border:2px solid #6c2ab3;padding-inline:12px;border-radius:20px;background:#fffaf0;color:#41136a}
+.cup-page #languageNotice{position:fixed;inset:auto 10px 24px;z-index:5000;background:#40117f;color:#fff;padding:1em;border-radius:16px;text-align:center}
+.mc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px auto;max-width:500px;line-height:1.2;font-size:.86rem}
+.mc-stats span{background:#fff5cb;color:#421777;border-radius:14px;padding:8px 4px;overflow-wrap:anywhere}
+.mc-stats b{display:block;color:#6023ab;font-size:1.4rem}
+.sky-map .sky-lot.sky-visible{box-shadow:inset 0 0 0 3px #f7a30b;background:#ffed93}
+.sky-map .sky-lot.sky-behind{opacity:.59}
+[dir=rtl] :is(.meadow-board,.tree-view,.arc-stage,.sky-map,.pr-game,.pr-choice,.tutor-stage,.sky-keys){direction:ltr}
+html:not([lang=it]) :is(.game-info,.game-tile,.portal,.tutor-message,.arc-sheet,.mc-links,.club-profile){overflow-wrap:anywhere;min-width:0}
+@media (prefers-reduced-motion:no-preference){
+ .celebrate .runners>*{animation:mc-rise .46s .1s both}
+ .celebrate .runners>*+*{animation-delay:.21s}
+ .meadow-board .premise{animation:mc-evidence .55s}
+ .meadow-board .deduced{animation:mc-evidence .55s .45s}
+}
+@keyframes mc-rise{from{transform:translateY(12px);opacity:0}}
+@keyframes mc-evidence{45%{transform:scale(.88)}}

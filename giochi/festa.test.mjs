@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {scene,reward,seeded} from './arte.js?v=6';
+import {scene,reward,seeded} from './arte.js?v=7';
 import {places} from './premi.js';
 import {Run} from '../sprint/corsa.js';
 import {cities} from '../sprint/citta.js';
@@ -58,4 +58,42 @@ test('standings count only the selected period and known demo teams',()=>{
   assert.deepEqual(places(teams,rows,1,true),[['Italia',9],['Giappone',9]]);
   assert.deepEqual(places(teams,rows,7,true),[['Giappone',30],['Italia',0]]);
   assert.deepEqual(places(teams,rows,0,true),[['Italia',80],['Giappone',0]]);
+});
+
+test('Invites preserve themed tournaments and only share a winner when explicitly included',()=>{
+  for(const theme of ['asia','strada','europa']){
+    const path=play.link('solo',123,8,theme);
+    assert.deepEqual({...play.invite(path)},{id:'solo',seed:123,extra:8,sweets:false,theme});
+    assert.equal(play.invite(path+'~c12').winner,12);
+    assert.equal(play.invite(path+'~c12~c34'),undefined);
+    assert.equal(play.invite(play.link('solo',123,16,theme)),undefined);
+  }
+  assert.equal(play.invite(play.link('guest',123,0)+'~c12'),undefined);
+  assert.equal(play.invite(play.link('guest',123,0)+'~0.5.8'),undefined);
+});
+test('Ghost links cap the amount of data and recover just the race checkpoints',()=>{
+  const path=play.link('passi',44,0);
+  assert.equal(play.splitLink([1,2]),'');
+  const checkpoints=Array.from({length:350},(_,i)=>10*i);
+  const match=play.invite(path+play.splitLink(checkpoints));
+  assert.deepEqual([...match.ghost],checkpoints.slice(0,180));
+  assert.equal(play.invite(path+'~a.'.repeat(800)),undefined);
+  assert.equal(play.invite(path+'~1.2.3?private'),undefined);
+});
+test('Every games catalogue has valid translated labels and preserves variable slots',()=>{
+  const file=code=>JSON.parse(readFileSync(new URL('../locales/giochi/'+code+'.json',import.meta.url)));
+  const slots=s=>s.match(/\{[a-z]+\}/g)?.sort()??[];
+  for(const {code} of file('manifest').languages){
+    if(code==='it')continue;
+    const {locale,messages,templates}=file(code);
+    assert.equal(locale,code);
+    for(const key of ['Gioca','Esci','Coppe e missioni','Impara a giocare','Scegli una categoria','Sfida del giorno','Pausa','Riprendi','Sincronizza','Classifiche']){
+      assert.ok(messages[key]?.trim(),code+' '+key);
+    }
+    for(const {source,target} of templates){
+      assert.deepEqual(slots(source),slots(target),code+' '+source);
+      assert.doesNotMatch(target,/7340[1234]|[<>]/);
+    }
+    for(const message of Object.values(messages))assert.doesNotMatch(message,/7340[1234]|[<>]/);
+  }
 });

@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=6';
+import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=7';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='La sagoma mostra dove la bolla toccherà la prima volta. La spunta indica una coppia uguale. Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
@@ -53,6 +53,15 @@ function merge(s,a,b){
   s.combo=s.time-s.lastMerge<.72?s.combo+1:1;
   s.lastMerge=s.time;
   s.ripple={x,y,r:a.r,color:colors[a.k]};
+  // A powerful fusion nudges nearby houses. The impulse fades with distance.
+  if(k>=3){
+    for(const p of s.pieces){
+      if(p.gone||p.age===0)continue;
+      const dx=p.x-x,dy=p.y-y,d=Math.hypot(dx,dy)||1;
+      const energy=Math.max(0,1-d/(p.r+2.6*a.r))*Math.min(83,18+10*k);
+      p.vx+=dx/d*energy;p.vy+=dy/d*energy*.65;p.omega+=dx/d*energy*.02;
+    }
+  }
   burst(s,x,y,colors[a.k],12);
   reward(s,k*k,k===10?'Festa in città!':s.combo>1?'Cascata ×'+s.combo+' · '+names[k]:names[k]+' +'+k*k,2+k%4);
 }
@@ -193,7 +202,12 @@ export function draw(c,s,tile){
   if(s.ripple&&!s.reduced&&s.time-s.lastMerge<.38){
     const {x,y,r,color}=s.ripple,t=(s.time-s.lastMerge)/.38;
     c.save();c.globalAlpha=1-t;
-    dot(c,x,y,r*(1.15+t*1.4),null,color,4);c.restore();
+    dot(c,x,y,r*(1.15+t*1.4),null,color,4);
+    if(!s.low&&s.combo>1)for(let i=0;i<6;i++){
+      const a=i*Math.PI/3+t*.55;
+      star(c,x+Math.cos(a)*r*(1+t),y+Math.sin(a)*r*(1+t),4+2*t,gold,milk,1);
+    }
+    c.restore();
   }
   for(const p of s.pieces){
     if(!s.low&&!s.reduced&&p.vy>50&&p.y+p.r>B-64){

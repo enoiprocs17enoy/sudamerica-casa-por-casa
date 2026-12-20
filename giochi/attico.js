@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=6';
+import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=7';
 export const hint='Tocca quando i piani combaciano';
 export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
@@ -15,7 +15,7 @@ const colors=[
 export function create(rng){
   const floors=[];
   for(let i=-11;i<=0;i++)floors.push({x:0,z:0,w:112,d:112,i});
-  return scene({floors,axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
+  return scene({floors,style:Math.floor(rng()*5),axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
 }
 export function update(s,d){
   if(s.lock<.07)s.rise*=Math.exp(-17*d);s.lock-=d;
@@ -28,7 +28,7 @@ export function update(s,d){
 export function act(s){
   if(s.lock>0)return;
   const prev=s.floors.at(-1),a=s.axis?'z':'x',b=s.axis?'d':'w';
-  const n={...prev,i:prev.i+1,movingKey:null},drift=Math.abs(s.offset),sign=Math.sign(s.offset);
+  const n={...prev,i:prev.i+1,style:s.style,movingKey:null},drift=Math.abs(s.offset),sign=Math.sign(s.offset);
   if(drift>=prev[b]){s.over='Il piano è caduto fuori dalla base. Aspetta che si sovrappongano.';return;}
   if(drift<6){
     s.streak++;
@@ -45,12 +45,14 @@ export function act(s){
     s.drop.push(piece);reward(s,1);
   }
   s.floors.push(n);if(s.floors.length>15)s.floors.shift();
-  s.n++;s.rise=1;s.lock=.16;s.axis^=1;
+  s.n++;
+  if(s.n===10||s.n===24){s.tip=s.n===10?'Tramonto in città':'Si accendono le luci';s.ttl=1.1;}
+  s.rise=1;s.lock=.16;s.axis^=1;
   s.dir=s.n%4<2?1:-1;s.offset=-136*s.dir;
 }
 export const info=s=>s.n+(s.n===1?' piano':' piani')+(s.streak?' · '+s.streak+(s.streak===1?' centro':' centri di fila'):'');
 function floor(c,x,y,f,live=false){
-  const [cap,left,right]=colors[live?0:1+((Math.floor(f.i/3)+60)%5)];
+  const [cap,left,right]=colors[live?0:1+((Math.floor(f.i/3)+60+(f.style||0))%5)];
   const w=f.w*.83,h=f.d*.83;
   c.save();c.translate(x+(h-w)*.5,y-(w+h)*.225);
   const pts=[0,0,w,.45*w,w-h,.45*(w+h),-h,.45*h];
@@ -61,7 +63,7 @@ function floor(c,x,y,f,live=false){
     rect(c,0,0,length,26,i?right:left);
     rect(c,0,2,length,2,'#fff0ae6e');rect(c,0,22,length,4,'#3b0d553c');
     for(let j=5;j<length-9;j+=15){
-      rect(c,j,6,9,13,ink,1);rect(c,j+1,7,7,9,(j+f.i)%4===0?'#ffe9a8':'#87d9fa');
+      rect(c,j,6,9,13,ink,1);rect(c,j+1,7,7,9,(j+f.i)%4===0||f.i>=10&&(j+f.i)%3||f.i>=24?'#fff095':'#87d9fa');
       rect(c,j,17,10,2,milk);
     }
     path(c,[0,0,0,26,length,26,length,0],ink,1.3);c.restore();
@@ -96,8 +98,9 @@ function shadow(c,base,x,y,u,v,aligned){
   c.setLineDash([]);
 }
 export function draw(c,s,tile){
-  tile(c,'sky',0,-s.pad,360,600+s.pad+s.tail,t=>{
-    t.scale(1,(600+s.pad+s.tail)/600);sky(t,'day');
+  const period=s.n<10?'day':s.n<24?'dusk':'night';
+  tile(c,'sky'+period,0,-s.pad,360,600+s.pad+s.tail,t=>{
+    t.scale(1,(600+s.pad+s.tail)/600);sky(t,period);
   });
   const bx=49+(s.reduced?0:Math.sin(s.time*.32)*25),by=157+(s.reduced?0:Math.cos(s.time)*6);
   tile(c,'balloon',bx-21,by-26,42,59,t=>balloon(t,21,26,1));

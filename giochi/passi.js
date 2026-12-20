@@ -1,6 +1,6 @@
-import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=6';
+import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=7';
 export const hint='Tocca per saltare in avanti';
-export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo.';
+export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo. Sul ghiaccio azzurro un salto laterale scivola di due caselle.';
 export const demo=[
  {text:'Un tocco fa saltare il pinguino in avanti.',x:157,y:369,wait:0,after:.4},
  {text:'Scorri a destra per spostarti di una casella.',x:122,y:413,dx:65,dy:19,wait:.2,after:.42},
@@ -39,7 +39,7 @@ function lane(s,i){
   const density=1-.08*ramp(Math.max(0,i-12),40);
   const gap=rail?39:water?4.3:density*(car?4.85+pick(s,3)*.52:6.4+pick(s,3)*.65);
   const offset=({2:1,4:-1.6,5:.75,7:-1.26,9:-2,11:-2.3})[i]??pick(s,7)-3;
-  return {i,type,offset,baseSpeed:dir*speed,speed:dir*speed,gap,wood,color:i===4?0:i===5?1:pick(s,4)%3,
+  return {i,type,ice:park&&i>12&&Math.floor(i/4)%3===1,offset,baseSpeed:dir*speed,speed:dir*speed,gap,wood,color:i===4?0:i===5?1:pick(s,4)%3,
     star:park&&i>0?(i===1?0:pick(s,5)-2):null};
 }
 const distance=(a,x)=>mod(x-a.offset+a.gap/2,a.gap)-a.gap/2;
@@ -58,13 +58,19 @@ export function act(s,x,y,dx=0,dy=0){
   const side=Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>15?Math.sign(dx):0;
   let row=s.row+(side?0:dy>15?-1:1);
   if(row<Math.max(0,s.top-3)||Math.abs(Math.round(s.x)+side)>3)return;
-  if(s.lanes[s.row-s.lanes[0].i].type==='park'){
+  const here=s.lanes[s.row-s.lanes[0].i];
+  if(side&&here.ice&&Math.abs(Math.round(s.x)+side*2)<=3){
+    s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side*2,row,t:0,slide:true};
+    s.tone=2;return;
+  }
+  if(here.type==='park'){
     s.tracks.push({x:s.x,row:s.row});
     if(s.tracks.length>6)s.tracks.shift();
   }
   s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side,row,t:0};s.tone=1;
 }
 export function info(s){
+  if(s.lanes[s.row-s.lanes[0].i]?.ice)return 'Ghiaccio · 2 passi di lato';
   const next=s.lanes[s.row+1-s.lanes[0].i];
   if(next&&traffic(next)){
     const vehicle=next.type==='car'?'Auto':'Tram';
@@ -77,7 +83,7 @@ export function info(s){
 export function update(s,d){
   for(const a of s.lanes)a.offset=mod(a.offset+a.speed*d,a.gap);
   if(s.jump){
-    const j=s.jump;j.t+=d/.176;
+    const j=s.jump;j.t+=d/(j.slide ? .285:.176);
     if(j.t>=1){
       s.jump=null;s.x=j.x;s.row=j.row;
       if(s.row>s.top){
@@ -325,6 +331,14 @@ function ground(c,kind){
       rect(c,x+(i%3)*8+6,30,7,3,'#ffffff');
       rect(c,x+34,8,4,5,'#cee4fa');
     }
+  }else if(kind==='ice'){
+    rect(c,0,0,w,h,'#6dcfea');
+    for(let i=0;i<24;i++){
+      const x=i*size;
+      rect(c,x+1,3,size-3,h-6,'#abf5ff',5);
+      path(c,[x+7,27,x+22,10,x+27,10,x+12,27], '#ffffffac',2);
+      path(c,[x+22,39,x+40,19], '#ffffffae',3);
+    }
   }else if(kind==='road'){
     rect(c,0,0,w,h,'#545972');
     for(const y of [12,35]){
@@ -381,7 +395,8 @@ function snowman({c}){
 }
 function snowfall(c,s){
   c.beginPath();
-  for(let i=0;i<(s.low?22:40);i++){
+  const count=s.low?14:32+Math.round(9*Math.sin(s.time*.65));
+  for(let i=0;i<count;i++){
     const y=mod(i*113+s.time*(24+i%8*4),635+s.pad+s.tail)-14-s.pad;
     const x=mod(i*247+11*Math.sin(y*.015+i)-s.time*(7+i%4*2),392)-16;
     const r=i%4===0?2:1.16;
@@ -411,29 +426,35 @@ export function draw(c,s,tile){
   if(!patch||Math.abs(ox-patch.x)>112||Math.abs(oy-patch.y)>104||patch.pad!==s.pad){
     patch=s.ground={x:ox,y:oy,center:Math.round(s.cam),pad:s.pad};
   }
-  tile(c,patch,ox-patch.x-114,oy-patch.y-106-s.pad,588,812+s.pad+s.tail,t=>{
+  // The ground is opaque. Align the cached patch on low-end screens only;
+  // the penguin, trains and moving obstacles retain subpixel motion.
+  const gx=ox-patch.x-114,gy=oy-patch.y-106-s.pad;
+  tile(c,patch,s.low?Math.round(gx):gx,s.low?Math.round(gy):gy,588,812+s.pad+s.tail,t=>{
     t.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,patch.x+114,patch.y+106+s.pad);
     const width=24*size;
     for(let i=patch.center+22;i>=patch.center-17;i--){
-      const kind=laneAt(i)?.type??'village';
+      const kind=laneAt(i)?.ice?'ice':laneAt(i)?.type??'village';
       tile(t,'ground'+kind,-width/2,-(i+.5)*size,width,size+1,b=>ground(b,kind));
     }
   });
   for(const p of s.tracks){
     if(!laneAt(p.row))continue;
     const tx=ox+screenX(p.x,p.row),ty=oy+screenY(p.x,p.row);
-    for(const side of [-1,1])oval(c,tx+side*5,ty+side*2,3.8,5.1,'#a4c6e7','#f8fcff',1.25);
+    tile(c,'tracks',tx-11,ty-10,22,20,t=>{
+      for(const side of [-1,1])oval(t,11+side*5,10+side*2,3.8,5.1,'#a4c6e7','#f8fcff',1.25);
+    });
   }
   for(let i=hi;i>=lo;i--){
     const a=laneAt(i),x=ox+screenX(0,i),y=oy+screenY(0,i);
     const middle=y+(180-x)*dy*tilt/dx;
-    if(middle< -125-s.pad||middle>780+s.tail)continue;
+    // Reject whole rows outside the view, allowing for the projected slope and roofs.
+    if(middle< -125-s.pad||middle>795+s.tail)continue;
     if(!a||a.type==='park'){
       const min=Math.max(-11,Math.floor((-60-x)/dx)),max=Math.min(11,Math.ceil((420-x)/dx));
       for(let b=min;b<=max;b++){
         if(a&&Math.abs(b)<=3)continue;
         const ey=y+dy*tilt*b;
-        if(ey< -s.pad-36||ey>672+s.tail)continue;
+        if(ey< -s.pad-36||ey>672+s.tail||x+dx*b< -47||x+dx*b>407)continue;
         if(!a&&i===-1&&Math.abs(b)<3)continue;
         const k=mod(i*13+b*7,11);
         if((a&&Math.abs(b)===4&&i%3===0)||(!a&&i===-1&&Math.abs(b)===3)){
@@ -453,6 +474,16 @@ export function draw(c,s,tile){
       const dir=Math.sign(a.speed);
       if(a.type==='rail'){
         const red=trainWarning(a);
+        for(const k of [-1,1]){
+          const tx=x+dx*k*5,ty=y+dy*tilt*k*5;
+          if(tx< -53||tx>413)continue;
+          tile(c,'tunnel',tx-53,ty-87,106,108,t=>{
+            rect(t,4,10,98,93,'#37456b',23,'#142952',3);
+            rect(t,14,24,78,79,'#151834',30,'#758ca4',4);
+            rect(t,1,6,104,17,'#f3fcff',7);
+            for(const a of [14,86])rect(t,a,52,7,9,'#ffec6e',2);
+          });
+        }
         for(const b of [-3.65,3.65]){
           sprite(c,tile,'signal',red,x+dx*b+8,y+dy*tilt*b-14);
         }
@@ -475,10 +506,10 @@ export function draw(c,s,tile){
       }else{
         const start=mod(a.offset+12,a.gap)-12;
         const kind=a.type==='water'?(a.wood?'log':'boat'):a.type==='car'?'car':'tram';
+        const key=kind==='car'?{color:a.color,dir}:a.color;
         for(let b=start;b<12;b+=a.gap){
           const u=x+dx*b,v=y+dy*tilt*b;
           if(u< -84||u>444||v< -s.pad-40||v>700+s.tail)continue;
-          const key=kind==='car'?{color:a.color,dir}:a.color;
           if(a.type==='water'&&!s.low){
             const wake=u-dir*48;
             tile(c,'foam'+dir,wake-30,v-16*dir-18,60,44,t=>{
@@ -490,7 +521,7 @@ export function draw(c,s,tile){
       }
     }
     if(i===Math.round(v)){
-      const air=j?Math.sin(j.t*Math.PI):0;
+      const air=j?Math.sin(j.t*Math.PI)*(j.slide ? .17:1):0;
       const feet=a?.type==='water'?9:0;
       oval(c,px,py-feet+1,17-4*air,10-3*air,'#25285152');
       sprite(c,tile,'penguin',j?j.row>=j.start:s.top>0,px,py-26*air-feet,air>.66?2:air>.1?1:0);

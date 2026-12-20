@@ -1,4 +1,5 @@
-import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=6';
+import {step,gesture,apply,watch} from './traccia.js?v=1';
+import {clamp,sheet,seeded,confetti} from './arte.js?v=7';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -16,13 +17,13 @@ function read(key){
   return {best:0};
 }
 export function advance(game,s,dt){
-  s.time+=dt;game.update(s,dt);effects(s,dt);
+  step(game,s,dt);
 }
 export function mount(root,g,game,{house,houses,leave}){
   const id=g.action;
   root.classList.add('running');
   root.dataset.game=id;
-  const title=g.title.split(' '),accent=title.pop();
+  const title=(window.GameI18n?.t(g.title)??g.title).split(' '),accent=title.pop();
   root.innerHTML='<div class="arc-stage">'+
     '<div class="arc-head">'+btn('exit',icon('M15 5l-7 7 7 7'),'arc-icon')+'<div class="arc-name">'+g.title+'<div class="arc-stats"></div></div>'+
       btn('help','?','arc-icon')+btn('pause',icon('M8 5v14m8-14v14'),'arc-icon')+
@@ -30,7 +31,7 @@ export function mount(root,g,game,{house,houses,leave}){
     '<div class="arc-view"><canvas tabindex="0" dir="ltr"></canvas>'+
       '<div class="arc-hud"><b></b><span></span><small class="arc-pace" title="Ritmo di gioco">'+icon('M4 5l7 7-7 7m9-14 7 7-7 7')+'<strong></strong></small></div>'+
       '<div class="mc-call" hidden></div>'+
-      '<div class="arc-title">'+title.join(' ')+' <em>'+accent+'</em></div>'+
+      '<div class="arc-title" data-i18n-skip>'+title.join(' ')+' <em>'+accent+'</em></div>'+
       '<div class="arc-tip">'+game.hint+'</div>'+
       '<div class="arc-hand">'+hand+'</div>'+
     '</div><div class="arc-caption"><div role="status"></div><div>'+btn('replay','↻ Rivedi')+btn('done','Gioca','arc-go')+'</div></div>'+
@@ -49,8 +50,16 @@ export function mount(root,g,game,{house,houses,leave}){
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
   let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
   let scale=slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
-  let s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
+  const localized=text=>window.GameI18n?.t(text)??text;
+  let lastDesc,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
   const call=$('.mc-call');
+  let race,events,tick,ghost,split,duel,cupDay;
+  // Detect sustained pressure, including thermal throttling on long runs.
+  // Lower backing pixels only. Simulation, controls and HUD stay full speed.
+  const floorScale=id==='vortice'||id==='passi' ? .78:.86;
+  let frames=0,late=0;
+  const clock=document.createElement('span');
+  clock.className='club-clock';clock.hidden=true;view.append(clock);
   const listeners=[];
   function listen(el,name,fn){el.addEventListener(name,fn);listeners.push(()=>el.removeEventListener(name,fn));}
   function unlock(){if(!guide)MundoPlay.unlock();}
@@ -82,7 +91,9 @@ export function mount(root,g,game,{house,houses,leave}){
     end=!!(end||s.over);
     paused=true;release();save();
     if(end&&!s.endedOn){
-      s.endedOn=daily();MundoPlay.cue(id,s.won||s.score>oldBest?5:6,true);
+      s.endedOn=daily();
+      s.mission=Circuito.finish(house.number,id,seed,s.score);
+      MundoPlay.cue(id,s.won||s.score>oldBest?5:6,true);
     }
     call.hidden=true;
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
@@ -97,18 +108,25 @@ export function mount(root,g,game,{house,houses,leave}){
     if(end||g.goal){
       const combo=s.bestMultiplier>1?' · Combo ×'+s.bestMultiplier:'';
       MundoPlay.actions($('.mc-results'),{id,title:g.title,team:house.number,rank:!!g.goal,
+        mission:s.mission,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score}:null,
         value:end?s.score:0,noMedal:!end,date:s.endedOn,result:end?fmt(s.score)+' ★':'',
-        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed)});
+        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed)+MundoPlay.splitLink(split)});
     }
     modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
     if(end){
+      if(events&&tick>8){
+        const replay=document.createElement('button');replay.className='club-watch';
+        replay.textContent='↻ Rivedi il finale';
+        replay.onclick=()=>watch(game,id,seed,events,tick,s,tiles);
+        $('.mc-results').append(replay);
+      }
       window.FinePartita(modal);
       const title=box.querySelector('h2');
       title.tabIndex=-1;
       title.focus({preventScroll:true});
     }else box.querySelector('button').focus({preventScroll:true});
   }
-  function resetClock(){last=undefined;acc=0;slowTime=0;dirty=true;}
+  function resetClock(){last=undefined;acc=0;frames=late=slowTime=0;dirty=true;}
   function closePanel(){
     modal.hidden=true;view.inert=false;$('.arc-head').inert=false;
     if(!stage.classList.contains('teaching')&&document.activeElement?.matches('button'))canvas.focus({preventScroll:true});
@@ -120,7 +138,13 @@ export function mount(root,g,game,{house,houses,leave}){
     seed=history.state?.invite?.seed??MundoPlay.seed();
     s=game.create(seeded(seed));
     // Only the competitive live run has a multiplier. Never change bot size, physics or training demos.
-    s.comboWindow={passi:.86,attico:1.55,ponteggi:.66,tetti:.65}[id];
+    s.comboWindow=Circuito.windows[id];
+    tick=0;events=[];split=[];cupDay=Circuito.day();
+    race=Circuito.daily(id,seed,cupDay);
+    ghost=history.state?.invite?.ghost;duel=-1;
+    clock.hidden=!race&&!ghost;
+    hint.textContent=race&&game.ambient?'Tocca per iniziare i 90 secondi':game.hint;
+    if(race)clock.textContent='90 s';else if(ghost)clock.textContent='Sfida tra amici';
     passed=false;call.hidden=true;lastCall=0;
     hint.hidden=false;closePanel();paint();
   }
@@ -147,7 +171,7 @@ export function mount(root,g,game,{house,houses,leave}){
     c.save();game.draw(c,a,tiles);if(!reduced)confetti(c,a);c.restore();
     dirty=false;
     const desc=game.info(a);
-    if(info.textContent!==desc)info.textContent=desc;
+    if(lastDesc!==desc)info.textContent=lastDesc=desc;
     if(lastScore!==a.score){
       if(!guide&&active&&a.score>lastScore){
         if(!passed&&oldBest&&a.score>oldBest){passed=true;flash('Nuovo record!');}
@@ -158,12 +182,22 @@ export function mount(root,g,game,{house,houses,leave}){
       lastScore=a.score;value.textContent='★ '+fmt(lastScore);
     }
     if(!call.hidden&&(guide||a.time>=lastCall))call.hidden=true;
+    clock.hidden=!!guide||!race&&!ghost;
     if(!guide){
+      if(!clock.hidden&&duel!==Math.floor(tick/60)){
+        duel=Math.floor(tick/60);
+        const them=ghost?.[duel-1];
+        clock.textContent=(race?(90-duel)+' s':'')+(them!=null?(race?' · ':'')+'Amico ★ '+them:race?'':'Sfida tra amici');
+      }
       const speed=rate(game,a);
       if(gauge.textContent!==speed)gauge.textContent=speed;
     }
     const best=guide?null:record.best;
     if(lastBest!==best){lastBest=best;stats.textContent=guide?'Impara a giocare':'Record '+fmt(best);}
+    if(!guide&&active&&game.music&&!a.over){
+      const beat=Math.floor((a.n+a.z)*4);
+      if(beat!==a.beat){a.beat=beat;MundoPlay.music(beat,game.music);}
+    }
     if(a.tone){
       if(!guide)MundoPlay.cue(id,a.tone,a.tone>=4,game.sound);
       a.tone=0;
@@ -176,23 +210,31 @@ export function mount(root,g,game,{house,houses,leave}){
     // Slow the final impact only after the outcome is fixed. Never change playable time.
     const impact=!guide&&!reduced&&(s?.fall>0||s?.dead&&s.ending>0);
     last=now;acc+=Math.min(.083,raw)*(impact ? .62:1);
-    if(!guide&&active&&scale>.86){
-      slowTime=raw>.025?slowTime+raw:Math.max(0,slowTime-raw*.55);
-      if(slowTime>1.05){scale=scale>1?1:.86;slowTime=0;resize();}
+    if(!guide&&active&&scale>floorScale&&raw>0){
+      if(raw>.023)late++;
+      slowTime+=Math.min(.08,raw);frames++;
+      if(slowTime>.88&&frames>=12){
+        if(late/frames>.24) {scale=scale>1?1:scale>.86 ? .86:floorScale;resize();}
+        frames=late=slowTime=0;
+      }
     }
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
-    while(acc+0.0001>=1/60){
+    while(acc+0.0001>=1/60&&(guide||!s.over)){
       dirty=true;
       acc-=1/60;
       if(guide)teach(1/60);
-      else if(active||game.ambient)advance(game,s,1/60);
+      else if(active||game.ambient&&!race){
+        advance(game,s,1/60);tick++;
+        if(tick%60===0&&split.length<180)split.push(s.score);
+        if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
+      }
       if(!guide&&s.over)break;
     }
     if(dirty)paint();
     if(guide){if(!guide.done)schedule();return;}
     if(s.over){panel(true);return;}
-    if(active||game.ambient)schedule();
+    if(active||game.ambient&&!race)schedule();
   }
   // The hand drives an isolated copy through the real controls and physics.
   function lesson(){
@@ -216,7 +258,7 @@ export function mount(root,g,game,{house,houses,leave}){
       guide.done=true;guide.board.ttl=0;guide.board.fx.length=0;
       caption.textContent='Tocca a te! '+game.hint+'.';
     }else caption.textContent=(guide.index+1)+' / '+game.demo.length+' · '+a.text;
-    voice.say(a?.text||game.hint);
+    voice.say(localized(a?.text||game.hint));
   }
   function teach(dt){
     if(guide.done)return;
@@ -246,16 +288,29 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   function input(x,y,dx=0,dy=0){
     if(guide||paused||s.over)return;
-    if(!active&&!game.ambient)resetClock();
+    if(!active&&(!game.ambient||race))resetClock();
     if(!active)stage.classList.add('live');
+    const start=!active&&race&&game.ambient;
     active=true;hint.hidden=true;
-    game.act(s,x,y,dx,dy);dirty=true;schedule();
+    if(!start){
+      if(race&&events.length&&tick-events.at(-1)[0]<2)return;
+      const entry=gesture(id,tick,x,y,dx,dy);
+      if(events){
+        if(!race&&(events.length>=12000||tick>60*60*30))events=null;
+        else events.push(entry);
+      }
+      apply(game,s,id,entry);
+    }
+    dirty=true;schedule();
   }
   function release(){
     pointer=null;keyStick=null;gestureBounds=null;
     if(s?.stick)s.stick=null;
     if(!active&&!guide&&s){stage.classList.remove('live');hint.hidden=false;}
-    if(s&&active&&game.steer)game.steer(s,0,0);
+    if(s&&active&&game.steer){
+      if(!s.over&&events)events.push([tick,0,0]);
+      game.steer(s,0,0);
+    }
     dirty=true;
     if(game.steer&&!active&&!guide&&!paused)schedule();
   }
@@ -324,13 +379,13 @@ export function mount(root,g,game,{house,houses,leave}){
     else if(action==='again')restart();
     else if(action==='help'||action==='replay')lesson();
     else if(action==='done')finishLesson();
-    else if(action==='voice')voice.toggle(guide.done?game.hint:game.demo[guide.index].text);
+    else if(action==='voice')voice.toggle(localized(guide.done?game.hint:game.demo[guide.index].text));
   });
   listen(document,'visibilitychange',()=>{
     if(document.hidden){
       if(guide)voice.stop();else if(!paused&&active)panel(false);
     }else{
-      resetClock();if(guide&&!guide.done)voice.say(game.demo[guide.index].text);
+      resetClock();if(guide&&!guide.done)voice.say(localized(game.demo[guide.index].text));
       if(!paused)schedule();
     }
   });

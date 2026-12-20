@@ -49,7 +49,17 @@ export function star(c,x,y,r,fill=gold,stroke=ink,width=1.5){
   }
   poly(c,p,fill,stroke,width);
 }
+const localizedLabels=new Map();
 export function text(c,x,y,word,size=14,color=milk,outline=ink,lw=4){
+  const lang=globalThis.GameI18n;
+  if(lang&&lang.locale!=='it'&&/[a-zA-Z]/.test(word)){
+    const key=lang.locale+' '+word;
+    if(!localizedLabels.has(key)){
+      if(localizedLabels.size>=64)localizedLabels.clear();
+      localizedLabels.set(key,lang.t(word));
+    }
+    word=localizedLabels.get(key);
+  }
   c.font='900 '+size+'px Nunito,system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
   if(outline){c.strokeStyle=outline;c.lineWidth=lw;c.strokeText(word,x,y);}
   c.fillStyle=color;c.fillText(word,x,y);

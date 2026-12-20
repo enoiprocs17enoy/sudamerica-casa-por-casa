@@ -1,4 +1,4 @@
-import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=6';
+import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=7';
 export const hint='Tocca il lato senza vaso';
 export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Ogni colpo ricarica il tempo. Salendo, il robot accelera e il tempo si consuma più in fretta. Batti il robot rivale ogni 20 piani.';
 export const demo=[
@@ -14,7 +14,10 @@ export function update(s,d){
   const rate=pace(s);
   s.swing=Math.max(0,s.swing-d*(7+2*(rate-1)));
   if(!s.active)return;
-  s.enemy+=d*(1.45+.97*(rate-1));
+  // The second opponent sprints at the end. The third starts fast.
+  const rival=Math.floor(s.count/20)%3;
+  const factor=rival===0?1:rival===1?(s.enemy<12 ? .90:1.28):(s.enemy<6?1.26:.96);
+  s.enemy+=d*(1.45+.97*(rate-1))*factor;
   s.battery-=d*.165*rate;
   if(s.battery<=0)s.over='Tempo finito. Ogni tocco sul lato libero ricarica il tempo.';
 }
@@ -34,7 +37,7 @@ export function act(s,x){
     s.enemy=0;
   }
 }
-export const info=s=>'Tu '+s.count%20+'/20   ·   Robot '+Math.min(20,Math.floor(s.enemy))+'/20';
+export const info=s=>'Tu '+s.count%20+'/20   ·   '+['Robot','Saetta','Turbo'][Math.floor(s.count/20)%3]+' '+Math.min(20,Math.floor(s.enemy))+'/20';
 function segment(c,side,style){
   const front=['#ffd596','#ffd7d9','#a3ecea'][style];
   rect(c,56,0,119,72,front,0,ink,1.6);
@@ -114,6 +117,10 @@ export function draw(c,s,tile){
     const rival=53+254*Math.min(1,s.enemy/20),player=53+254*(s.count%20)/20;
     rect(c,rival-5,y+14,10,11,'#ff4e77',3,ink,1.4);
     dot(c,player,y+19.5,5.5,'#55f9de',ink,1.4);
-    if(!s.low)tile(c,'runner',rival-13,y+24,26,34,t=>robot(t,13,33,.6,-1,0));
+    const style=Math.floor(s.count/20)%3;
+    if(!s.low)tile(c,'runner'+style,rival-13,y+24-(s.reduced?0:Math.abs(Math.sin(s.enemy*4))*3),26,34,t=>{
+      robot(t,13,33,.6,-1,0);
+      if(style)rect(t,4,6,18,5,style===1?'#09f1ce':'#f74085',2);
+    });
   }
 }

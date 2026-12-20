@@ -58,6 +58,12 @@ export class Run {
       // Stars trace a safe line. They are never inside scenery.
       const lead=kind?d-8.5:d-6;
       this.items.push({z:lead,x:lane,kind:'star'});
+      // A riskier second line leads through another open lane. The original
+      // star trail is always viable and has priority for the guided run.
+      if(i>=4&&i%3===1){
+        const alt=row.findIndex((kind,j)=>!kind&&Math.abs(j-1-lane)===1);
+        if(alt>=0)this.items.push({z:lead,x:alt-1,kind:'star',gem:true});
+      }
       if(i>2&&rand()<.68)this.items.push({z:d+4,x:lane,kind:'star'});
       this.route=lane;
       // Tighten the rhythm as well as accelerating. The minimum interval
@@ -130,8 +136,8 @@ export class Run {
         if(gap<-.65||gap>.6||Math.abs(this.x-o.x)>.57)continue;
         o.done=true;
         this.stars++;
-        this.score+=this.starValue;
-        signal('star',o.x);
+        this.score+=this.starValue*(o.gem?2:1);
+        signal(o.gem?'gem':'star',o.x);
       }else if(gap<=0){
         o.done=true;
         if(Math.abs(this.x-o.x)>.51)continue;

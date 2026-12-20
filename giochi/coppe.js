@@ -1,0 +1,104 @@
+const endpoint='https://hqcsecqbwaxwmaleapse.supabase.co/functions/v1/mundo-cup';
+const headers={apikey:'sb_publishable_mO8srQB6CO1U8XQkBqK75Q_psYUHrvI','Content-Type':'application/json'};
+const countries={IT:'Italia',JP:'Giappone',AR:'Argentina'};
+export function board(roster,rows,period){
+  const values=new Map();
+  for(const t of roster){
+    const row=rows.find(r=>r.team_id===t.number);
+    const name=period==='monthly'?countries[t.code]:t.city;
+    const item=values.get(name)||{name,sum:0,count:0};
+    item.count++;item.sum+=row?.[period]||0;values.set(name,item);
+  }
+  return [...values.values()].map(({name,sum,count})=>({name,points:sum/count})).sort((a,b)=>b.points-a.points);
+}
+export function open(team,race,roster){
+  const d=document.createElement('dialog');d.className='mc-dialog';
+  d.innerHTML='<header><h2>Coppe e missioni</h2><button aria-label="Chiudi">✕</button></header>'+
+    '<section><div class="club-tabs"><button>Missioni</button><button>Coppe</button><button>Salvataggi</button></div>'+
+    '<select aria-label="Casa di prova" class="team-pick"></select><article></article></section><p role="status"></p>';
+  const main=d.querySelector('article'),message=d.querySelector('p'),pick=d.querySelector('select');
+  const tabs=Array.from(d.querySelectorAll('.club-tabs button'));
+  for(const t of roster)pick.add(new Option('Casa '+t.number+' · '+t.city,t.number));
+  pick.value=team;pick.disabled=!!race;
+  let index=race?1:0,period='weekly',rows=[],sent=false,controller,received=false;
+  const close=()=>d.close();
+  d.querySelector('header button').onclick=close;
+  document.body.append(d);
+  window.addEventListener('popstate',close);
+  d.onclose=()=>{
+    controller?.abort();window.removeEventListener('popstate',close);d.remove();
+    const card=document.querySelector('#sim .club');
+    if(card)card.outerHTML=Circuito.hub();
+  };
+  function render(){
+    controller?.abort();
+    message.textContent='';
+    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+    pick.hidden=index===2;
+    if(index===0){
+      main.innerHTML=Circuito.profile(team);
+      for(const b of main.querySelectorAll('[data-skin]'))b.onclick=()=>{
+        Circuito.wear(team,+b.dataset.skin);render();
+      };
+      return;
+    }
+    if(index===2){
+      main.textContent='Caricamento…';
+      import('./salvataggi.js?v=1').then(m=>{if(index===2&&d.open)m.mount(main,message);})
+        .catch(()=>{if(index===2)main.textContent='Riprova con la rete.';});
+      return;
+    }
+    main.innerHTML='<p><b>Coppa delle città</b> · Demo</p><p>'+Circuito.title()+' · 90 s</p>'+
+      (race&&!sent?'<p class="cup-note">Per la verifica invii la squadra, il risultato e i gesti di gioco. Il server ricostruisce la partita e conserva solo il miglior punteggio della città.</p><button class="mc-go" data-send>Verifica e invia</button>':'')+
+      '<div class="club-tabs"><button>Oggi</button><button>Settimana</button><button>Paesi</button></div><ol></ol>'+
+      '<small></small><button data-refresh>Aggiorna</button>';
+    const dates=main.querySelectorAll('.club-tabs button'),list=main.querySelector('ol');
+    const periods=['today_best','weekly','monthly'];
+    const send=main.querySelector('[data-send]'),retry=main.querySelector('[data-refresh]');
+    function rank(){
+      dates.forEach((b,i)=>b.setAttribute('aria-pressed',periods[i]===period));
+      list.replaceChildren();
+      const mine=roster.find(t=>t.number===team);
+      let rank=0,last;
+      for(const {name,points} of board(roster,rows,period)){
+        if(last!==points)rank=list.childElementCount+1;
+        last=points;
+        const li=document.createElement('li');
+        if(name===(period==='monthly'?countries[mine.code]:mine.city))li.className='mc-mine';
+        li.textContent=(points?rank+'º  ':'')+name;
+        const b=document.createElement('b');b.textContent=points?points.toLocaleString('it-IT'):'–';
+        li.append(b);list.append(li);
+      }
+      main.querySelector('small').textContent=(period==='monthly'?'Campionato mensile · Media delle città del Paese, comprese quelle a zero.':
+        'Dal lunedì si somma il miglior risultato di ogni giorno. Orario UTC.')+' Oggi '+Circuito.goals[Circuito.current().id]+' punti valgono 100 in coppa. Massimo 300 al giorno. Nessun premio reale.';
+    }
+    async function request(post){
+      if(retry.disabled||sent&&post)return;
+      const task=new AbortController();controller=task;
+      const timer=setTimeout(()=>task.abort(),9500);
+      retry.disabled=true;if(send)send.disabled=true;
+      message.textContent=post?'Verifica in corso…':'Caricamento…';
+      try{
+        const r=await fetch(endpoint,{headers,method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:task.signal,
+          body:JSON.stringify(post?{action:'enter',team,race}:{action:'board'})});
+        if(task!==controller||!retry.isConnected)return;
+        if(r.status===422){message.textContent='Risultato non confermato. Controlla la data della sfida e riprova.';return;}
+        if(!r.ok)throw Error();
+        const data=await r.json();
+        if(!Array.isArray(data.scores))throw Error();
+        if(task!==controller||!retry.isConnected)return;
+        rows=data.scores;received=true;rank();
+        if(post){sent=true;send.hidden=true;message.textContent='✓ Verificato · '+data.value+' punti coppa';}
+        else message.textContent=rows.length?'':'Nessun risultato verificato finora.';
+      }catch{if(task===controller&&retry.isConnected)message.textContent='Connessione non disponibile. Riprova tra poco.';}
+      finally{clearTimeout(timer);retry.disabled=false;if(send)send.disabled=sent;}
+    }
+    dates.forEach((b,i)=>b.onclick=()=>{period=periods[i];rank();});
+    retry.onclick=()=>request(false);
+    if(send)send.onclick=()=>request(true);
+    rank();if(!received)request(false);
+  }
+  pick.onchange=()=>{team=+pick.value;render();};
+  tabs.forEach((b,i)=>b.onclick=()=>{index=i;render();});
+  d.showModal();render();
+}

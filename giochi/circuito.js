@@ -1,0 +1,84 @@
+// The same UTC calendar runs in the browser and the score verifier.
+globalThis.Circuito=(()=>{
+  const games=['passi','attico','ponteggi','tetti','prismi'];
+  const windows={passi:.86,attico:1.55,ponteggi:.66,tetti:.65};
+  const day=(now=Date.now())=>Math.floor(now/86400000);
+  const current=(d=day())=>({id:games[d%games.length],seed:(Math.imul(d,2654435761)+731)>>>0,day:d});
+  const daily=(id,seed,d=day())=>id===current(d).id&&seed===current(d).seed;
+  const ticks=5400;
+  const goals={passi:20,attico:15,ponteggi:25,tetti:25,prismi:40};
+  const teams=[27,84,12,53,61,95];
+  const skins=['Viola','Corallo','Laguna','Oro'];
+  const limits=[0,3,8,18];
+  const storage=n=>'mc.club.1.'+n;
+  const read=k=>{try{return localStorage.getItem(k);}catch{return null;}};
+  const write=(k,v)=>{try{localStorage.setItem(k,v);return true;}catch{return false;}};
+  function progress(n,d=day()){
+    let p;
+    try{p=JSON.parse(read(storage(n)));}catch{}
+    if(!p||!Number.isSafeInteger(p.stars))p={stars:0,run:0,best:0,skin:0};
+    if(p.day!==d){
+      if(p.day!==d-1||!p.count)p.run=0;
+      Object.assign(p,{day:d,count:0,arc:0,won:0});
+    }
+    return p;
+  }
+  function missions(p){return [p.count>=1,p.arc>=1,p.count>=3];}
+  function finish(team,id,seed,score){
+    if(!teams.includes(team)||!score||!games.concat(['guest','quartieri','prato','grattacieli']).includes(id))return;
+    const p=progress(team),before=missions(p).filter(Boolean).length;
+    if(!p.count++)p.run++;
+    if(daily(id,seed))p.arc=Math.max(p.arc,score);
+    p.best=Math.max(p.best,p.run);
+    const gained=missions(p).filter(Boolean).length-before;
+    p.stars+=gained;
+    write('mc.club.team',team);
+    if(!write(storage(team),JSON.stringify(p)))return 'Progressi temporanei';
+    return gained?'★ '+gained+(gained===1?' missione completata':' missioni completate'):'';
+  }
+  const last=()=>teams.includes(+read('mc.club.team'))?+read('mc.club.team'):27;
+  const title=()=>ArcadeCity.get(current().id).title;
+  function link(){
+    const {id,seed}=current();
+    return MundoPlay.link(id,seed);
+  }
+  function house(p){
+    return '<svg class="club-house s'+(skins[p.skin]?Number(p.skin):0)+'" aria-hidden="true" viewBox="0 0 84 78">'+
+      '<ellipse cx="42" cy="69" rx="37" ry="7" fill="#351263" opacity=".3"/>'+
+      '<g stroke="#321055" stroke-width="3" stroke-linejoin="round"><path d="M13 32L43 9L72 32V65L43 71L13 65Z" fill="#fff5c3"/>'+
+      '<path d="M43 32L72 32V65L43 71Z" fill="#fac485"/><path d="M4 33L33 6L65 11L81 35L46 39L33 21L11 40Z" fill="currentColor"/>'+
+      '<path d="M21 66V47Q28 39 35 47V69Z" fill="currentColor"/><path d="M51 47L65 45V57L51 59Z" fill="#88edff"/></g>'+
+      '<path d="M54 12l3 6 7 1-5 5 1 7-6-4-7 4 2-7-5-5 7-1Z" fill="#fff6ad"/></svg>';
+  }
+  function hub(){
+    const p=progress(last()),done=missions(p).filter(Boolean).length;
+    return '<div class="club"><a class="club-day" href="'+link()+'">'+house(p)+
+      '<span><small>Sfida del giorno · 90 s</small><strong>'+title()+'</strong></span><b>Gioca</b></a>'+
+      '<button data-club="home">Coppe e missioni <span>★ '+done+'/3　›</span></button></div>';
+  }
+  let roster=[];
+  function setTeams(list){roster=list.map(({number,city,code})=>({number,city,code}));}
+  function profile(team){
+    const p=progress(team),done=missions(p);
+    const labels=['Fai punti in un gioco competitivo','Fai punti nella sfida di oggi','Fai punti in tre partite oggi'];
+    return '<div class="club-profile">'+house(p)+'<div><strong>★ '+p.stars+' · '+p.run+' giorni di fila</strong><small>Serie migliore · '+p.best+' giorni</small></div></div>'+
+      '<div class="club-missions">'+labels.map((l,i)=>'<div class="'+(done[i]?'met':'')+'"><b>'+(done[i]?'✓':i===2?Math.min(p.count,3)+'/3':'○')+'</b>'+l+'</div>').join('')+'</div>'+
+      '<a class="mc-go" href="'+link()+'">Gioca · '+title()+'</a><strong>Colori della casa di prova</strong>'+
+      '<div class="skins">'+skins.map((s,i)=>'<button data-skin="'+i+'" class="s'+i+'" aria-pressed="'+(i===p.skin)+'" '+(p.stars<limits[i]?'disabled':'')+'><i></i>'+s+(p.stars<limits[i]?' ★'+limits[i]:'')+'</button>').join('')+'</div>'+
+      '<small>Ogni missione vale una stella. I colori sono solo per la sala giochi. La giornata cambia a mezzanotte UTC.</small>';
+  }
+  function wear(n,i){
+    const p=progress(n);
+    if(teams.includes(n)&&Number.isInteger(i)&&skins[i]&&p.stars>=limits[i]){
+      p.skin=i;write(storage(n),JSON.stringify(p));write('mc.club.team',n);
+    }
+  }
+  async function show(button,team=last(),race=null){
+    if(button.disabled)return;
+    button.disabled=true;
+    try{const m=await import('./coppe.js?v=1');if(button.isConnected)m.open(team,race,roster);}
+    catch{button.textContent='Riprova con la rete';}
+    finally{button.disabled=false;}
+  }
+  return {current,day,daily,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
+})();

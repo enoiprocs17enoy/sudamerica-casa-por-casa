@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=6';
+import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=7';
 
 export const anchor=.46;
 export const hint='Tocca il bersaglio arancione sul vetro';
@@ -444,6 +444,13 @@ export function draw(c,s,tile){
     skyline(t,s);
   });
   approach(c,s);atmosphere(c,s);
+  if(!s.reduced&&s.active&&!s.crash){
+    const phase=(s.n+s.z)*4%1;
+    c.save();c.globalAlpha=.5*(1-phase)**3;
+    c.fillStyle=s.n%8<4?'#84f8ff':'#ffbaff';
+    for(const x of [0,357])c.fillRect(x,-s.pad,3,600+s.pad+s.tail);
+    c.restore();
+  }
   const closed=blocked(s);
   for(let i=s.gates.length-1;i>=0;i--){
     const g=s.gates[i],depth=distance(s,g);
@@ -469,6 +476,15 @@ export function draw(c,s,tile){
   }
 }
 // Short inharmonic partials and a dry launch sound. No audio downloads.
+export function music(context,beat){
+  const t=context.currentTime,osc=context.createOscillator(),gain=context.createGain();
+  const base=[196,220,246.94,293.66,329.63,293.66,246.94,220][Math.floor(beat/4)%8];
+  osc.frequency.value=base*[.5,2,1.5,1][beat%4];
+  gain.gain.setValueAtTime(.0001,t);
+  gain.gain.exponentialRampToValueAtTime(beat%4===0 ? .025:.014,t+.018);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
+  osc.connect(gain);gain.connect(context.destination);osc.start(t);osc.stop(t+.34);
+}
 export function sound(context,n){
   const hit=n!==1;
   if(n===4||n===6){

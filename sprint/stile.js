@@ -8,6 +8,10 @@ export const styles=`
   --bottom:max(14px,env(safe-area-inset-bottom));--plum:#38146e;--paper:#fff9e9;
 }
 .sprint-run canvas{will-change:transform}
+.pr-weather{position:absolute;inset:-120px -10px 24%;pointer-events:none;opacity:.65;animation:mc-rain 1.1s linear infinite;mask-image:linear-gradient(black,transparent)}
+.pr-weather.rain{background-image:linear-gradient(106deg,transparent 46%,#d1efff 47% 50%,transparent 51%);background-size:50px 120px}
+.pr-weather.petals{background:radial-gradient(ellipse 4px 2px at 18% 68%,#ffb7d0 75%,transparent 80%),radial-gradient(ellipse 3px 4px at 81% 23%,#fff5b4 60%,transparent 75%);background-size:148px 120px;animation-duration:3.6s}
+@keyframes mc-rain{to{transform:translateY(120px)}}
 .sprint-run canvas,.sprint-run .pr-cover,.sprint-run .pr-home{position:absolute;inset:0;width:100%;height:100%;display:block}
 #sim .sprint-run [hidden]{display:none!important}
 #sim .sprint-run button{

@@ -5,7 +5,7 @@ window.VoceGuida=function(language,button,notice,muted=false){
   let synth,mode,speaking,timer,pending,closed=false,failed=false;
   try{synth=window.speechSynthesis;}catch{}
   const base=language.split('-')[0];
-  const clean=text=>text.replaceAll('*','').replaceAll('×',' croce ').replaceAll('+',' più ');
+  const clean=text=>base!=='it'?text.replaceAll('*',''):text.replaceAll('*','').replaceAll('×',' croce ').replaceAll('+',' più ');
   const status=button.querySelector('[data-audio-status]');
   const states={
     on:['Attivo','Audio attivo. Disattiva la voce'],
@@ -65,6 +65,7 @@ window.VoceGuida=function(language,button,notice,muted=false){
     try{
       const u=new SpeechSynthesisUtterance(clean(text));
       u.voice=voice;u.lang=voice.lang;u.rate=1.09;
+      try{if(localStorage.getItem('mc.lessons.fast')==='1')u.rate=1.34;}catch{}
       speaking=u;
       if(mode==='missing')state('loading');
       u.onstart=()=>{

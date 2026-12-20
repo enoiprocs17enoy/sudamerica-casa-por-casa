@@ -9,47 +9,56 @@
     {
       "code": "ar",
       "name": "العربية",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "de",
       "name": "Deutsch",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "en",
       "name": "English",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "es",
       "name": "Español",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "fr",
       "name": "Français",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "id",
       "name": "Bahasa Indonesia",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "ja",
       "name": "日本語",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "pt-BR",
       "name": "Português (Brasil)",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     },
     {
       "code": "zh-Hans",
       "name": "简体中文",
-      "complete": false
+      "complete": true,
+      "reviewStatus": "machine-assisted"
     }
   ]
 }

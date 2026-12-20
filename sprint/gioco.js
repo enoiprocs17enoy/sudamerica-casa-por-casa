@@ -1,7 +1,7 @@
-import {Run,LEG} from './corsa.js?v=3';
+import {Run,LEG} from './corsa.js?v=4';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=4';
-import {styles} from './stile.js?v=3';
+import {Scene} from './disegno.js?v=5';
+import {styles} from './stile.js?v=4';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -28,16 +28,16 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
       '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div aria-live="polite"><div class="pr-city"></div><div class="pr-country"></div></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
       '<div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
-  '<div class="pr-game" hidden><div class="pr-bar">'+
-    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance"></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
-    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total"></span><span class="pr-value"></span></div>'+
+  '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
+    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
+    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div><div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
     '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
-    '<div class="pr-share"></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
+    '<div class="pr-share"></div><div class="pr-row"><button data-pr="watch">↻ Rivedi</button><button data-pr="ghost">Sfida il record</button></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
   '</div></div></div>';
 
 export function mount(root,house){
@@ -67,7 +67,15 @@ export function mount(root,house){
   }
   let run,seed,city=history.state?.invite?.extra??0,state='home',startSwipe,frame,last=0,clock=0,slow=0,samples=0;
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
-  let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=-1;
+  let trace,inputs,tick,learning,acc=0;
+  const ghostKey='traccia.'+house.number;
+  function bestGhost(){
+    try{
+      const data=JSON.parse(read(ghostKey));
+      if(Array.isArray(data?.path)&&data.path.length&&data.city>=0&&data.city<cities.length)return data;
+    }catch{}
+  }
+  let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=-1,hasWeather=false;
   const setText=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
   function showSound(){
     sound.setAttribute('aria-label',enabled?'Disattiva suoni':'Attiva suoni');
@@ -92,6 +100,7 @@ export function mount(root,house){
   }
   function signal(event){
     if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
+    if(event==='gem'){message('Cristallo · +'+run.starValue*2,1.15);note(1047,.14,.08);}
     if(run.stars%5===0)MundoPlay.pulse();
     if(run.score>highScore&&highScore&&run.score-run.starValue<=highScore)message('Nuovo record!',1.1);
     scene.burst(run);
@@ -101,6 +110,12 @@ export function mount(root,house){
     if(run.leg!==previousLeg){
       const place=cities[(city+run.leg)%cities.length];
       previousLeg=run.leg;
+      const rain=['manor','brick','loft'].includes(place.style)||place.country==='Inghilterra';
+      const petals=place.country==='Giappone'||place.country==='Francia';
+      const weather=el('weather');
+      hasWeather=rain||petals;
+      weather.hidden=scene.reduced||scene.quality<.92||!hasWeather;
+      weather.className='pr-weather '+(rain?'rain':'petals');
       setText(name,place.name);
       setText(speed,rate(run.starValue));
       setText(value,'+'+run.starValue+' per stella');
@@ -142,8 +157,12 @@ export function mount(root,house){
         if(slow>10&&scene.quality>.74){scene.quality*=.81;scene.resize();}
         slow=samples=0;
       }
-      const steps=Math.ceil(dt*120);
-      for(let i=0;i<steps;i++)run.tick(dt/steps,signal);
+      acc+=dt;
+      while(acc>=1/120&&!run.dead){
+        run.tick(1/120,signal);tick++;acc-=1/120;
+        if(trace.length<180&&run.distance>=trace.length*6)trace.push(Math.round((run.x+1)*12));
+      }
+      if(scene.quality<.9&&!el('weather').hidden)el('weather').hidden=true;
       updateHud();
     }
     paint();
@@ -156,10 +175,13 @@ export function mount(root,house){
     state=next;
     if(next==='play')slow=samples=0;
     home.hidden=next!=='home';hud.hidden=next!=='play';panel.hidden=!hud.hidden||!home.hidden;
+    if(next!=='play')el('weather').hidden=true;
     if(!panel.hidden){
       const ended=!!run.dead,distance=Math.floor(run.distance);
       const record=ended&&distance>best;
-      if(record){best=distance;save(bestKey,best);}
+      if(record){best=distance;save(bestKey,best);save(ghostKey,JSON.stringify({seed,city,path:trace}));}
+      get('[data-pr=ghost]').hidden=!ended||!bestGhost();
+      get('[data-pr=watch]').hidden=!ended||!inputs;
       const high=ended&&run.score>highScore;
       if(high){highScore=run.score;save(scoreKey,highScore);}
       el('head').textContent=ended?(record||high?'Nuovo record!':'Corsa finita'):'In pausa';
@@ -171,7 +193,7 @@ export function mount(root,house){
       el('share').replaceChildren();
       if(ended){
         MundoPlay.actions(el('share'),{id:'sprint',title:'Mundo Sprint',value:distance,result:points(distance)+' m',
-          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city)});
+          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city)+MundoPlay.splitLink(trace)});
         panel.scrollTop=0;
         window.FinePartita(panel);
       }
@@ -182,20 +204,61 @@ export function mount(root,house){
       el('city').textContent=cities[city].name;
       el('country').textContent=cities[city].country;
       el('best').textContent=best?'Record '+best+' m':'MundoCity';
-    }else updateHud();
+    }else{
+      if(previousLeg===run.leg)el('weather').hidden=scene.reduced||scene.quality<.92||!hasWeather;
+      updateHud();
+    }
     paint();frame=requestAnimationFrame(animate);
   }
-  function start(){
+  function start(ghost){
     if(scene.stage.gl.isContextLost())return;
     unlock();
-    seed=history.state?.invite?.seed??MundoPlay.seed();
+    if(ghost)city=ghost.city;
+    seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
+    learning=learn;tick=acc=0;trace=[];inputs=[];
     run=new Run(learn,MundoPlay.random(seed));previousLeg=-1;lastCue=null;
+    const invite=history.state?.invite;
+    const path=ghost?.path||(invite?.extra===city&&invite.ghost);
+    if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
     scene.reset();
-    message('Segui le stelle · +'+run.starValue+' ciascuna',1.35);
+    message(run.ghost?'Impronte azzurre · Traccia da battere':'Stelle +'+run.starValue+' · Cristalli +'+run.starValue*2,1.8);
     show('play');
   }
-  function pause(){if(state==='play')show('paused');}
-  function move(dir){if(state==='play')run.input(dir);}
+  function pause(){if(state==='play')show('paused');else if(state==='watch')show('end');}
+  function move(dir){
+    if(state!=='play')return;
+    if(inputs){if(inputs.length<8192)inputs.push([tick,dir]);else inputs=null;}
+    run.input(dir);
+  }
+  function watch(){
+    if(state!=='end'||!inputs)return;
+    const movie=new Run(learning,MundoPlay.random(seed));
+    const first=Math.max(0,tick-600);
+    let cursor=0,i=0,time=0,stamp=0;
+    state='watch';panel.hidden=true;hud.hidden=false;
+    tip.hidden=false;tip.textContent='Replay';
+    scene.reset();
+    function draw(now){
+      if(state!=='watch')return;
+      const until=performance.now()+5;
+      if(cursor>=first){time+=stamp?Math.min(70,now-stamp):0;stamp=now;}
+      const target=Math.min(tick,first+Math.floor(time*.12));
+      while(cursor<target&&!movie.dead){
+        while(inputs[i]?.[0]===cursor)movie.input(inputs[i++][1]);
+        movie.tick(1/120,()=>{});cursor++;
+        if(cursor%120===0&&performance.now()>until)break;
+      }
+      if(cursor>=first){
+        scene.draw(movie,city,movie.clock,false);
+        setText(meters,points(Math.floor(movie.distance))+' m');setText(count,points(movie.score));
+      }
+      if(movie.dead||cursor>=tick){
+        lastMeter=lastCount=-1;updateHud();show('end');return;
+      }
+      frame=requestAnimationFrame(draw);
+    }
+    frame=requestAnimationFrame(draw);
+  }
   // Some mobile browsers discard the synthesized click just after WebGL recovery.
   on(resume,'touchend',e=>{
     if(resume.disabled||e.touches.length||!e.cancelable)return;
@@ -214,6 +277,8 @@ export function mount(root,house){
         city=(city+cities.length+(button.dataset.pr==='prev'?-1:1))%cities.length;
         show('home');break;
       case 'home':show('home');break;
+      case 'ghost':start(bestGhost());break;
+      case 'watch':watch();break;
       case 'pause':pause();break;
       case 'again':if(state==='paused'){unlock();show('play');}else if(state==='end')start();break;
     }

@@ -78,6 +78,7 @@ window.Impara=(()=>{
           '<button data-nav="pause"></button><button data-nav="action"></button></div>'+
         '<button data-nav="try">Prova la mossa</button></div></div>'+
         '<div class="tutor-index" hidden><div class="tutor-guide-head"><button data-nav="resume">← Torna</button><h2>Regole</h2></div>'+
+        '<button data-nav="speed">Velocità normale</button>'+
         '<button data-nav="quick">Vai subito alla prova senza punti →</button>'+
         course.rules.map(([label,txt])=>'<h3>'+label+'</h3><p>'+txt+'</p>').join('')+
         '<h3>Vai a un passaggio</h3>'+[...scenes.map(s=>s.title),'Tocca a te'].map((title,i)=>
@@ -87,6 +88,13 @@ window.Impara=(()=>{
     parent.append(modal);
     const get=selector=>modal.querySelector(selector);
     const nav=key=>get('[data-nav="'+key+'"]');
+    let fast=false;
+    try{fast=localStorage.getItem('mc.lessons.fast')==='1';}catch{}
+    function showSpeed(){
+      nav('speed').textContent=fast?'Velocità 1,3×':'Velocità normale';
+      nav('speed').setAttribute('aria-pressed',String(fast));
+    }
+    showSpeed();
     const page=get('.tutor-page'),list=get('.tutor-index'),heading=get('.tutor-message h2'),message=get('.tutor-message p');
     const stage=get('.tutor-stage'),controls=get('.tutor-controls'),progress=get('progress'),label=get('.tutor-path b');
     const action=nav('action'),pause=nav('pause'),attempt=nav('try'),note=get('.tutor-notice');
@@ -318,7 +326,7 @@ window.Impara=(()=>{
       if(elapsed>=plan.end&&voice.busy){
         frame=requestAnimationFrame(tick);return;
       }
-      elapsed+=Math.min(100,now-(previous??now));previous=now;
+      elapsed+=Math.min(100,now-(previous??now))*(fast?1.3:1);previous=now;
       if(beat.path.length)gesture();
       course.animate?.(stage,elapsed,beat,lastContact);
       showProgress(clamp(elapsed/plan.end));
@@ -386,6 +394,10 @@ window.Impara=(()=>{
       switch(command){
         case 'leave':stop();leave();break;
         case 'index':index();break;
+        case 'speed':
+          fast=!fast;showSpeed();
+          try{localStorage.setItem('mc.lessons.fast',fast?'1':'0');}catch{}
+          break;
         case 'quick':go(last);break;
         case 'resume':resume();break;
         case 'audio':
