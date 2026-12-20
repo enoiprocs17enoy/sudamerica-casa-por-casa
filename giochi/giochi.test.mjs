@@ -73,38 +73,105 @@ test('Attico · taglio sui due assi, espansione con tre centri e caduta',()=>{
   assert.equal(s.floors.length,15);
   place(133);assert.ok(s.over);
 });
+function aim(s,index=0){
+  const g=s.gates[index],p=g.panes[0];
+  const pt=prismi.target(p,index+1-s.z);
+  prismi.act(s,pt.x,pt.y);
+}
 test('Galleria · un foro laterale resta locale e non protegge da un urto',()=>{
-  const s=prismi.create(seeded(46));prismi.act(s,108,226);
+  const s=prismi.create(seeded(46));prismi.act(s,110,200);
   assert.equal(s.lights,11);assert.equal(s.shots.length,1);
   run(prismi,s,13);assert.ok(s.shards.length>0);
-  const a=s.panes[0],h=a.holes[0];
+  const a=s.gates[0].panes[0],h=a.holes[0];
   assert.ok(prismi.blocked(s));
   assert.ok(!prismi.solid(a,h.x,h.y)&&prismi.solid(a,0,0));
   run(prismi,s,68);
   assert.ok(s.crash>0);assert.equal(s.loss,3);assert.equal(s.lights,8);
   run(prismi,s,1200);assert.match(s.over,/urtato/);assert.equal(s.lights,0);
 });
-test('Galleria · aperture sovrapposte, ricarica e passaggio libero senza tiri',()=>{
-  const s=prismi.create(seeded(5));
-  prismi.act(s,146,271);run(prismi,s,14);
-  prismi.act(s,180,271);run(prismi,s,14);
-  assert.equal(s.panes[0].holes.length,2);
+test('Galleria · il bersaglio si sposta sul vetro rimasto e un secondo tiro allarga il varco',()=>{
+  const s=prismi.create(seeded(5)),p=s.gates[0].panes[0];
+  const before=p.mark;
+  prismi.act(s,185,231);run(prismi,s,13);
+  assert.equal(prismi.blocked(s),p);
+  assert.ok(!prismi.solid(p,before.x,before.y)&&prismi.solid(p,p.mark.x,p.mark.y));
+  aim(s);run(prismi,s,14);
+  assert.equal(p.holes.length,2);
   assert.equal(prismi.blocked(s),null);
-  run(prismi,s,56);assert.equal(s.n,1);
-  s.lights=1;prismi.act(s,180,271);run(prismi,s,20);assert.equal(s.lights,3);
+  run(prismi,s,57);assert.equal(s.n,1);
+  s.lights=1;aim(s);run(prismi,s,20);assert.equal(s.lights,3);
   run(prismi,s,132);assert.equal(s.n,2);assert.equal(prismi.blocked(s),null);
   run(prismi,s,141);assert.equal(s.n,3);assert.equal(s.lights,3);
   assert.ok(!s.over);
 });
-test('Galleria · un foro si sposta con la lastra e può uscire dal mirino',()=>{
-  const s=prismi.create(seeded(17));
-  const pane=s.panes[0];pane.swing=26;pane.x=18;
-  s.time=(1.5*Math.PI)/2.15;
+test('Galleria · un tiro al centro apre un foro che ruota via dal passaggio',()=>{
+  const s=prismi.create(seeded(17)),p=s.gates[0].panes[0];
+  const pt=prismi.target(p,1-s.z);
   prismi.act(s,180,271);run(prismi,s,13);
+  assert.equal(p.holes.length,1);
+  assert.equal(prismi.blocked(s),p);
+  run(prismi,s,45);
+  const next=prismi.target(p,1-s.z);
+  assert.ok(Math.hypot(next.x-pt.x,next.y-pt.y)>15);
+  assert.equal(prismi.blocked(s),p);
+  run(prismi,s,25);assert.equal(s.loss,3);
+});
+test('Galleria · un tiro fra le lastre può raggiungere la stella in lontananza',()=>{
+  const s=prismi.create(seeded(9));
+  aim(s);run(prismi,s,106);aim(s);run(prismi,s,158);
+  assert.equal(s.n,2);run(prismi,s,47);
+  const preview=s.gates[1];
+  aim(s,1);run(prismi,s,10);
+  assert.equal(preview.panes[0].holes.length,0);
+  run(prismi,s,14);
+  assert.equal(preview.panes[0].holes.length,1);
+  assert.equal(s.lights,15);
+  assert.ok(s.gates[0].panes.every(p=>!p.holes.length));
+  run(prismi,s,56);
+  assert.equal(s.gates[0],preview);
   assert.equal(prismi.blocked(s),null);
-  run(prismi,s,51);
-  assert.equal(prismi.blocked(s),pane);
-  assert.equal(pane.holes.length,1);
+  run(prismi,s,129);assert.equal(s.n,4);assert.equal(s.chain,4);
+});
+test('Galleria · un foro ha meno tempo per aprirsi se si tira troppo tardi',()=>{
+  const early=prismi.create(seeded(5)),late=prismi.create(seeded(5));
+  late.z=.94;
+  for(const s of [early,late]){aim(s);run(prismi,s,8);}
+  assert.equal(prismi.blocked(early),null);
+  assert.ok(prismi.blocked(late));
+  assert.ok(late.gates[0].panes[0].holes[0].r<early.gates[0].panes[0].holes[0].r);
+});
+test('Galleria · i tocchi fissi al centro falliscono anche aspettando l’ultimo momento',()=>{
+  for(const interval of [6,12,24,36,60,90,120,0]){
+    const s=prismi.create(seeded(11));
+    let turn=-1;
+    for(let i=0;i<1800&&!s.over;i++){
+      if(interval?i%interval===0:turn!==s.n&&(s.z>=.88||!s.n)&&prismi.blocked(s)){
+        prismi.act(s,180,271);turn=s.n;
+      }
+      run(prismi,s,1);
+    }
+    assert.ok(s.over&&s.score<40);
+  }
+});
+test('Galleria · le rotazioni restano superabili anticipando il movimento alla massima velocità',()=>{
+  for(const seed of [8,20,91]){
+    const s=prismi.create(seeded(seed));
+    s.low=seed===8;
+    let turn=-1;
+    for(let i=0;i<5000&&s.n<40&&!s.over;i++){
+      if(turn!==s.n&&s.z>=.43&&prismi.blocked(s)){
+        const d=1-s.z;
+        const ahead=(.38+Math.min(.52,s.n*.022))*(.05+.14*d);
+        const pt=prismi.target(s.gates[0].panes[0],d-ahead);
+        const k=(.08+.92*(d-ahead))/(.08+.92*d);
+        prismi.act(s,180+(pt.x-180)*k,271+(pt.y-271)*k);
+        turn=s.n;
+      }
+      run(prismi,s,1);
+      assert.equal(s.gates.length,4);
+    }
+    assert.equal(s.chain,40);assert.ok(!s.over);
+  }
 });
 test('Galleria · l’ultimo tiro in ritardo non segnala una perdita di zero sfere',()=>{
   const s=prismi.create(seeded(25));

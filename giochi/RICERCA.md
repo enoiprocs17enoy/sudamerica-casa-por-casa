@@ -22,7 +22,9 @@ Il piano dorato scorre lungo due assi alternati. Le linee tratteggiate mostrano 
 
 La [descrizione archiviata di Smash Hit](https://github.com/milan-culix/games.battlelobby.com/blob/b9db5949189a1f9c47a92e466489f146d1b09430/play/Smash-Hit.html) mette in relazione avanzamento, ritmo e rottura del vetro. Le [note di un giocatore](https://github.com/hanhan317200/smash-hit-notes/blob/main/README.md) discutono anche come risparmiare i tiri. Il punto delicato sul telefono è distinguere il vetro in tempo, senza coprire il bersaglio con comandi.
 
-Ogni tiro apre un foro soltanto dove colpisce la lastra. Il mirino diventa verde quando il centro è libero. Puoi lasciar passare vetri bassi e laterali senza tirare. Le stelle restituiscono tre sfere. Se urti il vetro, vedi saltare via fino a tre sfere. La velocità aumenta e le lastre mobili possono chiuderti il passaggio anche dopo un colpo preciso. Il contorno di ogni foro determina il passaggio e la forma dei frammenti.
+Il cerchio arancione è sul punto della lastra che passerà davanti a te. Il vetro gira attorno a un asse decentrato e trascina con sé il foro. La sfera impiega tempo per arrivare. Mira leggermente avanti e tira prima che il vetro si avvicini troppo, così le schegge avranno il tempo di liberare il passaggio. Se resta un bordo da rompere, il bersaglio si sposta su quel bordo. La spunta verde conferma che il varco sarà libero quando lo attraverserai.
+
+Si vedono già le tre arcate successive. Un tiro che passa in un foro o tra due vetri può colpire una lastra più lontana. I fori restano sul vetro quando si avvicina. Puoi lasciar passare vetri bassi e laterali senza tirare. Le stelle restituiscono tre sfere. Se urti il vetro, vedi saltare via fino a tre sfere.
 
 ### [Via i ponteggi](https://mundo.city/mondiali.html#ponteggi)
 

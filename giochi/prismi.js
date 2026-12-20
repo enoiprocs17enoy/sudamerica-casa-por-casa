@@ -1,38 +1,63 @@
 import {scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=3';
 
 export const anchor=.46;
-export const hint='Tocca il centro per aprire un varco';
-export const rules='Attraversi il centro del mirino. Colpisci lì per aprire un foro. Se la strada è libera risparmia il tiro. Una stella restituisce tre sfere, un urto ne costa tre.';
+export const hint='Tocca il bersaglio arancione sul vetro';
+export const rules='Il bersaglio indica il punto che passerà davanti a te. Anche il foro gira col vetro. Tira in anticipo. Se aspetti troppo, il foro resta piccolo. La spunta verde indica che passerai. Una stella restituisce tre sfere, un urto ne costa tre.';
 export const demo=[
-  {text:'Mira al centro. La sfera apre un foro soltanto dove colpisce.',x:180,y:271,after:1.55},
-  {text:'Questa stella è sul percorso. Colpiscila per recuperare tre sfere.',x:180,y:271,wait:.35,after:2.29},
-  {text:'Il centro è libero. Lascia passare i vetri laterali senza tirare.',skip:true,after:2.25}
+  {text:'Tocca il cerchio arancione. Guarda come il foro gira fino a passare davanti a te.',x:152,y:208,after:1.55},
+  {text:'La stella gira insieme al vetro. Mira appena davanti per riprendere tre sfere.',x:212,y:211,wait:.55,after:2.09},
+  {text:'Spunta verde! Passi tra le due lastre senza sprecare sfere.',skip:true,after:2.25}
 ];
 export const info=s=>s.lights+(s.lights===1?' sfera':' sfere')+'  ·  '+(s.n+1)+'ª arcata';
 const horizon=271,TAU=Math.PI*2;
-function gate(s){
-  const n=s.n;
-  s.z=n?0:.51;
-  const side=pick(s,2)?1:-1;
-  function pane(x,w,h,prize=false,swing=0){
-    return {x,w,h,prize,swing,holes:[],key:{},y:96-h/2};
+const tempo=s=>.38+Math.min(.52,s.n*.022);
+const zoom=depth=>.64/(.08+.92*depth);
+const distance=(s,g)=>g.n-s.n+1-s.z;
+const flight=depth=>.05+.14*depth;
+
+// The entire queue uses one distance axis. A preview becomes the actual
+// obstacle, with the same rotation, holes and prizes when it reaches us.
+function gate(s,n){
+  const rand=s.course;
+  const sign=n===0?1:n===1?-1:rand()<.5?1:-1;
+  const speed=n===0?2.45:n===1?2.72:2.52+rand()*.58+Math.min(.78,n*.041);
+  const panes=[];
+  function add(x,y,w,h,spin,rest,passage,prize){
+    const p={x,y,w,h,spin,rest,passage,prize,holes:[],key:{}};
+    // Mark the point on the *material* that will cover the camera at arrival.
+    p.mark=passage?local(p,0,0,0):{x:0,y:0};
+    panes.push(p);
   }
-  if(n%5===2)s.panes=[pane(-94,107,178),pane(94,107,198,n>3)];
-  else if(n%7===4)s.panes=[pane(-side*108,62,165),pane(side*28,132,191,true)];
-  else if(n%7===6)s.panes=[pane(0,218,58),pane(-side*98,64,200,true)];
-  else s.panes=[pane(n<2?0:side*18,n<2?220:176,192,n%2===1,n>=5?26:0)];
-  s.touched=false;
+  if(n%5===2){
+    for(const dir of [-1,1])add(dir*105,dir*12,68,158,dir*speed*.74,dir*.14,false,n>2&&dir===sign);
+  }else if(n%7===6){
+    add(0,84,216,54,sign*speed*.62,0,false,false);
+    add(-sign*98,-45,60,106,-sign*speed*.86,.13,false,true);
+  }else{
+    const angle=n===0?Math.PI+.12:n===1?-.3:rand()*TAU;
+    const r=n<2?50:48+rand()*12;
+    const rest=n===0?.12:n===1?-.48:angle+.6*(rand()-.5);
+    add(r*Math.cos(angle),r*Math.sin(angle),n<2?206:192,n<2?154:124+Math.floor(rand()*3)*14,sign*speed,rest,true,n%2===1);
+  }
+  return {n,panes,touched:false};
 }
 export function create(rng){
-  const s=scene({lights:12,n:0,z:0,chain:0,shots:[],shards:[],active:false,travel:0,crash:0,loss:0,flash:0,ending:''},rng);
-  gate(s);return s;
+  const s=scene({lights:12,n:0,z:.51,chain:0,shots:[],shards:[],active:false,travel:0,crash:0,loss:0,flash:0,ending:''},rng);
+  s.course=seeded(pick(s,4294967296));
+  s.gates=Array.from({length:4},(_,i)=>gate(s,i));
+  return s;
 }
-const scale=s=>.56/(1-.909*s.z);
-const position=(s,p)=>p.x+p.swing*Math.sin(s.time*2.15);
-const tempo=s=>.38+Math.min(.57,s.n*.022);
-function location(s,p){
-  const k=scale(s);
-  return {x:180+k*position(s,p),y:horizon+p.y*k,w:p.w*k,h:p.h*k,k};
+function rotation(p,depth){return p.rest-p.spin*depth;}
+function local(p,depth,u,v){
+  const a=rotation(p,depth),cos=Math.cos(a),sin=Math.sin(a);
+  return {x:(u-p.x)*cos+(v-p.y)*sin,y:(v-p.y)*cos-(u-p.x)*sin};
+}
+function project(p,depth,x,y){
+  const k=zoom(depth),a=rotation(p,depth),cos=Math.cos(a),sin=Math.sin(a);
+  return {x:180+k*(p.x+x*cos-y*sin),y:horizon+k*(p.y+x*sin+y*cos)};
+}
+export function target(p,depth){
+  return project(p,depth,p.mark.x,p.mark.y);
 }
 function inside(h,x,y){
   if(Math.abs(x-h.x)>h.r||Math.abs(y-h.y)>h.r)return false;
@@ -49,71 +74,92 @@ export function solid(p,x,y){
   if(Math.abs(x)>p.w/2||Math.abs(y)>p.h/2)return false;
   return !p.holes.some(h=>inside(h,x,y));
 }
-export function blocked(s){
-  for(const p of s.panes){
-    const x=-position(s,p),y=-p.y;
-    if(solid(p,x,y))return p;
-    for(let i=0;i<8;i++){
-      const a=i*TAU/8;
-      if(solid(p,x+Math.cos(a)*10,y+Math.sin(a)*10))return p;
-    }
+// Check the camera footprint at the moment of passage, not the current
+// screen centre. The green check must stay true for the whole approach.
+function obstruction(p){
+  const center=local(p,0,0,0);
+  if(solid(p,center.x,center.y))return center;
+  for(let i=0;i<12;i++){
+    const a=i*TAU/12;
+    const x=center.x+Math.cos(a)*10,y=center.y+Math.sin(a)*10;
+    if(solid(p,x,y))return {x,y};
   }
   return null;
 }
-export function act(s,x,y){
-  if(s.ending||!s.lights||s.shots.length>=4||s.crash>.54)return;
-  s.active=true;
-  const k=scale(s);
-  // Fixed ray and time of flight. A moving target can escape a shot.
-  const shot={u:(x-180)/k,v:(y-horizon)/k,t:0,duration:.056+.21*(1-.909*s.z)};
-  s.lights--;s.shots.push(shot);s.tone=1;
+export function blocked(s,g=s.gates[0]){
+  return g.panes.find(obstruction)??null;
 }
-function fracture(s,p,x,y,r){
-  const a=location(s,p),edge=[],rays=[];
-  const count=s.low?12:18;
+export function act(s,x,y){
+  if(s.ending||!s.lights||s.shots.length>=5||s.crash>.54)return;
+  s.active=true;
+  // A fixed ray. If it misses or goes through a hole, keep tracing it
+  // through the next two panes at their actual times of impact.
+  const depth=1-s.z;
+  s.shots.push({dx:x-180,dy:y-horizon,next:s.n,depth,age:0,first:flight(depth),end:flight(depth+2)});
+  s.lights--;s.tone=1;
+}
+function fracture(s,p,depth,x,y,r){
+  const k=zoom(depth),a=rotation(p,depth),cos=Math.cos(a),sin=Math.sin(a);
+  const edge=[],rays=[],count=s.low?12:18,angular=p.spin*tempo(s);
   for(let i=0;i<count;i++){
     const angle=(i+s.rng()*.52)*TAU/count;
-    const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r,q=.78+s.rng()*.22;
+    const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r,q=.83+s.rng()*.17;
     const u=clamp(x+dx*q,-p.w/2,p.w/2),v=clamp(y+dy*q,-p.h/2,p.h/2);
     edge.push([u,v]);
     if(i%2===0)rays.push([u,v,u+dx*.32,v+dy*.39,u+dx*.57+4,v+dy*.63-4]);
   }
   p.holes.push({x,y,r,edge,rays});p.key={};
+  const turn=(u,v)=>[k*(cos*u-sin*v),k*(sin*u+cos*v)];
   for(let i=0;i<count;i++){
     const [u,v]=edge[i],[b,d]=edge[(i+1)%count];
     const cx=(u+b+x)/3,cy=(v+d+y)/3;
-    const dx=(cx-x)*a.k,dy=(cy-y)*a.k;
-    s.shards.push({x:a.x+cx*a.k,y:a.y+cy*a.k,t:0,
-      pts:[[-dx,-dy],[(u-cx)*a.k,(v-cy)*a.k],[(b-cx)*a.k,(d-cy)*a.k]],
-      vx:dx*2.4+(s.rng()-.5)*140,vy:dy*1.6-65-s.rng()*125,
-      spin:(s.rng()-.5)*16,tilt:(s.rng()-.5)*18,depth:s.rng()*1.14-.52});
+    const center=project(p,depth,cx,cy),[dx,dy]=turn(cx-x,cy-y);
+    s.shards.push({...center,t:0,
+      pts:[[-dx,-dy],turn(u-cx,v-cy),turn(b-cx,d-cy)],
+      vx:dx*2.4+(s.rng()-.5)*140-angular*k*(cy*cos+cx*sin),
+      vy:dy*1.6-65-s.rng()*125+angular*k*(cx*cos-cy*sin),
+      spin:angular+(s.rng()-.5)*16,tilt:(s.rng()-.5)*18,depth:s.rng()*1.14-.52});
   }
   const max=s.low?32:60;
   if(s.shards.length>max)s.shards.splice(0,s.shards.length-max);
 }
-function impact(s,b){
-  for(const p of s.panes){
-    const x=b.u-position(s,p),y=b.v-p.y;
+function impact(s,b,g,depth){
+  const k=zoom(b.depth);
+  for(const p of g.panes){
+    const {x,y}=local(p,depth,b.dx/k,b.dy/k);
     if(!solid(p,x,y))continue;
-    const bonus=p.prize&&Math.hypot(x,y)<24;
+    // Shards need time to clear the path. Close-range shots only have time
+    // to open a smaller breach before the camera reaches the glass.
+    const remaining=depth/tempo(s);
+    const radius=39*clamp(remaining/.55,.08,1);
+    const bonus=p.prize&&Math.hypot(x-p.mark.x,y-p.mark.y)<=Math.min(18,radius-10);
     if(bonus){s.lights+=3;s.flash=.75;p.prize=false;}
-    fracture(s,p,x,y,34);
-    if(p.prize&&!solid(p,0,0))p.prize=false;
-    reward(s,s.touched?0:1,'',bonus?5:3);
-    s.touched=true;return;
+    fracture(s,p,depth,x,y,radius);
+    if(p.prize&&!solid(p,p.mark.x,p.mark.y))p.prize=false;
+    // If a glancing hit removed only part of the opening, aim the next
+    // shot at the remaining glass instead of the empty centre of a hole.
+    const chip=p.passage&&obstruction(p);
+    if(chip)p.mark=chip;
+    const narrow=chip&&g===s.gates[0];
+    if(!narrow&&g===s.gates[0])s.ttl=0;
+    if(narrow&&remaining<.55)s.late=true;
+    reward(s,g.touched?0:1,narrow&&s.n<3&&!s.late?'Segui il bersaglio!':'',bonus?5:3);
+    g.touched=true;return true;
   }
+  return false;
 }
 function cross(s){
   const p=blocked(s);
   if(p){
-    fracture(s,p,-position(s,p),-p.y,49);
+    fracture(s,p,0,p.mark.x,p.mark.y,49);
     s.chain=0;s.crash=.86;s.loss=Math.min(s.lights,3);
     s.lights-=s.loss;s.tone=6;
-    if(!s.lights)s.ending='Hai urtato il vetro. Apri un foro davanti a te, nel centro del mirino.';
+    if(s.late){s.tip='Tira prima!';s.ttl=.86;}
+    if(!s.lights)s.ending=s.late?'Hai tirato troppo tardi. Le schegge hanno bisogno di tempo per lasciare libero il passaggio.':'Hai urtato il vetro. Segui il bersaglio arancione. Il foro deve arrivare davanti a te quando passi.';
   }else{
     s.chain++;reward(s,2+Math.min(4,Math.floor(s.chain/3)),'',4);
   }
-  s.n++;gate(s);
+  s.late=false;s.n++;s.z-=1;s.gates.shift();s.gates.push(gate(s,s.n+3));
 }
 export function update(s,d){
   if(!s.active)return;
@@ -126,17 +172,23 @@ export function update(s,d){
   if(s.ending){if(!s.crash)s.over=s.ending;return;}
   const dt=d*(s.crash>.54 ? .17:1);
   s.travel+=dt*(1.16+Math.min(2.9,s.n*.13));
-  s.z=Math.min(1,s.z+dt*tempo(s));
+  const dz=dt*tempo(s);
+  s.z+=dz;
   for(let i=s.shots.length-1;i>=0;i--){
     const b=s.shots[i];
-    b.t+=d/b.duration;
-    if(b.t>=1){s.shots.splice(i,1);impact(s,b);}
+    b.age+=d;
+    const delay=b.age-flight(b.depth);
+    if(delay<0)continue;
+    const g=s.gates[b.next-s.n];
+    const depth=g?distance(s,g)+delay*(d?dz/d:0):-1;
+    if((depth>=0&&impact(s,b,g,depth))||b.age>=b.end)s.shots.splice(i,1);
+    else{b.depth++;b.next++;}
   }
   if(s.z>=1){
-    s.shots.length=0;
-    if(s.lights)cross(s);
+    if(s.lights||!blocked(s))cross(s);
+    else s.shots.length=0;
   }
-  if(!s.ending&&!s.lights&&!s.shots.length)s.over='Sfere finite. Mira alle stelle dorate e lascia stare i vetri fuori dal percorso.';
+  if(!s.ending&&!s.lights&&!s.shots.length)s.over='Sfere finite. Mira alle stelle dorate e lascia passare i vetri con la spunta verde.';
 }
 
 function glow(c,x,y,r,color){
@@ -222,13 +274,47 @@ function glass(c){
   path(c,[4,63,4,4,151,4],'#ffffff',1.3);
   path(c,[9,176,215,176,215,113],'#ffffffae',.95);
 }
-function pane(c,s,p,tile){
-  const a=location(s,p),w=a.w,h=a.h,x=a.x-w/2,y=a.y-h/2;
-  if(x>360||x+w<0||y>600+s.tail)return;
-  poly(c,[x,y+h,x+w,y+h,x+w*1.24,y+h*1.65,x-w*.24,y+h*1.65],
-    grad(c,y+h,y+h*1.65,'#08476591','#1a769900'));
-  c.save();c.translate(x,y);c.scale(w/p.w,h/p.h);
-  tile(c,p.holes.length?p.key:'pane'+p.w+'x'+p.h,0,0,p.w,p.h,t=>{
+function beacon(c,s,p,depth,marks){
+  const k=zoom(depth),pt=target(p,depth);
+  const x=pt.x,y=pt.y;
+  if(!marks||!p.passage){
+    const r=marks?clamp(18*k,13,28):15*k;
+    if(p.prize)star(c,x,y,r,'#ffb235','#fff5ae',1.2);
+    return;
+  }
+  const r=clamp(20*k,15,32);
+  if(!s.reduced){
+    for(let i=1;i<=5;i++){
+      const d=depth+i*.045;
+      const a=target(p,d);
+      dot(c,a.x,a.y,(6-i)*r*.056,'#ffe896');
+    }
+  }
+  c.save();c.translate(x,y);
+  glow(c,0,0,r*1.72,'#ff9623a8');
+  dot(c,0,0,r,'#ae42185c','#75290b',5.5);
+  dot(c,0,0,r,null,'#fffbea',3.7);
+  dot(c,0,0,r-2.5,null,'#ff7b13',3.6);
+  if(p.prize){
+    star(c,0,1,r*.79,'#b55400','#7e3411',2);
+    star(c,0,-1,r*.79,grad(c,-r*.55,r*.54,'#fff9a3','#ffcc1d','#fd8106'),'#fff8d3',1.5);
+  }else{
+    dot(c,0,0,r*.39,'#ff6819','#922f08',3);
+    dot(c,0,0,r*.39,null,'#fffbea',2);
+  }
+  c.rotate(s.reduced?0:s.travel*.6);
+  for(let i=0;i<4;i++){
+    c.rotate(TAU/4);
+    path(c,[r-4,0,r+6,0],'#853310',4.5);
+    path(c,[r-4,0,r+6,0],'#fff4bf',2.2);
+  }
+  c.restore();
+}
+function pane(c,s,p,depth,tile,first,closed){
+  const k=zoom(depth),x=180+k*p.x,y=horizon+p.y*k;
+  const a=rotation(p,depth);
+  const key=p.holes.length?p.key:'pane'+p.w+'x'+p.h;
+  function paintGlass(t){
     t.save();t.scale(p.w/220,p.h/180);glass(t);t.restore();
     t.translate(p.w/2,p.h/2);
     for(const hole of p.holes){
@@ -240,14 +326,31 @@ function pane(c,s,p,tile){
     }
     t.globalCompositeOperation='destination-out';
     for(const hole of p.holes)poly(t,hole.edge.flat(),'black');
-  });
-  const sx=7+(s.travel*.32+.68)%1*(p.w-14);
-  glow(c,sx,4,13,'#fff');path(c,[sx-9,3,sx+11,3],'#fff',1.4);
-  c.restore();
-  if(p.prize){
-    glow(c,a.x,a.y,35*a.k,'#fff3ad');
-    star(c,a.x,a.y,21*a.k,grad(c,a.y-15,a.y+14,'#fff9c6','#ffc236','#ed8e00'),'#fffddf',2);
   }
+  const fade=clamp((4-depth)*.8,0,1);
+  const floor=horizon+145*k;
+  if(floor<600+s.tail&&!s.low){
+    c.save();c.translate(x,2*floor-y);c.scale(k,-k);c.rotate(a);
+    c.globalAlpha=.16*fade;
+    tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass);
+    c.restore();
+  }
+  c.save();c.translate(x,y);c.scale(k,k);c.rotate(a);
+  c.globalAlpha=fade*(first ? .89:.82);
+  tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass);
+  if(first){
+    const sx=(s.travel*.32+.68)%1*(p.w-14)-p.w/2+7;
+    glow(c,sx,4-p.h/2,13,'#fff');
+    path(c,[sx-9,3-p.h/2,sx+11,3-p.h/2],'#fff',1.4);
+  }
+  c.restore();
+  if(p.prize||closed===p)beacon(c,s,p,depth,first);
+}
+function clearPath(c,s){
+  const y=85-s.pad*.82;
+  rect(c,124,y-15,112,30,'#073e4ddd',15,'#96ffde',1.3);
+  path(c,[136,y,141,y+5,150,y-5],'#62ffc8',3);
+  text(c,190,y,'Via libera',14,'#dcfff3','');
 }
 function sphere(c){
   const g=c.createRadialGradient(25,18,1,34,32,34);
@@ -324,26 +427,25 @@ export function draw(c,s,tile){
     skyline(t,s);
   });
   approach(c,s);atmosphere(c,s);
-  for(const p of s.panes)pane(c,s,p,tile);
-  for(const shot of s.shots){
-    const t=shot.t,k=scale(s);
-    const x=mix(180,180+shot.u*k,t);
-    const y=mix(610+s.tail,horizon+shot.v*k,t)-t*(1-t)*154;
-    ball(c,tile,x,y,34-24*t);
+  const closed=blocked(s);
+  for(let i=s.gates.length-1;i>=0;i--){
+    const g=s.gates[i],depth=distance(s,g);
+    for(const p of g.panes)pane(c,s,p,depth,tile,!i,closed);
+    for(const shot of s.shots){
+      if(shot.next!==g.n)continue;
+      const t=clamp(shot.age/shot.first,0,1);
+      const plane=shot.depth+Math.min(0,(shot.age-flight(shot.depth))/.14);
+      const k=zoom(Math.max(0,plane+depth-shot.depth))/zoom(Math.max(0,plane));
+      const x=180+shot.dx*k*t;
+      const y=mix(610+s.tail,horizon+shot.dy*k,t)-t*(1-t)*154;
+      ball(c,tile,x,y,(32-24*t)/(1+Math.max(0,shot.age-shot.first)*6));
+    }
   }
   debris(c,s);c.restore();
   if(s.crash)impactView(c,s,tile);
   else{
-    const closed=blocked(s);
-    const color=closed?'#ffffff':'#41ffbc';
-    for(let i=0;i<4;i++){
-      const a=i*Math.PI/2;
-      c.beginPath();c.arc(180,horizon,11,a-.48,a+.48);
-      c.strokeStyle='#073855ac';c.lineWidth=4;c.stroke();
-      c.strokeStyle=color;c.lineWidth=2;c.stroke();
-    }
-    if(!closed)path(c,[175,horizon,179,horizon+4,186,horizon-4],'#106351',2.5);
-    if(s.flash)text(c,180,174-(.75-s.flash)*46,'+3 sfere',20,'#fff9c9','#815520');
+    if(!closed)clearPath(c,s);
+    if(s.flash)text(c,180,158-(.75-s.flash)*46,'+3 sfere',20,'#fff9c9','#815520');
   }
 }
 // Short inharmonic partials and a dry launch sound. No audio downloads.
