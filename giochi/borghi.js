@@ -1,0 +1,128 @@
+import {scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=1';
+export const hint='Trascina e rilascia su una casa uguale';
+export const rules='Lascia cadere due bolle uguali per costruire un edificio più grande. Unisci due cupole per liberare spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
+export const demo=[
+ {text:'Trascina verso il centro e lascia la prima casa.',x:85,y:336,dx:90,wait:0,after:1.4},
+ {text:'Fai cadere una casa uguale sulla prima. Ecco un nuovo edificio!',x:270,y:316,dx:-90,wait:0,after:1.65}
+];
+const radius=[18,23,29,36,43,51,60,70,82,95];
+const colors=['#ffc32b','#59e5ca','#ff8570','#66b0ff','#ce8afa','#77ce59','#fd86c9','#ffae52','#8863f0','#41d6ff'];
+const names=['Casetta','Villa','Palazzo','Torre','Castello','Giardino','Hotel','Museo','Cattedrale','Cupola'];
+const L=21,R=339,B=575,line=162;
+export function create(rng){
+  const pieces=[[1,45],[2,98],[2,262],[1,315],[0,66],[0,294]].map(([k,x],i)=>piece(k,x,B-radius[k]-(i>3?38:0)));
+  return scene({pieces,x:180,current:0,next:0,cool:0,high:0,best:2,drops:0},rng);
+}
+export const info=s=>names[s.best]+'   ·   Livello '+(s.best+1)+'/10';
+export function aim(s,x){s.x=clamp(x,L+radius[s.current],R-radius[s.current]);}
+function piece(k,x,y){return {k,x,y,vx:0,vy:0,r:radius[k],age:0};}
+export function act(s,x){
+  if(s.cool>0)return;
+  aim(s,x);s.pieces.push(piece(s.current,s.x,105));
+  s.drops++;s.cool=.43;s.current=s.next;
+  s.next=pick(s,Math.min(4,2+Math.floor(s.drops/5)));
+  aim(s,s.x);s.tone=1;
+}
+function merge(s,a,b){
+  const k=a.k+1;
+  a.gone=b.gone=true;
+  const x=(a.x+b.x)*.5,y=(a.y+b.y)*.5;
+  if(k<radius.length){
+    const p=piece(k,clamp(x,L+radius[k],R-radius[k]),Math.min(y,B-radius[k]));
+    p.vy=-42;p.vx=(a.vx+b.vx)*.37;
+    s.pieces.push(p);s.best=Math.max(s.best,k);
+  }
+  burst(s,x,y,colors[a.k],12);
+  reward(s,k*k,k===10?'Festa in città!':names[k]+' +'+k*k,2+k%4);
+}
+function walls(p){
+  if(p.x-p.r<L){p.x=L+p.r;p.vx=Math.abs(p.vx)*.22;}
+  if(p.x+p.r>R){p.x=R-p.r;p.vx=-Math.abs(p.vx)*.22;}
+  if(p.y+p.r>B){p.y=B-p.r;p.vy=Math.abs(p.vy)>60?-Math.abs(p.vy)*.13:0;p.vx*=.93;}
+}
+export function update(s,d){
+  s.cool=Math.max(0,s.cool-d);
+  for(const p of s.pieces){
+    p.age+=d;p.vy=Math.min(490,p.vy+d*940);p.x+=p.vx*d;p.y+=p.vy*d;
+    p.vx*=.992;walls(p);
+  }
+  // Resolve contacts in small fixed steps. A new bubble can take part
+  // in a chain reaction only after its two parents have disappeared.
+  for(let pass=0;pass<4;pass++){
+    const list=s.pieces,n=list.length;
+    let changed=false;
+    for(let i=0;i<n;i++){
+      const a=list[i];if(a.gone)continue;
+      for(let j=i+1;j<n;j++){
+        const b=list[j];if(b.gone)continue;
+        const span=a.r+b.r,dy=b.y-a.y,dx=b.x-a.x;
+        if(Math.abs(dy)>=span||Math.abs(dx)>=span)continue;
+        const dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist>=span)continue;
+        if(a.k===b.k){merge(s,a,b);changed=true;break;}
+        const nx=dist?dx/dist:1,ny=dist?dy/dist:0,ratio=b.r*b.r/(b.r*b.r+a.r*a.r);
+        const overlap=span-dist,impulse=Math.min(0,(b.vx-a.vx)*nx+(b.vy-a.vy)*ny)*1.09;
+        a.x-=nx*overlap*ratio;a.y-=ny*overlap*ratio;
+        b.x+=nx*overlap*(1-ratio);b.y+=ny*overlap*(1-ratio);
+        a.vx+=nx*impulse*ratio;a.vy+=ny*impulse*ratio;
+        b.vx-=nx*impulse*(1-ratio);b.vy-=ny*impulse*(1-ratio);
+      }
+    }
+    if(changed)s.pieces=list.filter(p=>!p.gone);
+    for(const p of s.pieces)walls(p);
+  }
+  const high=s.pieces.some(p=>p.age>.8&&p.y-p.r<line&&Math.abs(p.vy)<80);
+  s.high=high?s.high+d:0;
+  if(s.high>=2)s.over='Una bolla è rimasta sopra la linea rossa. Unisci le case più in alto per fare spazio.';
+}
+function bubble(c,k){
+  const color=colors[k];
+  dot(c,60,60,57,ink);dot(c,60,59,54,color);
+  dot(c,60,56,48,'#ffffff50',milk,2);
+  if(k<3)house(c,60,84,1.14,k,25+k*6);
+  else if(k===3||k===6){
+    house(c,43,84,.8,2,47);house(c,76,88,1,k%6,55);
+  }else if(k===5){
+    for(const i of [35,59,83]){rect(c,i-5,57,9,29,ink);dot(c,i,i===59?38:56,18,'#37aa75',ink,2);}
+    house(c,55,89,.74,2,19);
+  }else{
+    rect(c,30,51,60,37,milk,2,ink,3);
+    for(let i=0;i<4;i++)rect(c,34+14*i,58,8,27,'#6950ba',3,ink);
+    if(k===9||k===8){
+      dot(c,60,46,24,k===9?gold:'#f76c93',ink,3);rect(c,31,45,58,9,milk,2,ink,2);star(c,60,19,10,gold,ink);
+    }else if(k===7)poly(c,[21,54,60,24,99,54],'#ee6d45',ink,3);
+    else for(const i of [33,86])house(c,i,87,.66,1,65);
+  }
+  dot(c,60,92,16,ink);text(c,60,91,k+1,21,milk,'');
+  oval(c,32,25,9,5,'#ffffffe6');
+}
+function show(c,tile,k,x,y,r){
+  const a=tileRadius(k);
+  c.save();c.translate(x,y);c.scale(r/a,r/a);
+  tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
+  c.restore();
+}
+const tileRadius=k=>Math.max(45,radius[k]);
+export function draw(c,s,tile){
+  tile(c,'bg',0,0,360,600,c=>{
+    sky(c,'day');
+    rect(c,12,134,336,450,'#f3faffba',19,ink,4);
+    rect(c,21,141,318,434,'#fff7ef9e',15,milk,3);
+    rect(c,16,563,328,18,'#521f82',8);
+    rect(c,16,563,328,7,gold,4);
+    text(c,262,60,'Dopo',12,ink,'');
+    path(c,[20,157,20,545,26,559],milk,3);
+  });
+  c.setLineDash([6,5]);path(c,[21,line,339,line],s.high?'#f80c3c':'#d74869',s.high?4:2);
+  path(c,[s.x,115,s.x,B],'#38126065',2);c.setLineDash([]);
+  for(const p of s.pieces)show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2?1+.1*Math.sin(p.age*15):1));
+  c.globalAlpha=s.cool>0 ? .36:1;
+  show(c,tile,s.current,s.x,107,radius[s.current]);c.globalAlpha=1;
+  show(c,tile,s.next,301,59,15);
+  if(!s.drops){
+    text(c,180,244,'Uguali si uniscono',18,ink,'');
+    for(const [x,k] of [[91,0],[176,0],[267,1]])show(c,tile,k,x,309,k?39:28);
+    text(c,133,310,'+',22,ink,'');text(c,216,310,'=',22,ink,'');
+  }
+  if(s.high)text(c,180,185,'Sotto la linea! '+Math.ceil(2-s.high),15,milk,'#ac183d');
+}
