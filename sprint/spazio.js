@@ -146,6 +146,7 @@ export class Stage {
     for(const name of ['position','color']){
       this[name]=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(this[name]);
     }
+    this.vao=gl.getExtension('OES_vertex_array_object');
     gl.clearColor(0,0,0,0);gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     for(const s of this.shapes)this.upload(s);
@@ -154,6 +155,22 @@ export class Stage {
     const gl=this.gl;
     s.buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
     gl.bufferData(gl.ARRAY_BUFFER,s.data,gl.STATIC_DRAW);
+    // Cache the vertex layout once per mesh. Context restoration also runs
+    // through upload, so no handles survive a WebGL context loss.
+    s.layout=this.vao?.createVertexArrayOES();
+    if(s.layout){
+      this.vao.bindVertexArrayOES(s.layout);
+      gl.enableVertexAttribArray(this.position);gl.enableVertexAttribArray(this.color);
+      this.bind(s);
+      this.vao.bindVertexArrayOES(null);
+      this.last=null;
+    }
+  }
+  bind(shape){
+    const gl=this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER,shape.buffer);
+    gl.vertexAttribPointer(this.position,3,gl.FLOAT,false,24,0);
+    gl.vertexAttribPointer(this.color,3,gl.FLOAT,false,24,12);
   }
   add(mesh){
     const s={data:new Float32Array(mesh.data)};
@@ -161,7 +178,9 @@ export class Stage {
     return s;
   }
   drop(s){
-    if(this.shapes.delete(s))this.gl.deleteBuffer(s.buffer);
+    if(!this.shapes.delete(s))return;
+    if(s.layout)this.vao.deleteVertexArrayOES(s.layout);
+    this.gl.deleteBuffer(s.buffer);
   }
   begin(w,h,f,horizon,eyeX,eyeY,distance,curve,fog){
     beginPoses();
@@ -176,9 +195,11 @@ export class Stage {
   draw(shape,transform){
     const gl=this.gl;
     if(this.last!==shape){
-      gl.bindBuffer(gl.ARRAY_BUFFER,shape.buffer);
-      gl.vertexAttribPointer(this.position,3,gl.FLOAT,false,24,0);
-      gl.vertexAttribPointer(this.color,3,gl.FLOAT,false,24,12);
+      if(shape.layout)this.vao.bindVertexArrayOES(shape.layout);
+      else{
+        this.vao?.bindVertexArrayOES(null);
+        this.bind(shape);
+      }
       this.last=shape;
     }
     gl.uniformMatrix4fv(this.model,false,transform);

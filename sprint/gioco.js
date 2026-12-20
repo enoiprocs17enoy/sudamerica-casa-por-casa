@@ -1,6 +1,6 @@
 import {Run,LEG} from './corsa.js?v=2';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=2';
+import {Scene} from './disegno.js?v=3';
 import {styles} from './stile.js?v=2';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -128,7 +128,9 @@ export function mount(root,house){
   function paint(){scene.draw(run,city,clock,state==='home');}
   function animate(now){
     const elapsed=last?now-last:0;
-    if(state==='home'&&elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
+    // Cap the idle preview and avoid drawing the full 3D city 120 times a
+    // second on high-refresh phones. Physics still uses the entire elapsed time.
+    if(elapsed>0&&elapsed<(state==='home'?40:9)){frame=requestAnimationFrame(animate);return;}
     const dt=Math.min(.085,elapsed*.001);
     last=now;clock+=dt;
     if(state==='play'){
@@ -149,6 +151,7 @@ export function mount(root,house){
     cancelAnimationFrame(frame);
     startSwipe=null;last=0;
     state=next;
+    if(next==='play')slow=samples=0;
     home.hidden=next!=='home';hud.hidden=next!=='play';panel.hidden=!hud.hidden||!home.hidden;
     if(!panel.hidden){
       const ended=!!run.dead,distance=Math.floor(run.distance);
@@ -212,13 +215,13 @@ export function mount(root,house){
     if((state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
     if(e.target.closest('[data-pr=pause]')){e.preventDefault();pause();return;}
     if(e.target.closest('button'))return;
-    startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+    startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,threshold:Math.min(21,canvas.clientWidth*.045)};
     root.setPointerCapture(e.pointerId);
   });
   function swipe(e){
     if(!startSwipe||e.pointerId!==startSwipe.id)return;
     const dx=e.clientX-startSwipe.x,dy=e.clientY-startSwipe.y;
-    if(Math.max(Math.abs(dx),Math.abs(dy))>=Math.min(21,canvas.clientWidth*.045)){
+    if(Math.max(Math.abs(dx),Math.abs(dy))>=startSwipe.threshold){
       const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
       startSwipe=null;
       if(state==='home'){
@@ -255,7 +258,10 @@ export function mount(root,house){
     show(state);
     paint();
   });
-  function resize(){scene.resize();paint();}
+  function resize(){
+    const {w,h}=scene;scene.resize();
+    if((scene.w!==w||scene.h!==h)&&state!=='play')paint();
+  }
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{

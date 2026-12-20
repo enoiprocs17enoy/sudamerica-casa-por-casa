@@ -153,9 +153,16 @@ export function draw(c,s,tile){
     const visible=s.tiles.filter(p=>p.i>=key-behind&&p.i<=key+ahead);
     roofline(t,s,tile,visible,p=>185+p.x*X,p=>origin-(p.i-key)*Y);
   });
+  // A single beacon marks the next turn. It never steers the marble.
+  const next=s.tiles.find(t=>t.turn&&!t.done&&t.i>=s.i-.5);
   for(const t of s.tiles){
     const u=x(t),v=y(t);
     if(u< -24||u>384||v< -s.pad-12||v>620+s.tail)continue;
+    if(next===t&&!s.fall){
+      const k=s.reduced?0:clamp((t.i-s.i)/3,0,1);
+      oval(c,u,v,14+10*k,8+6*k,'#fcf49d50','#fffac2',2);
+      oval(c,u,v,6,3.8,'#ffb32b','#884726',1.2);
+    }
     if(t.star){
       tile(c,'prize',u-14,v-24+Math.sin(s.time*4)*2,28,37,t=>{
         oval(t,14,27,10,5,'#28386063');star(t,14,14,11,'#ffca4e','#803635',1.7);

@@ -272,7 +272,9 @@ window.Prato=(()=>{
         }).join('')||'<p>Ancora nessun risultato. Completa uno schema per entrare in classifica.</p>')+
         '<p class="note">Conta il totale dei punti. A parità prevalgono le EXP.</p>'+btn('play','← Torna alla partita','wide');
     }
+    let progressTimer;
     function checkMarks(){
+      clearTimeout(progressTimer);
       const box=root.querySelector('.mine-progress');
       const result=field.progress(state.cells.filter(v=>v===1).length);
       if(!result)return;
@@ -288,7 +290,7 @@ window.Prato=(()=>{
         box.innerHTML='<strong>'+result.title+'</strong> '+result.detail;
       };
       // A double tap temporarily adds a mark. Wait for the second tap.
-      if(lastTap)setTimeout(show,410);
+      if(lastTap)progressTimer=setTimeout(show,410);
       else show();
     }
     function sitePlay(){
@@ -335,6 +337,7 @@ window.Prato=(()=>{
         '<p class="note">'+reward()+'</p><details><summary>Come si gioca</summary>'+Impara.button+rules()+'</details>');
     }
     function mark(path,value,tap=false){
+      const simple=!step&&!temporary;
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
       if(!changed.length)return;
       state.undo.push({changed,value});
@@ -344,6 +347,16 @@ window.Prato=(()=>{
       if(!followed||!step.targets.length)step=null;
       message=step?explain(step):followed?'Esatto! Nessuna casa può stare lì.':'';
       persist();
+      if(simple&&!temporary){
+        for(const i of changed){
+          const tile=root.querySelector('[data-cell="'+i+'"]');
+          tile.querySelector('.mark').textContent=value?'×':'';
+          tile.setAttribute('aria-label',tile.getAttribute('aria-label').replace(/, (libera|esclusa)$/,value?', esclusa':', libera'));
+        }
+        root.querySelector('[data-meadow=undo]').disabled=false;
+        root.querySelector('.meadow-msg').textContent='Tocca di nuovo una × per toglierla.';
+        return;
+      }
       if(!tap){render();return;}
       // Preserve pointer handlers between the two taps.
       const el=root.querySelector('[data-cell="'+path[0]+'"]');
@@ -412,6 +425,20 @@ window.Prato=(()=>{
     }
     let activeGame;
     function render(focus){
+      if(sky&&activeGame===state&&!state.done&&screen==='play'&&!temporary){
+        field.play(advice,root.querySelector('.sky-map'));
+        const built=state.cells.filter(Boolean).length;
+        const progress=root.querySelector('.arc-progress');
+        if(progress.getAttribute('aria-valuenow')!==String(built)){
+          progress.setAttribute('aria-valuenow',built);
+          progress.firstElementChild.style.width=100*built/state.cells.length+'%';
+          root.querySelector('.game-options summary b').lastChild.textContent=built+' / '+state.cells.length;
+        }
+        const note=root.querySelector(':scope > .note'),value=reward();
+        if(note.textContent!==value)note.textContent=value;
+        if(focus)root.querySelector(focus)?.focus({preventScroll:true});
+        return;
+      }
       const finished=screen==='play'&&state.done&&activeGame===state;
       activeGame=screen==='play'&&!state.done?state:null;
       root.innerHTML=(screen==='play'?play():ranking())+
@@ -494,6 +521,7 @@ window.Prato=(()=>{
     }
     function mineMove(slot,open,time){
       date=day();
+      const simple=!step&&!temporary;
       const opening=step?.open&&step.targets[0]===slot&&!open&&time!==undefined;
       if(!opening)step=null;
       // The first tap toggles the mark immediately. Restore the original
@@ -520,7 +548,24 @@ window.Prato=(()=>{
         win();
       }
       if(state.done){lastTap=null;root.scrollTop=0;}
-      persist();render('[data-cell="'+slot+'"]');
+      persist();
+      // A single tap only toggles a mark. Keep the same target under the
+      // finger for the second tap, including when a warning was visible.
+      if(simple&&!open&&!state.done&&!temporary){
+        const el=root.querySelector('[data-cell="'+slot+'"]'),marked=state.cells[slot]===1;
+        el.classList.toggle('occupied',marked);
+        el.innerHTML=marked?icon:'';
+        el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (segno|coperta)$/,marked?', segno':', coperta'));
+        const count=state.cells.filter(v=>v===1).length;
+        root.querySelector('.game-options summary b').lastChild.textContent=' '+count+' / '+board.flowers.length;
+        const status=root.querySelector('.mine-progress');
+        status.className='mine-progress';status.textContent='';status.removeAttribute('aria-label');
+        for(const item of root.querySelectorAll('.check-mark,.check-number'))item.classList.remove('check-mark','check-number');
+        root.querySelector('.meadow-msg').textContent=message;
+        checkMarks();
+        return;
+      }
+      render('[data-cell="'+slot+'"]');
     }
     function towerMove(command,value){
       date=day();

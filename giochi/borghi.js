@@ -1,7 +1,7 @@
 import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=5';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
-export const rules='Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
+export const rules='La sagoma mostra dove la bolla toccherà la prima volta. La spunta indica una coppia uguale. Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
 export const demo=[
  {text:'Trascina verso il centro e lascia la prima casa.',x:85,y:336,dx:90,wait:0,after:1.4},
  {text:'Fai cadere una casa uguale sulla prima. Ecco un nuovo edificio!',x:270,y:316,dx:-90,wait:0,after:1.65}
@@ -18,6 +18,19 @@ export const info=s=>names[s.best]+' · Liv. '+(s.best+1)+'/10';
 export function aim(s,x){s.x=clamp(x,L+radius[s.current],R-radius[s.current]);}
 function piece(k,x,y){return {k,x,y,vx:0,vy:0,angle:0,omega:0,r:radius[k],age:0};}
 export const pace=s=>1+.68*ramp(Math.max(0,s.drops-3),26);
+// First contact on the vertical ray. The actual bounce and rolling remain
+// entirely in the physics solver, even when the guide touches a moving bubble.
+export function landing(s){
+  const r=radius[s.current];
+  let y=B-r,match=false;
+  for(const p of s.pieces){
+    const dx=p.x-s.x,span=p.r+r;
+    if(Math.abs(dx)>=span)continue;
+    const touch=p.y-Math.sqrt(span*span-dx*dx);
+    if(touch<y){y=touch;match=p.k===s.current;}
+  }
+  return {y:Math.max(107,y),r,match};
+}
 export function act(s,x){
   if(s.cool>0)return;
   aim(s,x);s.pieces.push(piece(s.current,s.x,105));
@@ -168,7 +181,12 @@ export function draw(c,s,tile){
     path(c,[20,157,20,545,26,559],milk,3);
   });
   c.setLineDash([6,5]);path(c,[21,line,339,line],s.high?'#f80c3c':'#d74869',s.high?4:2);
-  path(c,[s.x,115,s.x,B],'#38126065',2);c.setLineDash([]);
+  const target=landing(s);
+  path(c,[s.x,115,s.x,target.y],'#38126078',2);c.setLineDash([]);
+  if(s.drops&&!s.cool&&target.y>145){
+    dot(c,s.x,target.y,target.r-1,target.match?'#65f0ba5c':'#ffffff41',target.match?'#047455':'#4c337498',2);
+    if(target.match)path(c,[s.x-7,target.y,s.x-2,target.y+5,s.x+8,target.y-6],'#006953',3);
+  }
   for(const p of s.pieces)show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2?1+.1*Math.sin(p.age*15):1),p.angle);
   c.globalAlpha=s.cool>0 ? .36:1;
   show(c,tile,s.current,s.x,107,radius[s.current]);c.globalAlpha=1;

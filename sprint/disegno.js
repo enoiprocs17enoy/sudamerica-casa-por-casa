@@ -1,8 +1,8 @@
 import {cities,paintSky} from './citta.js?v=2';
-import {Stage,pose,rgb} from './spazio.js';
-import {street,LENGTH,LANE} from './strada.js?v=2';
-import {props} from './pezzi.js';
-import {Athlete} from './atleta.js?v=2';
+import {Stage,pose,rgb} from './spazio.js?v=3';
+import {street,LENGTH,LANE} from './strada.js?v=3';
+import {props} from './pezzi.js?v=3';
+import {Athlete} from './atleta.js?v=3';
 import {LEG} from './corsa.js?v=2';
 
 const wrap=i=>(i+cities.length)%cities.length;
@@ -25,7 +25,8 @@ export class Scene {
     this.athlete=new Athlete(this.stage);
     this.cache=new Map();
     this.particles=Array.from({length:18},()=>({life:0}));
-    this.quality=1;
+    const modest=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
+    this.quality=modest ? .83:1;
     this.reset();
   }
   reset(){
@@ -114,7 +115,7 @@ export class Scene {
     for(let j=first;j*LENGTH-travel<maxDepth;j++){
       const z=j*LENGTH-travel;
       const i=wrap(city+Math.max(0,Math.floor(j*LENGTH/metres/LEG)));
-      const n=((j%4)+4)%4+(z>19?4:0);
+      const n=((j%4)+4)%4+(z>(this.quality<.9?14:19)?4:0);
       g.draw(this.block(i,n),pose(0,0,z));
     }
     const a=this.assets;
@@ -122,7 +123,8 @@ export class Scene {
     this.athlete.draw(r,clock);
     for(const o of r.items){
       const z=(o.z-r.distance)*metres;
-      if(z>maxDepth-1||z< -2.35||o.done&&o.kind==='star')continue;
+      if(z>maxDepth-1)break; // Items are ordered by distance.
+      if(z< -2.35||o.done&&o.kind==='star')continue;
       if(o.kind==='awning'&&z<-.45)continue;
       const x=o.x*LANE;
       if(o.kind==='star'){

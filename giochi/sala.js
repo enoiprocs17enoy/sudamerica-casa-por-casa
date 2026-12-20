@@ -45,8 +45,8 @@ export function mount(root,g,game,{house,houses,leave}){
   const storage=h=>'mondo.arcade.'+id+'.'+h.number;
   const record=house?read(storage(house)):{best:0};
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3;
-  let height=600,pad=0;
+  const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
+  let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
   let scale=slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
   let s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,audio,sound=true;
   const listeners=[];
@@ -103,7 +103,7 @@ export function mount(root,g,game,{house,houses,leave}){
       title.focus({preventScroll:true});
     }else box.querySelector('button').focus({preventScroll:true});
   }
-  function resetClock(){last=undefined;acc=0;slowTime=0;}
+  function resetClock(){last=undefined;acc=0;slowTime=0;dirty=true;}
   function closePanel(){
     modal.hidden=true;view.inert=false;$('.arc-head').inert=false;
     if(!stage.classList.contains('teaching')&&document.activeElement?.matches('button'))canvas.focus({preventScroll:true});
@@ -116,10 +116,13 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   function resize(){
     if(!mounted)return;
+    gestureBounds=null;
     const w=view.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     const px=Math.min(scale,devicePixelRatio||1,750/w,1270/h);
-    canvas.width=Math.round(w*px);canvas.height=Math.round(h*px);
+    const width=Math.round(w*px),pixels=Math.round(h*px);
+    if(tiles&&canvas.width===width&&canvas.height===pixels)return;
+    canvas.width=width;canvas.height=pixels;
     // Fit the action on narrow screens without stretching the circular pieces.
     height=clamp(360*h/w,600,860);
     pad=(height-600)*(game.anchor??.65);
@@ -132,15 +135,16 @@ export function mount(root,g,game,{house,houses,leave}){
     if(!a)return;
     a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;
     c.save();game.draw(c,a,tiles);if(!reduced)confetti(c,a);c.restore();
-    const desc=game.info(a),score='★ '+fmt(a.score);
+    dirty=false;
+    const desc=game.info(a);
     if(info.textContent!==desc)info.textContent=desc;
-    if(value.textContent!==score)value.textContent=score;
+    if(lastScore!==a.score){lastScore=a.score;value.textContent='★ '+fmt(lastScore);}
     if(!guide){
       const speed=rate(game,a);
       if(gauge.textContent!==speed)gauge.textContent=speed;
     }
-    const top=guide?'Impara a giocare':'Record '+fmt(record.best);
-    if(stats.textContent!==top)stats.textContent=top;
+    const best=guide?null:record.best;
+    if(lastBest!==best){lastBest=best;stats.textContent=guide?'Impara a giocare':'Record '+fmt(best);}
     if(a.tone){tone(a.tone);a.tone=0;}
   }
   function schedule(){if(!frame&&mounted&&!document.hidden)frame=requestAnimationFrame(loop);}
@@ -152,13 +156,16 @@ export function mount(root,g,game,{house,houses,leave}){
       slowTime=raw>.025?slowTime+raw:Math.max(0,slowTime-raw*.55);
       if(slowTime>1.05){scale=scale>1?1:.86;slowTime=0;resize();}
     }
-    while(acc>=1/60){
+    // On 90/120 Hz displays, don't redraw identical fixed-step frames.
+    // Always display fresh input, even before the next simulation tick.
+    while(acc+0.0001>=1/60){
+      dirty=true;
       acc-=1/60;
       if(guide)teach(1/60);
       else if(active||game.ambient)advance(game,s,1/60);
       if(!guide&&s.over)break;
     }
-    paint();
+    if(dirty)paint();
     if(guide){if(!guide.done)schedule();return;}
     if(s.over){panel(true);return;}
     if(active||game.ambient)schedule();
@@ -166,6 +173,7 @@ export function mount(root,g,game,{house,houses,leave}){
   // The hand drives an isolated copy through the real controls and physics.
   function lesson(){
     const muted=voice?.muted;
+    dirty=true;
     if(guide)voice.close();
     else{
       release();save();hint.hidden=true;
@@ -210,39 +218,43 @@ export function mount(root,g,game,{house,houses,leave}){
     voice.close();guide=null;stage.classList.remove('teaching');
     if(!house){leave();return;}
     hint.hidden=active;resize();
-    if(s.over)panel(true);else closePanel();
+    if(s.over){paint();panel(true);}else closePanel();
   }
   function input(x,y,dx=0,dy=0){
     if(guide||paused||s.over)return;
     if(!active&&!game.ambient)resetClock();
     if(!active)stage.classList.add('live');
     active=true;hint.hidden=true;
-    game.act(s,x,y,dx,dy);schedule();
+    game.act(s,x,y,dx,dy);dirty=true;schedule();
   }
   function release(){
-    pointer=null;keyStick=null;
+    pointer=null;keyStick=null;gestureBounds=null;
     if(s?.stick)s.stick=null;
     if(!active&&!guide&&s){stage.classList.remove('live');hint.hidden=false;}
     if(s&&active&&game.steer)game.steer(s,0,0);
+    dirty=true;
+    if(game.steer&&!active&&!guide&&!paused)schedule();
   }
   function coords(e){
-    const r=canvas.getBoundingClientRect();
+    // The full-screen play area stays fixed for the duration of a drag.
+    const r=gestureBounds||(gestureBounds=canvas.getBoundingClientRect());
     return [(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*height/r.height-pad];
   }
   listen(canvas,'pointerdown',e=>{
     if(!e.isPrimary||e.button!==0||guide||paused||pointer)return;
     e.preventDefault();unlock();canvas.setPointerCapture(e.pointerId);
+    gestureBounds=null;
     const [x,y]=coords(e);pointer={id:e.pointerId,x,y};
     if(game.aim){game.aim(s,x);hint.hidden=true;stage.classList.add('live');paint();}
     else if(game.steer){
       s.stick={x,y,dx:0,dy:0};
-      schedule();
+      dirty=true;schedule();
     }else if(id!=='passi')input(x,y);
   });
   listen(canvas,'pointermove',e=>{
     if(!pointer||pointer.id!==e.pointerId)return;
     const [x,y]=coords(e);
-    if(game.aim){game.aim(s,x);schedule();}
+    if(game.aim){game.aim(s,x);dirty=true;schedule();}
     if(game.steer){
       const dx=x-pointer.x,dy=y-pointer.y;
       s.stick={...pointer,dx,dy};input(x,y,dx,dy);
@@ -266,7 +278,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(!dir)return;
     e.preventDefault();unlock();
     const [dx,dy]=dir;
-    if(game.aim&&dx){game.aim(s,s.x+dx/3);schedule();return;}
+    if(game.aim&&dx){game.aim(s,s.x+dx/3);dirty=true;schedule();return;}
     if(game.steer)keyStick=e.key;
     input(game.aim?s.x:180+dx,285+dy,dx,dy);
   });

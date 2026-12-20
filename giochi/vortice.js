@@ -1,6 +1,6 @@
 import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=5';
 export const hint='Trascina sulle stelle. Evita i rossi!';
-export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi e scappa dai rossi. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
+export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 export const demo=[
  {text:'Trascina verso le stelle. Quando cresci puoi prendere oggetti più grandi.',x:124,y:405,dx:65,hold:.86,after:.32},
  {text:'Continua con le stelle. I vortici rossi sono più grandi di te. Evitali.',x:194,y:415,dy:-63,hold:.95,after:.22},
@@ -16,13 +16,10 @@ function vortex(x,y,score){
 export function create(rng){
   const s=scene({...vortex(mid,mid,0),items:[],bins:Array.from({length:N*N},()=>[]),
     active:false,steering:false,dx:0,dy:0,boost:0,cool:0,knockouts:0,falling:[],ending:0},rng);
-  s.groups=Array.from({length:N*N/4},(_,i)=>({x:i%(N/2)*unit*2,y:Math.floor(i/(N/2))*unit*2,items:[]}));
   s.bots=[[.13,.14,9],[.87,.17,34],[.13,.86,0],[.88,.86,24],[.19,.51,50]].map(
     ([x,y,p],i)=>({...vortex(x*edge,y*edge,p),id:i}));
   function add(x,y,k){
-    const group=Math.floor(y/(2*unit))*(N/2)+Math.floor(x/(2*unit));
-    const a={x,y,k,group};
-    s.groups[group].items.push(a);
+    const a={x,y,k};
     s.items.push(a);s.bins[Math.floor(y/unit)*N+Math.floor(x/unit)].push(a);
   }
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){
@@ -67,7 +64,6 @@ function power(s,p,n){
 function collect(s,p){
   nearby(s,p,p.r,a=>{
     if(a.k>p.rank||dist2(a,p)>p.r*p.r)return;
-    s.groups[a.group].key=null;
     a.fall=1;a.owner=p;s.falling.push(a);p.total++;
     power(s,p,cost[a.k]);
   });
@@ -115,7 +111,7 @@ function move(s,p,d,rate){
 function duel(s,a,b){
   if(dist2(a,b)>(a.r+b.r)**2*.36)return;
   if(a.score===b.score){
-    const x=(b.x-a.x)||1,y=b.y-a.y,d=Math.hypot(x,y);
+    const y=b.y-a.y,x=b.x-a.x||(!y?1:0),d=Math.hypot(x,y);
     a.vx-=x*35/d;a.vy-=y*35/d;b.vx+=x*35/d;b.vy+=y*35/d;
     return;
   }
@@ -232,22 +228,34 @@ function pointer(c,x,y,color,angle,k){
   dot(c,x-11*Math.cos(angle),y-11*Math.sin(angle),8,ink,color,1.3);
   text(c,x-11*Math.cos(angle),y-11*Math.sin(angle),k,10,milk,'');
 }
-function drawItem(c,tile,s,a){
+// One shared texture for the six sizes, with and without a collection
+// ring. Switching between hundreds of individual canvases stalls mobile GPUs.
+function sprites(low){
+  const sheet=document.createElement('canvas'),ratio=low?1:1.5;
+  sheet.width=84*6*ratio;sheet.height=120*2*ratio;
+  const t=sheet.getContext('2d');t.scale(ratio,ratio);t.lineJoin=t.lineCap='round';
+  for(let k=0;k<6;k++)for(let row=0;row<2;row++){
+    t.save();t.translate(k*84-8,120*row+2);
+    if(row)oval(t,50,96,12+k*4,7+k*2,'#27f5fb7a','#00fff2',2);
+    prop(t,k);t.restore();
+  }
+  return {sheet,ratio,low};
+}
+function drawItem(c,s,a){
   const k=a.fall||1;
   if(a.fall){
     c.save();c.translate(mix(a.owner.x,a.x,k),mix(a.owner.y,a.y,k));c.rotate((1-k)*1.6);c.scale(k,k);c.translate(-a.x,-a.y);
   }
   const ring=a.k<=s.rank&&a.k&&!a.fall;
-  const w=a.k>1?80:a.k?38:22,h=a.k>2?96:a.k?44:16;
-  tile(c,'object'+a.k+(ring?'lit':''),a.x-w/2,a.y-h,w,h+(ring?19:8),t=>{
-    t.translate(w/2-50,h-96);
-    if(ring)oval(t,50,96,12+a.k*4,7+a.k*2,'#27f5fb7a','#00fff2',2);
-    prop(t,a.k);
-  });
+  const w=a.k>1?80:a.k?38:22,h=a.k>2?96:a.k?44:16,total=h+(ring?19:8);
+  const {sheet,ratio}=s.sprites;
+  c.drawImage(sheet,(a.k*84+42-w/2)*ratio,((ring?120:0)+98-h)*ratio,w*ratio,total*ratio,
+    a.x-w/2,a.y-h,w,total);
   if(a.fall)c.restore();
 }
 export const anchor=.5;
 export function draw(c,s,tile){
+  if(!s.sprites||s.sprites.low!==s.low)s.sprites=sprites(s.low);
   const scale=1.035-s.r*.0046;
   const vw=185/scale,vh=(320+s.pad)/scale;
   c.save();c.translate(180,312);c.scale(scale,scale);c.translate(-s.x,-s.y);
@@ -259,15 +267,15 @@ export function draw(c,s,tile){
       tile(c,'district',x,y,chunk+.4,chunk+.4,district);
   if(Math.abs(s.x-mid)<vw+208&&Math.abs(s.y-mid)<vh+208)
     tile(c,'square',mid-208,mid-208,416,416,square);
-  // Only picking up an object or levelling up changes a block of scenery.
-  for(const g of s.groups){
-    const x=g.x-28,y=g.y-52;
-    if(x>s.x+vw||x+264<s.x-vw||y>s.y+vh||y+280<s.y-vh){g.key=null;continue;}
-    if(!g.key||g.key.rank!==s.rank)g.key={rank:s.rank};
-    tile(c,g.key,x,y,264,280,t=>{
-      t.translate(-x,-y);
-      for(const a of g.items)if(!a.gone&&!a.fall)drawItem(t,tile,s,a);
-    });
+  // Reuse the collision bins and the small sprites. No canvas is allocated
+  // or discarded when an item disappears or the camera crosses a block.
+  const left=Math.max(0,Math.floor((s.x-vw-40)/unit)),right=Math.min(N-1,Math.floor((s.x+vw+40)/unit));
+  const top=Math.max(0,Math.floor((s.y-vh-20)/unit)),bottom=Math.min(N-1,Math.floor((s.y+vh+96)/unit));
+  for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+    for(const a of s.bins[j*N+i]){
+      if(a.gone||a.fall||Math.abs(a.x-s.x)>vw+40||a.y<s.y-vh-19||a.y>s.y+vh+96)continue;
+      drawItem(c,s,a);
+    }
   }
   const signs=[];
   for(const b of s.bots){
@@ -275,7 +283,7 @@ export function draw(c,s,tile){
     const dx=(b.x-s.x)*scale,dy=(b.y-s.y)*scale;
     const color=b.score>s.score?'#ff3656':b.score===s.score?'#ffdd55':'#66ff9a';
     const k=Math.max(Math.abs(dx)/147,dy>0?dy/(252+s.tail):-dy/(204+s.pad));
-    if(k>1)signs.push([180+dx/k,312+dy/k,color,Math.atan2(dy,dx),b.rank+1]);
+    if(k>1)signs.push([180+dx/k,312+dy/k,color,Math.atan2(dy,dx),b.score>s.score?'!':b.score===s.score?'=':'+']);
     if(k>1.55)continue;
     vortexArt(c,b.x,b.y,b.r,color,s.time);
     text(c,b.x,b.y,b.score,13/scale,milk,ink,2);
@@ -292,7 +300,7 @@ export function draw(c,s,tile){
     c.strokeStyle=gold;c.lineWidth=3;c.stroke();
     if(!s.dead)text(c,s.x,s.y,s.score,13/scale,milk,ink,2);
   }
-  for(const a of s.falling)if(Math.abs(a.x-s.x)<vw+60&&Math.abs(a.y-s.y)<vh+110)drawItem(c,tile,s,a);
+  for(const a of s.falling)if(Math.abs(a.x-s.x)<vw+60&&Math.abs(a.y-s.y)<vh+110)drawItem(c,s,a);
   c.restore();
   if(s.active)for(const sign of signs)pointer(c,...sign);
   const next=need[s.rank+1];

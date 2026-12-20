@@ -1,4 +1,4 @@
-import {Mesh} from './spazio.js';
+import {Mesh} from './spazio.js?v=3';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale=1){
   for(const [t,col] of [[.14,ink],[.089,cream]]){

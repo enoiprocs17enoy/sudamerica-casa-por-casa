@@ -103,7 +103,7 @@ export function act(s,x,y){
 }
 function fracture(s,p,depth,x,y,r){
   const k=zoom(depth),a=rotation(p,depth),cos=Math.cos(a),sin=Math.sin(a);
-  const edge=[],rays=[],count=s.low?12:18,angular=p.spin*tempo(s);
+  const edge=[],rays=[],count=18,angular=p.spin*tempo(s);
   for(let i=0;i<count;i++){
     const angle=(i+s.rng()*.52)*TAU/count;
     const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r,q=.83+s.rng()*.17;
@@ -116,12 +116,16 @@ function fracture(s,p,depth,x,y,r){
   for(let i=0;i<count;i++){
     const [u,v]=edge[i],[b,d]=edge[(i+1)%count];
     const cx=(u+b+x)/3,cy=(v+d+y)/3;
+    // Quality may change mid-flight. Keep the same hole and the same
+    // random sequence on all devices, dropping only decorative debris.
+    const jitterX=s.rng(),jitterY=s.rng(),spin=s.rng(),tilt=s.rng(),depthNoise=s.rng();
+    if((s.low||s.reduced)&&i%3===2)continue;
     const center=project(p,depth,cx,cy),[dx,dy]=turn(cx-x,cy-y);
     s.shards.push({...center,t:0,
       pts:[[-dx,-dy],turn(u-cx,v-cy),turn(b-cx,d-cy)],
-      vx:dx*2.4+(s.rng()-.5)*140-angular*k*(cy*cos+cx*sin),
-      vy:dy*1.6-65-s.rng()*125+angular*k*(cx*cos-cy*sin),
-      spin:angular+(s.rng()-.5)*16,tilt:(s.rng()-.5)*18,depth:s.rng()*1.14-.52});
+      vx:dx*2.4+(jitterX-.5)*140-angular*k*(cy*cos+cx*sin),
+      vy:dy*1.6-65-jitterY*125+angular*k*(cx*cos-cy*sin),
+      spin:angular+(spin-.5)*16,tilt:(tilt-.5)*18,depth:depthNoise*1.14-.52});
   }
   const max=s.low?32:60;
   if(s.shards.length>max)s.shards.splice(0,s.shards.length-max);
@@ -413,7 +417,7 @@ function atmosphere(c,s){
   ][zone]));
   c.globalAlpha=1;
   if(s.reduced)return;
-  for(let i=0;i<10;i++){
+  for(let i=0;i<(s.low?6:10);i++){
     const f=(i*.39+s.travel*.31)%1;
     const x=180+(i%2?1:-1)*220*f,y=horizon+((i%5)-2)*135*f;
     c.globalAlpha=f*energy*(.48+pulse*.44);

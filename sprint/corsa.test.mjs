@@ -5,7 +5,7 @@ import {Run,LEG,speedForLeg} from './corsa.js';
 import {cities} from './citta.js';
 import {street} from './strada.js';
 import {Athlete} from './atleta.js';
-import {beginPoses} from './spazio.js';
+import {beginPoses} from './spazio.js?v=3';
 
 const advance=(r,n)=>{
   for(let i=0;i<n;i++)r.tick(1/120,()=>{});

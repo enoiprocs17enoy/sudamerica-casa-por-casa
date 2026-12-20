@@ -244,3 +244,77 @@
 @media(prefers-reduced-motion:no-preference){
  #sim [data-result-lock=waiting] .result-menu{transition:grid-template-rows .2s ease-out}
 }
+
+/* Sala mobile. Tutta la tessera risponde al tocco. */
+.cup-page #sim :is(button,a,summary){-webkit-tap-highlight-color:transparent}
+.cup-page #sim :is(.portal,.game-tile,.sample,.last-game){touch-action:manipulation}
+.cup-page #sim :is(.game-tile,.portal,.last-game,.sample):focus-visible{outline:3px solid #732eda;outline-offset:3px}
+.cup-page #sim :is(.game-tile,.portal,.last-game,.sample):active{transform:translateY(2px);box-shadow:none}
+.game-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#sim .portal{
+ display:grid;grid-template-columns:1fr 30%;gap:5px 13px;align-items:center;text-decoration:none;
+ color:var(--ink);background:#fff;border:2px solid #e1cff9;border-radius:22px;padding:17px;
+ box-shadow:0 4px #dfcff8;font-size:15px;line-height:1.26;overflow:hidden
+}
+#sim .portal:last-child{background:#f2ecff;border-color:#d6c1fc}
+#sim .portal strong{font-size:clamp(18px,4.8vw,22px);font-weight:1000;color:#441285}
+#sim .portal b{color:#351061;background:var(--honey);padding:10px 12px;border-radius:14px;justify-self:start;margin-top:5px}
+.portal-art{position:relative;grid-column:2;grid-row:1/4;display:grid;place-items:center}
+.portal-art img{width:109%;height:auto;border-radius:14px;border:2px solid white;box-shadow:0 4px 10px #3110694a}
+.portal-art img:first-child{transform:translate(-5%,-31%) rotate(-12deg)}
+.portal-art img+img{position:absolute;transform:translate(1%,28%) rotate(9deg)}
+#sim .last-game{display:flex;width:100%;margin-bottom:20px;align-items:center;text-align:left;gap:12px;padding:8px 13px 8px 8px;
+ background:#fff;border:2px solid #dac5fd;font-size:16px;line-height:1.15;border-radius:18px}
+.last-game small{margin:0 0 2px;color:#7644b6;font-size:12px}
+.last-game b{margin-left:auto;font-size:23px}
+.last-art{flex:none;display:flex;width:72px}
+.last-art img{width:100%;height:auto}
+.cup-cover{width:100%;display:grid;place-items:center;aspect-ratio:1.56;border-radius:15px;overflow:hidden;
+ background:radial-gradient(circle at 50% 48%,#ffed7d5e 0 27%,transparent 28%),url(../arcade-city.svg) bottom center/145% auto no-repeat,linear-gradient(145deg,#8b4ef4,#40168a)}
+.cup-cover.solo{background:radial-gradient(circle,#fff6 0 31%,transparent 32%),linear-gradient(150deg,#ff9e80,#9e32ce)}
+.cup-cover svg,.last-art .cup-cover img,.game-art .cup-cover img{display:block;width:52%;height:auto;transform:rotate(-7deg);filter:drop-shadow(0 3px 1px #35106177)}
+#sim .game-list{grid-template-columns:repeat(auto-fit,minmax(min(184px,45%),1fr));gap:14px 12px}
+.cup-page #sim .game-list button.game-tile{
+ display:flex;flex-flow:column;align-items:stretch;justify-content:flex-start;gap:9px;padding:6px 6px 10px;
+ min-width:0;width:100%;margin:0;background:#fff;border:1.5px solid #ddccfa;border-radius:21px;
+ box-shadow:0 4px 0 #e7dbfa;line-height:1.12;text-align:left
+}
+#sim .game-list .game-art{position:relative;width:100%;aspect-ratio:1.56;flex:0 0 auto;margin:0}
+#sim .game-art>img{width:100%;height:auto;max-width:none;border-radius:15px}
+:is(.game-art,.last-art) .tower-cover .tower-icon{display:none}
+#sim .last-game .last-art{flex:0 0 72px}
+#sim .last-game .last-art *{max-height:48px}
+#sim .game-list .game-info{padding:0 5px;flex:1;gap:5px}
+#sim .game-list .game-info strong{font-size:clamp(16px,4.45vw,19px);font-weight:1000;text-wrap:balance}
+#sim .game-list .game-info span{font-size:13px;font-weight:700;color:#674d89;margin-top:auto}
+.play-arrow{position:absolute;bottom:-3px;right:4px;width:32px;height:32px;display:grid;place-items:center;
+ border-radius:50%;background:var(--honey);border:2px solid #fffcf4;box-shadow:0 2px 3px #30145b55}
+.play-arrow::after{content:'';border-block:6px solid transparent;border-left:10px solid #40116b;margin-left:3px}
+#sim .tutorial-loading{border:2px solid #6519bb;border-radius:20px;padding:20px;text-align:center;background:#fffbf1;color:var(--ink)}
+.tutorial-loading::backdrop{background:#261142aa}
+#sim .tutorial-loading button{margin:5px}
+.demo-houses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,31%),1fr));gap:6px;margin:12px auto}
+.cup-page.playing #sim .demo-houses .sample{
+ display:flex;flex-flow:column;gap:5px;padding:9px 2px;min-height:60px;margin:0;justify-content:center;align-items:center;
+ color:#452177;background:#fff;border:2px solid #ddcbf5;box-shadow:0 3px #e6daf7;border-radius:14px;line-height:1.12
+}
+#sim .demo-houses .sample span{font-size:clamp(12px,3.55vw,16px);font-weight:900}
+#sim .demo-houses .sample b{font-size:clamp(12px,3.38vw,15px);letter-spacing:0;font-variant-numeric:tabular-nums}
+.cup-page.playing #sim .demo-houses .sample[aria-pressed=true]{background:#ffe486;border-color:#6323ad;box-shadow:0 3px #561794}
+.cup-page.playing #sim .cup-body [data-do=login]{min-height:48px;width:100%;margin:10px 0}
+#sim .worksites .tap-guide~[data-meadow=explain]{margin-inline:auto}
+.cup-page.playing #sim .lineup>*,.cup-page.playing #plates>.plate{content-visibility:auto;contain-intrinsic-size:auto 226px}
+@media(max-width:680px){
+ .game-categories{grid-template-columns:1fr}
+ .cup-page main:has(.game-categories) header{padding:16px 16px 49px;background-size:auto 59px,auto}
+ .cup-page main:has(.game-list) nav{margin-bottom:10px}
+ #sim .portal{padding:14px}
+ #sim .categories-back{margin-bottom:9px}
+}
+@media(max-width:350px){
+ #sim .portal{padding:11px;font-size:14px}
+ #sim .game-list{gap:12px 8px}
+ #sim .game-list .game-info{padding:0 3px}
+ #sim .game-list .game-info strong{font-size:15px}
+ .demo-houses{gap:4px}
+}

@@ -66,6 +66,10 @@ export function act(s,x,y,dx=0,dy=0){
 }
 export function info(s){
   const next=s.lanes[s.row+1-s.lanes[0].i];
+  if(next&&traffic(next)){
+    const vehicle=next.type==='car'?'Auto':'Tram';
+    return next.speed>0?vehicle+' da sinistra →':'← '+vehicle+' da destra';
+  }
   if(next?.type==='rail')return trainWarning(next)?'Treno in arrivo · Aspetta':'Via libera · Attraversa';
   if(next?.type==='water')return next.wood?'Salta sul tronco':'Salta sulla barca';
   return s.top+(s.top===1?' fila':' file')+'   ·   '+s.stars+(s.stars===1?' stella':' stelle');
@@ -86,7 +90,7 @@ export function update(s,d){
   s.cam=mix(s.cam,s.row,Math.min(1,d*10));
   s.pan=mix(s.pan,s.x*.68,Math.min(1,d*9));
   if(s.jump)return;
-  const a=s.lanes.find(v=>v.i===s.row);
+  const a=s.lanes[s.row-s.lanes[0].i];
   if(a.type==='water')s.x+=a.speed*d;
   const gap=Math.abs(distance(a,s.x));
   if(a.type==='car'&&gap<.81)s.over='Ti ha preso un’auto. Attraversa dopo il suo passaggio.';
@@ -377,7 +381,7 @@ function snowman({c}){
 }
 function snowfall(c,s){
   c.beginPath();
-  for(let i=0;i<40;i++){
+  for(let i=0;i<(s.low?22:40);i++){
     const y=mod(i*113+s.time*(24+i%8*4),635+s.pad+s.tail)-14-s.pad;
     const x=mod(i*247+11*Math.sin(y*.015+i)-s.time*7,392)-16;
     const r=i%4===0?2:1.16;
@@ -441,7 +445,7 @@ export function draw(c,s,tile){
       if(a&&a.star!==null){
         const xx=x+dx*a.star,yy=y+dy*tilt*a.star;
         oval(c,xx,yy+1,10,5,'#265b423d');
-        jewel(c,xx,yy-15+Math.sin(5*s.time)*2,1.09);
+        tile(c,'snow-star',xx-16,yy-31+Math.sin(5*s.time)*2,32,32,t=>jewel(t,16,16,1.09));
       }
     }else{
       const dir=Math.sign(a.speed);

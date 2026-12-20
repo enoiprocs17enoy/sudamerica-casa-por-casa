@@ -1,6 +1,6 @@
 import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=5';
 export const hint='Tocca quando i piani combaciano';
-export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Tre centri di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
+export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
  {text:'Guarda l’ombra. Tocca quando copre tutta la terrazza.',x:181,y:322,wait:.56,after:.3},
  {text:'Qui tocchiamo prima. La parte fuori dal bordo cade.',x:133,y:300,wait:.44,after:.7},
@@ -99,7 +99,13 @@ export function draw(c,s,tile){
   tile(c,'sky',0,-s.pad,360,600+s.pad+s.tail,t=>{
     t.scale(1,(600+s.pad+s.tail)/600);sky(t,'day');
   });
-  balloon(c,49+Math.sin(s.time*.32)*25,157+Math.cos(s.time)*6,1);
+  const bx=49+(s.reduced?0:Math.sin(s.time*.32)*25),by=157+(s.reduced?0:Math.cos(s.time)*6);
+  tile(c,'balloon',bx-21,by-26,42,59,t=>balloon(t,21,26,1));
+  if(s.n){
+    const filled=s.streak%3||(s.streak&&s.ttl>0?3:0);
+    rect(c,131,82-s.pad,98,32,'#22134bba',16);
+    for(let i=0;i<3;i++)star(c,152+i*28,98-s.pad,11,i<filled?'#ffcd32':'#6d648c',i<filled?'#fff4c2':'#c6bfe6',1.4);
+  }
   const base=s.floors.at(-1),y=336-s.rise*26;
   const falling=clamp((s.lock-.065)/.095,0,1);
   function show(f,live=false){

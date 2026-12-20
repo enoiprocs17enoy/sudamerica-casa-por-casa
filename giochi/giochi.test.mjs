@@ -78,6 +78,15 @@ function aim(s,index=0){
   const pt=prismi.target(p,index+1-s.z);
   prismi.act(s,pt.x,pt.y);
 }
+test('Galleria · meno schegge sui telefoni lenti, stessi fori e stesso passaggio',()=>{
+  const standard=prismi.create(seeded(5)),mobile=prismi.create(seeded(5));
+  mobile.low=true;
+  for(const s of [standard,mobile]){aim(s);run(prismi,s,13);}
+  assert.ok(standard.shards.length>mobile.shards.length);
+  assert.deepEqual(standard.gates[0].panes[0].holes,mobile.gates[0].panes[0].holes);
+  assert.equal(!!prismi.blocked(standard),!!prismi.blocked(mobile));
+  assert.equal(standard.rng(),mobile.rng());
+});
 test('Galleria · un foro laterale resta locale e non protegge da un urto',()=>{
   const s=prismi.create(seeded(46));prismi.act(s,110,200);
   assert.equal(s.lights,11);assert.equal(s.shots.length,1);
@@ -204,6 +213,18 @@ test('Tetti · ogni curva è giocabile e non girare provoca la caduta',()=>{
     assert.equal(s.over,'');assert.ok(s.steps>200);
   }
   const a=tetti.create(seeded(5));tetti.act(a);run(tetti,a,150);assert.ok(a.over);
+});
+test('Borgo · la guida anticipa solo il primo contatto e distingue le coppie',()=>{
+  const s=borghi.create(seeded(5));
+  s.pieces=[];
+  assert.deepEqual(borghi.landing(s),{y:557,r:18,match:false});
+  s.pieces.push({x:180,y:330,r:18,k:0});
+  assert.deepEqual(borghi.landing(s),{y:294,r:18,match:true});
+  s.pieces.push({x:180,y:240,r:23,k:1});
+  assert.deepEqual(borghi.landing(s),{y:199,r:18,match:false});
+  borghi.aim(s,221);
+  assert.deepEqual(borghi.landing(s),{y:557,r:18,match:false});
+  assert.equal(s.drops,0);
 });
 test('Borgo · due uguali si fondono una volta, il limite lascia il tempo di assestarsi',()=>{
   const s=borghi.create(seeded(50));

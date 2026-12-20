@@ -46,7 +46,7 @@ window.Viale=(()=>{
     buildings.set(id,html);
     return html;
   }
-  function map(b,v){
+  function map(b,v,grid){
     const {n,edges}=b,{cells,edge,pick,errors,cross}=v;
     const line=b.road(edge);
     const corner='<span aria-hidden="true"></span>';
@@ -60,14 +60,34 @@ window.Viale=(()=>{
     }
     const ids=Array.from({length:n},(_,i)=>i);
     const border=side=>corner+ids.map(i=>flag(2*(n+i)+side)).join('')+corner;
-    function lot(i){
+    function lot(i,el){
       const h=cells[i],selected=pick===i,err=errors?.includes(i),mask=v.notes?.[i],given=v.given?.[i];
       const watched=line.includes(i)||cross&&i%n===pick%n;
       const style=(v.hint===i?' sky-target':'')+(watched?' in-view':'')+(selected?' chosen':'')+(err?' invalid':'')+
         (given?' sky-fixed':'')+(v.last===i?' rising':'');
       const label='Riga '+(1+Math.floor(i/n))+', colonna '+(1+i%n)+', '+(h?floors(h):mask?'appunti '+candidates(mask,n).filter(Boolean).join(', '):'terreno libero')+(given?', casa iniziale fissa':'')+(err?', altezza errata':'');
+      const content=h?home(h,n):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'';
+      if(el){
+        if(el.className!=='sky-lot'+style)el.className='sky-lot'+style;
+        if(el.getAttribute('aria-pressed')!==String(selected))el.setAttribute('aria-pressed',selected);
+        if(el.getAttribute('aria-label')!==label){
+          el.setAttribute('aria-label',label);
+          el.innerHTML=content;
+        }else if(!h&&!mask&&selected!==!!el.firstChild)el.innerHTML=content;
+        return;
+      }
       return '<button type="button" class="sky-lot'+style+'" data-cell="'+i+'" aria-pressed="'+selected+'" aria-label="'+label+'">'+
-        (h?home(h,n):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'')+'</button>';
+        content+'</button>';
+    }
+    if(grid){
+      for(const el of grid.querySelectorAll('[data-cell]'))lot(Number(el.dataset.cell),el);
+      for(const el of grid.querySelectorAll('[data-edge]')){
+        const active=Number(el.dataset.edge)===edge;
+        if(active===el.classList.contains('watching'))continue;
+        el.classList.toggle('watching',active);
+        el.setAttribute('aria-pressed',active);
+      }
+      return;
     }
     return border(0)+ids.map(r=>flag(2*r)+ids.map(c=>lot(n*r+c)).join('')+flag(2*r+1)).join('')+border(1);
   }
@@ -125,15 +145,25 @@ window.Viale=(()=>{
       if(pick===undefined)return 'Tocca un terreno vuoto. Poi scegli quanti piani costruire.';
       return cells[pick]?'Scegli un’altra altezza o usa la gomma.':'Scegli un numero che manca sia in riga sia in colonna.';
     }
-    function play(advice){
+    let controls;
+    function play(advice,existing){
       const view={cells,edge,pick,last,notes,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
-      const grid='<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
+      const grid=existing?'':'<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
+      if(existing)map(b,view,existing);
       if(state.done)return grid;
       const style=help?' sky-help':!cells.includes(0)?' sky-error':'';
       const action=help?.h?'Premi '+help.h+' per costruire nel cerchio.':help?.erase?'Premi la gomma per toglierla.':'';
       const text=action&&advice?advice(action,status()):status();
-      return grid+'<div role="status" class="sky-note'+style+'">'+text+'</div>'+
+      // A new selection often changes only the highlighted row and lot.
+      // Keep the keyboard and its focus when the available actions are identical.
+      const next='<div role="status" class="sky-note'+style+'">'+text+'</div>'+
         keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h})+tools();
+      if(existing&&controls!==next){
+        for(const el of existing.parentElement.querySelectorAll('.sky-note,.sky-keys,.tower-tools'))el.remove();
+        existing.insertAdjacentHTML('afterend',next);
+      }
+      controls=next;
+      return grid+controls;
     }
     // A snapshot stores only the edited lot. Redo never repeats a scoring event.
     const snapshot=i=>[i,cells[i],notes[i]];

@@ -97,8 +97,17 @@ export function draw(c,s,tile){
   });
   for(const ix of [-1,1]){
     const x=180+ix*95;
-    oval(c,x,494,51,19,'#fff5cfab',ink,1.5);
+    const pressed=ix===s.side&&s.swing>.1;
+    oval(c,x,494,51,19,pressed?'#ffd143':'#fff5cfab',ink,pressed?3:1.5);
     path(c,[x-ix*6,485,x+ix*5,494,x-ix*6,503],ink,4);
   }
-  progress(c,51,73-s.pad,258,s.battery,s.battery>.32?gold:'#ff4767');
+  const y=73-s.pad;
+  progress(c,51,y,258,s.battery,s.battery>.32?gold:'#ff4767');
+  if(s.active){
+    // Both racers cover exactly twenty floors. The ticks meet at the finish.
+    rect(c,53,y+17,254,5,'#342058bf',2);
+    const rival=53+254*Math.min(1,s.enemy/20),player=53+254*(s.count%20)/20;
+    rect(c,rival-5,y+14,10,11,'#ff4e77',3,ink,1.4);
+    dot(c,player,y+19.5,5.5,'#55f9de',ink,1.4);
+  }
 }
