@@ -3,15 +3,21 @@
 export const LEG=230, JUMP=.84, DUCK=.78;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const cues=['left','up','down'];
-const speedAt=d=>10+10*(1-Math.exp(-d/920));
+// Only the leg of this run matters, even when starting midway through the route.
+// Strong first steps, then successively smaller increases towards 34 m/s.
+export function speedForLeg(leg){
+  return leg<=5?10+2*leg:20+14*(leg-5)/(leg+9);
+}
+
 export class Run {
   constructor(learn=false,random=Math.random){
     this.random=random;
     this.learn=learn;
     this.distance=this.clock=this.x=this.lane=this.jump=this.duck=this.lean=this.follow=this.stride=this.settle=0;
-    this.speed=10;
+    this.leg=0;
+    this.speed=speedForLeg(0);
     this.motion=this.slide=0;
-    this.stars=0;
+    this.stars=this.score=0;
     this.dead='';
     this.items=[8,15].map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
@@ -20,6 +26,7 @@ export class Run {
     this.cue='';
     this.fill();
   }
+  get starValue(){return Math.round(this.speed*10);}
   fill(){
     // Every row has a route that can be reached from the previous one.
     // The opening lessons stop at the action, not at a countdown.
@@ -53,7 +60,11 @@ export class Run {
       this.items.push({z:lead,x:lane,kind:'star'});
       if(i>2&&rand()<.68)this.items.push({z:d+4,x:lane,kind:'star'});
       this.route=lane;
-      this.next+=i<3?23:speedAt(d)*(1.26+Math.max(0,.63-d/1300)+rand()*.32);
+      // Tighten the rhythm as well as accelerating. The minimum interval
+      // still lets a jump finish before a second jump is needed.
+      const leg=Math.floor(d/LEG);
+      const delay=.91+1.15*Math.pow(.78,leg)+rand()*.28;
+      this.next+=i<3?23:speedForLeg(leg)*delay;
     }
     this.items.sort((a,b)=>a.z-b.z);
   }
@@ -74,7 +85,6 @@ export class Run {
   tick(dt,signal){
     if(this.dead)return;
     this.clock+=dt;
-    this.speed=speedAt(this.distance);
     const dx=this.lane-this.x;
     this.lean+=(clamp(dx*2,-1,1)-this.lean)*(1-Math.exp(-dt*13));
     // Soften the last third of a lane change without queuing swipes.
@@ -105,6 +115,10 @@ export class Run {
     }
     this.motion=Math.min(1,this.motion+dt*6);
     this.distance+=step;
+    if(this.distance>=(this.leg+1)*LEG){
+      this.leg=Math.floor(this.distance/LEG);
+      this.speed=speedForLeg(this.leg);
+    }
     this.stride+=dt*(1.72+(this.speed-10)*.042)*Math.PI*2;
     if(this.distance>77)this.learn=false;
     for(const o of this.items){
@@ -115,6 +129,7 @@ export class Run {
         if(gap<-.65||gap>.6||Math.abs(this.x-o.x)>.57)continue;
         o.done=true;
         this.stars++;
+        this.score+=this.starValue;
         signal('star',o.x);
       }else if(gap<=0){
         o.done=true;

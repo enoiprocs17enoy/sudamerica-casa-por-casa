@@ -1,7 +1,7 @@
-import {Run,LEG} from './corsa.js';
-import {cities} from './citta.js';
-import {Scene} from './disegno.js';
-import {styles} from './stile.js';
+import {Run,LEG} from './corsa.js?v=2';
+import {cities} from './citta.js?v=2';
+import {Scene} from './disegno.js?v=2';
+import {styles} from './stile.js?v=2';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -9,6 +9,9 @@ const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" 
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
 const reason={pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const number=new Intl.NumberFormat('it-IT');
+const points=value=>number.format(value);
+const rate=value=>'×'+number.format(value/100);
 const actions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'up',a:'left',d:'right',w:'up',s:'down'};
 function read(key){
   try{return localStorage.getItem('sprint.'+key)??localStorage.getItem('posta.'+key);}catch{return null;}
@@ -22,17 +25,17 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-best"></div><button data-pr="sound" class="pr-icon"></button></div>'+
     '<div class="pr-title">Mundo <span>Sprint</span></div>'+
     '<div class="pr-choice"><div class="pr-cities">'+
-      '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div class="pr-city" aria-live="polite"></div>'+
+      '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div aria-live="polite"><div class="pr-city"></div><div class="pr-country"></div></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
       '<div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
   '<div class="pr-game" hidden><div class="pr-bar">'+
-    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance"></span></div>'+
-    '<div class="pr-pill pr-stars">'+star+'<span></span></div>'+
+    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance"></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
+    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total"></span><span class="pr-value"></span></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div><div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
-    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div></div>'+
+    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
     '<div class="pr-info"></div><button class="pr-go" data-pr="again"></button>'+
     '<div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div>'+
   '</div></div></div>';
@@ -52,7 +55,11 @@ export function mount(root,house){
     return;
   }
   const home=el('home'),panel=el('cover'),hud=el('game'),sound=get('[data-pr=sound]');
-  const meters=el('distance'),name=el('name'),stars=el('stars'),count=stars.lastElementChild,tip=el('tip');
+  const resume=get('[data-pr=again]');
+  const meters=el('distance'),name=el('name'),count=el('total'),tip=el('tip');
+  const speed=el('speed'),value=el('value'),track=el('track');
+  const scoreKey='score.'+house.number;
+  let highScore=Number(read(scoreKey))||0;
   const cleanup=[];
   function on(node,type,callback){
     node.addEventListener(type,callback);
@@ -60,7 +67,7 @@ export function mount(root,house){
   }
   let run,city=0,state='home',startSwipe,frame,last=0,clock=0,slow=0,samples=0;
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=read('audio')==='1',audio;
-  let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=0;
+  let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=-1;
   const setText=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
   function showSound(){
     sound.setAttribute('aria-label',enabled?'Disattiva suoni':'Attiva suoni');
@@ -89,17 +96,25 @@ export function mount(root,house){
     note([523,659,784,880,1046][(run.stars-1)%5]);
   }
   function updateHud(){
-    const leg=Math.floor(run.distance/LEG),cityName=cities[(city+leg)%cities.length].name;
-    if(leg!==previousLeg){previousLeg=leg;message('Arrivo a '+cityName+'!',1.5);}
+    if(run.leg!==previousLeg){
+      const place=cities[(city+run.leg)%cities.length];
+      previousLeg=run.leg;
+      setText(name,place.name);
+      setText(speed,rate(run.starValue));
+      setText(value,'+'+run.starValue+' per stella');
+      if(run.leg>0){
+        message(place.name+' · '+place.country+'\nVelocità '+rate(run.starValue)+'  ·  ★ +'+run.starValue,1.65);
+      }
+    }
     if(learn&&!run.learn){learn=false;save('imparato','1');}
     if(Math.floor(run.distance)!==lastMeter){
       lastMeter=Math.floor(run.distance);
-      setText(meters,lastMeter+' m');
+      setText(meters,points(lastMeter)+' m');
+      track.style.transform='scaleX('+(lastMeter%LEG/LEG)+')';
     }
-    setText(name,cityName);
-    if(lastCount!==run.stars){
-      lastCount=run.stars;
-      setText(count,String(run.stars));
+    if(lastCount!==run.score){
+      lastCount=run.score;
+      setText(count,points(run.score));
     }
     const cue=run.cue||(run.clock<expires?notice:'');
     if(cue!==lastCue){
@@ -139,16 +154,20 @@ export function mount(root,house){
       const ended=!!run.dead,distance=Math.floor(run.distance);
       const record=ended&&distance>best;
       if(record){best=distance;save(bestKey,best);}
-      el('head').textContent=ended?(record?'Nuovo record!':'Corsa finita'):'In pausa';
-      el('score').textContent=distance+' m';
-      el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Record '+best+' m';
+      const high=ended&&run.score>highScore;
+      if(high){highScore=run.score;save(scoreKey,highScore);}
+      el('head').textContent=ended?(record||high?'Nuovo record!':'Corsa finita'):'In pausa';
+      el('score').textContent=points(distance)+' m';
+      el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
+      el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
       el('info').textContent=reason[run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
-      get('[data-pr=again]').textContent=ended?'Riprova':'Riprendi';
+      resume.textContent=ended?'Riprova':'Riprendi';
       return;
     }
     if(next==='home'){
       run=new Run();scene.reset();
       el('city').textContent=cities[city].name;
+      el('country').textContent=cities[city].country;
       el('best').textContent=best?'Record '+best+' m':'MundoCity';
     }else updateHud();
     paint();frame=requestAnimationFrame(animate);
@@ -156,13 +175,21 @@ export function mount(root,house){
   function start(){
     if(scene.stage.gl.isContextLost())return;
     unlock();
-    run=new Run(learn);previousLeg=0;lastCue=null;
+    run=new Run(learn);previousLeg=-1;lastCue=null;
     scene.reset();
-    message('Segui le stelle',1.35);
+    message('Segui le stelle · +'+run.starValue+' ciascuna',1.35);
     show('play');
   }
   function pause(){if(state==='play')show('paused');}
   function move(dir){if(state==='play')run.input(dir);}
+  // Some mobile browsers discard the synthesized click just after WebGL recovery.
+  on(resume,'touchend',e=>{
+    if(resume.disabled||e.touches.length||!e.cancelable)return;
+    const {clientX,clientY}=e.changedTouches[0];
+    if(document.elementFromPoint(clientX,clientY)!==resume)return;
+    e.preventDefault();
+    resume.click();
+  });
   on(root,'click',e=>{
     const button=e.target.closest('button');
     if(!button)return;
@@ -174,7 +201,7 @@ export function mount(root,house){
         show('home');break;
       case 'home':show('home');break;
       case 'pause':pause();break;
-      case 'again':if(state==='paused'){unlock();show('play');}else start();break;
+      case 'again':if(state==='paused'){unlock();show('play');}else if(state==='end')start();break;
     }
   });
   on(root,'pointerdown',e=>{
@@ -204,7 +231,7 @@ export function mount(root,house){
     if(state==='play'&&actions[e.key]){
       e.preventDefault();if(!e.repeat)move(actions[e.key]);
     }else if(!e.repeat&&(e.key==='Escape'||e.key==='p')){
-      if(state==='paused')show('play');else pause();
+      if(state==='paused')resume.click();else pause();
     }else if(state==='home'&&!e.repeat&&(e.key==='ArrowUp'||(e.key==='Enter'&&!root.contains(document.activeElement)))){
       e.preventDefault();start();
     }
@@ -215,13 +242,12 @@ export function mount(root,house){
     event.preventDefault();
     pause();
     cancelAnimationFrame(frame);
-    get('[data-pr=again]').disabled=true;
-    el('info').textContent='Il 3D si è fermato. Attendi il ripristino per riprendere la corsa.';
+    resume.disabled=true;
+    resume.textContent='Ripristino 3D…';
   });
   on(canvas,'webglcontextrestored',()=>{
     scene.stage.init();
-    get('[data-pr=again]').disabled=false;
-    el('info').textContent='Il 3D è di nuovo pronto.';
+    resume.disabled=false;
     show(state);
     paint();
   });

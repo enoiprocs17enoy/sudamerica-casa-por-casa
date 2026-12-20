@@ -10,7 +10,36 @@ La rete di sviluppo impediva l'accesso diretto al produttore e agli store. Non h
 
 ## La corsa di MundoCity
 
-Si parte dal livello della strada e si attraversano Parigi, Venezia, New York, Tokyo e Londra. Ogni 230 metri cambia il quartiere. La ragazza con le cuffie indossa i colori di MundoCity. Le stelle dorate suggeriscono una traiettoria percorribile e il contatore mostra quante ne sono state raccolte nella corsa. La categoria è “Giochi per svago”, senza punti o EXP. Il record di distanza si conserva nel browser per casa simulata.
+La ragazza con le cuffie indossa i colori di MundoCity. Le stelle dorate suggeriscono una traiettoria percorribile. La barra sotto il nome della città mostra quanto manca alla tappa successiva.
+
+### Le 24 città
+
+Si può partire da qualsiasi città. Partendo da Parigi si segue la prima colonna di città fino a Rio de Janeiro e si prosegue nella seconda da Lione a Brasilia. Poi si torna a Parigi senza rallentare.
+
+| Paese | Primo giro | Secondo giro |
+| --- | --- | --- |
+| Francia | Parigi | Lione |
+| Marocco | Marrakech | Casablanca |
+| Italia | Venezia | Firenze |
+| Cina | Shanghai | Pechino |
+| Inghilterra | Londra | Liverpool |
+| Giappone | Tokyo | Kyoto |
+| Emirati Arabi Uniti | Dubai | Abu Dhabi |
+| Stati Uniti | New York | San Francisco |
+| Argentina | Buenos Aires | Rosario |
+| Australia | Sydney | Melbourne |
+| Grecia | Atene | Salonicco |
+| Brasile | Rio de Janeiro | Brasilia |
+
+### Velocità e stelle
+
+Ogni partita inizia a 10 m/s. La velocità rimane costante per tutta la città e aumenta ogni 230 metri. Nelle prime sei tappe passa da 10 a 20 m/s a scatti di 2 m/s, poi cresce più gradualmente verso 34 m/s. Il tempo fra i gruppi di ostacoli si accorcia, lasciando sempre il tempo di completare un salto.
+
+Ogni stella vale 100 punti moltiplicati per la velocità rispetto alla partenza, arrotondati all’intero più vicino. A ×1,2 si ottengono 120 punti, a ×2 se ne ottengono 200. Le stelle già raccolte mantengono il valore di quando le hai prese.
+
+Il punteggio vale soltanto in Mundo Sprint. Nella categoria “Giochi per svago” non si guadagnano EXP o punti in classifica. Alla fine di ogni corsa il browser conserva separatamente la distanza migliore e il punteggio più alto per il codice casa usato.
+
+### Comandi
 
 | Gesto durante la corsa | Azione |
 | --- | --- |
@@ -23,19 +52,19 @@ La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il
 ## Disegno e movimento
 
 - Il browser disegna in WebGL la strada, i palazzi, gli alberi, gli ostacoli e la protagonista. I colori delle facciate riprendono quelli delle [case di MundoCity](../house-review-models.js). I monumenti lontani sono fondali disegnati localmente su canvas e sfumano al cambio di città.
-- I segmenti di strada si riutilizzano. Le facciate lontane hanno meno dettagli e il browser prepara gli edifici della prossima città durante la corsa. La risoluzione si adatta alla durata dei fotogrammi.
+- I segmenti di strada si riutilizzano. Le facciate lontane hanno meno dettagli e il browser prepara gli edifici della prossima città durante la corsa. In memoria restano gli scenari di al massimo tre città. La risoluzione si adatta alla durata dei fotogrammi.
 - Il movimento usa il [tempo trascorso fra i fotogrammi](https://github.com/mdn/content/blob/main/files/en-us/web/api/window/requestanimationframe/index.md). La simulazione procede in passi di al massimo 1/120 di secondo. La traiettoria della scarpa determina l'angolo del ginocchio e la caviglia si solleva in base all'inclinazione della suola. Braccia, busto, testa e coda di capelli seguono la falcata. La telecamera segue gradualmente gli spostamenti di lato.
 - Se il browser perde il contesto WebGL, la corsa si ferma. Una volta ripristinata la grafica si può riprendere la stessa partita.
 
 ## Prove
 
-In Chromium con emulazione mobile e disegno WebGL via software, ho provato i gesti, la rotazione dello schermo, la pausa, il ripristino del 3D e il recupero dei record precedenti. Il vecchio collegamento rimanda a Mundo Sprint. In una corsa automatica accelerata ho percorso oltre 1.170 metri e attraversato tutte e cinque le città senza richieste di rete dopo il caricamento.
+In Chromium con emulazione mobile e disegno WebGL via software, ho provato i gesti, la rotazione dello schermo, la pausa, il ripristino del 3D e il recupero dei record precedenti. Il vecchio collegamento rimanda a Mundo Sprint. In una corsa automatica accelerata ho percorso oltre 5.600 metri, attraversato tutte e 24 le città e raggiunto di nuovo Parigi senza richieste di rete dopo il caricamento.
 
-Nei primi 90 metri, con schermo emulato da 360 × 720 e densità 2, l’ultima prova con SwiftShader ha dato in media circa 45 fotogrammi/s. Con la CPU rallentata quattro volte ha dato circa 28 fotogrammi/s. Mancano misure su GPU di telefoni fisici.
+Nei primi 90 metri, con schermo emulato da 360 × 720 e densità 2, l’ultima prova con SwiftShader ha dato in media circa 59 fotogrammi/s. Con la CPU rallentata quattro volte ha dato circa 46 fotogrammi/s. Mancano misure su GPU di telefoni fisici.
 
-Una prova da cache vuota su server locale con gzip, 400 kbit/s e latenza simulata di 160 ms ha richiesto circa 4,9 secondi fino alla schermata di partenza con accesso automatizzato. Circa 181 KB di contenuti complessivi, di cui circa 24 KB per i moduli e la copertina di Mundo Sprint. Per aprire la pagina serve la connessione. Per il 3D occorre WebGL. I tempi osservati in laboratorio non garantiscono le prestazioni di un singolo telefono.
+Una prova da cache vuota su server locale con gzip, 400 kbit/s e latenza simulata di 160 ms ha richiesto circa 4,7 secondi fino alla schermata di partenza con accesso automatizzato. Circa 187 KB di contenuti complessivi, di cui circa 31 KB per i moduli e la copertina di Mundo Sprint. Per aprire la pagina serve la connessione. Per il 3D occorre WebGL. I tempi osservati in laboratorio non garantiscono le prestazioni di un singolo telefono.
 
-Per ripetere i test della logica di gioco e del movimento delle gambe con Node 22.7 o successivo, eseguire dalla radice del progetto
+Con Node 22.7 o successivo, dalla radice del progetto si possono verificare il percorso, gli edifici, le velocità, le stelle, le collisioni e il movimento delle gambe.
 
 ```sh
 node --test sprint/corsa.test.mjs

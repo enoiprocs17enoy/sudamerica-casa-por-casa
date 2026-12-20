@@ -811,8 +811,8 @@ const categories=[
       {action:'quartieri',title:puzzles.quartieri.title,description:'Una casa per quartiere, riga e colonna. Riesci a sistemarle tutte senza farle toccare?'},
       {action:'prato',title:puzzles.prato.title,description:'Scopri tutte le caselle sicure. Se trovi una bomba, perdi la partita.'},
       {action:'grattacieli',title:puzzles.grattacieli.title,description:'Quante case vedi dal fondo della strada? Scegli i piani e costruisci la città senza ripetere le altezze.'}]},
-  {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
-    games:[{action:'sprint',title:'Mundo Sprint',description:'Corri nelle strade di MundoCity. Schiva gli ostacoli e raccogli le stelle!'},
+  {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza EXP o classifiche.',
+    games:[{action:'sprint',title:'Mundo Sprint',description:'Corri in 24 città di 12 Paesi. A ogni tappa vai più veloce e le stelle valgono di più!'},
       {action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
 const sprintArt='<img src="sprint/sprint.svg" alt="" width="216" height="138" style="max-width:100%;height:auto">';
@@ -851,7 +851,7 @@ function sprintScreen(){
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule)sprintModule=import('./sprint/gioco.js?v=1').catch(()=>{sprintModule=null;return null;});
+  if(!sprintModule)sprintModule=import('./sprint/gioco.js?v=2').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
   sprintModule.then(module=>{
     if(!root.isConnected)return;

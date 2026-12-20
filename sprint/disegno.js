@@ -1,9 +1,9 @@
-import {cities,paintSky} from './citta.js';
+import {cities,paintSky} from './citta.js?v=2';
 import {Stage,pose,rgb} from './spazio.js';
-import {street,LENGTH,LANE} from './strada.js';
+import {street,LENGTH,LANE} from './strada.js?v=2';
 import {props} from './pezzi.js';
-import {Athlete} from './atleta.js';
-import {LEG} from './corsa.js';
+import {Athlete} from './atleta.js?v=2';
+import {LEG} from './corsa.js?v=2';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -87,7 +87,7 @@ export class Scene {
   draw(r,city,clock,idle){
     const {w,h,stage:g}=this;
     if(!w||!h||g.gl.isContextLost())return;
-    const index=wrap(city+Math.floor(r.distance/LEG)),next=wrap(index+1);
+    const index=wrap(city+r.leg),next=wrap(index+1);
     const progress=r.distance%LEG,fade=Math.max(0,1-(LEG-progress)/30);
     const sky=this.backdrop(index);
     if(this.lastSky!==index||fade||this.faded){

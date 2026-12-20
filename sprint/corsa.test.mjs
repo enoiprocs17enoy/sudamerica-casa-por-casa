@@ -1,13 +1,58 @@
 // Run from the repository root with Node 22.7+ via node --test sprint/corsa.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run} from './corsa.js';
+import {Run,LEG,speedForLeg} from './corsa.js';
+import {cities} from './citta.js';
+import {street} from './strada.js';
 import {Athlete} from './atleta.js';
 import {beginPoses} from './spazio.js';
 
 const advance=(r,n)=>{
   for(let i=0;i<n;i++)r.tick(1/120,()=>{});
 };
+test('Due giri degli stessi dodici Paesi con città e monumenti diversi',()=>{
+  const countries=['Francia','Marocco','Italia','Cina','Inghilterra','Giappone',
+    'Emirati Arabi Uniti','Stati Uniti','Argentina','Australia','Grecia','Brasile'];
+  assert.deepEqual(cities.map(c=>c.country),countries.concat(countries));
+  assert.equal(new Set(cities.map(c=>c.name)).size,24);
+  assert.equal(new Set(cities.map(c=>c.landmark)).size,24);
+  for(const [i,city] of cities.entries()){
+    assert.equal(typeof city.landmark,'function');
+    for(let n=0;n<8;n++){
+      const {data}=street(i,n%4,n>=4);
+      assert(data.length>0&&data.every(Number.isFinite),city.name);
+    }
+  }
+});
+test('Cambio di velocità soltanto alla frontiera, senza azzeramento al giro successivo',()=>{
+  const r=new Run();
+  assert.equal(r.speed,10);
+  r.items=[];
+  r.next=Infinity;
+  for(let leg=1;leg<=cities.length*2;leg++){
+    const previous=r.speed;
+    r.distance=LEG*leg-.3;
+    advance(r,1);
+    assert.equal(r.speed,previous);
+    advance(r,4);
+    assert.equal(r.leg,leg);
+    assert.equal(r.speed,speedForLeg(leg));
+    assert(r.speed>previous&&r.speed<34);
+    assert.equal(r.starValue,Math.round(100*r.speed/10));
+  }
+});
+test('Le stelle mantengono il valore che avevano al momento della raccolta',()=>{
+  const r=new Run();
+  r.distance=LEG-2;
+  r.items=[LEG-1.6,LEG+1.3].map(z=>({kind:'star',x:0,z}));
+  r.next=2*LEG;
+  advance(r,12);
+  assert.deepEqual([r.stars,r.score,r.speed],[1,100,10]);
+  advance(r,28);
+  assert.deepEqual([r.stars,r.score,r.speed],[2,220,12]);
+  advance(r,120);
+  assert.equal(r.score,220);
+});
 test('La prima corsa si ferma a ogni gesto e riparte solo dopo il gesto',()=>{
   const r=new Run(true);
   for(const dir of ['left','up','down']){
@@ -53,7 +98,7 @@ test('Raccogliere stelle non modifica i movimenti e non evita le collisioni',()=
   advance(r,30);
   assert.equal(r.dead,'barrier');
 });
-test('Le stelle conducono lungo una via percorribile anche alla velocità massima',()=>{
+test('Seguendo le stelle si superano tutte e 24 le città anche a velocità elevata',()=>{
   for(let seed=1;seed<=10;seed++){
     let state=seed;
     const r=new Run(false,()=>((state=(state*1664525+1013904223)>>>0)/4294967296));
@@ -75,7 +120,7 @@ test('Le stelle conducono lungo una via percorribile anche alla velocità massim
       advance(r,1);
       assert(!r.dead);
     }
-    assert(r.distance>6500);
+    assert(r.distance>LEG*cities.length);
   }
 });
 
