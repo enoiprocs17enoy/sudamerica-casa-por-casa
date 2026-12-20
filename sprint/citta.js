@@ -168,7 +168,7 @@ export function paintSky(city,w,h){
       i+=a-1;
     }
   }
-  g.save();g.translate(Math.min(half*.25,169),35);g.scale(.88,.9);landmarks[city](g,c);g.restore();
+  g.save();g.translate(Math.min(half*.135,110),62);g.scale(.84,.9);landmarks[city](g,c);g.restore();
   for(let i=-half;i<half;){
     const a=36+r()*89,b=66+r()*96+Math.min(100,Math.abs(i)*.12),top=1000-b;
     rect(g,c.mid,i,top,a,b+1);rect(g,'#ffffff38',i,top,a*.42,b+1);
@@ -179,54 +179,5 @@ export function paintSky(city,w,h){
     i+=a;
   }
   rect(g,gradient(g,688,320,['#ffdcc900',c.sky[2]+'99']),-half,688,half*2,315);
-  return canvas;
-}
-
-// Reusable facades along the viaduct. They pass the player in depth order.
-export function facade(city,variant){
-  const c=cities[city],night=city===3,modern=night||city===2;
-  const canvas=surface(224,460),g=canvas.getContext('2d'),r=random(city*5+variant+7);
-  const wall=c.walls[variant%3];
-  rect(g,wall,3,90,218,370);
-  rect(g,'#27135625',151,90,70,370);
-  for(let j=0;j<5;j++){
-    const y=111+j*78;
-    rect(g,c.roof,2,y+55,218,6);rect(g,night?'#ff72ca':'#ffebb1',1,y+51,220,4);
-    for(let i=0;i<4;i++){
-      const x=15+i*52;
-      if(city===1)oval(g,c.ink,x+16,y+11,16,16);
-      rect(g,c.ink,x,y+9,32,42);
-      rect(g,(night||city===2)&&r()<.65?'#ffdb83':'#85c5cd',x+4,y+12,24,32);
-      rect(g,c.ink,x+14,y+11,3,36);rect(g,c.ink,x+3,y+22,26,3);
-      if(!modern){
-        rect(g,c.roof,x-3,y+35,38,4);
-        for(let l=0;l<=4;l++)rect(g,c.roof,x-2+l*9,y+36,2,15);
-        if(r()<.37){oval(g,'#369888',x+13,y+31,16,8);oval(g,'#ff596b',x+8,y+30,5);}
-      }
-    }
-  }
-  if(modern){
-    rect(g,c.roof,2,79,220,15);rect(g,c.mid,27,56,89,23);
-    rect(g,c.ink,176,20,5,59);rect(g,'#ff8670',176,17,5,6);
-    if(city===2){
-      line(g,c.ink,6,90,88,103,54,130,54,143,88);
-      rect(g,'#904457',86,19,63,46);poly(g,c.ink,79,20,117,0,158,20);
-      rect(g,'#ffc075',88,35,60,4);
-    }else{
-      rect(g,'#ff6599',12,98,45,156);rect(g,'#3d285b',16,102,37,148);
-      for(let j=0;j<3;j++){oval(g,'#ffe39b',34,130+j*45,15,19);rect(g,c.ink,25,109+j*45,18,4);}
-      rect(g,'#56efff',162,85,54,6);
-    }
-  }else{
-    const roof=city===1?'#cf5947':c.roof;
-    poly(g,roof,0,88,25,20,192,20,224,88);
-    poly(g,'#341d5a40',140,88,122,20,192,20,224,88);
-    rect(g,c.ink,0,84,224,10);rect(g,'#fff0be',0,92,224,6);
-    for(let x=18;x<213;x+=55){
-      rect(g,'#ffe0ab',x,54,25,28);rect(g,c.ink,x+5,58,15,24);
-      poly(g,c.ink,x-4,56,x+12,41,x+29,56);
-    }
-    rect(g,'#a0474c',145,4,26,41);rect(g,c.ink,140,1,34,7);
-  }
   return canvas;
 }

@@ -1,0 +1,144 @@
+import {cities,paintSky} from './citta.js';
+import {Stage,pose,rgb} from './spazio.js';
+import {street,LENGTH,LANE} from './strada.js';
+import {props} from './pezzi.js';
+import {Athlete} from './atleta.js';
+import {LEG} from './corsa.js';
+
+const wrap=i=>(i+cities.length)%cities.length;
+const metres=.78;
+const maxDepth=54;
+function layer(canvas){
+  const sky=document.createElement('canvas');
+  sky.setAttribute('aria-hidden','true');
+  canvas.before(sky);
+  return sky;
+}
+
+export class Scene {
+  constructor(canvas){
+    this.canvas=canvas;
+    this.stage=new Stage(canvas);
+    this.sky=layer(canvas);
+    this.ctx=this.sky.getContext('2d',{alpha:false});
+    this.assets=props(this.stage);
+    this.athlete=new Athlete(this.stage);
+    this.cache=new Map();
+    this.particles=Array.from({length:18},()=>({life:0}));
+    this.quality=1;
+    this.reset();
+  }
+  reset(){
+    this.cursor=0;
+    for(const p of this.particles)p.life=0;
+  }
+  resize(){
+    const a=this.canvas.clientWidth,b=this.canvas.clientHeight;
+    if(!a||!b)return;
+    const ratio=Math.min(1.6,devicePixelRatio||1,Math.sqrt(470000/(a*b)))*this.quality;
+    const w=Math.ceil(a*ratio),h=Math.ceil(b*ratio);
+    if(w===this.w&&h===this.h)return;
+    this.w=this.canvas.width=w;this.h=this.canvas.height=h;
+    this.sky.width=w;this.sky.height=Math.ceil(h*.55);
+    this.sky.style.height='55%';
+    this.lastSky=-1;
+    for(const entry of this.cache.values())entry.sky=null;
+  }
+  district(index){
+    if(!this.cache.has(index)){
+      if(this.cache.size===3){
+        const id=this.cache.keys().next().value;
+        for(const mesh of this.cache.get(id).blocks)if(mesh)this.stage.drop(mesh);
+        this.cache.delete(id);
+      }
+      this.cache.set(index,{blocks:[]});
+    }
+    return this.cache.get(index);
+  }
+  block(i,n){
+    const group=this.district(i);
+    return group.blocks[n]||(group.blocks[n]=this.stage.add(street(i,n%4,n>=4)));
+  }
+  backdrop(i){
+    const d=this.district(i);
+    return d.sky||(d.sky=paintSky(i,this.w,Math.ceil(this.h*.49)));
+  }
+  // Build just one missing element per frame, well ahead of a city change.
+  warm(i){
+    const d=this.district(i);
+    if(!d.sky){this.backdrop(i);return;}
+    for(let n=0;n<8;n++){
+      if(!d.blocks[n]){this.block(i,n);return;}
+    }
+  }
+  dispose(){
+    this.cache.clear();
+    this.stage.destroy();
+    this.sky.width=this.sky.height=0;
+  }
+  burst(r){
+    for(let i=0;i<8;i++){
+      const p=this.particles[this.cursor++%this.particles.length],a=i*Math.PI*.25;
+      p.x=r.x*LANE;p.y=.88+r.height;
+      p.dx=Math.sin(a)*1.98;p.dy=Math.cos(a)*2.1+1.5;
+      p.start=r.clock;p.life=.37;
+    }
+  }
+  draw(r,city,clock,idle){
+    const {w,h,stage:g}=this;
+    if(!w||!h||g.gl.isContextLost())return;
+    const index=wrap(city+Math.floor(r.distance/LEG)),next=wrap(index+1);
+    const progress=r.distance%LEG,fade=Math.max(0,1-(LEG-progress)/30);
+    const sky=this.backdrop(index);
+    if(this.lastSky!==index||fade||this.faded){
+      this.ctx.fillStyle=cities[index].sky[2];this.ctx.fillRect(0,0,w,this.sky.height);
+      this.ctx.drawImage(sky,0,0);
+      if(fade){
+        this.ctx.globalAlpha=fade;
+        this.ctx.drawImage(this.backdrop(next),0,0);
+        this.ctx.globalAlpha=1;
+      }
+      this.lastSky=index;this.faded=fade>0;
+    }
+    if(progress>27&&progress<120)this.warm(next);
+    else if(idle)this.warm(index);
+    const pitch=Math.min(.198*w,.109*h),f=h*.682;
+    const eyeX=r.follow*LANE*.44;
+    const bob=Math.sin(r.stride*2)*.012*r.motion;
+    const horizon=.422;
+    const eyeY=h*(.773-horizon)/pitch+bob+r.height*.12;
+    g.begin(w,h,f,horizon,eyeX,eyeY,f/pitch,.00075*Math.sin(r.distance/51),rgb(cities[index].sky[2]));
+    const travel=r.distance*metres;
+    const groundNear=eyeY*f/(h*(1-horizon))-f/pitch;
+    const first=Math.floor((travel+groundNear+LENGTH*.5-.25)/LENGTH);
+    for(let j=first;j*LENGTH-travel<maxDepth;j++){
+      const z=j*LENGTH-travel;
+      const i=wrap(city+Math.max(0,Math.floor(j*LENGTH/metres/LEG)));
+      const n=((j%4)+4)%4+(z>19?4:0);
+      g.draw(this.block(i,n),pose(0,0,z));
+    }
+    const a=this.assets;
+    g.draw(a.shadow,pose(r.x*LANE,.013,-.036));
+    this.athlete.draw(r,clock);
+    for(const o of r.items){
+      const z=(o.z-r.distance)*metres;
+      if(z>maxDepth-1||z< -2.35||o.done&&o.kind==='star')continue;
+      if(o.kind==='awning'&&z<-.45)continue;
+      const x=o.x*LANE;
+      if(o.kind==='star'){
+        const t=clock*3.1+o.z;
+        g.draw(a.star,pose(x,.9+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
+        if(z<14)g.draw(a.spark,pose(x+.288,1.108+.09*Math.sin(t),z-.11,0,0,clock*2));
+      }else{
+        const shape=o.kind==='barrier'?(o.dir>0?a.right:a.left):a[o.kind];
+        g.draw(shape,pose(x,0,z));
+      }
+    }
+    for(const p of this.particles){
+      if(!p.life)continue;
+      const dt=r.clock-p.start;
+      if(dt>p.life){p.life=0;continue;}
+      g.draw(a.spark,pose(p.x+p.dx*dt,p.y+dt*(p.dy-3*dt),-.24,0,dt*4,dt*9));
+    }
+  }
+}

@@ -17,7 +17,7 @@
       <path d="M73 33Q51 17 42 58" stroke="#6747a6" stroke-width="6" fill="none"/>
       <path d="M70 28 62 45" stroke="#ffbf10" stroke-width="10"/>
       <path d="M59 145q0-49 42-49t42 49" fill="#7233ce"/>
-      <path d="M77 106q-12 21-10 33m56-33q12 21 10 33" stroke="#ffb01c" stroke-width="9"/>
+      <path d="M81 126 86 137m40-12 2 14" stroke="#13dfc6" stroke-width="6"/>
       <path d="M74 101 33 99l10 10-7 11 43-7q33 12 53-18l-46-9" fill="#ff5038"/>
       <path d="M63 68Q60 23 98 18q51-5 50 49l-6 28-77-1z" fill="#372454"/>
       <path d="M71 68q0-29 34-29t34 30q-2 37-35 37-34 0-33-38" fill="#ec985c"/>
@@ -33,12 +33,9 @@
       <path d="M82 84h7m35 0h6" stroke="#e36b48"/>
       <path d="m88 132 14-13 15 13v13H88z" fill="#fff4dd"/>
       <path d="m83 131 19-16 20 16" stroke="#ffbb19" stroke-width="6"/>
-      <g transform="translate(134 92) rotate(-17)">
-        <path d="m35 3 34-8-8 10-7 1 7 3-10 8-12 2" fill="#fff5da" stroke-width="3"/>
-        <rect width="47" height="35" rx="5" fill="#ffce2e"/>
-        <path d="m2 2 21 18L45 2M2 32l14-15m29 15L31 17" stroke="#d76b0e" fill="#fff9cd" stroke-width="2.4"/>
-        <circle cx="23" cy="18" r="5" fill="#f3413e" stroke="none"/>
-      </g>
+      <path d="m166 64 12 17 21-1-12 17 6 21-21-6-17 13v-22l-17-12 21-6z" fill="#ff9519"/>
+      <path d="m166 69 11 15 16-1-11 13 6 17-17-6-13 12 1-18-15-9 17-5z" fill="#ffdf32" stroke="#fff195" stroke-width="2.5"/>
+      <path d="m166 69 4 25-26-2 17-5Z" fill="#fffab4" stroke="none"/>
     </g>
     <path d="m22 13 3 10 10 3-10 3-3 10-3-10-10-3 10-3zm168 24 2 6 7 3-7 2-2 7-3-7-6-2 6-3z" fill="#fffde5"/>
   </g>

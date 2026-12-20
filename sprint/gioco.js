@@ -5,29 +5,29 @@ import {styles} from './stile.js';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
-const envelope=icon('<rect x="2" y="5" width="20" height="14" rx="3" fill="#fff5c9" stroke="#fdaf22" stroke-width="2"/><path d="m3 6 9 7 9-7" stroke="#f59b16" stroke-width="2"/><circle cx="12" cy="13" r="3" stroke="none" fill="#ff4538"/>');
+const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
-const reason={pot:'Hai urtato la fioriera. Scorri in su per saltarla.',tower:'Hai urtato il comignolo. Scorri di lato per evitarlo.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const reason={pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const actions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'up',a:'left',d:'right',w:'up',s:'down'};
 function read(key){
-  try{return localStorage.getItem('posta.'+key);}catch{return null;}
+  try{return localStorage.getItem('sprint.'+key)??localStorage.getItem('posta.'+key);}catch{return null;}
 }
 function save(key,value){
-  try{localStorage.setItem('posta.'+key,value);}catch{/* Storage is optional. */}
+  try{localStorage.setItem('sprint.'+key,value);}catch{/* Storage is optional. */}
 }
-const markup='<style>'+styles+'</style><div class="post-run">'+
-  '<canvas aria-label="Corsa sui tetti. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
+const markup='<style>'+styles+'</style><div class="sprint-run">'+
+  '<canvas aria-label="Corsa nelle strade di MundoCity. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
   '<div class="pr-home"><div class="pr-top"><button data-do="back">Esci</button>'+
     '<div class="pr-best"></div><button data-pr="sound" class="pr-icon"></button></div>'+
-    '<div class="pr-title">Posta <span>al volo</span></div>'+
+    '<div class="pr-title">Mundo <span>Sprint</span></div>'+
     '<div class="pr-choice"><div class="pr-cities">'+
       '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div class="pr-city" aria-live="polite"></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
       '<div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
   '<div class="pr-game" hidden><div class="pr-bar">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance"></span></div>'+
-    '<div class="pr-pill pr-letters">'+envelope+'<span></span></div>'+
+    '<div class="pr-pill pr-stars">'+star+'<span></span></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div><div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
@@ -42,9 +42,17 @@ export function mount(root,house){
   root.innerHTML=markup;
   const get=selector=>root.querySelector(selector);
   const el=name=>get('.pr-'+name);
-  const canvas=get('canvas'),scene=new Scene(canvas),bestKey='record.'+house.number;
+  const canvas=get('canvas'),bestKey='record.'+house.number;
+  let scene;
+  try{scene=new Scene(canvas);}
+  catch(error){
+    console.warn('Mundo Sprint 3D',error);
+    root.innerHTML='<div class="cup-body"><h2>Mundo Sprint</h2><p>Il browser non ha avviato il 3D. Per giocare serve WebGL. Prova a chiudere le altre schede e riprova.</p>'+
+      '<button data-do="retrySprint">Riprova</button> <button data-do="back">Esci</button></div>';
+    return;
+  }
   const home=el('home'),panel=el('cover'),hud=el('game'),sound=get('[data-pr=sound]');
-  const meters=el('distance'),name=el('name'),letters=el('letters'),count=letters.lastElementChild,tip=el('tip');
+  const meters=el('distance'),name=el('name'),stars=el('stars'),count=stars.lastElementChild,tip=el('tip');
   const cleanup=[];
   function on(node,type,callback){
     node.addEventListener(type,callback);
@@ -77,11 +85,8 @@ export function mount(root,house){
   }
   function signal(event){
     if(event==='hit'){note(116,.29);return;}
-    scene.burst(run,event==='fly');
-    if(event==='fly'){
-      message('6 lettere! Si vola!',1.4);
-      note(660);note(880,.16,.085);note(1320,.21,.17);
-    }else note(523+run.mail*65);
+    scene.burst(run);
+    note([523,659,784,880,1046][(run.stars-1)%5]);
   }
   function updateHud(){
     const leg=Math.floor(run.distance/LEG),cityName=cities[(city+leg)%cities.length].name;
@@ -92,11 +97,9 @@ export function mount(root,house){
       setText(meters,lastMeter+' m');
     }
     setText(name,cityName);
-    const n=run.flight?-Math.ceil(run.flight):run.mail;
-    if(lastCount!==n){
-      lastCount=n;
-      letters.classList.toggle('flying',n<0);
-      setText(count,n<0?'Volo '+(-n)+'s':n+'/6');
+    if(lastCount!==run.stars){
+      lastCount=run.stars;
+      setText(count,String(run.stars));
     }
     const cue=run.cue||(run.clock<expires?notice:'');
     if(cue!==lastCue){
@@ -111,7 +114,7 @@ export function mount(root,house){
   function animate(now){
     const elapsed=last?now-last:0;
     if(state==='home'&&elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
-    const dt=Math.min(.066,elapsed*.001);
+    const dt=Math.min(.085,elapsed*.001);
     last=now;clock+=dt;
     if(state==='play'){
       if(elapsed>24)slow++;
@@ -138,23 +141,24 @@ export function mount(root,house){
       if(record){best=distance;save(bestKey,best);}
       el('head').textContent=ended?(record?'Nuovo record!':'Corsa finita'):'In pausa';
       el('score').textContent=distance+' m';
-      el('stat').textContent=(run.posted+run.mail)+' lettere · Record '+best+' m';
-      el('info').textContent=reason[run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare. Con 6 lettere voli!';
+      el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Record '+best+' m';
+      el('info').textContent=reason[run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       get('[data-pr=again]').textContent=ended?'Riprova':'Riprendi';
       return;
     }
     if(next==='home'){
-      run=new Run();scene.particles.forEach(p=>p.life=0);
+      run=new Run();scene.reset();
       el('city').textContent=cities[city].name;
-      el('best').textContent=best?'Record '+best+' m':'6 lettere per volare';
+      el('best').textContent=best?'Record '+best+' m':'MundoCity';
     }else updateHud();
     paint();frame=requestAnimationFrame(animate);
   }
   function start(){
+    if(scene.stage.gl.isContextLost())return;
     unlock();
     run=new Run(learn);previousLeg=0;lastCue=null;
-    scene.particles.forEach(p=>p.life=0);
-    message('Raccogli 6 lettere per volare',1.35);
+    scene.reset();
+    message('Segui le stelle',1.35);
     show('play');
   }
   function pause(){if(state==='play')show('paused');}
@@ -207,6 +211,20 @@ export function mount(root,house){
   });
   on(window,'blur',pause);
   on(document,'visibilitychange',()=>{if(document.hidden)pause();});
+  on(canvas,'webglcontextlost',event=>{
+    event.preventDefault();
+    pause();
+    cancelAnimationFrame(frame);
+    get('[data-pr=again]').disabled=true;
+    el('info').textContent='Il 3D si è fermato. Attendi il ripristino per riprendere la corsa.';
+  });
+  on(canvas,'webglcontextrestored',()=>{
+    scene.stage.init();
+    get('[data-pr=again]').disabled=false;
+    el('info').textContent='Il 3D è di nuovo pronto.';
+    show(state);
+    paint();
+  });
   function resize(){scene.resize();paint();}
   on(window,'resize',resize);
   showSound();scene.resize();show('home');

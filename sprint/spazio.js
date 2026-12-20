@@ -1,0 +1,192 @@
+// Coordinates are in metres. X points right, Y up, Z along the course.
+const colors=new Map();
+export function rgb(hex){
+  if(!colors.has(hex)){
+    const c=parseInt(hex.slice(1),16);
+    colors.set(hex,[((c>>16)&255)/255,((c>>8)&255)/255,(c&255)/255]);
+  }
+  return colors.get(hex);
+}
+export function tone(color,f){
+  const c=typeof color==='string'?rgb(color):color;
+  return [c[0]*f,c[1]*f,c[2]*(.15+.85*f)];
+}
+
+export class Mesh {
+  constructor(){this.data=[];}
+  triangle(c,a,b,d){
+    const color=typeof c==='string'?rgb(c):c;
+    this.data.push(...a,...color,...b,...color,...d,...color);
+  }
+  quad(c,a,b,d,e){
+    this.triangle(c,a,b,d);this.triangle(c,a,d,e);
+  }
+  box(c,x,y,z,width,height,depth){
+    const a=x-width/2,b=x+width/2,u=y-height/2,v=y+height/2,k=z-depth/2,l=z+depth/2;
+    // On either side of the street, only the faces looking into the road
+    // and towards the camera can be seen. Skip tiny returns on wall trims.
+    const relief=!this.street||width>.25||depth<.3;
+    if(relief)this.quad(c,[a,u,k],[b,u,k],[b,v,k],[a,v,k]);
+    if(!this.street||y<4&&relief)this.quad(tone(c,1.1),[a,v,k],[b,v,k],[b,v,l],[a,v,l]);
+    if(!this.street||x>0)this.quad(tone(c,1.04),[a,u,k],[a,v,k],[a,v,l],[a,u,l]);
+    if(!this.street||x<0)this.quad(tone(c,.79),[b,u,k],[b,v,k],[b,v,l],[b,u,l]);
+    if(!this.street||y>2.8&&width>.32)this.quad(tone(c,.64),[a,u,k],[b,u,k],[b,u,l],[a,u,l]);
+    if(!this.street)this.quad(c,[a,u,l],[b,u,l],[b,v,l],[a,v,l]);
+  }
+  floor(c,x,y,z,w,d){
+    const a=x-w/2,b=x+w/2,k=z-d/2,l=z+d/2;
+    this.quad(c,[a,y,k],[a,y,l],[b,y,l],[b,y,k]);
+  }
+  // Loft an elliptical section through a sequence of [height,rx,rz,x,z] rings.
+  shape(c,rings,n=10){
+    let prev,previousRadius;
+    for(const [y,rx,rz=rx,x=0,z=0] of rings){
+      const ring=[];
+      for(let j=0;j<n;j++){
+        const a=j*2*Math.PI/n;
+        ring.push([x+rx*Math.sin(a),y,z-rz*Math.cos(a)]);
+      }
+      if(prev){
+        const slope=(prev[0][1]-y),tilt=(ring[0][2]-prev[0][2])/(Math.abs(slope)+.001);
+        for(let j=0;j<n;j++){
+          const a=(j+.5)*2*Math.PI/n,k=(j+1)%n;
+          const light=(.27*Math.cos(a+.9)+.32*tilt)/Math.sqrt(1+tilt*tilt);
+          const shade=tone(c,.86+light);
+          if(previousRadius>.0001)this.triangle(shade,prev[j],prev[k],ring[k]);
+          if(rx>.0001)this.triangle(shade,prev[j],ring[k],ring[j]);
+        }
+      }
+      prev=ring;previousRadius=rx;
+    }
+  }
+  orb(c,x,y,z,w,h=w,d=w,n=7,r=5){
+    const rings=[];
+    for(let i=0;i<=r;i++){
+      const a=i*Math.PI/r,k=Math.sin(a);
+      rings.push([y-h*Math.cos(a),w*k,d*k,x,z]);
+    }
+    this.shape(c,rings,n);
+  }
+  disc(c,x,y,z,w,d,n=12){
+    for(let i=0;i<n;i++){
+      const a=i*Math.PI*2/n,b=(i+1)*Math.PI*2/n;
+      this.triangle(c,[x,y,z],[x+w*Math.sin(a),y,z+d*Math.cos(a)],[x+w*Math.sin(b),y,z+d*Math.cos(b)]);
+    }
+  }
+}
+
+// A frame is a 3x4 rigid transform in column order. Reuse a scratch pool
+// while posing the skeleton to keep frame-by-frame garbage to a minimum.
+const pool=[];
+let cursor=0;
+export function beginPoses(){cursor=0;}
+export function pose(x,y,z,pitch=0,yaw=0,roll=0,parent){
+  const a=Math.cos(pitch),b=Math.sin(pitch),c=Math.cos(yaw),d=Math.sin(yaw);
+  const e=Math.cos(roll),f=Math.sin(roll);
+  const m=pool[cursor]||(pool[cursor]=new Float32Array(16));
+  cursor++;
+  m[0]=c*e+d*b*f;m[1]=a*f;m[2]=-d*e+c*b*f;
+  m[4]=-c*f+d*b*e;m[5]=a*e;m[6]=d*f+c*b*e;
+  m[8]=d*a;m[9]=-b;m[10]=c*a;
+  m[12]=x;m[13]=y;m[14]=z;m[15]=1;
+  if(parent){
+    for(let i=0;i<16;i+=4){
+      const u=m[i],v=m[i+1],w=m[i+2];
+      for(let j=0;j<3;j++)m[i+j]=parent[j]*u+parent[j+4]*v+parent[j+8]*w+(i===12?parent[12+j]:0);
+    }
+  }
+  return m;
+}
+
+// Flat colours and lighting baked into the vertices. Only one program and
+// no texture sampling, shadow maps or per-frame mesh uploads.
+const vertex=`
+attribute vec3 position;
+attribute vec3 color;
+uniform mat4 model;
+uniform vec4 camera;
+uniform vec4 projection;
+uniform vec3 fog;
+varying lowp vec3 lit;
+void main(){
+  vec3 p=(model*vec4(position,1.)).xyz;
+  float z=p.z+camera.z;
+  float curve=max(0.,p.z-4.);
+  float x=p.x-camera.x+curve*curve*camera.w;
+  vec2 clip=vec2(x,p.y-camera.y)*projection.xy;
+  gl_Position=vec4(clip.x,clip.y+z*projection.z,1.004*z-.4,z);
+  float veil=smoothstep(8.,74.,p.z);
+  lit=mix(color*projection.w,fog,veil);
+}`;
+const fragment=`
+precision mediump float;
+varying lowp vec3 lit;
+void main(){ gl_FragColor=vec4(lit,1.); }`;
+
+export class Stage {
+  constructor(canvas){
+    const gl=canvas.getContext('webgl',{alpha:true,antialias:false,depth:true,powerPreference:'low-power'});
+    if(!gl)throw new Error('WebGL');
+    this.gl=gl;
+    this.shapes=new Set();
+    this.init();
+  }
+  init(){
+    const gl=this.gl,program=gl.createProgram();
+    const attach=(type,source)=>{
+      const shader=gl.createShader(type);
+      gl.shaderSource(shader,source);gl.compileShader(shader);
+      gl.attachShader(program,shader);gl.deleteShader(shader);
+    };
+    attach(gl.VERTEX_SHADER,vertex);attach(gl.FRAGMENT_SHADER,fragment);
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);this.program=program;
+    for(const name of ['model','camera','projection','fog'])this[name]=gl.getUniformLocation(program,name);
+    for(const name of ['position','color']){
+      this[name]=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(this[name]);
+    }
+    gl.clearColor(0,0,0,0);gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    for(const s of this.shapes)this.upload(s);
+  }
+  upload(s){
+    const gl=this.gl;
+    s.buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,s.data,gl.STATIC_DRAW);
+  }
+  add(mesh){
+    const s={data:new Float32Array(mesh.data)};
+    this.upload(s);this.shapes.add(s);
+    return s;
+  }
+  drop(s){
+    if(this.shapes.delete(s))this.gl.deleteBuffer(s.buffer);
+  }
+  begin(w,h,f,horizon,eyeX,eyeY,distance,curve,fog){
+    beginPoses();
+    const gl=this.gl;
+    gl.viewport(0,0,w,h);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniform4f(this.camera,eyeX,eyeY,distance,curve);
+    gl.uniform4f(this.projection,2*f/w,2*f/h,1-2*horizon,1);
+    gl.uniform3fv(this.fog,fog);
+    this.last=null;
+  }
+  draw(shape,transform){
+    const gl=this.gl;
+    if(this.last!==shape){
+      gl.bindBuffer(gl.ARRAY_BUFFER,shape.buffer);
+      gl.vertexAttribPointer(this.position,3,gl.FLOAT,false,24,0);
+      gl.vertexAttribPointer(this.color,3,gl.FLOAT,false,24,12);
+      this.last=shape;
+    }
+    gl.uniformMatrix4fv(this.model,false,transform);
+    gl.drawArrays(gl.TRIANGLES,0,shape.data.length/6);
+  }
+  destroy(){
+    for(const s of this.shapes)this.drop(s);
+    this.gl.deleteProgram(this.program);
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
