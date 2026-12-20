@@ -1,13 +1,17 @@
-import {scene,clamp,poly,oval,dot,path,sky,jewel,ink,milk,burst,reward,pick} from './arte.js?v=1';
-export const hint='Tocca per partire. Ritocca per svoltare';
-export const rules='La sfera avanza da sola. Tocca sulla piazzola dorata per cambiare diagonale. Le stelle valgono tre punti. Se esci dalla passerella, la corsa finisce.';
+import {scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=3';
+export const hint='Tocca per partire. Ritocca per girare';
+export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
 export const demo=[
- {text:'Un tocco fa partire la sfera.',x:131,y:395,wait:0,after:1},
- {text:'Sul tetto giallo, tocca per girare a sinistra.',x:206,y:395,wait:.75,after:.7},
- {text:'Tocca alla prossima curva per tornare a destra.',x:153,y:397,wait:.59,after:.6}
+ {text:'Un tocco fa partire la sfera.',x:135,y:398,after:1},
+ {text:'Ora gira. La sfera cambia direzione proprio qui.',x:206,y:395,wait:.72,after:.7},
+ {text:'Al centro della curva tocca per tornare a destra.',x:153,y:397,wait:.56,after:.6}
 ];
+const X=36,Y=21,H=415;
+// Cover the tallest viewport, including the facades beyond its top edge
+// and seven tiles of travel before the next strip is needed.
+const ahead=42,behind=16,origin=(ahead+1)*Y+2;
 function extend(s){
-  while(s.tiles.at(-1).i<s.i+22){
+  while(s.tiles.at(-1).i<s.i+ahead){
     const from=s.tiles.at(-1);
     let len=from.i===0?4:from.i===4?3:2+pick(s,4);
     if(Math.abs(from.x+s.turn*len)>4)len=Math.max(2,4-from.x*s.turn);
@@ -16,68 +20,172 @@ function extend(s){
   }
 }
 export function create(rng){
-  const s=scene({tiles:[{i:0,x:0}],turn:1,camera:2.6,dir:1,x:0,i:0,steps:0,moving:false,trail:[]},rng);extend(s);return s;
+  const s=scene({tiles:[{i:0,x:0}],turn:1,camera:2.6,dir:1,x:0,i:0,steps:0,moving:false,trail:[],fall:0},rng);
+  extend(s);return s;
 }
 export function act(s){
+  if(s.fall)return;
   if(!s.moving){s.moving=true;return;}
-  const corner=s.tiles.find(t=>t.turn&&Math.abs(t.i-s.i)<.61&&!t.done);
-  if(corner){
-    corner.done=true;
-    if(Math.abs(corner.i-s.i)<.17){reward(s,2,'Curva perfetta!',3);burst(s,180,405);}
-    s.x=corner.x;s.i=corner.i;
+  // A turn only changes the velocity. Never move the centre onto a waypoint.
+  s.dir*=-1;s.tone=2;
+  for(const t of s.tiles){
+    if(!t.turn||t.done||Math.abs(t.i-s.i)+Math.abs(t.x-s.x)>.999)continue;
+    t.done=true;
+    if(Math.hypot(t.i-s.i,t.x-s.x)<.22)reward(s,2,'Curva perfetta!',4);
+    break;
   }
-  s.dir*=-1;
 }
-export const info=s=>s.steps+(s.steps===1?' tetto':' tetti')+'   ·   '+(1+Math.min(1.25,s.steps*.008)).toFixed(2).replace('.',',')+'×';
+export const info=s=>s.steps+(s.steps===1?' tetto':' tetti')+'   ·   '+speed(s).toFixed(2).replace('.',',')+'×';
+function speed(s){return 1+Math.min(1.25,s.steps*.008);}
 export function update(s,d){
   if(!s.moving)return;
-  const delta=d*2.28*(1+Math.min(1.25,s.steps*.008));
+  if(s.fall){
+    s.fall+=d;
+    if(s.fall>.43)s.over='La sfera ha superato il bordo. Tocca quando arrivi al centro della curva.';
+    return;
+  }
+  const delta=d*2.28*speed(s);
   s.i+=delta;s.x+=s.dir*delta;
-  if(s.tiles[0].i<s.i-7)s.tiles.shift();
+  if(s.tiles[0].i<s.i-behind)s.tiles.shift();
   extend(s);
-  // Anticipate the next corner without snapping the camera on a turn.
   const look=s.i+2.6,k=Math.floor(look)-s.tiles[0].i;
   const aim=s.tiles[k].x+(s.tiles[k+1].x-s.tiles[k].x)*(look%1);
   s.camera+=(aim-s.x-s.camera)*Math.min(1,d*5);
-  s.trail.push({x:s.x,i:s.i});if(s.trail.length>11)s.trail.shift();
+  s.trail.push({x:s.x,i:s.i});if(s.trail.length>10)s.trail.shift();
   let on=false;
   for(const t of s.tiles){
-    const reach=Math.max(Math.abs((s.i-t.i)+(s.x-t.x)),Math.abs((s.i-t.i)-(s.x-t.x)));
-    if(reach<=1.26)on=true;
-    if(t.i>s.steps&&s.i>=t.i&&reach<1.26){
-      s.steps=t.i;reward(s,t.star?3:1,'',t.star?4:0);
-      if(t.star){t.star=false;burst(s,180,400);}
+    // Exact diamond footprint in the same isometric coordinates as the renderer.
+    if(Math.abs(s.i-t.i)+Math.abs(s.x-t.x)>1+1e-8)continue;
+    on=true;
+    if(t.i>s.steps&&s.i>=t.i-.45){
+      s.steps=t.i;
+      const bonus=t.star&&Math.abs(t.x-s.x)<.51;
+      reward(s,bonus?3:1,'',bonus?4:0);
+      if(bonus){t.star=false;burst(s,center(s),H-12,'#ffc752',6);}
     }
   }
-  if(!on)s.over='La sfera è uscita dal percorso. Tocca sul tetto giallo per girare.';
+  if(!on){s.fall=d;s.tone=1;}
 }
-function roof(c,corner){
-  const edge=corner?'#fb9642':'#8767f2';
-  poly(c,[1,24,44,47,44,94,1,71],edge,ink,1.4);
-  poly(c,[87,24,44,47,44,94,87,71],corner?'#bd4851':'#4628aa',ink,1.4);
-  for(const i of [-1,1])for(let n=0;n<3;n++)for(let r=0;r<2;r++){
-    const x=44+i*(8+n*12),y=51-n*6+r*15;
-    poly(c,[x,y,x+i*6,y-3,x+i*6,y+5,x,y+8],r===n?'#ffeb7a':'#cbc5ff');
+const center=s=>180-clamp(s.camera*19,-59,59);
+const navy='#181c47',rim='#79f9ed';
+function block(c,x,y,r,h,lit,rand){
+  const b=r*Y/X;
+  for(const side of [-1,1]){
+    c.save();c.translate(x,y+b);c.transform(side,-Y/X,0,1,0,0);
+    rect(c,0,-h,r+.4,h,side<0?'#423e77':'#292e5c');
+    for(let i=5;i<r-4;i+=9)for(let j=6;j<h-5;j+=12){
+      const on=rand()<.42;
+      rect(c,i,-h+j,5,7,on?(lit?'#ffb488':'#60d9ea'):'#1c2a52');
+    }
+    c.restore();
   }
-  poly(c,[1,24,44,1,87,24,44,47],corner?'#ffcc39':'#80f2ee',ink,1.4);
-  poly(c,[10,24,44,6,78,24,44,42],corner?'#ffdb68':'#3ccad7',milk,1.6);
-  if(corner)oval(c,44,24,16,8,'#ffb737',milk,2);
+  poly(c,[x-r,y-h,x,y-h-b,x+r,y-h,x,y-h+b],lit?'#856796':'#535488','#a393be',1);
+  poly(c,[x-r+6,y-h,x,y-h-b+4,x+r-6,y-h,x,y-h+b-4],'#494975');
+  if(h>60){
+    path(c,[x,y-h,x,y-h-25],'#d7c6de',1.8);
+    dot(c,x,y-h-25,2,'#ff8366');
+  }
+}
+// Periodic city blocks, waterways and the rooftops share the same ground plane.
+const W=X*12,B=Y*20;
+function city(c){
+  rect(c,0,0,W,B,'#163850');
+  for(let i=-6;i<28;i+=2){
+    for(let j=-4;j<16;j+=4){
+      const x=(j+mod(i,4))*X,y=i*Y;
+      const rand=seeded(9128+mod(j,12)*3248+mod(i,20)*122);
+      const r=62,b=r*Y/X;
+      poly(c,[x-r,y,x,y-b,x+r,y,x,y+b],'#81769a','#183051',4);
+      poly(c,[x-r+5,y,x,y-b+3,x+r-5,y,x,y+b-3],'#303860');
+      if(rand()<.21){
+        for(let l=-1;l<=1;l++){
+          const tx=x+l*22;
+          oval(c,tx,y+3,11,6,'#111936');
+          rect(c,tx-1,y-12,3,14,'#9689b0');
+          dot(c,tx,y-14,10,'#127d81');dot(c,tx-3,y-17,7,'#3fb091');
+        }
+      }else block(c,x,y,32+rand()*19,32+rand()*69,rand()>.42,rand);
+      for(const sign of [-1,1]){
+        const a=x+sign*35;
+        path(c,[a,y+21,a,y+33],'#d07d7150',2);
+        dot(c,a,y+21,1.9,'#ffd9a8');
+      }
+    }
+  }
+}
+function facade(c){
+  for(const side of [-1,1]){
+    c.save();c.translate(37,Y);c.transform(side,-Y/X,0,1,0,0);
+    rect(c,0,0,X+.4,118,grad(c,0,118,...(side<0?['#625491','#322658','#29254a']:['#39305a','#121d42','#151b37'])));
+    for(let j=13;j<111;j+=18){
+      rect(c,0,j-3,X,15,'#201e45');
+      for(let i=3;i<34;i+=8){
+        rect(c,i,j,5,9,(i+j)%3?'#746295':'#ffb071');
+        rect(c,i,j,5,2,'#ffeabd6b');
+      }
+    }
+    rect(c,0,2,X,4,'#ed8278');rect(c,0,6,X,2,'#ffd6a9');
+    c.restore();
+  }
+}
+function marble(c){
+  const g=c.createRadialGradient(13,10,.5,20,20,18);
+  g.addColorStop(0,'#fff');g.addColorStop(.24,'#ffedab');g.addColorStop(.5,'#ffab3c');
+  g.addColorStop(.78,'#f75838');g.addColorStop(1,'#932551');
+  dot(c,20,20,16,g,'#fffadc',1.7);oval(c,15,12,4,2.4,'#fff');
+  path(c,[27,29,30,26,32,21],'#ff9b80',2);
 }
 export function draw(c,s,tile){
-  tile(c,'sky',0,0,360,600,c=>sky(c,'night'));
-  const cx=180-clamp(s.camera*19,-59,59);
-  const x=t=>cx+41*(t.x-s.x),y=t=>410-22*(t.i-s.i);
-  for(let i=s.tiles.length-1;i>=0;i--){
-    const t=s.tiles[i],xx=x(t),yy=y(t)+Math.max(0,s.i-t.i-2)**2*16;
-    if(xx< -48||xx>408||yy>628)continue;
-    tile(c,'roof'+!!t.turn,xx-44,yy-24,88,96,c=>roof(c,t.turn));
-    if(t.star)jewel(c,xx,yy-10+Math.sin(s.time*4)*2,.9);
+  const cx=center(s),sx=cx-X*s.x,sy=H+Y*s.i;
+  const x=t=>sx+t.x*X,y=t=>sy-t.i*Y;
+  for(let u=mod(sx,W)-W;u<360;u+=W)for(let v=mod(sy+126+s.pad,B)-B-s.pad;v<600+s.tail;v+=B)
+    if(v+B>=-s.pad)tile(c,'city',u,v,W+.3,B+.3,city);
+  tile(c,'mist',0,-s.pad,360,600+s.pad+s.tail,t=>{
+    const h=600+s.pad+s.tail;
+    rect(t,0,0,360,h,grad(t,0,h,'#fa988bcd','#9b6eb599','#37275c85','#15154299','#20162c99'));
+  });
+  // The roofline stays rigid in world space. Keep just the current strip.
+  const key=Math.floor(s.i/7)*7;
+  if(s.roof?.key!==key)s.roof={key};
+  tile(c,s.roof,sx-185,sy-key*Y-origin,370,origin+behind*Y+142,t=>{
+    const visible=s.tiles.filter(p=>p.i>=key-behind&&p.i<=key+ahead);
+    roofline(t,s,tile,visible,p=>185+p.x*X,p=>origin-(p.i-key)*Y);
+  });
+  for(const t of s.tiles){
+    const u=x(t),v=y(t);
+    if(u< -24||u>384||v< -s.pad-12||v>620+s.tail)continue;
+    if(t.star){
+      tile(c,'prize',u-14,v-24+Math.sin(s.time*4)*2,28,37,t=>{
+        oval(t,14,27,10,5,'#28386063');star(t,14,14,11,'#ffca4e','#803635',1.7);
+      });
+    }
   }
-  s.trail.forEach((v,i)=>dot(c,x(v),y(v)-13,1+i*.7,'#fffada60'));
-  oval(c,cx,411,15,7,'#19094886');
-  const g=c.createRadialGradient(cx-5,390,1,cx,396,16);
-  g.addColorStop(0,'#fff6fb');g.addColorStop(.4,'#ff75b1');g.addColorStop(1,'#be1d69');
-  dot(c,cx,396,15,g,ink,1.8);
-  dot(c,cx-5,389,3,milk);
-  if(!s.moving)path(c,[cx+23,381,cx+45,369,cx+37,367,cx+45,369,cx+43,377],milk,3);
+  if(!s.reduced)s.trail.forEach((v,i)=>dot(c,x(v),y(v)-6,1+i*.7,'#fffada77'));
+  if(!s.fall)oval(c,cx+3,H+1,15,7,'#19094899');
+  const f=s.fall;
+  c.save();c.translate(cx+s.dir*55*f,H-14+f*f*880);
+  c.scale(1-f,1-f);c.globalAlpha=clamp(1.6-f*3.7,0,1);tile(c,'ball',-20,-20,40,40,marble);c.restore();
+}
+
+function roofline(c,s,tile,visible,x,y){
+  // Paint walls first, then the continuous surface. A joint is never a gap.
+  for(let i=visible.length-1;i>=0;i--){
+    const t=visible[i];
+    tile(c,'wall',x(t)-37,y(t),74,142,facade);
+  }
+  for(const t of visible){
+    const u=x(t),v=y(t);
+    poly(c,[u-X,v,u,v-Y,u+X,v,u,v+Y],t.turn?'#86f9de':'#3cc8cd','#48d4d0',1.4);
+  }
+  for(const t of visible){
+    const u=x(t),v=y(t),index=t.i-s.tiles[0].i;
+    for(const dir of [-1,1])for(const side of [-1,1]){
+      if(s.tiles[index+dir]?.x===t.x+side)continue;
+      path(c,[u,v-dir*Y,u+side*X,v],navy,4);
+      path(c,[u,v-dir*(Y-2),u+side*(X-3),v],rim,2);
+    }
+    if(t.turn){
+      oval(c,u,v,13,7,'#167c9d','#eaffea',2);oval(c,u,v,5,3,rim);
+    }
+  }
 }

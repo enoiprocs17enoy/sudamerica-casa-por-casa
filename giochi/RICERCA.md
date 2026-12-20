@@ -10,19 +10,19 @@ Il confronto riguarda la decisione che si prende con il dito, il modo in cui l'e
 
 La [scheda di Crossy Road](https://github.com/chromebookunlocked/chromebookunlocked.github.io/blob/1befb7de0f56380a11bad4ed6a9e8ec55128391f/data/Crossy%20Road.json) e la [guida ai gesti](https://github.com/Budsin/budsin-games-web/blob/ac29b07b209a69c24283c3f67cf48b47320fed23/public/Crossy%20Road.html) descrivono un salto alla volta, ostacoli che si muovono lateralmente e appoggi mobili sull'acqua. La decisione importante è quando lasciare la zona sicura.
 
-Un tocco fa avanzare il pinguino di una fila. Scorri di lato per allinearti a un tronco o a una barca, oppure verso il basso per tornare sulla neve. Ogni tre stelle auto e tram si fermano per quattro secondi. I treni passano anche durante il bonus. I semafori e un messaggio avvisano prima del passaggio. Le impronte mostrano dove sei atterrato. La vista 3D ortografica obliqua segue il salto mantenendo visibili le corsie successive. Le facce dei volumi sono proiettate e conservate in memoria per evitare di ridisegnare ogni finestrino a ogni fotogramma.
+Un tocco fa avanzare il pinguino di una fila. Scorri di lato per allinearti a un tronco o a una barca, oppure verso il basso per tornare sulla neve. Ogni stella vale due punti. Il traffico continua a muoversi anche quando raccogli le stelle. I semafori e un messaggio avvisano prima del passaggio. Le impronte mostrano dove sei atterrato. La vista 3D ortografica obliqua segue il salto mantenendo visibili le corsie successive. Le facce dei volumi sono proiettate e conservate in memoria per evitare di ridisegnare ogni finestrino a ogni fotogramma.
 
 ### [Piano su piano](https://mundo.city/mondiali.html#attico)
 
 Nella [descrizione di Stack](https://github.com/GamingShitposting/SalaMuseoGames/blob/1afbf2fe4883c72c1f19d8a8ae49951a6a50b6d5/_posts/2024-04-03-stack.md) il rischio aumenta con la perdita di superficie. Il momento del tocco determina la dimensione della base successiva.
 
-Qui il piano scorre lungo due assi alternati. La parte sporgente si stacca e cade. Tre centri consecutivi riallargano il terrazzo. Un piano che manca del tutto la base chiude la partita.
+Il piano dorato scorre lungo due assi alternati. Le linee tratteggiate mostrano dove cadranno gli angoli. L’ombra diventa verde quando il piano è allineato. La parte sporgente si stacca e cade. Tre centri consecutivi riallargano il terrazzo. Un piano che manca del tutto la base chiude la partita.
 
 ### [Galleria di luce](https://mundo.city/mondiali.html#prismi)
 
 La [descrizione archiviata di Smash Hit](https://github.com/milan-culix/games.battlelobby.com/blob/b9db5949189a1f9c47a92e466489f146d1b09430/play/Smash-Hit.html) mette in relazione avanzamento, ritmo e rottura del vetro. Le [note di un giocatore](https://github.com/hanhan317200/smash-hit-notes/blob/main/README.md) discutono anche come risparmiare i tiri. Il punto delicato sul telefono è distinguere il vetro in tempo, senza coprire il bersaglio con comandi.
 
-La passerella sospesa lascia la vista libera. Tocca un punto della lastra e la sfera la frantuma proprio lì. Le stelle incise su alcune lastre restituiscono tre sfere. Un urto ne costa tre. Più avanti compaiono anche lastre mobili e coppie da rompere con due tiri. Ogni frattura suddivide la lastra intorno al punto di impatto e genera frammenti con rotazioni e traiettorie diverse.
+Ogni tiro apre un foro soltanto dove colpisce la lastra. Il mirino diventa verde quando il centro è libero. Puoi lasciar passare vetri bassi e laterali senza tirare. Le stelle restituiscono tre sfere. Se urti il vetro, vedi saltare via fino a tre sfere. La velocità aumenta e le lastre mobili possono chiuderti il passaggio anche dopo un colpo preciso. Il contorno di ogni foro determina il passaggio e la forma dei frammenti.
 
 ### [Via i ponteggi](https://mundo.city/mondiali.html#ponteggi)
 
@@ -34,19 +34,19 @@ Scegli col pollice la metà dello schermo libera dal vaso nella fascia gialla. O
 
 La [scheda archiviata di ZigZag](https://github.com/presto-osu/fse18/blob/master/app-market-study/json/apps/details/com.ketchapp.zigzaggame.json) descrive un tocco per cambiare direzione e il rischio di uscire dal percorso. Il giocatore deve vedere la curva abbastanza presto da anticiparla.
 
-La sfera si muove da sola fra terrazze illuminate. Tocca sul tetto dorato per svoltare. La camera anticipa il tratto successivo. Una piccola tolleranza intorno allo spigolo assorbe gli errori di tempo, mentre una curva precisa fa guadagnare due punti extra.
+Il primo tocco avvia la corsa. Ogni tocco successivo cambia la direzione esattamente nel punto in cui si trova la sfera. Se giri in anticipo resti vicino al bordo. Quando il centro della sfera esce dal tetto, cadi. Una svolta al centro del cerchio luminoso vale due punti extra.
 
 ### [Borgo in bolla](https://mundo.city/mondiali.html#borghi)
 
 La [scheda su Suika Game](https://github.com/usamaahmedsh/synthetic-data-langchain-rag/blob/68687dbad64059c43cd4b7fb9950595a28d0974b/data/raw/smartphones/pages/Suika_Game.txt) e una [descrizione della fusione](https://github.com/Mason363/NumPlay/blob/18893dd493a86f56a1993c325234abe92d7b12a9/games/suika/README.md) evidenziano l'effetto delle collisioni. Una caduta sposta anche gli altri pezzi e può innescare una catena.
 
-Trascina per mirare e solleva il dito per lasciare la bolla. Edifici uguali si uniscono su dieci livelli, fino alla cupola. Il numero dentro ogni bolla aiuta chi fatica a distinguere i colori. La linea rossa concede due secondi di assestamento. Una coppia di cupole libera spazio.
+Trascina per mirare e solleva il dito per lasciare la bolla. Gli urti obliqui fanno ruotare le bolle e l’attrito le rallenta. Edifici uguali si uniscono su dieci livelli, fino alla cupola. Il numero dentro ogni bolla aiuta chi fatica a distinguere i colori. La linea rossa concede due secondi di assestamento. Una coppia di cupole libera spazio.
 
 ### [Vortice in piazza](https://mundo.city/mondiali.html#vortice)
 
 La [scheda di Hole.io](https://github.com/ChristianP01/Gamenter/blob/933ad8498af09169eccaeed587ff846ffd9a0a02/Documenti/Hole.io) descrive la crescita legata alle dimensioni degli oggetti e il confronto con altri giocatori. La parte interessante per una sessione breve è che la stessa strada offre oggetti diversi quando ci si ritorna.
 
-Trascina il dito per scegliere direzione e velocità. In 90 secondi il vortice raccoglie prima le stelline del plastico, poi alberi, chioschi, case, palazzi e torri. Un anello azzurro segnala quando si può raccogliere un nuovo oggetto. La partita è individuale.
+Trascina per muoverti. Allunga il gesto per scattare quando l’anello dorato è pieno. Parti dalle stelle e cresci fino a poter assorbire alberi, chioschi, case, palazzi e torri. I cinque rivali simulati competono per gli stessi oggetti e possono eliminarsi tra loro. Il vortice con più punti assorbe quello con meno punti. Fuggi dai rossi e insegui i verdi. Vince l’ultimo rimasto, senza limite di tempo.
 
 ## Record e prestazioni
 

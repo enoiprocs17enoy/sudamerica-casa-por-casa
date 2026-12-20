@@ -1,4 +1,4 @@
-import {scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at} from './arte.js?v=1';
+import {scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=3';
 export const hint='Tocca il lato senza vaso';
 export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Il tempo si ricarica a ogni colpo. Batti il robot rivale ogni 20 piani.';
 export const demo=[
@@ -66,9 +66,14 @@ export function draw(c,s,tile){
     for(let x=-100;x<420;x+=61)path(c,[x+50,460,x,600],'#dd9886',2);
     for(let y=482;y<610;y+=40)rect(c,0,y,360,3,'#dd9886');
   });
-  const bounce=15*s.swing;
+  if(s.pad)rect(c,0,-s.pad,360,s.pad+1,grad(c,-s.pad,0,'#1f76bb','#40bbed'));
+  if(s.tail){
+    rect(c,0,599,360,s.tail+1,'#f9c39b');
+    for(let i=602;i<600+s.tail;i+=40)rect(c,0,i,360,3,'#dd9886');
+  }
+  const bounce=65*s.swing;
   rect(c,0,315,360,73,'#ffd64c99');
-  for(let i=6;i>=0;i--){
+  for(let i=8;i>=0;i--){
     const side=s.pieces[i],style=Math.floor((s.count+i)/20)%3;
     tile(c,'floor'+side+'/'+style,65,315-i*72-bounce,230,73,t=>segment(t,side,style));
   }
@@ -93,5 +98,5 @@ export function draw(c,s,tile){
     oval(c,x,494,51,19,'#fff5cfab',ink,1.5);
     path(c,[x-ix*6,485,x+ix*5,494,x-ix*6,503],ink,4);
   }
-  progress(c,51,58,258,s.battery,s.battery>.32?gold:'#ff4767');
+  progress(c,51,73-s.pad,258,s.battery,s.battery>.32?gold:'#ff4767');
 }

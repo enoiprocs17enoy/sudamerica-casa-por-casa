@@ -1,8 +1,8 @@
-import {scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=1';
+import {scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=3';
 export const hint='Tocca quando i piani combaciano';
-export const rules='La parte che sporge cade. Tre centri di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
+export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Tre centri di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
- {text:'Guarda il piano giallo. Tocca quando è in centro.',x:181,y:322,wait:.56,after:.3},
+ {text:'Guarda l’ombra. Tocca quando copre tutta la terrazza.',x:181,y:322,wait:.56,after:.3},
  {text:'Qui tocchiamo prima. La parte fuori dal bordo cade.',x:133,y:300,wait:.44,after:.7},
  {text:'La base è più piccola. Punta di nuovo al centro.',x:173,y:300,wait:.28,after:.6}
 ];
@@ -13,11 +13,11 @@ const colors=[
 ];
 export function create(rng){
   const floors=[];
-  for(let i=-5;i<=0;i++)floors.push({x:0,z:0,w:112,d:112,i});
+  for(let i=-11;i<=0;i++)floors.push({x:0,z:0,w:112,d:112,i});
   return scene({floors,axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
 }
 export function update(s,d){
-  s.rise*=Math.exp(-14*d);s.lock-=d;
+  if(s.lock<.07)s.rise*=Math.exp(-17*d);s.lock-=d;
   s.offset+=d*s.dir*Math.min(292,136+s.n*4);
   const limit=s.n?136:85;
   if(Math.abs(s.offset)>=limit){s.offset=limit*Math.sign(s.offset);s.dir=-Math.sign(s.offset);}
@@ -49,7 +49,7 @@ export function act(s){
 }
 export const info=s=>s.n+(s.n===1?' piano':' piani')+'   ·   '+s.streak+(s.streak===1?' centro':' centri di fila');
 function floor(c,x,y,f,live=false){
-  const [cap,left,right]=colors[live?0:(Math.floor(f.i/3)+60)%6];
+  const [cap,left,right]=colors[live?0:1+((Math.floor(f.i/3)+60)%5)];
   const w=f.w*.83,h=f.d*.83;
   c.save();c.translate(x+(h-w)*.5,y-(w+h)*.225);
   const pts=[0,0,w,.45*w,w-h,.45*(w+h),-h,.45*h];
@@ -72,23 +72,54 @@ function floor(c,x,y,f,live=false){
   }
   c.restore();
 }
+const lift=22;
+function projection(f,x,y){
+  const w=f.w*.415,d=f.d*.415;
+  return [x+d-w,y-(d+w)*.45,x+d+w,y+(w-d)*.45,x+w-d,y+(d+w)*.45,x-w-d,y+(d-w)*.45];
+}
+function shadow(c,base,x,y,u,v,aligned){
+  const corners=projection(base,u,v);
+  // Only the part falling on the actual rooftop casts a shadow.
+  c.save();
+  poly(c,projection(base,x,y),null);
+  c.clip();
+  poly(c,corners,aligned?'#17655ab8':'#281347a6');
+  c.restore();
+  poly(c,corners,aligned?'#58ffde38':'#4b2d7322',aligned?'#50ffcd':'#fff5b9',aligned?3:1.55);
+  c.setLineDash([3,3]);
+  for(let i=2;i<=6;i+=2){
+    const x=corners[i],y=corners[i+1];
+    path(c,[x,y-lift,x,y],'#36135399',2.4);
+    path(c,[x,y-lift,x,y],'#fffadd',1.25);
+  }
+  c.setLineDash([]);
+}
 export function draw(c,s,tile){
-  tile(c,'sky',0,0,360,600,c=>sky(c,'day'));
-  balloon(c,58+Math.sin(s.time*.32)*25,154+Math.cos(s.time)*6,1);
-  const base=s.floors.at(-1),y=332-s.rise*26;
+  tile(c,'sky',0,-s.pad,360,600+s.pad+s.tail,t=>{
+    t.scale(1,(600+s.pad+s.tail)/600);sky(t,'day');
+  });
+  balloon(c,49+Math.sin(s.time*.32)*25,157+Math.cos(s.time)*6,1);
+  const base=s.floors.at(-1),y=336-s.rise*26;
+  const falling=clamp((s.lock-.065)/.095,0,1);
   function show(f,live=false){
     const dx=f.x-base.x,dz=f.z-base.z;
-    const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-(live?12:0);
-    if(v>657)return;
+    const elevation=live?lift:f===base||'t' in f?lift*falling*falling:0;
+    const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-elevation;
+    if(v>657+s.tail)return;
     const key=live?(base.movingKey??={}):f;
+    if(live)shadow(c,base,180,y,u,v+26+lift,Math.abs(s.offset)<6);
     tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live));
   }
   for(const f of s.floors)show(f);
   for(const p of s.drop){
-    c.save();c.translate(p.t*p.sign*100,p.t*p.t*690);c.globalAlpha=clamp(1.7-p.t*2,0,1);show(p);c.restore();
+    const t=Math.max(0,p.t-.06);
+    c.save();c.translate(180+p.sign*t*100,300+t*t*790);
+    c.rotate(p.sign*t*t*1.35);c.translate(-180,-300);
+    c.globalAlpha=clamp(1.7-p.t*2,0,1);show(p);c.restore();
   }
-  const moving={...base,i:base.i+1};
-  moving[s.axis?'z':'x']+=s.offset;
-
-  if(!s.over)show(moving,true);
+  if(!s.over&&!falling){
+    const moving={...base,i:base.i+1};
+    moving[s.axis?'z':'x']+=s.offset;
+    show(moving,true);
+  }
 }

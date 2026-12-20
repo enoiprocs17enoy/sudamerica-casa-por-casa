@@ -1,4 +1,4 @@
-import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=1';
+import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=3';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -19,12 +19,16 @@ export function advance(game,s,dt){
 }
 export function mount(root,g,game,{house,houses,leave}){
   const id=g.action;
+  root.classList.add('running');
+  root.dataset.game=id;
+  const title=g.title.split(' '),accent=title.pop();
   root.innerHTML='<div class="arc-stage">'+
     '<div class="arc-head">'+btn('exit',icon('M15 5l-7 7 7 7'),'arc-icon')+'<div class="arc-name">'+g.title+'<div class="arc-stats"></div></div>'+
       btn('help','?','arc-icon')+btn('pause',icon('M8 5v14m8-14v14'),'arc-icon')+
       btn('voice',speaker+'<span>Audio<span data-audio-status></span></span>')+'</div>'+
     '<div class="arc-view"><canvas tabindex="0" dir="ltr"></canvas>'+
       '<div class="arc-hud"><b></b><span></span></div>'+
+      '<div class="arc-title">'+title.join(' ')+' <em>'+accent+'</em></div>'+
       '<div class="arc-tip">'+game.hint+'</div>'+
       '<div class="arc-hand">'+hand+'</div>'+
     '</div><div class="arc-caption"><div role="status"></div><div>'+btn('replay','↻ Rivedi')+btn('done','Gioca','arc-go')+'</div></div>'+
@@ -41,7 +45,8 @@ export function mount(root,g,game,{house,houses,leave}){
   const record=house?read(storage(house)):{best:0};
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3;
-  let scale=slow?1.12:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
+  let height=600,pad=0;
+  let scale=slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
   let s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,audio,sound=true;
   const listeners=[];
   function listen(el,name,fn){el.addEventListener(name,fn);listeners.push(()=>el.removeEventListener(name,fn));}
@@ -81,7 +86,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(guide)return;
     paused=true;release();save();
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
-    box.innerHTML='<div class="arc-kicker">'+g.title+'</div><h2>'+(end?s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
+    box.innerHTML='<div class="arc-kicker">'+g.title+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
       '<p>'+(end?s.over:game.rules)+'</p>'+btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
       (prize?'<p class="arc-prize">'+prize+'</p>':'')+leaderboard()+
@@ -93,33 +98,36 @@ export function mount(root,g,game,{house,houses,leave}){
   function resetClock(){last=undefined;acc=0;slowTime=0;}
   function closePanel(){
     modal.hidden=true;view.inert=false;$('.arc-head').inert=false;
-    if(!stage.classList.contains('teaching'))canvas.focus({preventScroll:true});
+    if(!stage.classList.contains('teaching')&&document.activeElement?.matches('button'))canvas.focus({preventScroll:true});
     paused=false;resetClock();schedule();
   }
   function restart(){
     oldBest=record.best;earned=false;active=false;
+    stage.classList.remove('live');
     s=game.create(Math.random);hint.hidden=false;closePanel();paint();
   }
   function resize(){
     if(!mounted)return;
-    const w=view.clientWidth;
-    view.classList.toggle('tall',id!=='prismi'&&!guide&&view.clientHeight>w*1.85);
-    const h=canvas.clientHeight;
+    const w=view.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     const px=Math.min(scale,devicePixelRatio||1,750/w,1270/h);
     canvas.width=Math.round(w*px);canvas.height=Math.round(h*px);
-    c.setTransform(canvas.width/360,0,0,canvas.height/600,0,0);
+    // Fit the action on narrow screens without stretching the circular pieces.
+    height=clamp(360*h/w,600,860);
+    pad=(height-600)*(game.anchor??.65);
+    c.setTransform(canvas.width/360,0,0,canvas.height/height,0,pad*canvas.height/height);
     c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);paint();
   }
   function paint(){
     if(!tiles)return;
     const a=guide?.board??s;
     if(!a)return;
+    a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;
     c.save();game.draw(c,a,tiles);if(!reduced)confetti(c,a);c.restore();
     const desc=game.info(a),score='★ '+fmt(a.score);
     if(info.textContent!==desc)info.textContent=desc;
     if(value.textContent!==score)value.textContent=score;
-    const top=guide?'Impara a giocare':('Record '+fmt(record.best)+(g.goal?'  ·  Obiettivo '+g.goal:''));
+    const top=guide?'Impara a giocare':'Record '+fmt(record.best);
     if(stats.textContent!==top)stats.textContent=top;
     if(a.tone){tone(a.tone);a.tone=0;}
   }
@@ -128,9 +136,9 @@ export function mount(root,g,game,{house,houses,leave}){
     frame=0;if(!mounted||paused||document.hidden)return;
     const raw=(now-(last??now))/1000;
     last=now;acc+=Math.min(.083,raw);
-    if(!guide&&active&&scale>1.12){
+    if(!guide&&active&&scale>.86){
       slowTime=raw>.025?slowTime+raw:Math.max(0,slowTime-raw*.55);
-      if(slowTime>1.05){scale=1.12;resize();}
+      if(slowTime>1.05){scale=scale>1?1:.86;slowTime=0;resize();}
     }
     while(acc>=1/60){
       acc-=1/60;
@@ -169,18 +177,18 @@ export function mount(root,g,game,{house,houses,leave}){
   function teach(dt){
     if(guide.done)return;
     const a=game.demo[guide.index],b=guide.board;
-    const {x,y,dx=0,dy=0,wait=0,after=.5,hold=0}=a;
+    const {x=0,y=0,dx=0,dy=0,wait=0,after=.5,hold=0}=a;
     const t=guide.t+=dt;
     const hit=wait+.48,slide=(dx||dy) ? .4 : 0;
     const fraction=clamp((t-hit+slide)/.4,0,1);
     const u=x+dx*fraction,v=y+dy*fraction;
-    finger.style.left=u/3.6+'%';finger.style.top=v/6+'%';
-    finger.style.opacity=clamp((t-.05)*5,0,1)*clamp((hit+hold+.53-t)*4,0,1);
+    finger.style.left=u/3.6+'%';finger.style.top=(v+pad)*100/height+'%';
+    finger.style.opacity=a.skip?0:clamp((t-.05)*5,0,1)*clamp((hit+hold+.53-t)*4,0,1);
     finger.classList.toggle('press',t>hit-.1&&t<hit+hold+.14);
     if(t<hit&&t>=.48)advance(game,b,dt);
     if(slide&&t>hit-slide&&t<hit)game.aim?.(b,u);
     if(t>=hit&&!guide.pressed){
-      guide.pressed=true;game.act(b,x+dx,y+dy,dx,dy);
+      guide.pressed=true;if(!a.skip)game.act(b,x+dx,y+dy,dx,dy);
     }
     if(t>=hit+hold&&!guide.released){guide.released=true;game.steer?.(b,0,0);}
     if(t>=hit&&t<hit+hold+after)advance(game,b,dt);
@@ -195,23 +203,25 @@ export function mount(root,g,game,{house,houses,leave}){
   function input(x,y,dx=0,dy=0){
     if(guide||paused||s.over)return;
     if(!active&&!game.ambient)resetClock();
+    if(!active)stage.classList.add('live');
     active=true;hint.hidden=true;
     game.act(s,x,y,dx,dy);schedule();
   }
   function release(){
     pointer=null;keyStick=null;
     if(s?.stick)s.stick=null;
+    if(!active&&!guide&&s){stage.classList.remove('live');hint.hidden=false;}
     if(s&&active&&game.steer)game.steer(s,0,0);
   }
   function coords(e){
     const r=canvas.getBoundingClientRect();
-    return [(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*600/r.height];
+    return [(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*height/r.height-pad];
   }
   listen(canvas,'pointerdown',e=>{
     if(!e.isPrimary||e.button!==0||guide||paused||pointer)return;
     e.preventDefault();unlock();canvas.setPointerCapture(e.pointerId);
     const [x,y]=coords(e);pointer={id:e.pointerId,x,y};
-    if(game.aim){game.aim(s,x);paint();}
+    if(game.aim){game.aim(s,x);hint.hidden=true;stage.classList.add('live');paint();}
     else if(game.steer){
       s.stick={x,y,dx:0,dy:0};
       schedule();

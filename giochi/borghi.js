@@ -1,4 +1,5 @@
-import {scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=1';
+import {scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=3';
+export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='Lascia cadere due bolle uguali per costruire un edificio più grande. Unisci due cupole per liberare spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
 export const demo=[
@@ -15,7 +16,7 @@ export function create(rng){
 }
 export const info=s=>names[s.best]+'   ·   Livello '+(s.best+1)+'/10';
 export function aim(s,x){s.x=clamp(x,L+radius[s.current],R-radius[s.current]);}
-function piece(k,x,y){return {k,x,y,vx:0,vy:0,r:radius[k],age:0};}
+function piece(k,x,y){return {k,x,y,vx:0,vy:0,angle:0,omega:0,r:radius[k],age:0};}
 export function act(s,x){
   if(s.cool>0)return;
   aim(s,x);s.pieces.push(piece(s.current,s.x,105));
@@ -29,26 +30,57 @@ function merge(s,a,b){
   const x=(a.x+b.x)*.5,y=(a.y+b.y)*.5;
   if(k<radius.length){
     const p=piece(k,clamp(x,L+radius[k],R-radius[k]),Math.min(y,B-radius[k]));
-    p.vy=-42;p.vx=(a.vx+b.vx)*.37;
+    p.vy=Math.min(-50,(a.vy+b.vy)*.38);p.vx=(a.vx+b.vx)*.43;
+    p.omega=clamp(.65*((a.omega+b.omega)*.5+
+      ((b.x-a.x)*(b.vy-a.vy)-(b.y-a.y)*(b.vx-a.vx))/(2*p.r*p.r)),-7,7);
     s.pieces.push(p);s.best=Math.max(s.best,k);
   }
   burst(s,x,y,colors[a.k],12);
   reward(s,k*k,k===10?'Festa in città!':names[k]+' +'+k*k,2+k%4);
 }
-function walls(p){
-  if(p.x-p.r<L){p.x=L+p.r;p.vx=Math.abs(p.vx)*.22;}
-  if(p.x+p.r>R){p.x=R-p.r;p.vx=-Math.abs(p.vx)*.22;}
-  if(p.y+p.r>B){p.y=B-p.r;p.vy=Math.abs(p.vy)>60?-Math.abs(p.vy)*.13:0;p.vx*=.93;}
+function wall(p,nx,ny){
+  // Normal points out of the bin. A solid disk has I = m·r²/2.
+  const approach=p.vx*nx+p.vy*ny;
+  if(approach<=0)return;
+  const impulse=approach*(approach>55?1.26:1);
+  const slip=-ny*p.vx+nx*p.vy+p.omega*p.r;
+  const drag=clamp(-slip/3,-.38*impulse,.38*impulse);
+  p.vx-=nx*impulse+ny*drag;
+  p.vy+=nx*drag-ny*impulse;
+  p.omega+=2*drag/p.r;
+  if(ny===1){p.vx*=.985;p.omega*=.985;}
 }
-export function update(s,d){
-  s.cool=Math.max(0,s.cool-d);
+function walls(p){
+  if(p.x-p.r<L){p.x=L+p.r;wall(p,-1,0);}
+  if(p.x+p.r>R){p.x=R-p.r;wall(p,1,0);}
+  if(p.y+p.r>B){p.y=B-p.r;wall(p,0,1);}
+}
+function resolve(a,b,dx,dy,dist,span){
+  const nx=dist?dx/dist:1,ny=dist?dy/dist:0;
+  const alpha=b.r*b.r/(b.r*b.r+a.r*a.r),beta=1-alpha;
+  const overlap=span-dist;
+  a.x-=nx*overlap*alpha;a.y-=ny*overlap*alpha;
+  b.x+=nx*overlap*beta;b.y+=ny*overlap*beta;
+  const vx=b.vx-a.vx,vy=b.vy-a.vy;
+  const closing=-(vx*nx+vy*ny);
+  if(closing<=0)return;
+  const normal=closing*(closing>48?1.23:1);
+  // Static friction couples lateral motion and spin until the surfaces slide.
+  const slip=-ny*vx+nx*vy-a.omega*a.r-b.omega*b.r;
+  const tangent=clamp(-slip/3,-.36*normal,.36*normal);
+  const ix=nx*normal-ny*tangent,iy=ny*normal+nx*tangent;
+  a.vx-=ix*alpha;a.vy-=iy*alpha;
+  b.vx+=ix*beta;b.vy+=iy*beta;
+  a.omega-=2*tangent*alpha/a.r;b.omega-=2*tangent*beta/b.r;
+}
+function integrate(s,d){
   for(const p of s.pieces){
-    p.age+=d;p.vy=Math.min(490,p.vy+d*940);p.x+=p.vx*d;p.y+=p.vy*d;
-    p.vx*=.992;walls(p);
+    p.age+=d;p.vy=Math.min(570,p.vy+d*965);
+    p.x+=p.vx*d;p.y+=p.vy*d;
+    p.angle+=p.omega*d;p.omega*=.997;p.vx*=.999;
+    walls(p);
   }
-  // Resolve contacts in small fixed steps. A new bubble can take part
-  // in a chain reaction only after its two parents have disappeared.
-  for(let pass=0;pass<4;pass++){
+  for(let pass=0;pass<3;pass++){
     const list=s.pieces,n=list.length;
     let changed=false;
     for(let i=0;i<n;i++){
@@ -57,20 +89,19 @@ export function update(s,d){
         const b=list[j];if(b.gone)continue;
         const span=a.r+b.r,dy=b.y-a.y,dx=b.x-a.x;
         if(Math.abs(dy)>=span||Math.abs(dx)>=span)continue;
-        const dist=Math.sqrt(dx*dx+dy*dy);
-        if(dist>=span)continue;
+        const d2=dx*dx+dy*dy;
+        if(d2>=span*span)continue;
         if(a.k===b.k){merge(s,a,b);changed=true;break;}
-        const nx=dist?dx/dist:1,ny=dist?dy/dist:0,ratio=b.r*b.r/(b.r*b.r+a.r*a.r);
-        const overlap=span-dist,impulse=Math.min(0,(b.vx-a.vx)*nx+(b.vy-a.vy)*ny)*1.09;
-        a.x-=nx*overlap*ratio;a.y-=ny*overlap*ratio;
-        b.x+=nx*overlap*(1-ratio);b.y+=ny*overlap*(1-ratio);
-        a.vx+=nx*impulse*ratio;a.vy+=ny*impulse*ratio;
-        b.vx-=nx*impulse*(1-ratio);b.vy-=ny*impulse*(1-ratio);
+        resolve(a,b,dx,dy,Math.sqrt(d2),span);
       }
     }
     if(changed)s.pieces=list.filter(p=>!p.gone);
     for(const p of s.pieces)walls(p);
   }
+}
+export function update(s,d){
+  s.cool=Math.max(0,s.cool-d);
+  integrate(s,d/2);integrate(s,d/2);
   const high=s.pieces.some(p=>p.age>.8&&p.y-p.r<line&&Math.abs(p.vy)<80);
   s.high=high?s.high+d:0;
   if(s.high>=2)s.over='Una bolla è rimasta sopra la linea rossa. Unisci le case più in alto per fare spazio.';
@@ -93,32 +124,53 @@ function bubble(c,k){
     }else if(k===7)poly(c,[21,54,60,24,99,54],'#ee6d45',ink,3);
     else for(const i of [33,86])house(c,i,87,.66,1,65);
   }
-  dot(c,60,92,16,ink);text(c,60,91,k+1,21,milk,'');
-  oval(c,32,25,9,5,'#ffffffe6');
 }
-function show(c,tile,k,x,y,r){
+function lens(c){
+  const g=c.createRadialGradient(40,34,12,60,60,56);
+  g.addColorStop(0,'#ffffff14');g.addColorStop(.62,'#ffffff00');
+  g.addColorStop(.91,'#3417694a');g.addColorStop(1,'#34094599');
+  dot(c,60,60,56,g);
+  c.beginPath();c.arc(60,60,48,3.54,4.52);c.lineWidth=7;c.strokeStyle='#ffffffa3';c.stroke();
+  oval(c,35,23,9,5,'#fff');dot(c,21,39,3,milk);
+  c.beginPath();c.arc(60,60,48,.15,.86);c.lineWidth=3;c.strokeStyle='#fffd';c.stroke();
+}
+function show(c,tile,k,x,y,r,angle=0){
   const a=tileRadius(k);
   c.save();c.translate(x,y);c.scale(r/a,r/a);
-  tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
+  c.rotate(angle);tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
+  // Keep the level readable even when a house rolls upside down.
+  c.save();c.translate(0,a*32/60);c.rotate(-angle);
+  const badge=a*.29;
+  tile(c,'level'+k,-badge,-badge,badge*2,badge*2,t=>{
+    t.translate(badge,badge);t.scale(badge/17,badge/17);
+    dot(t,0,0,16,ink);text(t,0,-1,k+1,21,milk,'');
+  });
+  c.restore();
+  c.rotate(-angle);tile(c,'lens'+a,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);lens(t);});
   c.restore();
 }
 const tileRadius=k=>Math.max(45,radius[k]);
 export function draw(c,s,tile){
-  tile(c,'bg',0,0,360,600,c=>{
-    sky(c,'day');
+  tile(c,'bg',0,-s.pad,360,600+s.pad+s.tail,c=>{
+    c.save();c.scale(1,(600+s.pad+s.tail)/600);sky(c,'dusk');c.restore();
+    c.translate(0,s.pad);
     rect(c,12,134,336,450,'#f3faffba',19,ink,4);
     rect(c,21,141,318,434,'#fff7ef9e',15,milk,3);
     rect(c,16,563,328,18,'#521f82',8);
     rect(c,16,563,328,7,gold,4);
-    text(c,262,60,'Dopo',12,ink,'');
+
     path(c,[20,157,20,545,26,559],milk,3);
   });
   c.setLineDash([6,5]);path(c,[21,line,339,line],s.high?'#f80c3c':'#d74869',s.high?4:2);
   path(c,[s.x,115,s.x,B],'#38126065',2);c.setLineDash([]);
-  for(const p of s.pieces)show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2?1+.1*Math.sin(p.age*15):1));
+  for(const p of s.pieces)show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2?1+.1*Math.sin(p.age*15):1),p.angle);
   c.globalAlpha=s.cool>0 ? .36:1;
   show(c,tile,s.current,s.x,107,radius[s.current]);c.globalAlpha=1;
-  show(c,tile,s.next,301,59,15);
+  const preview=Math.max(86-s.pad,52-s.pad*.56);
+  if(s.drops){
+    rect(c,242,preview-19,94,38,'#29104dcb',19);
+    text(c,271,preview,'Dopo',13,milk,'');show(c,tile,s.next,315,preview,16);
+  }
   if(!s.drops){
     text(c,180,244,'Uguali si uniscono',18,ink,'');
     for(const [x,k] of [[91,0],[176,0],[267,1]])show(c,tile,k,x,309,k?39:28);

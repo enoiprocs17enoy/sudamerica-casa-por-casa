@@ -7,9 +7,6 @@
 #sim .arc-window .learn-link{margin:0 0 16px}
 #sim .arc-window .cup-head small{display:block}
 .cup-page.playing #sim .cup-window.arc-window{padding-bottom:0;background:#f9f0e2}
-.cup-page.playing #sim .arc-window:has(.arc-stage){
- background: url(../arcade-city.svg) bottom center/800px auto repeat-x,linear-gradient(170deg,#250e50,#6024a4)
-}
 #sim .arc-stage [hidden]{display:none!important}
 .arc-stage{
  --edge:#351259;--paper:#fff9eb;
@@ -38,9 +35,6 @@
  border:1px solid #ffffff94;background:#34076580;color:white;font-size:23px;border-radius:18px;padding:0
 }
 .arc-icon svg{vertical-align:middle;width:24px;height:24px}
-.arc-view.tall{background:linear-gradient(#6227ac,#371062)}
-.arc-view.tall canvas{position:absolute;bottom:0;height:calc(100% - 52px)}
-.arc-view.tall .arc-hud{top:8px}
 .arc-tip.lift{bottom:19%}
 .arc-view canvas{outline-offset:-3px}
 @media(prefers-reduced-motion:no-preference){
@@ -125,22 +119,97 @@
  .arc-sheet{padding:12px}
 }
 @media(orientation:landscape) and (max-height:560px){
- .arc-stage{width:min(100%,790px);display:grid;grid-template-columns:1fr min(64vh,52%);grid-template-columns:1fr min(64dvh,52%);grid-template-rows:auto 1fr}
+ .arc-stage.teaching{width:min(100%,790px);display:grid;grid-template-columns:1fr min(64vh,52%);grid-template-columns:1fr min(64dvh,52%);grid-template-rows:auto 1fr}
  .arc-view{grid-row:1/3;grid-column:2}
  .arc-head{flex-wrap:wrap}
- .arc-name{order:-1;flex:1 0 100%;text-align:center}
+ .arc-stage.teaching .arc-name{order:-1;flex:1 0 100%;text-align:center}
  .arc-caption{align-self:center}
- .arc-stage:not(.teaching)::after{content:'';background:url(../arcade-city.svg) center bottom/auto 87% repeat-x}
+
  .arc-hud{font-size:10px;align-items:start}
  .arc-hud b{font-size:14px}
  .arc-tip{font-size:12px;padding:7px}
  .arc-hand{width:36px}
  .arc-stats{font-size:13px}
 }
-/* A clear view of the glass, with the counters kept out of the aiming area. */
-.arc-stage.glass .arc-head{background:#123953;border-color:#94dcea;border-bottom-width:1px}
-.arc-stage.glass .arc-hud>*{padding:5px 9px;border:none;box-shadow:none;background:#0d314c73;color:white;font-size:16px}
-.arc-stage.glass .arc-tip{border:0;background:#103454bc;color:#fff;box-shadow:none;bottom:9%}
-.arc-stage.glass .arc-tip::before{display:none}
-.cup-page #sim .arc-stage.glass button.arc-icon{background:transparent;border-color:#ffffff52}
-.arc-stage.glass:not(.teaching) .arc-stats{display:none}
+
+/* The whole window, including the canvas, owns the gesture. Keep keyboard focus. */
+.cup-page.playing #sim:has(.arc-window){margin:0;z-index:1000;overscroll-behavior:none}
+#sim .arc-window,#sim .arc-window *{-webkit-tap-highlight-color:transparent}
+.cup-page.playing #sim .cup-window.arc-window.running{
+ position:fixed;inset:0;height:100%;height:100dvh;padding:0;overflow:hidden;
+ background:radial-gradient(ellipse at 50% 30%,var(--sky,#7547bc),var(--deep,#190e37) 75%);
+ overscroll-behavior:none;isolation:isolate
+}
+.arc-window[data-game=passi]{--sky:#b4e1ff;--deep:#284578}
+.arc-window[data-game=prismi]{--sky:#96dfed;--deep:#11283e}
+.arc-window[data-game=tetti]{--sky:#584398;--deep:#101635}
+.arc-window[data-game=attico],.arc-window[data-game=ponteggi]{--sky:#62d5f3;--deep:#36417e}
+.arc-window[data-game=vortice]{--sky:#17c9bf;--deep:#151739}
+.arc-stage canvas,.arc-view,.arc-stage{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.arc-stage canvas:focus:not(:focus-visible){outline:none}
+.arc-stage:not(.teaching){
+ padding:0;width:min(100%,60vh);width:min(100%,60dvh);background:transparent;
+ box-shadow:0 0 70px #10053155
+}
+.arc-stage:not(.teaching) .arc-head{
+ position:absolute;inset:max(10px,env(safe-area-inset-top)) 12px auto;z-index:2;
+ background:none;border:0;padding:0;gap:7px;pointer-events:none;justify-content:space-between
+}
+.arc-stage:not(.teaching) .arc-name{font-size:0;text-align:center;flex:0 1 auto}
+.arc-stage:not(.teaching) .arc-stats{
+ font-size:14px;background:#1f143ec9;color:#fff4c9;border:1px solid #fff6;
+ padding:8px 14px;border-radius:22px;margin:0
+}
+.cup-page #sim .arc-stage:not(.teaching) button.arc-icon{
+ pointer-events:auto;border-radius:50%;border:1.5px solid #fff9;background:#181533bf;
+ box-shadow:0 3px 6px #10123233, inset 0 1px 5px #fff2
+}
+.arc-stage:not(.teaching) .arc-head [data-arc=pause],
+.arc-stage:not(.teaching,.live) .arc-hud,
+.arc-stage.live:not(.teaching) .arc-head>:not([data-arc=pause]),
+.arc-stage:is(.live,.teaching) .arc-title{display:none}
+.cup-page #sim .arc-stage.live:not(.teaching) .arc-head [data-arc=pause]{display:block;margin-left:auto}
+.arc-stage.live:not(.teaching) .arc-hud{
+ inset:max(10px,env(safe-area-inset-top)) 63px auto 10px;
+ align-items:center;justify-content:flex-start;min-height:44px;gap:7px
+}
+.arc-stage.live:not(.teaching) .arc-hud>*{
+ background:#17162fce;color:white;border:1px solid #ffffff59;
+ padding:7px 10px;border-radius:17px;line-height:1.12;box-shadow:0 2px 6px #170f3825
+}
+.arc-stage.live:not(.teaching) .arc-hud b{color:#ffdc54}
+.arc-title{
+ position:absolute;inset:12% 0 auto;pointer-events:none;color:#fff9eb;
+ font-size:clamp(29px,min(10vw,5.6vh),64px);font-weight:1000;letter-spacing:-.045em;
+ text-align:center;transform:rotate(-4deg);line-height:1.05;-webkit-text-stroke:.16em #28194c;
+ paint-order:stroke fill;text-shadow:0 .12em #28194c,0 .21em .27em #19164475
+}
+.arc-title em{display:block;color:#ffdd40;font-size:1.24em;font-style:normal}
+.arc-stage:not(.teaching) .arc-tip{
+ background:#181334d9;color:white;font-size:clamp(14px,min(4.5vw,2.4vh),22px);
+ border:1.5px solid #ffffff87;box-shadow:0 4px 14px #20184345;
+ padding:12px 19px;border-radius:25px;bottom:max(5%,env(safe-area-inset-bottom))
+}
+.arc-stage:not(.teaching) .arc-tip::before{display:none}
+.arc-stage:not(.teaching) .arc-tip.lift{bottom:23%}
+.arc-stage.glass.teaching .arc-head{background:#123953;border-color:#94dcea}
+.arc-stage.glass:not(.teaching) .arc-tip{bottom:9%}
+.arc-window[data-game=borghi] .arc-title{top:10%;font-size:clamp(25px,min(9vw,4.7vh),56px)}
+.arc-window[data-game=borghi] .arc-title em{display:inline}
+.arc-window[data-game=ponteggi] .arc-title{top:14%}
+.arc-stage .arc-overlay{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));touch-action:pan-y}
+@media (orientation:landscape) and (max-height:560px){
+ .arc-stage:not(.teaching) .arc-title{top:19%;font-size:6vh}
+ .arc-stage:not(.teaching) .arc-tip{font-size:12px;padding:6px 10px}
+ .arc-stage:not(.teaching) .arc-head{inset:5px 5px auto}
+ .arc-stage:not(.teaching) .arc-stats{padding:5px;font-size:11px}
+ .arc-stage.live:not(.teaching) .arc-hud{inset:4px 52px auto 4px;gap:2px}
+ .arc-stage.live:not(.teaching) .arc-hud>*{padding:5px 6px}
+ .arc-stage:not(.teaching) .arc-overlay{align-items:center;padding:8px 14px 14px}
+ .arc-stage:not(.teaching):has(.arc-overlay:not([hidden])){width:100%}
+ .arc-stage:not(.teaching):has(.arc-overlay:not([hidden])) .arc-view{width:60vh;width:60dvh;align-self:center}
+}
+@media(prefers-reduced-motion:no-preference){
+ .arc-title{animation:arc-arrive .36s ease-out}
+ @keyframes arc-arrive{from{transform:translateY(-16px) rotate(-8deg) scale(.8);opacity:0}}
+}

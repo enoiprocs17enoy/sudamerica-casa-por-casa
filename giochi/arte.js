@@ -69,7 +69,7 @@ export function sheet(scale){
   };
 }
 export function scene(s,rng){
-  return Object.assign({rng,score:0,over:'',time:0,fx:[],tip:'',ttl:0,tone:0},s);
+  return Object.assign({pad:0,tail:0,rng,score:0,over:'',time:0,fx:[],tip:'',ttl:0,tone:0},s);
 }
 export function burst(s,x,y,color=gold,n=9,speed=120){
   for(let i=0;i<n&&s.fx.length<38;i++){
