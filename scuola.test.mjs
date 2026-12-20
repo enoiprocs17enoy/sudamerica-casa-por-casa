@@ -36,6 +36,29 @@ test('Le sei guide mostrano una sola partita e nessuna mossa altera le scene pre
     assert.ok(exam.task);
   }
 });
+test('Le guide italiane arrivano alla prova in meno di 35 secondi senza tagliare i gesti',()=>{
+  const {timing}=sandbox.Impara;
+  for(const [mode,create] of guides){
+    let elapsed=0;
+    for(const beat of create().scenes.flatMap(s=>s.beats)){
+      const {first,gap,repeat,end}=timing(beat);
+      assert.ok(end>=1600&&first>=400,beat.text);
+      assert.equal(repeat>0,beat.taps===2);
+      assert.ok(end>=first+repeat+(beat.path.length-1)*gap+(beat.hold??300),beat.text);
+      if(beat.drag){
+        assert.ok(gap<300);
+        beat.path.slice(1).forEach((key,i)=>{
+          const from=beat.path[i];
+          assert.equal(Math.abs(from%5-key%5)+Math.abs(Math.floor(from/5)-Math.floor(key/5)),1);
+        });
+      }
+      elapsed+=end;
+    }
+    assert.ok(elapsed<35000,mode);
+  }
+  const beat=guides.get('quartieri')().scenes[0].beats[0];
+  assert.ok(timing(beat,beat.text.repeat(3)).end>timing(beat).end);
+});
 test('Quartieri si risolve per esclusione senza dover scegliere tra due posti',()=>{
   const course=guides.get('quartieri')(),exam=course.practice();
   const cells=exam.state.cells;
@@ -92,6 +115,7 @@ test('La corsa di prova supera le quattro barriere con i gesti mostrati',()=>{
   const steps=guide.scenes.flatMap(s=>s.beats).map(b=>b.swipe).filter(Boolean);
   assert.ok(exam.play(['left']).wrong);
   assert.ok(exam.play(['right']).won);
+  assert.equal(steps.shift(),'up'); // Start running
   const stops=[20.8,47.8,70.8,89.8,105];
   steps.push('right');
   for(const [i,d] of stops.entries()){

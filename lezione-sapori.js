@@ -7,16 +7,14 @@ window.GuidaSapori=(catalog,dishLabel)=>{
     const pairs=[[0,3],[6,15]];
     const film=Impara.story({pair:pairs[0]},(state,key)=>({...state,pick:key,winner:solo?key:'b'}));
     film.scene('La prima semifinale',0,
-      {text:solo?'Nel tuo torneo decidi *tu* chi passa. Vediamo insieme le ultime tre sfide.':
-        'Ai Mondiali voti *insieme alle altre case*. Proviamo le ultime tre sfide senza inviare voti.'},
-      {text:'Guarda le foto. Sotto ogni piatto trovi *il nome e il Paese*.',path:['a','b'],gap:1100},
-      {text:'Qui scegliamo la *pizza*. Un tocco sulla foto o su “Vota” basta.',key:'a',taps:1,
+      {text:solo?'Qui decidi *tu* chi passa.':'Ai Mondiali voti *con le altre case*.'},
+      {text:'Sotto le foto leggi *nome e Paese*.',path:['a','b'],gap:850},
+      {text:'Scegliamo la *pizza*. Basta un tocco.',key:'a',taps:1,
         task:'Per provare questa mossa tocca la pizza.'});
     film.scene('Chi va in finale?',1,
-      {text:solo?'Hai scelto la *pizza*. Va subito in finale. Il sushi esce dal torneo.':
-        'La pizza ha 4 voti. Il sushi ne ha *6*. Il tuo voto è uno dei quattro per la pizza.',key:solo?'a':'b'},
-      {text:solo?'Nella partita puoi *annullare* la tua ultima scelta se cambi idea.':
-        'Passa il *sushi*. Il risultato è di tutti. La tua scelta resta privata.',key:solo?'a':'b'});
+      {text:solo?'Passa la *pizza*. Il sushi è fuori.':'Pizza 4, sushi *6*. Passa il sushi!',key:solo?'a':'b'},
+      {text:solo?'Hai cambiato idea? Puoi *annullare* la scelta.':
+        'Tutti vedono il risultato. Il tuo voto è *privato*.',key:solo?'a':'b'});
     function draw(stage,controls,state){
       const card=(key,i)=>{
         const selected=state.pick===key,won=state.winner===key;

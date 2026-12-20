@@ -14,29 +14,29 @@ Impara.register('prato',()=>{
   });
   const col=['Colonna1',1,4,7],left=['Colonna0',0,3,6],row=['Riga2',6,7,8];
   film.scene('Cerca i posti sicuri',0,
-    {text:'Apri le caselle senza bombe. Se apri una bomba, *perdi la partita*.'},
-    {text:'Le due bombe con il *lucchetto* sono già certe. Le altre devi trovarle tu.',path:[0,5],focus:[0,5]},
-    {text:'I numeri in alto contano le bombe *sotto di loro*, in tutta la colonna.',path:col,focus:col,box:['Colonna1',7]},
-    {text:'Qui sopra c’è *zero*. Sotto non c’è nessuna bomba. Apri con *due tocchi veloci*.',
+    {text:'Apri le caselle sicure. Una *bomba* e perdi!'},
+    {text:'Il *lucchetto* indica una bomba certa.',path:[0,5],focus:[0,5]},
+    {text:'In alto leggi quante bombe ci sono *sotto*.',path:col,focus:col,box:['Colonna1',7]},
+    {text:'Qui c’è *zero*. Apri con *due tocchi*.',
       task:'Fai due tocchi rapidi sulla prima casella sotto lo zero.',key:1,taps:2,focus:col,source:'Colonna1',box:[1]});
   film.scene('Che cosa conta il 2?',1,
-    {text:'Il *2 sul bianco* dice che due bombe toccano la casella, di lato o per un angolo.',
+    {text:'Sul bianco, il *2* conta le bombe vicine.',
       key:1,source:1,box:[0,5],focus:[0,1,2,3,4,5]},
-    {text:'*Una* è a sinistra. *L’altra* è in basso a destra, in diagonale.',path:[0,5],gap:1150,source:1,focus:[0,1,5],links:[0,5]});
+    {text:'*Una* a sinistra e *una* in diagonale.',path:[0,5],gap:910,source:1,focus:[0,1,5],links:[0,5]});
   film.scene('Apriamo al centro',0,
-    {text:'Segui lo *zero* verso il basso. Anche il centro è sicuro. Due tocchi per aprirlo.',
+    {text:'Sotto lo *zero* è sicuro anche il centro.',
       key:4,taps:2,source:'Colonna1',focus:col,box:['Colonna1',7]});
   film.scene('Segna la bomba',2,
-    {text:'Il *2 in alto* indica due bombe nella prima colonna. Una ha il lucchetto.',
+    {text:'Qui servono *due bombe*. Una la vedi già.',
       path:['Colonna0',0],focus:left,box:['Colonna0',6]},
-    {text:'Al centro della colonna c’è un numero. La seconda bomba può essere *solo in fondo*.',
+    {text:'In mezzo c’è un numero. Resta *solo il fondo*.',
       path:[3,6],focus:left,box:['Colonna0',6]},
-    {text:'*Un tocco* segna la bomba. Il segno è un appunto. Un altro tocco lo toglie.',
+    {text:'*Un tocco* segna la bomba. Un altro la toglie.',
       task:'Tocca una volta la casella in basso a sinistra.',key:6,taps:1,box:[6],source:'Colonna0',focus:left});
   film.scene('Guarda da sinistra',0,
-    {text:'Il numero a sinistra conta le bombe di *tutta la riga*. Segui la fila verso destra.',
+    {text:'A sinistra conti le bombe di *tutta la riga*.',
       path:row,focus:row,box:['Riga2',8]},
-    {text:'La sola bomba è quella che abbiamo segnato. *Apri tu* l’ultimo posto sicuro!',
+    {text:'Una sola bomba. L’abbiamo *già segnata*!',
       path:['Riga2',6],focus:row,source:'Riga2'});
   function draw(stage,controls,state){
     stage.innerHTML='<div class="meadow-board lesson-field" style="--n:4">'+Prato.siteCells(board,state,engine(state))+'</div>';

@@ -17,27 +17,27 @@ Impara.register('grattacieli',()=>{
   const film=Impara.story({cells:given.slice(),edge:0},put);
   const top=[0,1,2],mid=[3,4,5],col=[1,4,7];
   film.scene('Conta i piani',0,
-    {text:'Il numero sulla casa dice *quanti piani* ha. Qui vedi una casa da 2 e una da 3.',path:[0,2],gap:950,focus:top,box:[0,2]},
-    {text:'Ogni riga deve avere *1, 2 e 3*, una volta sola. Quale numero manca?',key:1,box:[0,2],focus:top},
-    {text:'Manca *1*. Prima tocca il terreno vuoto in mezzo.',key:1,taps:1,focus:top},
-    {text:'Ora tocca *1* sulla tastiera. Ecco la casa da un piano!',key:'piano1',taps:1,focus:top});
+    {text:'I numeri contano i *piani*. Qui 2, là 3.',path:[0,2],gap:950,focus:top,box:[0,2]},
+    {text:'In ogni riga servono *1, 2 e 3*.',key:1,box:[0,2],focus:top},
+    {text:'Manca l’1. Tocca il *terreno vuoto*.',key:1,taps:1,focus:top},
+    {text:'Ora premi *1*. Ecco la casa!',key:'piano1',taps:1,focus:top});
   film.scene('Guarda da sinistra',1,
-    {text:'Il *2 sulla freccia* conta le case che vedi. Immagina di stare qui, sulla sinistra.',key:'vista0',focus:['vista0',...top]},
-    {text:'Vedi la casa da *2 piani*. Quella da 1 è più bassa e resta nascosta dietro.',path:[0,1],gap:1150,eyes:2,focus:['vista0',...top]},
-    {text:'Il *3* supera il 2. Vedi anche il suo tetto. In tutto sono *due case*.',key:2,eyes:3,focus:['vista0',...top]});
+    {text:'Guarda dalla *freccia*. Quante case vedi?',key:'vista0',focus:['vista0',...top]},
+    {text:'La casa da *2 piani* nasconde quella da 1.',path:[0,1],gap:1150,eyes:2,focus:['vista0',...top]},
+    {text:'Il 3 spunta dietro. Vedi *due case*!',key:2,eyes:3,focus:['vista0',...top]});
   film.scene('Cambia lato',1,
-    {text:'Tocca la *freccia a destra*. Ora la prima casa è quella da 3 piani.',key:'vista1',taps:1,focus:['vista1',...top]},
-    {text:'La casa più alta copre le altre due. Vedi *un solo tetto*. Ecco perché qui c’è 1.',
+    {text:'Tocca la *freccia a destra*.',key:'vista1',taps:1,focus:['vista1',...top]},
+    {text:'Il 3 copre le altre due. Vedi *una sola casa*.',
       path:[2,1,0],eyes:3,focus:['vista1',...top]});
   film.scene('La più alta davanti',1,
-    {text:'Tocca la freccia con *1* a sinistra della seconda riga.',key:'vista2',taps:1,focus:['vista2',...mid]},
-    {text:'Per vedere una sola casa, la più alta deve stare *davanti*. Tocca il primo terreno.',key:3,taps:1,focus:['vista2',...mid]},
-    {text:'Tocca *3*. La casa più alta può nascondere sia il 2 sia l’1.',key:'piano3',taps:1,focus:['vista2',...mid]},
-    {text:'Nella riga ora hai 3 e 2. Tocca *il terreno a destra*.',key:5,taps:1,focus:mid,box:[3,5]},
-    {text:'Manca *1*. Toccalo per completare la riga.',key:'piano1',taps:1,focus:mid});
+    {text:'Qui a sinistra c’è *1*.',key:'vista2',taps:1,focus:['vista2',...mid]},
+    {text:'Una sola casa visibile? La più alta va *davanti*.',key:3,taps:1,focus:['vista2',...mid]},
+    {text:'Perciò scegli *3*.',key:'piano3',taps:1,focus:['vista2',...mid]},
+    {text:'Ora hai 3 e 2. Tocca il *posto vuoto*.',key:5,taps:1,focus:mid,box:[3,5]},
+    {text:'Manca solo *1*.',key:'piano1',taps:1,focus:mid});
   film.scene('Prova in verticale',2,
-    {text:'Tocca il *3 in alto*. Guarda la colonna di mezzo dall’alto in basso.',key:'vista8',taps:1,focus:['vista8',...col]},
-    {text:'Anche in colonna usi *1, 2 e 3* una volta sola. Hai già 1 e 2. Quale manca?',
+    {text:'Tocca il *3 in alto*. Guarda in giù.',key:'vista8',taps:1,focus:['vista8',...col]},
+    {text:'Anche in colonna servono *1, 2 e 3*. Chi manca?',
       path:[1,4,7],focus:['vista8',...col],box:[1,7]});
   function eyes(stage,edge,values,count){
     const road=town.road(edge).slice(0,count);

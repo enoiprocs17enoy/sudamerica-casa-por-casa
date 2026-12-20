@@ -1,21 +1,20 @@
 'use strict';
 Impara.register('sprint',()=>{
   const film=Impara.story(0,step=>step+1);
-  const gestures=['left','up','down','right'];
-  const action=(text,swipe,gesture)=>({text,key:'strada',swipe,gesture,hold:2380});
-  film.scene('Cambia corsia',0,
-    {text:'Per partire *scorri in su*. La corsa prosegue da sé. Le stelle ti mostrano una strada sicura.'},
-    action('La barriera blocca il centro. *Scorri a sinistra* per prendere la stella.','left','Sinistra'));
+  // The first upward gesture starts the run. Only subsequent ones jump.
+  const gestures=[null,'left','up','down','right'];
+  const action=(text,swipe,gesture,hold)=>({text,key:'strada',swipe,gesture,hold});
+  film.scene('Parti e cambia corsia',0,
+    action('*Scorri in su* per partire. Segui le stelle!','up','Su',1830),
+    action('Barriera! *Scorri a sinistra* verso la stella.','left','Sinistra',2340));
   film.scene('Salta la fioriera',1,
-    {text:'Ecco le *fioriere*. Occupano tutte le corsie. Puoi saltarle!'},
-    action('Poco prima della fioriera, *scorri in su* per saltare.','up','Su'));
+    action('Fioriere in ogni corsia! *Scorri in su* per saltare.','up','Su',2020));
   film.scene('Passa sotto la tenda',2,
-    {text:'La *tenda* è in alto. Guarda lo spazio libero sotto.'},
-    action('Ora *scorri in giù*. La ragazza si abbassa e passa sotto la tenda.','down','Giù'));
+    action('Sotto la tenda c’è spazio. *Scorri in giù*!','down','Giù',1690));
   // Rehearse the same opening route with the game's own camera, movement
   // and collisions. A fixed sequence of inputs makes each scene seekable.
-  const stops=[20.8,47.8,70.8,89.8,105];
-  let Run,scene,run,container,observer,disposed=false,at=0,previousTime,goal=0;
+  const stops=[0,20.8,47.8,70.8,89.8,105];
+  let Run,scene,run,container,observer,disposed=false,at=0,started,goal=0;
   function paint(){
     if(!scene||!run||disposed)return;
     scene.resize();
@@ -25,12 +24,12 @@ Impara.register('sprint',()=>{
     while(!run.dead&&run.distance<distance-.0001)
       run.tick(Math.min(1/120,(distance-run.distance)/run.speed),event=>{if(event==='star'&&distance<goal)scene.burst(run);});
   }
-  function seek(step,play){
+  function seek(step){
     if(!scene)return;
     run=new Run(false,()=>.2);
-    goal=stops[step];previousTime=null;
-    for(let i=0;i<step;i++){advance(stops[i]);run.input(gestures[i]);}
-    if(!play)advance(goal);
+    goal=stops[step];started=null;
+    for(let i=1;i<step;i++){advance(stops[i]);run.input(gestures[i]);}
+    advance(goal);
     scene.reset();paint();
   }
   function fallback(){
@@ -41,13 +40,14 @@ Impara.register('sprint',()=>{
       const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=2'),import('./sprint/disegno.js?v=2')]);
       if(disposed)return;
       Run=logic.Run;scene=new graphics.Scene(canvas);
-      seek(at,false);
+      seek(at);
       observer=new ResizeObserver(paint);observer.observe(container);
       canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
       canvas.addEventListener('webglcontextrestored',()=>{if(!disposed){scene.stage.init();paint();}});
     }catch{if(!disposed)fallback();}
   }
   function draw(stage,controls,state){
+    if(run&&at===state&&run.distance>=goal-.0001)return;
     at=state;
     if(!container){
       container=document.createElement('div');container.className='tutorial-road';
@@ -55,20 +55,25 @@ Impara.register('sprint',()=>{
       const canvas=document.createElement('canvas');container.append(canvas);stage.append(container);
       load(canvas);
     }
-    seek(state,false);
+    seek(state);
   }
-  function onContact(stage,b){if(b.swipe)seek(at,true);}
+  function onContact(stage,b){
+    // Continue from the visible frame. Only a jump or replay needs seek().
+    at=b.frames[0];goal=stops[at];started=null;
+    if(at>1)run?.input(b.swipe);
+  }
   function animate(stage,time,b,contact){
     if(!run||!b.swipe||contact<0||run.distance>=goal-.0001)return;
-    const dt=(time-(previousTime??time))*.001;previousTime=time;
-    advance(Math.min(goal,run.distance+dt*run.speed));paint();
+    started??=time;
+    const from=stops[at-1],progress=Math.min(1,(time-started)/(b.hold-110));
+    advance(from+(goal-from)*progress);paint();
   }
   function practice(){
     const task='La stella è a *destra*. Scorri a destra sulla strada per evitare la barriera.';
     return {state:film.end,task,
       play([dir]){
         if(dir!=='right')return {wrong:'Scorri da sinistra a destra, verso la corsia libera.'};
-        this.state=4;return {won:true};
+        this.state=stops.length-1;return {won:true};
       },
       hint:()=>({text:'Appoggia il dito al centro della strada e fallo scorrere verso destra.'})};
   }

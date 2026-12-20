@@ -32,6 +32,19 @@ window.Impara=(()=>{
     }
     return {scene,scenes,get end(){return state;}};
   }
+  // The gesture plays under the subtitle. Leave enough time for both, even
+  // with a longer translation or a long swipe sequence.
+  function timing(b,text=b.text){
+    const words=text.replaceAll('*','').trim();
+    const reading=Math.max(1600,words.length*48+300,words.split(/\s+/).length*225+310);
+    const moving=!!(b.taps||b.swipe);
+    const gap=b.gap??(b.drag?215:moving?360:430);
+    const repeat=b.taps===2?205:0;
+    const span=Math.max(0,b.path.length-1)*gap+repeat;
+    const first=Math.max(410,reading*(b.swipe ? .4 : moving ? .53 : .27)-span*.42);
+    const end=Math.max(reading,first+span+(b.hold??(moving?460:330)));
+    return {first,gap,repeat,end};
+  }
   function caption(node,text){
     node.replaceChildren();
     for(const [i,t] of text.split('*').entries()){
@@ -102,16 +115,22 @@ window.Impara=(()=>{
     const clamp=n=>Math.min(1,Math.max(0,n));
     const hasAction=b=>!!(b.taps||b.swipe);
     let pos,idx,beat,manual,paused=false,exam,won,lost,helping;
-    let pending,stroke,frame,previous,elapsed,readTime,lastContact,answers,marked,currentText,depart;
+    let pending,stroke,frame,previous,elapsed,plan,lastContact,answers,marked,currentText,depart;
+    let origin,pose;
+    const targets=new Map();
+    const resize=new ResizeObserver(()=>targets.clear());
+    resize.observe(stage);resize.observe(page);resize.observe(modal);
     function say(text,kind=''){
       currentText=text;
       text=translate(text);
       get('.tutor-message').dataset.kind=kind;
       caption(message,text);
+      if(!kind&&!reduced.matches)message.animate?.([{opacity:.55},{opacity:1}],{duration:130});
       if(!paused)voice.say(text);
     }
-    function stop(){
-      voice.stop();cancelAnimationFrame(frame);finger.hidden=true;
+    function stop(continueHand=false){
+      voice.stop();cancelAnimationFrame(frame);
+      if(!continueHand)finger.hidden=true;
       marked?.classList.remove('tutor-follow');
       marked=null;frame=0;previous=undefined;pending=stroke=null;
     }
@@ -141,6 +160,7 @@ window.Impara=(()=>{
       showProgress();
     }
     function render(state,focus){
+      targets.clear();
       course.draw(stage,controls,state,focus);
       for(const el of page.querySelectorAll('[data-cell],[data-check]')){
         el.dataset.key=el.dataset.cell??el.dataset.check;
@@ -183,83 +203,131 @@ window.Impara=(()=>{
       finger.hidden=true;
       marked?.classList.remove('tutor-follow');marked=null;
     }
-    function point(key,from,t,press,tag,swipe){
-      const target=find(key);
+    // Read each target once per layout. In between, the hand only changes
+    // transform and opacity. The wrist turns instead of flipping mid-swipe.
+    function targetAt(key){
+      if(targets.has(key))return targets.get(key);
+      const el=find(key);
+      if(!el)return;
+      const r=(el.querySelector('.vote-action')??el).getBoundingClientRect();
+      // Point below a clue while explaining it. Press nearer the centre.
+      const explaining=!beat||!hasAction(beat);
+      const x=r.left+r.width/2,y=r.top+r.height*(explaining||el.hasAttribute('data-floor') ? .79 : .56);
+      const edge=clamp(1-(stage.getBoundingClientRect().bottom-y)/70);
+      const angle=-28-34*edge+(88+40*edge)*clamp((x/innerWidth-.51)*3.2);
+      const target={el,x,y,angle,width:r.width,height:r.height};
+      targets.set(key,target);
+      return target;
+    }
+    function point(target,from,t,press,tag,swipe,drag=false,lift=0){
       if(!target){hidePointer();return;}
-      const rect=target.getBoundingClientRect();
-      let x=rect.left+rect.width/2,y=rect.top+rect.height*(target.hasAttribute('data-floor')?.76:.56);
-      const side=x>innerWidth*.66?-1:1;
+      let {x,y,angle,width,height,el}=target;
       const d=reduced.matches?1:clamp(t);
-      const a=d*d*(3-2*d);
-      const r=from!==undefined?find(from)?.getBoundingClientRect():null;
-      if(!swipe){
-        x+=((r?r.left+r.width/2:x-42*side)-x)*(1-a);
-        y+=((r?r.top+r.height*.56:y+37)-y)*(1-a)-Math.sin(a*Math.PI)*9;
-      }else{
-        const distance=Math.min(92,rect.width*.31)*(a-.5);
+      const a=drag?d:d*d*(3-2*d);
+      if(swipe){
+        const distance=Math.min(100,width*.33)*(a-.5);
         if(swipe==='left')x-=distance;
         else y+=distance*(swipe==='up'?-1:1);
+      }else{
+        const dx=(from?.x??x+24)-x,dy=(from?.y??y+32)-y;
+        const arc=drag?0:Math.min(8,Math.hypot(dx,dy)*.14);
+        x+=dx*(1-a);
+        y+=dy*(1-a)-Math.sin(a*Math.PI)*arc;
+        angle+=((from?.angle??angle)-angle)*(1-a);
+        // Pull the fingertip away just enough to see the newly placed item.
+        const offset=Math.min(height*.32,24)*lift;
+        x-=Math.sin(angle*Math.PI/180)*offset;
+        y+=Math.cos(angle*Math.PI/180)*offset;
+        if(marked!==el&&d>.58){
+          marked?.classList.remove('tutor-follow');marked=el;
+          if(!drag)el.classList.add('tutor-follow');
+        }
       }
-      if(marked!==target&&d>.58&&!swipe){
-        marked?.classList.remove('tutor-follow');marked=target;target.classList.add('tutor-follow');
-      }
-      const edge=clamp(1-(stage.getBoundingClientRect().bottom-y)/64);
-      const scale=reduced.matches?1:1-press*.23;
+      if(reduced.matches)press=0;
+      if(!finger.hidden&&pose?.x===x&&pose.y===y&&pose.angle===angle&&pose.press===press&&pose.tag===tag)return;
+      pose={x,y,angle,press,tag};
       finger.style.transform='translate3d('+x+'px,'+y+'px,0)';
-      glove.style.transform='scaleX('+side+') rotate('+(-22-51*edge+press*10)+'deg) scale('+scale+')';
+      glove.style.transform='rotate('+(angle+press*6)+'deg) scale('+(1-press*.2)+')';
       badge.hidden=!tag;
       if(tag){
         if(badge.textContent!==tag)badge.textContent=tag;
-        badge.style.bottom=(swipe?62:rect.height*.53+6)+'px';
+        badge.style.bottom=(swipe?62:Math.min(height*.53,46)+6)+'px';
         badge.style.left=(Math.max(44,Math.min(x,innerWidth-44))-x)+'px';
       }
-      finger.hidden=false;
+      if(finger.hidden)finger.hidden=false;
+    }
+    function pulse(key){
+      if(reduced.matches)return;
+      const target=targetAt(key);
+      if(!target)return;
+      const ring=document.createElement('i');ring.className='tutor-ring';
+      ring.style.left=target.x+'px';ring.style.top=target.y+'px';
+      ring.addEventListener('animationend',()=>ring.remove(),{once:true});
+      modal.append(ring);
     }
     function contact(i){
       lastContact=i;
-      render(beat.frames[i],beat);
-      course.onContact?.(stage,beat,i);
-      if(!reduced.matches){
-        const el=find(beat.path[i]);
-        if(el&&!beat.swipe)el.classList.add('tutor-pop');
-        const ring=document.createElement('i');finger.append(ring);
-        ring.addEventListener('animationend',()=>ring.remove(),{once:true});
+      const key=beat.path[i];
+      if(course.onContact){
+        course.onContact(stage,beat,i);
+        targets.delete(key);
+      }else render(beat.frames[i],beat);
+      if(!beat.swipe){
+        if(!reduced.matches)find(key)?.classList.add('tutor-pop');
+        if(!beat.drag||!i)pulse(key);
       }
+    }
+    function gesture(){
+      const {path,taps,swipe,drag}=beat;
+      const {first,gap,repeat}=plan;
+      const lastStep=path.length-1;
+      // Apply every crossed cell, including when a slow frame spans a tap.
+      if(repeat&&lastContact===-1&&elapsed>=first){
+        lastContact=-.5;
+        if(beat.between)render(beat.between,beat);
+        else find(path[0])?.classList.add('tutor-wait');
+        pulse(path[0]);
+      }
+      if(hasAction(beat)){
+        for(let i=Math.floor(lastContact+1);i<=lastStep&&elapsed>=first+repeat+i*gap;i++)contact(i);
+      }
+      const step=Math.min(lastStep,Math.max(0,Math.ceil((elapsed-first)/gap)));
+      const arrival=first+step*gap;
+      const delta=elapsed-arrival;
+      const travel=swipe?380:step?gap*(drag?1:.78):Math.min(first,650);
+      const t=1+delta/travel;
+      if(swipe&&(t<-.35||delta>200)){hidePointer();return;}
+      const near=Math.min(Math.abs(delta),Math.abs(delta-repeat),step?Math.abs(delta+gap):Infinity);
+      // A drag is a single press, held until the last square.
+      const distance=drag?Math.max(0,first-elapsed,elapsed-first-lastStep*gap):near;
+      const press=taps?clamp(1-distance/112):0;
+      let tag=swipe?beat.gesture:'';
+      if(taps&&!lastStep&&t>=.72&&delta<=repeat+330)tag=repeat?'2 tocchi':'1 tocco';
+      const from=step?targetAt(path[step-1]):origin;
+      let lift=0;
+      if(taps&&step===lastStep)lift=reduced.matches?Number(delta>=repeat):clamp((delta-repeat)/215);
+      const opacity=swipe?Math.min(clamp((t+.35)*3),clamp(1-delta/200)):!from?clamp(t*3):1;
+      if(finger.style.opacity!==String(opacity))finger.style.opacity=opacity;
+      point(targetAt(path[step]),from,t,press,tag,swipe,drag&&step>0,lift);
     }
     function tick(now){
       if(!modal.open||paused||!list.hidden)return;
-      elapsed+=Math.min(80,now-(previous??now));previous=now;
-      const {path,taps=0,swipe}=beat;
-      const count=path.length,moving=hasAction(beat);
-      const gap=beat.gap??(moving?465:590),travel=swipe?640:340;
-      const start=moving?Math.max(320,readTime*.58-((count-1)*gap+travel)*.48):230;
-      const step=Math.min(count-1,Math.max(0,Math.floor((elapsed-start)/gap)));
-      const local=elapsed-start-step*gap;
-      const hit=travel+(taps===2?310:0);
-      const end=Math.max(readTime,start+(count-1)*gap+hit+(beat.hold??(moving?760:370)));
-      if(count&&elapsed>=start&&local<hit+370){
-        const delta=Math.min(Math.abs(local-travel),Math.abs(local-hit));
-        point(path[step],path[step-1],local/travel,moving?clamp(1-delta/148):0,
-          swipe?beat.gesture:taps===2?'2 tocchi':taps===1&&count===1?'1 tocco':'',swipe);
-        if(taps===2&&local>=travel&&lastContact<-.5){
-          lastContact=-.5;
-          if(beat.between)render(beat.between,beat);
-          else find(path[step])?.classList.add('tutor-wait');
-        }
-        if(moving&&local>=hit&&step>lastContact)contact(step);
-      }else hidePointer();
+      elapsed+=Math.min(100,now-(previous??now));previous=now;
+      if(beat.path.length)gesture();
       course.animate?.(stage,elapsed,beat,lastContact);
-      showProgress(clamp(elapsed/end));
-      if(elapsed>=end&&!voice.busy){
-        hidePointer();
-        if(idx+1<scenes[pos].beats.length)begin(idx+1);
-        else go(pos+1);
+      showProgress(clamp(elapsed/plan.end));
+      if(elapsed>=plan.end&&!voice.busy){
+        if(idx+1<scenes[pos].beats.length)begin(idx+1,true);
+        else if(pos+1<last){pos++;begin(0,true);}
+        else go(last);
       }else frame=requestAnimationFrame(tick);
     }
-    function begin(n){
-      stop();idx=n;beat=scenes[pos].beats[idx];answers=[];
+    function begin(n,flow=false){
+      idx=n;beat=scenes[pos].beats[idx];answers=[];
+      origin=flow&&!finger.hidden&&beat.path.length&&!beat.swipe?pose:null;
+      stop(!!origin);
       elapsed=0;lastContact=-1;
-      readTime=Math.max(2100,translate(beat.text).replaceAll('*','').length*54+520);
+      plan=timing(beat,translate(beat.text));
       render(beat.before,beat);update();
       if(manual){
         say(beat.task||beat.text,'task');
@@ -303,7 +371,8 @@ window.Impara=(()=>{
     function hint(){
       hidePointer();
       const h=exam.hint();
-      if(h.key!==undefined)point(h.key,undefined,1,0,h.twice?'2 tocchi':'');
+      finger.style.opacity=1;
+      if(h.key!==undefined)point(targetAt(h.key),undefined,1,0,h.twice?'2 tocchi':'');
       say(h.text,'task');
     }
     function navigate(command){
@@ -440,9 +509,9 @@ window.Impara=(()=>{
     document.addEventListener('visibilitychange',suspend);
     modal.showModal();go(0);heading.focus({preventScroll:true});
     return {close(){
-      stop();clearTimeout(noticeTimer);unsubscribe?.();voice.close();course.dispose?.();
+      stop();resize.disconnect();clearTimeout(noticeTimer);unsubscribe?.();voice.close();course.dispose?.();
       document.removeEventListener('visibilitychange',suspend);modal.close();modal.remove();
     }};
   }
-  return {button,open,story,has:mode=>courses.has(mode),register:(mode,create)=>courses.set(mode,create)};
+  return {button,open,story,timing,has:mode=>courses.has(mode),register:(mode,create)=>courses.set(mode,create)};
 })();

@@ -83,14 +83,14 @@
  background:#38106e;border:2px solid white;color:white;padding:4px 9px;
  font-size:14px;font-weight:900;border-radius:20px;box-shadow:0 2px 6px #2c064550
 }
-.tutor-finger i{
- position:absolute;width:64px;height:64px;left:-32px;top:-32px;
+.tutor-ring{
+ position:fixed;z-index:9;pointer-events:none;width:48px;height:48px;translate:-50% -50%;
  border:4px solid #ffca31;border-radius:50%;box-shadow:0 0 0 2px #49177f,inset 0 0 0 2px white;
- animation:lesson-contact .4s ease-out both
+ animation:lesson-contact .27s ease-out both
 }
 @keyframes lesson-contact{from{transform:scale(.3)}to{opacity:0;transform:scale(1.3)}}
 @media(prefers-reduced-motion:reduce){
- .tutor-finger i{display:none}
+ .tutor-ring{display:none}
 }
 #sim .tutor .lesson-field{gap:2px;padding:4px}
 #sim .tutor .lesson-field :is(.clue,.lot){font-size:clamp(20px,8cqw,32px)}
@@ -195,7 +195,7 @@
 .tutor .plot small{font-size:clamp(10px,3.35cqw,14px)}
 .tutor .tutor-stage .film-won{outline:4px solid #018960}
 @media(prefers-reduced-motion:no-preference){
- .tutor .tutor-pop .mark,.tutor .tutor-pop .site-icon,.tutor .tutor-eye{animation:tutor-pop .37s ease-out}
+ .tutor .tutor-pop .mark,.tutor .tutor-pop .site-icon,.tutor .tutor-eye{animation:tutor-pop .23s ease-out}
  .tutor .film-won{animation:tutor-celebrate .44s ease-out}
  @keyframes tutor-pop{0%{transform:scale(.3)}65%{transform:scale(1.13)}}
  @keyframes tutor-celebrate{45%{transform:scale(.965)}}
@@ -246,14 +246,17 @@
 .tutor .taste-round{height:100%;display:flex;flex-direction:column;justify-content:center;gap:12px;font-size:19px;
  color:#461776;container-type:inline-size}
 .tutor .taste-round>strong{align-self:center;background:#fff9e9;border-radius:25px;padding:4px 14px;font-size:16px}
-#sim .tutor .taste-round .dish-card{gap:7px;padding:7px;border-radius:17px}
+#sim .tutor .taste-round .dish-card{position:relative;gap:7px;padding:7px;border-radius:17px}
 #sim .tutor .taste-round .dish-photo{width:min(42cqw,160px)}
 #sim .tutor .taste-round .dish-label strong{font-size:clamp(16px,5.6cqw,22px)}
 #sim .tutor .taste-round .dish-country{font-size:clamp(12px,4cqw,16px)}
 #sim .tutor .taste-round .vote-action{min-height:40px;font-size:clamp(15px,4.6cqw,20px)}
 #sim .tutor .taste-round .chosen-dish{background:#d7ffec;border-color:#06785a}
 #sim .tutor .taste-round .chosen-dish .vote-action{background:#14795b;color:white;box-shadow:none}
-#sim .tutor .taste-round small{margin:0;color:#511888;font-size:13px;font-weight:900}
+#sim .tutor .taste-round small{
+ position:absolute;top:3px;left:50%;translate:-50% 0;margin:0;padding:2px 9px;border-radius:20px;
+ color:white;background:#511888;font-size:13px;font-weight:900;white-space:nowrap
+}
 @container(max-width:302px){
  .tutor .taste-round>strong{font-size:14px;padding-block:2px}
  .tutor .taste-round{gap:5px}

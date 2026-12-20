@@ -41,7 +41,7 @@ window.VoceGuida=function(language,button,notice){
     if(!voice||!window.SpeechSynthesisUtterance){unavailable();return;}
     try{
       const u=new SpeechSynthesisUtterance(clean(text));
-      u.voice=voice;u.lang=voice.lang;u.rate=.98;
+      u.voice=voice;u.lang=voice.lang;u.rate=1.09;
       speaking=u;waiting=true;
       u.onend=()=>{if(speaking===u){clearTimeout(timer);speaking=null;waiting=false;}};
       u.onerror=()=>{if(speaking===u)unavailable();};

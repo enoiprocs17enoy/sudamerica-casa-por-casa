@@ -12,37 +12,47 @@ Impara.register('quartieri',()=>{
   const film=Impara.story({cells:ids.map(()=>0)},place);
   const top=[0,1,2,3,4],column=[2,7,12,17,22],pink=[1,2,3,6,7,8],yellow=[0,1,5,6];
   film.scene('Una casa per colore',0,
-    {text:'Ogni colore è un quartiere. In ciascuno va *una sola casa*.'},
-    {text:'Guarda il *rosa*. C’è un solo quadratino. La sua casa può stare solo qui.',key:2,focus:[2],box:[2]},
-    {text:'Con *due tocchi veloci* sul rosa costruisci la prima casa.',key:2,taps:2,box:[2],focus:[2]});
-  film.scene('Lascia un po’ di spazio',1,
-    {text:'Le case *non si toccano*, neanche per un angolo. Guarda i cinque posti vicini.',key:2,focus:pink,box:[1,8]},
-    {text:'*Un tocco* mette una ×. Vuol dire che qui non può esserci una casa.',key:1,taps:1,focus:pink,box:[1,8]},
-    {text:'Segniamo anche gli altri quattro. Puoi *trascinare il dito* da un posto all’altro.',
-      task:'Metti le quattro × attorno alla casa. Tocca o trascina il dito.',path:[6,7,8,3],taps:1,focus:pink,box:[1,8]});
-  film.scene('Una sola casa in orizzontale',2,
-    {text:'Questa fila si chiama *riga*. Ha già la casa rosa. Escludiamo i due posti alle estremità.',
-      task:'Metti una × a sinistra e una a destra della prima riga.',path:[0,4],gap:650,taps:1,box:[0,4],focus:top,source:2});
-  film.scene('Una sola casa in verticale',2,
-    {text:'Questa fila dall’alto in basso è una *colonna*. Anche qui la casa c’è già.',key:2,box:[2,22],focus:column},
-    {text:'Mettiamo le × nei *tre posti vuoti* sotto la casa.',path:[12,17,22],taps:1,box:[2,22],focus:column,source:2});
+    {text:'Ogni colore ha *una sola casa*.'},
+    {text:'Vedi il *rosa*? C’è un solo posto.',key:2,focus:[2],box:[2]},
+    {text:'*Due tocchi* e la casa è qui!',key:2,taps:2,box:[2],focus:[2]});
+  film.scene('Le case non si toccano',1,
+    {text:'Neanche per un *angolo*. Guarda i vicini.',key:2,focus:pink,box:[1,8]},
+    {text:'Qui niente case. *Un tocco* mette una ×.',key:1,taps:1,focus:pink,box:[1,8]},
+    {text:'*Trascina* per escludere anche gli altri.',
+      task:'Metti le quattro × attorno alla casa. Tocca o trascina il dito.',path:[6,7,8,3],drag:true,taps:1,focus:pink,box:[1,8]});
+  film.scene('Una casa per riga',2,
+    {text:'Questa *riga* ha già la casa rosa. Via gli altri due posti!',
+      task:'Metti una × a sinistra e una a destra della prima riga.',path:[0,4],gap:750,taps:1,box:[0,4],focus:top,source:2});
+  film.scene('Una casa per colonna',2,
+    {text:'Lo stesso vale *in verticale*.',key:2,box:[2,22],focus:column},
+    {text:'Escludiamo il resto della *colonna*.',path:[12,17,22],drag:true,taps:1,box:[2,22],focus:column,source:2});
   film.scene('Dove va la casa gialla?',0,
-    {text:'Guarda il *giallo*. Tre quadratini hanno la ×. Ne resta libero uno solo!',focus:yellow,box:[0,6],path:[0,1,6,5]},
-    {text:'Hai trovato il posto giusto. *Due tocchi* e la seconda casa è pronta.',key:5,taps:2,focus:yellow,box:[5]});
-  film.scene('Prima di continuare',1,
-    {text:'Sotto la casa gialla ci sono due vicini liberi. *Anche in diagonale* serve spazio.',path:[10,11],taps:1,focus:[5,6,10,11],box:[5,11]},
-    {text:'Completiamo la sua *colonna*. In questa fila verticale c’è già la casa gialla.',path:[15,20],taps:1,box:[0,20],focus:[0,5,10,15,20]},
-    {text:'E anche la sua *riga*. Mettiamo la × nell’ultimo posto a destra.',key:9,taps:1,box:[5,9],focus:[5,6,7,8,9]},
-    {text:'Ora tocca a te! Mancano *tre case*. Inizia dal quartiere azzurro.',focus:ids.filter(i=>zones[i]===1)});
+    {text:'Guarda il *giallo*. Tre croci e un solo posto libero!',focus:yellow,box:[0,6],path:[0,1,6,5]},
+    {text:'*Due tocchi*. Ecco la seconda casa!',key:5,taps:2,focus:yellow,box:[5]});
+  film.scene('Facciamolo insieme',1,
+    {text:'Via i *vicini*, anche in diagonale.',path:[10,11],drag:true,taps:1,focus:[5,6,10,11],box:[5,11]},
+    {text:'Via i posti nella sua *colonna*…',path:[15,20],drag:true,taps:1,box:[0,20],focus:[0,5,10,15,20]},
+    {text:'…e l’ultimo nella sua *riga*.',key:9,taps:1,box:[5,9],focus:[5,6,7,8,9]});
   function draw(stage,controls,state){
     stage.innerHTML='<div class="meadow-board" style="--n:5">'+Quartieri.cells(town,state)+'</div>';
+    updateCount(stage,state);
+  }
+  // Keep the board and its highlights mounted while the finger is moving.
+  function onContact(stage,b,i){
+    const key=b.path[i],state=b.frames[i];
+    const plot=stage.querySelector('[data-cell="'+key+'"]');
+    plot.outerHTML=Quartieri.cells({...town,ids:[key]},state);
+    stage.querySelector('[data-cell="'+key+'"]').dataset.key=key;
+    if(state.cells[key]===1)updateCount(stage,state);
+  }
+  function updateCount(stage,state){
     const count=state.cells.filter(v=>v===1).length;
     stage.closest('.tutor-page').querySelector('.tutor-path b').dataset.count=count+' / 5';
   }
   function partial(b,keys){return keys.reduce((state,i)=>place(state,i,b),b.before);}
   function practice(){
     const state={cells:film.end.cells.slice()},cells=state.cells;
-    const task='Trova le *tre case* rimaste. Un tocco per la ×, due per la casa.';
+    const task='Mancano *tre case*. Parti dall’azzurro. Un tocco per la ×, due per la casa.';
     const near=(a,b)=>Math.max(Math.abs(a%n-b%n),Math.abs(Math.floor(a/n)-Math.floor(b/n)))===1;
     const houses=()=>ids.filter(i=>cells[i]===1);
     function reason(i){
@@ -78,7 +88,7 @@ Impara.register('quartieri',()=>{
     }
     return {state,task,play,hint};
   }
-  return {name:'Quartieri',theme:'districts',icon:'villa',size:n,scenes:film.scenes,draw,practice,partial,
+  return {name:'Quartieri',theme:'districts',icon:'villa',size:n,scenes:film.scenes,draw,practice,partial,onContact,
     tips:['Una casa per colore','Le case non si toccano','Una per riga e colonna'],
     win:'*Cinque case!* Ogni colore ha la sua e nessuna tocca le altre.',
     rules:[
