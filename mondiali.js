@@ -641,6 +641,7 @@ function origin(d){
 function dishLabel(d){
   return photo(d)+'<span class="dish-label"><strong>'+d.name+'</strong>'+origin(d)+'</span>';
 }
+GuidaSapori(catalog,dishLabel);
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
   prato:{title:'Miccia corta',theme:'worksites',icon:'site-icon',cover:'meadow-cover',login:'Gioca a Miccia corta'},
@@ -651,7 +652,7 @@ function houseLogin(){
   const challenge=history.state?.challenge;
   const intro=challenge&&puzzles[mode]?
     '<div class="invite">Sfida tra amici · '+Prato.levels[challenge.level]+'</div>':'';
-  return intro+(puzzles[mode]?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
+  return intro+(Impara.has(mode)?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
@@ -693,7 +694,7 @@ function undoSolo(){
 function soloSetup(){
   const sizes=[8,16,32,64].map(size=>'<button data-do="size" data-size="'+size+'" aria-pressed="'+(size===game.size)+'" '+(size<game.extras.length?'disabled':'')+'>'+size+'</button>').join('');
   return '<div class="arena">'+trophy+'<div><small>GIOCHI PER SVAGO</small><h2>Il mio torneo dei sapori</h2>Solo le tue scelte decidono chi passa.</div></div>'+
-    '<h3>Quanti piatti vuoi in gara?</h3><div class="sizes">'+sizes+'</div>'+
+    Impara.button+'<h3>Quanti piatti vuoi in gara?</h3><div class="sizes">'+sizes+'</div>'+
     '<p>'+(game.size-1)+' sfide · Nessun punto o premio</p>'+
     button('startSolo','Inizia il torneo','primary')+
     '<p class="note">I tuoi piatti entrano sempre in gara. Gli altri vengono estratti a sorte. La partita resta in questa scheda fino al ricaricamento.</p>'+
@@ -757,7 +758,7 @@ function guestHub(done,count){
     button(key,title,tab===key?'chosen':'')).join('');
   let content='';
   if(!signedIn)content=houseLogin();
-  else if(tab==='home')content=home();
+  else if(tab==='home')content=home()+(mode==='guest'?Impara.button:'');
   else if(tab==='archive')content=archive();
   else if(tab==='nominate')content=nominationForm();
   else if(tab==='draw')content=record();
@@ -1102,8 +1103,8 @@ function openChallenge(){
 // game, even during a challenge or a move explanation.
 let lesson;
 function startLesson(){
-  if(lesson||!puzzles[mode])return;
-  const slug=mode==='prato'?'miccia':mode;
+  if(lesson||!Impara.has(mode))return;
+  const slug=mode==='prato'?'miccia':mode==='guest'?'mondiali':mode;
   history.pushState({...history.state,lesson:true},'','#tutorial-'+slug);
   showLesson();
 }
@@ -1113,11 +1114,12 @@ function showLesson(){
   lesson=Impara.open(app,mode,signedIn,()=>history.back());
 }
 function openLessonLink(){
-  const link=/^#tutorial-(miccia|quartieri|grattacieli)$/.exec(location.hash);
+  const link=/^#tutorial-(miccia|quartieri|grattacieli|mondiali|solo|sprint)$/.exec(location.hash);
   if(!link)return false;
-  mode=link[1]==='miccia'?'prato':link[1];
-  history.replaceState(null,'','#competitivi');
-  history.pushState({gameEntry:mode},'','#competitivi');
+  mode=link[1]==='miccia'?'prato':link[1]==='mondiali'?'guest':link[1];
+  const category=mode==='sprint'||mode==='solo'?'#svago':'#competitivi';
+  history.replaceState(null,'',category);
+  history.pushState({gameEntry:mode},'',mode==='sprint'?'#sprint':category);
   signedIn=false;game=create();draw();startLesson();
   return true;
 }

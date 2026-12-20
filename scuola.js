@@ -1,569 +1,448 @@
 'use strict';
-// Each course builds a small, isolated puzzle. The lesson runner knows nothing
-// about logins, rankings or the storage used by competitive games.
+// Tutorials own all their state. The live game and its reward handlers stay
+// outside the dialog, even if the player goes back or replays a scene.
 window.Impara=(()=>{
-  const button='<button type="button" class="learn-link" data-do="learn"><span aria-hidden="true">▶</span> Impara a giocare</button>';
   const courses=new Map();
-  const hand='<svg class="tutor-hand" viewBox="0 0 42 46" aria-hidden="true"><path d="M12 37C10 31 1 24 3 21Q5 17 12 23V6a3.7 3.7 0 0 1 7 0v12c0-6 7-6 7-1 1-4 7-3 7 1 3-2 6 0 6 5 0 7-3 10-5 14Z" fill="#fffaf0" stroke="#351263" stroke-width="2.6" stroke-linejoin="round"/><rect x="11" y="35" rx="3" width="24" height="8" fill="#ffbf23" stroke="#351263" stroke-width="2.6"/></svg>';
-  // Only the tutorial board changes. The fingertip follows the actual DOM
-  // targets, even when the phone turns or the number pad moves.
-  function playClip(modal,find,clip,onContact,player){
-    const {path,taps=0,cues,pressAt}=clip;
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const cursor=document.createElement('div');
-    cursor.className='tutor-finger';
-    cursor.setAttribute('aria-hidden','true');
-    cursor.innerHTML='<svg viewBox="0 0 64 76" stroke="#351263" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round">'+
+  const button='<button type="button" class="learn-link" data-do="learn"><span aria-hidden="true">▶</span> Impara a giocare</button>';
+  const svg=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
+  const icons={
+    leave:svg('<path d="M5 5l14 14M5 19 19 5"/>'),
+    audio:svg('<path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/>'),
+    replay:svg('<path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/>'),
+    back:svg('<path d="m14 5-7 7 7 7"/>'),
+    pause:svg('<path d="M8 5v14m8-14v14" stroke-width="4"/>'),
+    play:svg('<path d="M6 4v16l14-8z" fill="currentColor"/>'),
+    book:svg('<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>')
+  };
+  // Each beat describes a reason and a gesture. Its immutable snapshots serve
+  // both autoplay and hands-on practice, including jumping to a later chapter.
+  function story(initial,apply){
+    let state=initial;
+    const scenes=[];
+    function scene(title,topic,...beats){
+      for(const b of beats){
+        b.before=state;
+        b.path=b.path??(b.key===undefined?[]:[b.key]);
+        b.frames=b.path.map(key=>{
+          if(b.taps||b.swipe)state=apply(state,key,b);
+          return state;
+        });
+      }
+      scenes.push({title,topic,beats});
+    }
+    return {scene,scenes,get end(){return state;}};
+  }
+  function caption(node,text){
+    node.replaceChildren();
+    for(const [i,t] of text.split('*').entries()){
+      if(i%2){const strong=document.createElement('strong');strong.textContent=t;node.append(strong);}
+      else node.append(t);
+    }
+  }
+  function open(parent,mode,inGame,leave){
+    const course=courses.get(mode)(),{name,theme,icon,scenes}=course;
+    const modal=document.createElement('dialog');
+    modal.className='learn tutor';
+    const language=()=>window.GameI18n?.locale||'it';
+    const translate=text=>window.GameI18n?.t(text)??text;
+    modal.lang=language();
+    modal.setAttribute('aria-label','Impara a giocare a '+name);
+    modal.innerHTML='<div class="cup-window meadow '+theme+'">'+
+      '<div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+icon+'"></span></span>'+
+      '<div class="tutor-brand"><small>IMPARA A GIOCARE</small><strong>'+name+'</strong></div>'+
+      '<button data-nav="audio">'+icons.audio+'<span>Voce</span></button>'+
+      '<button data-nav="leave" aria-label="Chiudi e torna al gioco">'+icons.leave+'</button></div>'+
+      '<div class="tutor-area"><div class="tutor-page">'+
+        '<div class="tutor-intro"><div class="tutor-path"><b></b><progress aria-label="Avanzamento"></progress>'+
+          '<button data-nav="index">'+icons.book+'Regole</button></div>'+
+          '<div class="tutor-rules">'+course.tips.map(label=>'<div>'+label+'</div>').join('')+'</div></div>'+
+        '<div class="tutor-stage" dir="ltr"></div>'+
+        '<div class="tutor-panel"><div class="tutor-controls" dir="ltr"></div>'+
+        '<div class="tutor-message" role="status" aria-atomic="true"><h2 tabindex="-1"></h2><p data-i18n-skip></p></div>'+
+        '<div class="tutor-buttons">'+
+          '<button data-nav="back" aria-label="Passaggio precedente">'+icons.back+'</button>'+
+          '<button data-nav="replay" aria-label="Rivedi questo passaggio">'+icons.replay+'</button>'+
+          '<button data-nav="pause"></button><button data-nav="action"></button></div>'+
+        '<button data-nav="try">Prova la mossa</button></div></div>'+
+        '<div class="tutor-index" hidden><div class="tutor-guide-head"><button data-nav="resume">← Torna</button><h2>Regole</h2></div>'+
+        course.rules.map(([label,txt])=>'<h3>'+label+'</h3><p>'+txt+'</p>').join('')+
+        '<h3>Vai a un passaggio</h3>'+[...scenes.map(s=>s.title),'Tocca a te'].map((title,i)=>
+          '<button data-jump="'+i+'"><b>'+(i+1)+'</b>'+title+'</button>').join('')+
+        '<p>La prova è separata dalla tua partita. Qui non guadagni e non perdi punti.</p></div></div>'+
+        '<div class="tutor-notice" role="status" hidden></div></div>';
+    parent.append(modal);
+    const get=selector=>modal.querySelector(selector);
+    const nav=key=>get('[data-nav="'+key+'"]');
+    const page=get('.tutor-page'),list=get('.tutor-index'),heading=get('.tutor-message h2'),message=get('.tutor-message p');
+    const stage=get('.tutor-stage'),controls=get('.tutor-controls'),progress=get('progress'),label=get('.tutor-path b');
+    const action=nav('action'),pause=nav('pause'),attempt=nav('try'),note=get('.tutor-notice');
+    const last=scenes.length;
+    progress.max=last;
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    let noticeTimer;
+    const notify=text=>{
+      note.textContent=text;note.hidden=false;clearTimeout(noticeTimer);
+      noticeTimer=setTimeout(()=>note.hidden=true,3400);
+    };
+    let voice=VoceGuida(modal.lang,nav('audio'),notify);
+    const finger=document.createElement('div');
+    finger.className='tutor-finger';finger.hidden=true;
+    finger.setAttribute('aria-hidden','true');
+    finger.innerHTML='<svg viewBox="0 0 64 76" stroke="#351263" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round">'+
       '<path d="M20 63C15 53 4 46 3 39C2 33 8 31 12 35L16 39V10C16 1 28 1 28 10V27C28 19 39 19 40 27C41 21 51 24 51 31C54 27 61 30 61 37Q62 52 54 63Z" fill="#fffdf3"/>'+
       '<path d="M17 49Q30 56 41 52Q55 48 59 38Q59 52 52 62H22Z" fill="#e1cef3" stroke="none"/>'+
       '<path d="M28 27v7M40 27v8M51 31v6" stroke-width="2.7"/>'+
       '<rect x="17" y="60" width="40" height="13" rx="4" fill="#ffbe24"/>'+
       '<path d="M22 64h21" stroke="#fff4ba" stroke-width="2"/><circle cx="50" cy="66" r="2" fill="#51178e" stroke="none"/></svg>'+
       '<span class="tutor-count" hidden></span>';
-    modal.append(cursor);
-    const finger=cursor.firstElementChild,badge=cursor.lastElementChild;
-    const filmStage=(player||modal.querySelector('.first-game'))&&modal.querySelector('.tutor-stage');
-    const clamp=n=>Math.min(1,Math.max(0,n));
-    const target=find(path.at(-1));
-    const keypadHint=!player&&target.hasAttribute('data-floor');
-    const endBox=target.getBoundingClientRect();
-    const direction=target.classList.contains('given')||endBox.left+endBox.width/2>modal.clientWidth*.68?-1:1;
-    const point=i=>{
-      const el=find(path[i]),r=el.getBoundingClientRect();
-      // Keep the digit readable while pressing a floor key or a viewpoint.
-      const pressing=i===pressAt||i===path.length-1&&taps;
-      const offset=el.hasAttribute('data-floor')?direction*.21:0;
-      const height=pressing&&!el.hasAttribute('data-edge') ? .5 : .82;
-      return {x:r.left+r.width*(.5+offset),y:r.top+r.height*height,above:r.height*height};
-    };
-    const travel=cues?380:550,interval=350,lead=cues?180:400;
-    // A move can include a selection before the final tap, e.g. lot then height.
-    let start=lead,selectionTime=Infinity,selected=false;
-    const stops=path.map((key,i)=>{
-      const at=start;
-      // A waypoint without a caption keeps the hand moving along the line.
-      const caption=cues?.[i][1];
-      const hold=!cues?410:caption?Math.max(650,32*caption.length):0;
-      start+=travel+hold;
-      if(i===pressAt){selectionTime=start;start+=520;}
-      return at;
-    });
-    const arrive=stops.at(-1)+travel;
-    const first=cues?start:arrive+(taps?340:500),last=first+(taps===2?interval:0);
-    const end=last+(player?player.readTime:680);
-    let frame,previous,time=0,contacts=0,marked,active=-1,paused=false;
-    stop.pause=(value,hide=false)=>{
-      if(!cursor.isConnected)return;
-      cursor.hidden=hide||time>=last+680;
-      if(paused===value)return;
-      paused=value;
-      if(paused)cancelAnimationFrame(frame);
-      else{previous=undefined;frame=requestAnimationFrame(tick);}
-    };
-    function stop(){
-      cancelAnimationFrame(frame);
-      marked?.classList.remove('tutor-follow');
-      cursor.remove();
-    }
-    function tick(now){
-      if(!modal.open){stop();return;}
-      // Don't lose a gesture if a browser tab was suspended mid-demonstration.
-      time+=Math.min(65,now-(previous??now));previous=now;
-      const elapsed=Math.max(0,time-lead);
-      let i=0;
-      while(i+1<stops.length&&time>=stops[i+1])i++;
-      if(player){
-        if(i!==active){active=i;player.cue(i);}
-        player.progress(time/end);
-        if(time>=last+680){
-          cursor.hidden=true;
-          if(time<end)frame=requestAnimationFrame(tick);
-          else{stop();player.finish();}
-          return;
-        }
-      }
-      const part=clamp((time-stops[i])/travel);
-      const u=reduced?1:part*part*(3-2*part);
-      const to=point(i),from=i?point(i-1):{x:to.x-64*direction,y:to.y+(keypadHint?-38:72)};
-      const retreat=reduced?0:clamp((time-last-260)/420);
-      const x=from.x+(to.x-from.x)*u+direction*28*retreat;
-      const tip=from.y+(to.y-from.y)*u-(reduced?0:Math.sin(Math.PI*u)*14);
-      // Turn the wrist sideways at the bottom instead of covering the caption.
-      const edge=keypadHint?1:filmStage?clamp(1-(filmStage.getBoundingClientRect().bottom-tip)/58):0;
-      const y=tip+38*retreat*(1-edge);
-      cursor.style.transform='translate('+x+'px,'+y+'px)';
-      cursor.style.opacity=reduced?1:Math.min(clamp(elapsed/200),1-retreat);
-      const delta=Math.min(Math.abs(time-selectionTime),taps?Math.min(Math.abs(time-first),Math.abs(time-last)):Infinity);
-      const press=reduced?0:clamp(1-delta/155);
-      finger.style.transform='scaleX('+direction+') rotate('+(-22-56*edge+11*press)+'deg) scale('+(1-.2*press)+')';
-      if(part>.72&&time<last){
-        const el=find(path[i]);
-        if(el!==marked){
-          marked?.classList.remove('tutor-follow');
-          el.classList.add('tutor-follow');marked=el;
-        }
-      }
-      const selecting=i===pressAt&&part===1&&time>=selectionTime-800;
-      if(selecting||taps&&time>=arrive&&(!player||time>=first-800)){
-        badge.hidden=false;
-        badge.style.bottom=Math.round(to.above+6)+'px';
-        badge.style.left=(Math.max(45,Math.min(x,modal.clientWidth-45))-x)+'px';
-        const label=selecting||taps===1?'1 tocco':contacts===1?'1 di 2':'2 tocchi';
-        if(badge.textContent!==label)badge.textContent=label;
-      }else badge.hidden=true;
-      if(!selected&&time>=selectionTime){
-        selected=true;
-        cursor.append(document.createElement('i'));
-        player.select(path[pressAt]);
-      }
-      if(time>=first+contacts*interval&&contacts<Math.max(taps,1)){
-        contacts++;
-        if(taps){
-          const ring=document.createElement('i');
-          cursor.append(ring);
-        }
-        onContact?.(contacts===Math.max(taps,1));
-      }
-      if(time<end)frame=requestAnimationFrame(tick);
-      else stop();
-    }
-    frame=requestAnimationFrame(tick);
-    return stop;
-  }
-  function open(parent,mode,inGame,leave){
-    const course=courses.get(mode)(),{name,theme,icon,lessons}=course;
-    const modal=document.createElement('dialog');
-    modal.className='learn tutor';
-    modal.setAttribute('aria-label','Impara a giocare a '+name);
-    modal.innerHTML='<div class="cup-window meadow '+theme+'">'+
-      '<div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+icon+'"></span></span>'+
-      '<div><small>IMPARA A GIOCARE</small><strong>'+name+'</strong></div>'+
-      '<button class="exit" data-nav="leave" aria-label="Chiudi e torna al gioco"><span>Chiudi</span></button></div>'+
-      '<div class="tutor-area"><div class="tutor-page">'+
-        '<div class="tutor-intro">'+
-          '<div class="tutor-path"><button data-nav="index">☰ Lezioni</button><progress></progress><b></b></div>'+
-          '<div class="tutor-idea" aria-live="polite" aria-atomic="true"><h2 tabindex="-1"></h2><p></p></div>'+
-        '</div><div class="tutor-stage"></div>'+
-        '<div class="tutor-panel"><div class="tutor-controls"></div>'+
-          '<div class="tutor-message" role="status" aria-atomic="true"></div>'+
-          '<div class="tutor-buttons"><button data-nav="back"></button><button data-nav="action"></button></div>'+
-          '<button data-nav="full" hidden>Guida completa →</button>'+
-        '</div></div><div class="tutor-index" hidden></div></div></div>';
-    parent.append(modal);
-    const get=selector=>modal.querySelector(selector);
-    const page=get('.tutor-page'),list=get('.tutor-index'),heading=get('h2'),description=get('.tutor-idea p');
-    const stage=get('.tutor-stage'),controls=get('.tutor-controls'),message=get('.tutor-message');
-    const prev=get('[data-nav=back]'),action=get('[data-nav=action]'),bar=get('progress');
-    const tryIt=document.createElement('button'),replay=document.createElement('button');
-    tryIt.dataset.nav='try';tryIt.textContent='Prova tu';
-    replay.dataset.nav='replay';replay.textContent='↻ Rivedi';
-    const hasClips=lessons.some(s=>s.watch);
-    if(hasClips){
-      get('.tutor-path').append(tryIt);
-      action.before(replay);
-    }
-    const film=!!lessons[0]?.watch?.cues;
-    let pause,paused=false;
-    if(film){
-      page.classList.add('film');
-      get('[data-nav=index]').textContent='Leggi le regole';
-      const chapters=document.createElement('nav');
-      chapters.className='film-chapters';
-      chapters.setAttribute('aria-label','Parti del tutorial');
-      chapters.innerHTML=course.chapters.map(({name,start},i)=>
-        '<button type="button" data-jump="'+start+'"><span>'+(i+1)+'</span>'+name+'</button>').join('');
-      get('.tutor-intro').prepend(chapters);
-      list.classList.add('film-guide');
-      pause=document.createElement('button');
-      pause.dataset.nav='pause';
-      tryIt.before(pause);
-    }
-    function playback(value){
-      paused=value;
-      pause.textContent=value?'Riprendi':'Pausa';
-      pause.setAttribute('aria-label',value?'Riprendi la partita guidata':'Metti in pausa');
-      page.classList.toggle('paused',value);
-    }
-    const complete=new Set(),answers=new Set(),last=lessons.length;
-    let pos=0,passed=false,pending,exam,stroke,helping=false,failed=false;
-    let watching=false,stopClip;
-    let quick=!!course.intro;
-    const full=get('[data-nav=full]');
-    const current=()=>quick?course.intro[pos]:lessons[pos];
-    const instruction=()=>answers.size&&current()?.next||current()?.task||exam.task;
-    const find=key=>get('[data-key="'+key+'"]');
-    const remaining=()=>current().targets.filter(k=>!answers.has(k));
+    modal.append(finger);
+    const glove=finger.firstElementChild,badge=finger.lastElementChild;
+    const find=key=>page.querySelector('[data-key="'+key+'"]');
     const keyOf=el=>/^\d+$/.test(el.dataset.key)?Number(el.dataset.key):el.dataset.key;
-    function say(text,state=''){
-      message.className='tutor-message '+state;
-      message.textContent=text;
+    const clamp=n=>Math.min(1,Math.max(0,n));
+    const hasAction=b=>!!(b.taps||b.swipe);
+    let pos,idx,beat,manual,paused=false,exam,won,lost,helping;
+    let pending,stroke,frame,previous,elapsed,readTime,lastContact,answers,marked,currentText,depart;
+    function say(text,kind=''){
+      currentText=text;
+      text=translate(text);
+      get('.tutor-message').dataset.kind=kind;
+      caption(message,text);
+      if(!paused)voice.say(text);
     }
-    function clear(){
-      if(!watching)stopClip?.();
-      for(const el of modal.querySelectorAll('.tutor-point,.tutor-wrong,.tutor-wait')){
-        el.classList.remove('tutor-point','tutor-wrong','tutor-wait');
-      }
-      get('.tutor-hand')?.remove();
+    function stop(){
+      voice.stop();cancelAnimationFrame(frame);finger.hidden=true;
+      marked?.classList.remove('tutor-follow');
+      marked=null;frame=0;previous=undefined;pending=stroke=null;
     }
-    function point(key,twice){
-      const el=find(key);
-      if(!el)return;
-      el.classList.add('tutor-point');
-      el.classList.toggle('tutor-twice',!!twice);
-      // A hint repeats the gesture without making the player's move.
-      if(hasClips||quick)stopClip=playClip(modal,find,{path:[key],taps:twice?2:1});
-      else el.insertAdjacentHTML('beforeend',hand);
+    function showProgress(frac=0){
+      const value=pos===last?last:pos+(idx+frac)/scenes[pos].beats.length;
+      if(Math.abs(progress.value-value)>.008||!frac||value===last)progress.value=value;
     }
-    function controlsForStep(){
-      replay.hidden=!watching;
-      tryIt.hidden=!watching||!!current()?.example;
-      prev.hidden=watching&&!pos;
-      page.classList.toggle('watching',watching);
-      stage.inert=controls.inert=watching;
-      if(film){
-        pause.hidden=!watching||passed&&pos===last-1;
-        const chapter=course.chapters.filter(c=>c.start<=pos).at(-1);
-        for(const tab of page.querySelectorAll('.film-chapters button')){
-          if(Number(tab.dataset.jump)===chapter.start)tab.setAttribute('aria-current','step');
-          else tab.removeAttribute('aria-current');
-        }
-      }
-      if(watching){
-        prev.textContent='← Indietro';
-        action.textContent=pos===last-1?'Prova finale →':'Successivo →';
-        action.classList.remove('helping');
-        action.classList.add('ready');
-        return;
-      }
-      prev.textContent=failed?'← Ripassa':passed?'↺ Riprova':current()?.watch?'← Guarda':pos?'← Indietro':'Prova finale';
-      action.textContent=failed?'Riprova':passed?(pos===last?(inGame?'Torna alla partita':'Vai al gioco'):
-        pos===last-1?'Prova finale →':'Continua →'):helping?'Nascondi aiuto':'Mostrami';
-      action.classList.toggle('ready',passed||failed);
-      action.classList.toggle('helping',helping);
+    function update(){
+      const practice=pos===last,s=scenes[pos];
+      stage.inert=controls.inert=!manual&&!practice||!!won||!!lost;
+      label.textContent=practice?(won?'Completato!':lost?'Riprova':'Tocca a te'):(pos+1)+' / '+last;
+      heading.textContent=practice?(won?'Ci sei riuscito!':lost?'Bomba scoperta!':'Tocca a te'):s.title;
+      get('.tutor-rules').childNodes.forEach((tip,i)=>tip.classList.toggle('active',!practice&&i===s.topic));
+      page.classList.toggle('practice',practice);
+      page.classList.toggle('passed',!!won);
+      page.classList.toggle('manual',!!manual);
+      pause.hidden=practice||manual;
+      pause.innerHTML=paused?icons.play+'Riprendi':icons.pause+'Pausa';
+      nav('back').disabled=pos===0&&!manual;
+      nav('replay').hidden=practice;
+      nav('back').setAttribute('aria-label',manual?'Riguarda il passaggio':'Passaggio precedente');
+      attempt.hidden=practice||manual||!s.beats.some(hasAction);
+      action.textContent=practice?(won?(inGame?'Torna alla partita':'Vai al gioco'):lost?'Riprova':helping?'Nascondi aiuto':'Mostrami'):
+        pos===last-1?'Tocca a te':'Avanti →';
+      if(practice)nav('back').innerHTML=won?'Rigioca':lost?'Ripassa':'← Rivedi';
+      else nav('back').innerHTML=icons.back;
+      showProgress();
     }
-    function showIndex(){
-      if(film&&watching)stopClip.pause(true,true);
-      else stopClip?.();
-      pending=stroke=null;
-      page.hidden=true;list.hidden=false;
-      const resume='<button data-nav="resume">← Riprendi</button>';
-      const jumps=[...lessons.map(l=>l.title),'Prova finale'].map((title,i)=>
-        '<button data-jump="'+i+'" '+(i===pos?'aria-current="step"':'')+'><span>'+
-        (complete.has(i)?'✓':i+1)+'</span>'+title+'</button>').join('');
-      if(film){
-        list.innerHTML='<div class="film-guide-title">'+resume+'<h2 tabindex="-1">Regole</h2></div>'+
-          course.rules.map(([title,text])=>'<h3>'+title+'</h3><p>'+text+'</p>').join('')+
-          '<h3>Vai a una scena</h3>'+jumps;
-      }else{
-        list.innerHTML=resume+'<h2 tabindex="-1">Scegli una lezione</h2>'+
-          (hasClips?'<p>Segui la mano. Con “Rivedi” ripeti la scena, con “Prova tu” rifai la mossa. La partita resta al sicuro.</p>':
-            '<p>Puoi ripetere ogni prova. Qui non perdi punti e la tua partita resta al sicuro.</p>')+
-          jumps+'<h3>Quando giochi per i punti</h3><p>'+course.rules+'</p>'+
-          '<p>Con gli aiuti la partita diventa un allenamento. Non dà punti o EXP e non entra in classifica. EXP sono i punti esperienza della tua casa.</p>'+
-          '<p>Dal Menu puoi cambiare difficoltà, iniziare una partita o riprenderne una salvata. Ogni giorno puoi vincere un premio per difficoltà.</p>';
-      }
-      list.scrollTop=0;list.querySelector('h2').focus({preventScroll:true});
-    }
-    function board(between=false){
-      clear();controls.replaceChildren();
-      if(pos===last)exam.draw(stage,controls);
-      else course.draw(stage,controls,current(),answers,passed,between);
-      for(const el of page.querySelectorAll('button[data-cell],button[data-check],button[data-tower],button[data-meadow]')){
-        el.dataset.key=el.dataset.cell??el.dataset.check??el.dataset.tower??el.dataset.meadow;
+    function render(state,focus){
+      course.draw(stage,controls,state,focus);
+      for(const el of page.querySelectorAll('[data-cell],[data-check]')){
+        el.dataset.key=el.dataset.cell??el.dataset.check;
+        if(el.classList.contains('clue'))el.dataset.key=el.dataset.check.slice(6);
       }
       page.classList.toggle('has-keys',!!controls.childElementCount);
-      page.classList.toggle('has-tools',!!controls.querySelector('.tower-tools'));
-      if(pos<last){
-        const s=current();
-        if(film&&(passed||between||!watching))course.annotate(stage,s,s.watch.cues.length-1);
-        for(const el of page.querySelectorAll('[data-key]')){
-          const key=keyOf(el);
-          const focus=passed&&s.afterFocus||s.focus;
-          if(stage.contains(el)&&focus&&!focus.includes(key)&&!s.targets.includes(key))el.classList.add('tutor-muted');
-          if(!watching&&s.trace?.includes(key)){
-            el.classList.add('tutor-trace');
-            el.style.setProperty('--order',s.trace.indexOf(key));
+      if(focus){
+        for(const el of stage.querySelectorAll('[data-key]')){
+          if(focus.focus&&!focus.focus.includes(keyOf(el)))el.classList.add('tutor-muted');
+        }
+        if(focus.box){
+          // The dashed outline belongs to the board and scales with it.
+          const first=find(focus.box[0]),end=find(focus.box.at(-1)),base=stage.getBoundingClientRect();
+          if(first&&end&&base.width){
+            const a=first.getBoundingClientRect(),z=end.getBoundingClientRect();
+            const r=document.createElement('div');r.className='tutor-box';
+            Object.assign(r.style,{left:100*(a.left-base.left)/base.width+'%',top:100*(a.top-base.top)/base.height+'%',
+              width:100*(z.right-a.left)/base.width+'%',height:100*(z.bottom-a.top)/base.height+'%'});
+            stage.append(r);
           }
-          if(answers.has(key)&&!s.preview)el.classList.add('tutor-did');
-          if(!passed&&s.cue?.includes(key)&&!answers.has(key))el.classList.add('tutor-cue');
+        }
+        if(focus.source!==undefined)find(focus.source)?.classList.add('tutor-source');
+        if(focus.links){
+          const base=stage.getBoundingClientRect();
+          const center=key=>{
+            const r=find(key).getBoundingClientRect();
+            return [100*(r.left+r.width/2-base.left)/base.width,100*(r.top+r.height/2-base.top)/base.height];
+          };
+          const [x,y]=center(focus.source);
+          const d=focus.links.map(k=>{
+            const [u,v]=center(k);
+            return 'M'+(x+(u-x)*.29)+' '+(y+(v-y)*.29)+'L'+(u+(x-u)*.3)+' '+(v+(y-v)*.3);
+          }).join(' ');
+          stage.insertAdjacentHTML('beforeend','<svg class="tutor-lines" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round">'+
+            '<path d="'+d+'" stroke="#37115f" stroke-width="2.8"/><path d="'+d+'" stroke="#ffda3a" stroke-width="1.5"/></svg>');
         }
       }
     }
-    function refresh(){
-      const s=current();
-      heading.textContent=passed&&pos===last?'Ci sei riuscito!':failed?'Bomba scoperta!':s?.title||'Prova finale';
-      description.textContent=passed&&pos===last?course.finish:failed?exam.reason:(
-        s?.why||course.challenge);
-      const movie=film&&pos<last;
-      description.hidden=film&&watching;
-      bar.max=movie?last:last+1;
-      if(!movie||!watching||!passed)bar.value=pos+(passed?1:0);
-      if(movie)bar.setAttribute('aria-label','Scena '+(pos+1)+' di '+last);
-      else bar.removeAttribute('aria-label');
-      get('.tutor-path b').textContent=movie?(pos+1)+' / '+last:(pos+1)+' di '+(last+1);
-      if(film&&pos===last)get('.tutor-path b').textContent=passed?'Completata':'Tocca a te';
-      if(watching&&s?.won&&passed){
-        heading.textContent='Partita vinta!';
-        bar.value=last;
-      }
-      page.classList.toggle('passed',passed);
-      controlsForStep();
+    function hidePointer(){
+      finger.hidden=true;
+      marked?.classList.remove('tutor-follow');marked=null;
     }
-    function demonstrate(){
-      const s=current();
-      if(film)playback(false);
-      say(film?s.watch.cues[0][1]:s.watch.text,'demo');
-      stopClip=playClip(modal,find,s.watch,done=>{
-        if(!done){
-          if(s.between)board(true);
-          return;
+    function point(key,from,t,press,tag,swipe){
+      const target=find(key);
+      if(!target){hidePointer();return;}
+      const rect=target.getBoundingClientRect();
+      let x=rect.left+rect.width/2,y=rect.top+rect.height*(target.hasAttribute('data-floor')?.76:.56);
+      const side=x>innerWidth*.66?-1:1;
+      const d=reduced.matches?1:clamp(t);
+      const a=d*d*(3-2*d);
+      const r=from!==undefined?find(from)?.getBoundingClientRect():null;
+      if(!swipe){
+        x+=((r?r.left+r.width/2:x-42*side)-x)*(1-a);
+        y+=((r?r.top+r.height*.56:y+37)-y)*(1-a)-Math.sin(a*Math.PI)*9;
+      }else{
+        const distance=Math.min(92,rect.width*.31)*(a-.5);
+        if(swipe==='left')x-=distance;
+        else y+=distance*(swipe==='up'?-1:1);
+      }
+      if(marked!==target&&d>.58&&!swipe){
+        marked?.classList.remove('tutor-follow');marked=target;target.classList.add('tutor-follow');
+      }
+      const edge=clamp(1-(stage.getBoundingClientRect().bottom-y)/64);
+      const scale=reduced.matches?1:1-press*.23;
+      finger.style.transform='translate3d('+x+'px,'+y+'px,0)';
+      glove.style.transform='scaleX('+side+') rotate('+(-22-51*edge+press*10)+'deg) scale('+scale+')';
+      badge.hidden=!tag;
+      if(tag){
+        if(badge.textContent!==tag)badge.textContent=tag;
+        badge.style.bottom=(swipe?62:rect.height*.53+6)+'px';
+        badge.style.left=(Math.max(44,Math.min(x,innerWidth-44))-x)+'px';
+      }
+      finger.hidden=false;
+    }
+    function contact(i){
+      lastContact=i;
+      render(beat.frames[i],beat);
+      course.onContact?.(stage,beat,i);
+      if(!reduced.matches){
+        const el=find(beat.path[i]);
+        if(el&&!beat.swipe)el.classList.add('tutor-pop');
+        const ring=document.createElement('i');finger.append(ring);
+        ring.addEventListener('animationend',()=>ring.remove(),{once:true});
+      }
+    }
+    function tick(now){
+      if(!modal.open||paused||!list.hidden)return;
+      elapsed+=Math.min(80,now-(previous??now));previous=now;
+      const {path,taps=0,swipe}=beat;
+      const count=path.length,moving=hasAction(beat);
+      const gap=beat.gap??(moving?465:590),travel=swipe?640:340;
+      const start=moving?Math.max(320,readTime*.58-((count-1)*gap+travel)*.48):230;
+      const step=Math.min(count-1,Math.max(0,Math.floor((elapsed-start)/gap)));
+      const local=elapsed-start-step*gap;
+      const hit=travel+(taps===2?310:0);
+      const end=Math.max(readTime,start+(count-1)*gap+hit+(beat.hold??(moving?760:370)));
+      if(count&&elapsed>=start&&local<hit+370){
+        const delta=Math.min(Math.abs(local-travel),Math.abs(local-hit));
+        point(path[step],path[step-1],local/travel,moving?clamp(1-delta/148):0,
+          swipe?beat.gesture:taps===2?'2 tocchi':taps===1&&count===1?'1 tocco':'',swipe);
+        if(taps===2&&local>=travel&&lastContact<-.5){
+          lastContact=-.5;
+          if(beat.between)render(beat.between,beat);
+          else find(path[step])?.classList.add('tutor-wait');
         }
-        passed=true;complete.add(pos);
-        for(const target of s.targets)answers.add(target);
-        board();refresh();say(s.ok,'good');
-      },film?{
-        readTime:Math.max(1200,s.ok.length*32),
-        select(key){
-          answers.add(key);
-          board();
-        },
-        cue(i){
-          course.annotate(stage,s,i);
-          if(i&&s.watch.cues[i][1])say(s.watch.cues[i][1],'demo');
-        },
-        progress(fraction){
-          if((!s.won||!passed)&&pos+fraction-bar.value>.015)bar.value=pos+fraction;
-        },
-        finish(){if(pos<last-1)lesson(pos+1);}
-      }:undefined);
+        if(moving&&local>=hit&&step>lastContact)contact(step);
+      }else hidePointer();
+      course.animate?.(stage,elapsed,beat,lastContact);
+      showProgress(clamp(elapsed/end));
+      if(elapsed>=end&&!voice.busy){
+        hidePointer();
+        if(idx+1<scenes[pos].beats.length)begin(idx+1);
+        else go(pos+1);
+      }else frame=requestAnimationFrame(tick);
     }
-    function lesson(i,manual=false){
-      stopClip?.();
-      watching=!!lessons[i]?.watch&&!manual;
-      pos=i;passed=helping=failed=false;pending=stroke=null;answers.clear();
-      if(pos===last)exam=course.practice();
-      list.hidden=true;page.hidden=false;
-      board();refresh();
-      if(watching)demonstrate();else say(instruction());
-      heading.focus({preventScroll:true});
+    function begin(n){
+      stop();idx=n;beat=scenes[pos].beats[idx];answers=[];
+      elapsed=0;lastContact=-1;
+      readTime=Math.max(2100,translate(beat.text).replaceAll('*','').length*54+520);
+      render(beat.before,beat);update();
+      if(manual){
+        say(beat.task||beat.text,'task');
+        const el=find(beat.path[0]);
+        el?.classList.add('tutor-follow');
+      }else{
+        say(beat.text);
+        frame=requestAnimationFrame(tick);
+      }
     }
-    // The short round has no playback clock. Only the player's gesture advances it.
-    function firstRound(){
-      const s=current();
-      pending=null;
-      page.classList.add('first-game');
-      page.classList.toggle('passed',passed);
-      full.hidden=false;
-      replay.hidden=true;
-      stage.inert=controls.inert=passed;
-      board();
-      heading.textContent=passed?'Hai vinto!':s.title;
-      description.textContent=passed?s.done:s.why;
-      if(passed){
-        stage.firstElementChild.classList.add('film-won');
-        stage.querySelectorAll('.tutor-muted').forEach(el=>el.classList.remove('tutor-muted'));
-        prev.textContent='Riprova';
-        action.textContent=inGame?'Torna alla partita':'Gioca';
-        action.classList.add('ready');
-        action.focus({preventScroll:true});
+    function go(i,tryMove=false){
+      stop();list.hidden=true;page.hidden=false;
+      paused=helping=won=lost=false;pos=i;manual=tryMove;
+      if(i===last){
+        // Looking back at a scene should not undo progress in the free round.
+        beat=null;exam??=course.practice();
+        render(exam.state);update();say(exam.resume||exam.task,'task');
+      }else begin(tryMove?scenes[i].beats.findIndex(hasAction):0);
+      if(!modal.contains(document.activeElement)||!document.activeElement?.offsetWidth||document.activeElement===nav('audio'))heading.focus({preventScroll:true});
+    }
+    function pauseClip(value){
+      if(manual||pos===last||paused===value)return;
+      const position=progress.value;
+      paused=value;previous=undefined;
+      if(paused){cancelAnimationFrame(frame);voice.stop();}
+      else{voice.say(translate(currentText));frame=requestAnimationFrame(tick);}
+      update();progress.value=position;
+    }
+    function index(){
+      depart=paused;
+      pauseClip(true);voice.stop();pending=stroke=null;hidePointer();
+      page.hidden=true;list.hidden=false;
+      for(const el of list.querySelectorAll('[data-jump]'))el.toggleAttribute('data-current',Number(el.dataset.jump)===pos);
+      list.scrollTop=0;nav('resume').focus({preventScroll:true});
+    }
+    function resume(){
+      page.hidden=false;list.hidden=true;nav('index').focus({preventScroll:true});
+      if(!depart)pauseClip(false);
+      if(exam&&helping&&pos===last)hint();
+    }
+    function hint(){
+      hidePointer();
+      const h=exam.hint();
+      if(h.key!==undefined)point(h.key,undefined,1,0,h.twice?'2 tocchi':'');
+      say(h.text,'task');
+    }
+    function navigate(command){
+      pending=stroke=null;
+      switch(command){
+        case 'leave':stop();leave();break;
+        case 'index':index();break;
+        case 'resume':resume();break;
+        case 'audio':voice.toggle(translate(list.hidden?currentText:'Segui la mano e leggi le regole.'));break;
+        case 'pause':pauseClip(!paused);break;
+        case 'back':go(manual||won?pos:Math.max(0,pos-1));break;
+        case 'replay':go(pos);break;
+        case 'try':go(pos,true);break;
+        case 'action':
+          if(pos<last)go(pos+1);
+          else if(won){stop();leave();}
+          else if(lost)go(last);
+          else{
+            helping=!helping;update();
+            if(helping)hint();
+            else{hidePointer();say(exam.resume||exam.task,'task');}
+          }
+          break;
+      }
+    }
+    function solve(keys,twice,repeat){
+      if(won||lost||!list.hidden)return;
+      hidePointer();helping=false;
+      if(pos!==last){
+        if(!manual)return;
+        if(keys.some(key=>!beat.path.includes(key))){
+          pending=null;say(beat.task||beat.text,'retry');return;
+        }
+        if(beat.taps===2&&!twice){
+          find(keys[0])?.classList.add('tutor-wait');say('Ancora un tocco veloce nello stesso punto.','task');return;
+        }
+        for(const key of keys)if(!answers.includes(key))answers.push(key);
+        const left=beat.path.filter(k=>!answers.includes(k));
+        if(left.length){
+          render(course.partial(beat,answers),beat);find(left[0])?.classList.add('tutor-follow');
+          say('Continua con le caselle nel tratteggio.','task');return;
+        }
+        const next=scenes[pos].beats.findIndex((b,i)=>i>idx&&hasAction(b));
+        if(next>=0)begin(next);else go(pos+1);
+        if(manual)heading.focus({preventScroll:true});
         return;
       }
-      const key=remaining()[0];
-      say(instruction());
-      const el=find(key);
-      el.setAttribute('aria-label',el.getAttribute('aria-label')+'. '+instruction());
-      point(key,s.twice);
-      el.focus({preventScroll:true});
-    }
-    function firstTap(key,time,enter){
-      if(passed)return;
-      const s=current(),target=remaining()[0];
-      if(key!==target){
-        pending=null;
-        clear();point(target,s.twice);
-        say(instruction(),'demo');
-        return;
-      }
-      if(s.twice&&!enter&&!(pending&&time-pending.time<=400)){
-        pending={key,time};
-        stopClip?.();
-        say('Due tocchi veloci nello stesso punto.','demo');
-        return;
-      }
-      answers.add(key);
-      if(!remaining().length){
-        if(pos===course.intro.length-1)passed=true;
-        else{pos++;answers.clear();}
-      }
-      firstRound();
-    }
-    function guide(){
-      pending=null;clear();
-      helping=!helping;controlsForStep();
-      if(!helping){say(instruction());return;}
-      if(pos===last){
-        const h=exam.hint();
-        if(h.key!==undefined)point(h.key,h.twice);
-        say(h.text,'demo');return;
-      }
-      const s=current();
-      const todo=remaining();
-      point(todo[0],s.twice);
-      if(s.drag&&s.trace&&todo.length>1){
-        const finger=get('.tutor-hand'),start=find(todo[0]),end=find(todo.at(-1));
-        finger.style.setProperty('--dx',(end.offsetLeft-start.offsetLeft)+'px');
-        finger.style.setProperty('--dy',(end.offsetTop-start.offsetTop)+'px');
-        finger.classList.add('tutor-swipe');
-      }
-      say(answers.size&&s.next||s.hint||s.task,'demo');
-    }
-    function wrong(key,text){
-      find(key)?.classList.add('tutor-wrong');
-      say(text,'retry');
-    }
-    function solve(keys,twice,repeat=false){
-      clear();helping=false;controlsForStep();
-      if(pos===last){
-        const result=exam.play(keys,twice,repeat);
-        if(result.wrong){wrong(keys[0],result.wrong);return;}
-        failed=!!result.lost;passed=!!result.won;
-        if(passed)complete.add(pos);
-        board();refresh();
-        say(passed?course.win:result.text||exam.task,passed?'good':failed||result.bad?'retry':'');
-        const target=result.focus?get('.tutor-page '+result.focus):find(keys[0]);
-        (passed||!target||target.disabled?heading:target).focus({preventScroll:true});
-        return;
-      }
-      const s=current();
-      const miss=keys.find(k=>!s.targets.includes(k));
-      if(miss!==undefined){
-        wrong(miss,course.explain?.(s,miss)||s.retry||s.hint||s.task);
-        return;
-      }
-      if(s.twice&&!twice){
-        wrong(keys[0],'Servono due tocchi rapidi. Da tastiera premi Invio.');
-        return;
-      }
-      if(keys.every(k=>answers.has(k))){
-        say('Hai già trovato questa casella. Cerca le altre rimaste.','demo');return;
-      }
-      keys.forEach(k=>answers.add(k));
-      const left=remaining().length;
-      if(left){
-        board();
-        say(s.next||(s.more||s.task)+' '+(left===1?'Ne manca una.':'Ne mancano '+left+'.'));
-        find(keys.at(-1))?.focus({preventScroll:true});return;
-      }
-      passed=true;complete.add(pos);
-      board();refresh();say(s.ok,'good');action.focus({preventScroll:true});
+      const result=exam.play(keys,twice,repeat);
+      if(result.text&&!result.bad)exam.resume=result.text;
+      won=!!result.won;lost=!!result.lost;
+      render(exam.state);update();
+      if(result.wrong||result.bad)find(keys[0])?.classList.add('tutor-wrong');
+      if(won)stage.firstElementChild.classList.add('film-won');
+      say(won?course.win:result.wrong||result.text||exam.task,won?'good':result.wrong||result.bad||lost?'retry':'task');
+      if(won||lost)exam=null;
+      const el=find(keys.at(-1));
+      (won||lost?action:el?.matches('button:enabled')?el:heading).focus({preventScroll:true});
     }
     function tap(key,time,enter=false){
-      if(quick){firstTap(key,time,enter);return;}
-      if(passed||failed){action.focus({preventScroll:true});return;}
       const twice=enter||!!(pending&&pending.key===key&&time-pending.time<=400);
-      pending=null;
-      if(pos===last&&exam.gestures&&typeof key==='number'){
-        // Game marks take effect on the first tap. Keep their prior value for
-        // a second tap on the same square, as in the actual game.
-        if(!twice&&time!==undefined)pending={key,time};
-        solve([key],twice,twice&&!enter);
-      }else if(!twice&&current()?.twice&&current().targets.includes(key)&&time!==undefined){
-        clear();pending={key,time};find(key).classList.add('tutor-wait');
-        say('Due tocchi veloci nello stesso punto. Se ti fermi, riparti con due tocchi.','demo');
-      }else solve([key],twice);
+      pending=!twice&&time!==undefined?{key,time}:null;
+      solve([key],twice,twice&&!enter);
     }
-    function nav(command){
-      pending=stroke=null;
-      if(command==='leave'){stopClip?.();leave();return;}
-      if(quick){
-        if(command==='full'){
-          quick=false;full.hidden=true;
-          page.classList.remove('first-game');
-          lesson(0);
-        }else if(command==='back'){
-          pos=0;passed=false;answers.clear();firstRound();
-        }else if(command==='action'&&passed)leave();
-        return;
-      }
-      if(command==='index'){showIndex();return;}
-      if(command==='resume'){
-        if(film&&watching){
-          list.hidden=true;page.hidden=false;stopClip.pause(paused);
-          heading.focus({preventScroll:true});return;
-        }
-        if(watching&&!passed){lesson(pos);return;}
-        list.hidden=true;page.hidden=false;heading.focus({preventScroll:true});return;
-      }
-      if(watching){
-        if(command==='pause'&&film){playback(!paused);stopClip.pause(paused);}
-        else if(command==='try')lesson(pos,true);
-        else if(command==='replay')lesson(pos);
-        else if(command==='back'&&pos)lesson(pos-1);
-        else if(command==='action')lesson(pos+1);
-        return;
-      }
-      if(command==='back'){
-        if(current()?.watch)lesson(pos,passed);
-        else if(passed)lesson(pos);
-        else lesson(pos?pos-1:last);
-        return;
-      }
-      if(command==='action'){
-        if(failed)lesson(pos);
-        else if(passed){if(pos===last)leave();else lesson(pos+1);}
-        else guide();
-      }
-    }
+    // On touchscreens a swipe can suppress the next synthesized click.
+    // Handle a tap released on the same navigation button exactly once.
+    modal.addEventListener('touchend',e=>{
+      const el=e.target.closest('button[data-nav]');
+      if(!el||el.disabled||e.touches.length||!e.cancelable)return;
+      const {clientX,clientY}=e.changedTouches[0];
+      if(!el.contains(document.elementFromPoint(clientX,clientY)))return;
+      e.preventDefault();navigate(el.dataset.nav);
+    },{passive:false});
     modal.onclick=e=>{
       const el=e.target.closest('button');
       if(!el||el.disabled)return;
-      if(el.dataset.nav)return nav(el.dataset.nav);
-      if(el.dataset.jump!==undefined)return lesson(Number(el.dataset.jump));
-      if(!watching&&el.dataset.key!==undefined)tap(keyOf(el),e.detail?e.timeStamp:undefined);
+      if(el.dataset.nav)return navigate(el.dataset.nav);
+      if(el.dataset.jump!==undefined)return go(Number(el.dataset.jump));
+      if(el.dataset.key!==undefined&&(manual||pos===last)&&!course.swipes)tap(keyOf(el),e.detail?e.timeStamp:undefined);
     };
-    // Trace multiple crosses in one stroke, including intermediate squares on
-    // screens which coalesce pointer events. An ordinary tap uses click.
-    if(mode==='quartieri'){
+    if(mode==='quartieri'||course.swipes){
       stage.onpointerdown=e=>{
-        const el=e.target.closest('[data-cell]');
-        if(!el||!e.isPrimary||e.button!==0||passed||failed||!(current()?.drag||pos===last))return;
-        stroke={id:e.pointerId,keys:[Number(el.dataset.cell)]};
+        const el=e.target.closest('[data-key]');
+        if(!el||!e.isPrimary||e.button!==0||won||lost||(!manual&&pos!==last))return;
+        stroke={id:e.pointerId,x:e.clientX,y:e.clientY,keys:[keyOf(el)]};
       };
       stage.onpointermove=e=>{
-        if(stroke?.id!==e.pointerId)return;
+        if(stroke?.id!==e.pointerId||course.swipes||manual&&beat.taps===2)return;
         const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-cell]');
         if(!stage.contains(el))return;
-        const i=Number(el.dataset.cell),j=stroke.keys.at(-1);
+        const i=keyOf(el),j=stroke.keys.at(-1);
         if(i===j)return;
         if(!stage.hasPointerCapture(e.pointerId))stage.setPointerCapture(e.pointerId);
-        const dx=i%5-j%5,dy=Math.floor(i/5)-Math.floor(j/5),steps=Math.max(Math.abs(dx),Math.abs(dy));
+        const n=course.size,dx=i%n-j%n,dy=Math.floor(i/n)-Math.floor(j/n),steps=Math.max(Math.abs(dx),Math.abs(dy));
         for(let k=1;k<=steps;k++){
-          const v=j+Math.round(dx*k/steps)+5*Math.round(dy*k/steps);
+          const v=j+Math.round(dx*k/steps)+n*Math.round(dy*k/steps);
           if(!stroke.keys.includes(v))stroke.keys.push(v);
         }
         stroke.keys.forEach(v=>find(v).classList.add('tutor-wait'));
       };
-      stage.onpointercancel=()=>{stroke=null;clear();};
+      stage.onpointercancel=()=>{stroke=null;stage.querySelectorAll('.tutor-wait').forEach(el=>el.classList.remove('tutor-wait'));};
       stage.onpointerup=e=>{
         if(stroke?.id!==e.pointerId)return;
-        const {keys}=stroke;stroke=null;
-        if(keys.length>1){pending=null;solve(keys,false);}
+        const {keys,x,y}=stroke;stroke=null;
+        if(course.swipes){
+          const dx=e.clientX-x,dy=e.clientY-y;
+          if(Math.max(Math.abs(dx),Math.abs(dy))<16)return;
+          swipe(Math.abs(dx)>Math.abs(dy)?dx<0?'left':'right':dy<0?'up':'down');
+        }else if(keys.length>1){pending=null;solve(keys,false);}
       };
     }
+    function swipe(dir){
+      if(manual&&beat.swipe!==dir){say(beat.task||beat.text,'retry');return;}
+      solve([manual?beat.key:dir],false);
+    }
     modal.onkeydown=e=>{
-      if(watching||!list.hidden||e.altKey||e.ctrlKey||e.metaKey||passed||failed)return;
+      if(!list.hidden||e.altKey||e.ctrlKey||e.metaKey||won||lost||(!manual&&pos!==last))return;
       const key=e.key.toLowerCase(),el=e.target.closest('[data-key]');
-      if(key==='enter'&&el){
+      if(course.swipes&&key.startsWith('arrow')){
+        e.preventDefault();if(!e.repeat)swipe(key.slice(5));
+      }else if(key==='enter'&&el){
         e.preventDefault();if(!e.repeat)tap(keyOf(el),undefined,true);
-      }else if(mode==='grattacieli'){
-        const id=/^[1-4]$/.test(key)?'piano'+key:key==='m'?'pencil':['delete','backspace'].includes(key)?'erase':null;
-        if(id&&find(id)&&!find(id).disabled){e.preventDefault();if(!e.repeat)tap(id);}
+      }else if(mode==='grattacieli'&&/^[1-3]$/.test(key)&&!find('piano'+key).disabled){
+        e.preventDefault();if(!e.repeat)tap('piano'+key);
       }
     };
-    modal.oncancel=e=>{e.preventDefault();if(!list.hidden)nav('resume');else leave();};
-    modal.showModal();
-    if(quick)firstRound();else lesson(0);
-    return {close(){stopClip?.();modal.close();modal.remove();}};
+    modal.oncancel=e=>{e.preventDefault();if(!list.hidden)resume();else navigate('leave');};
+    function suspend(){if(document.hidden){pauseClip(true);voice.stop();}}
+    const unsubscribe=window.GameI18n?.onChange(code=>{
+      if(modal.lang===code||!modal.open)return;
+      modal.lang=code;voice.close();voice=VoceGuida(code,nav('audio'),notify);
+      if(beat&&!manual&&list.hidden&&!paused)begin(idx);
+      else caption(message,translate(currentText));
+    });
+    document.addEventListener('visibilitychange',suspend);
+    modal.showModal();go(0);heading.focus({preventScroll:true});
+    return {close(){
+      stop();clearTimeout(noticeTimer);unsubscribe?.();voice.close();course.dispose?.();
+      document.removeEventListener('visibilitychange',suspend);modal.close();modal.remove();
+    }};
   }
-  return {button,open,register:(mode,create)=>courses.set(mode,create)};
+  return {button,open,story,has:mode=>courses.has(mode),register:(mode,create)=>courses.set(mode,create)};
 })();
