@@ -99,7 +99,7 @@
 /* Keep the board at the same height as the subtitles change. */
 #sim .tutor .cup-head{
  color:white;background:linear-gradient(112deg,#441082ee,#731ec4dd),url(assets/brand/city.svg) bottom center/auto 62px repeat-x,#501189;box-shadow:inset 0 -3px #ffc632;
- padding:calc(7px + env(safe-area-inset-top)) max(12px,50% - 340px) 10px;gap:8px
+ padding:calc(6px + env(safe-area-inset-top)) max(12px,50% - 340px) 9px;gap:8px
 }
 #sim .tutor .cup-head .bloom-icon{height:40px;width:40px}
 .tutor-brand{flex:1}
@@ -113,7 +113,27 @@
 }
 #sim .tutor [data-nav] svg{width:20px;height:20px;flex-shrink:0}
 #sim .tutor .cup-head [data-nav]{color:white;border:1px solid #fff9;background:#3e0e7066}
-#sim .tutor .cup-head [aria-pressed=true]{color:#371063;background:#ffd044}
+#sim .tutor .cup-head button[data-nav=audio]{
+ flex:none;width:clamp(116px,34vw,154px);min-height:50px;gap:9px;padding:4px 8px;line-height:1;
+ border:2px solid #fff9db;border-radius:26px;color:#35105f;text-shadow:none;
+ background:linear-gradient(#ffeb78,#ffbf1d);font-size:clamp(18px,5vw,21px);font-weight:1000;
+ box-shadow:inset 0 -3px #ef9609,0 3px #321059,0 0 14px #ffda4870
+}
+#sim .tutor .cup-head [data-nav=audio] svg{
+ width:36px;height:36px;padding:5px;border-radius:50%;background:#46117f;color:#fff9d8
+}
+.tutor [data-nav=audio]>span{display:grid;justify-items:start;gap:2px}
+.tutor [data-audio-status]{font-size:13px;font-weight:850;white-space:nowrap}
+#sim .tutor .cup-head button[data-audio=off]{
+ background:linear-gradient(#fffdf5,#f0e2ff);box-shadow:inset 0 -3px #cdb3fa,0 3px #321059
+}
+#sim .tutor .cup-head button[data-nav=audio]:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ .tutor [data-speaking] .wave{animation:voice-wave .85s ease-in-out infinite alternate}
+ .tutor [data-audio=blocked]{animation:voice-invite .65s ease-in-out 4 alternate}
+ @keyframes voice-wave{to{opacity:.15}}
+ @keyframes voice-invite{to{transform:scale(1.055)}}
+}
 .tutor [aria-pressed=true] .off,.tutor [aria-pressed=false] .on{display:none}
 #sim .tutor button:focus-visible{outline:3px solid #1063c1;outline-offset:1px}
 #sim .tutor button:active:enabled{filter:brightness(.91)}
@@ -219,7 +239,19 @@
  #sim .tutor .cup-head [data-nav]{padding:4px 7px}
  .tutor-brand small{font-size:9px}
 }
-@media(max-width:350px){.tutor .cup-head [data-nav=audio] span{display:none}}
+@media(max-width:430px){
+ #sim .tutor .cup-head .bloom-icon{height:32px;width:32px}
+ #sim .tutor .tutor-brand small{font-size:9px;letter-spacing:.04em}
+ .tutor .tutor-brand strong{font-size:clamp(16px,4.35vw,19px);line-height:1.08}
+}
+@media(max-width:365px){
+ #sim .tutor .cup-head .bloom-icon{display:none}
+}
+@media(max-height:660px),(max-width:350px){
+ #sim .tutor .cup-head button[data-nav=audio]{min-height:44px;padding-block:2px;gap:6px}
+ #sim .tutor .cup-head [data-nav=audio] svg{width:32px;height:32px}
+ .tutor [data-audio-status]{font-size:12px}
+}
 @media(orientation:landscape) and (max-height:580px) and (min-width:500px){
  .tutor-area{width:min(100%,920px);padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
  .tutor-page{grid-template-columns:min(44%,100cqh - 8px) 1fr;grid-template-rows:auto auto;column-gap:13px;

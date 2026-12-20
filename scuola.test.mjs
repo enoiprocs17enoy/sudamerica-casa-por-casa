@@ -124,25 +124,99 @@ test('La corsa di prova supera le quattro barriere con i gesti mostrati',()=>{
     if(steps[i])run.input(steps[i]);
   }
 });
-test('Solo voci locali nella lingua del testo, cancellazione e ripiego sui sottotitoli',()=>{
-  const remote={lang:'it-IT',localService:false},other={lang:'de-DE',localService:true};
-  const voices=[remote,other],spoken=[],warnings=[];
-  const env={setTimeout,clearTimeout,localStorage:{getItem(){},setItem(){}},
-    speechSynthesis:{getVoices:()=>voices,speak:u=>spoken.push(u),cancel:()=>spoken.push('stop')},
-    SpeechSynthesisUtterance:class{constructor(text){this.text=text;}}};
+function audioDevice(){
+  const local={lang:'it-IT',localService:true};
+  const voices=[{...local,localService:false},{lang:'de-DE',localService:true}];
+  const spoken=[],warnings=[],attrs={},label={};
+  let changed,timeout;
+  const button={
+    setAttribute(name,value){attrs[name]=value;},removeAttribute(name){delete attrs[name];},
+    querySelector(){return label;}
+  };
+  const env={
+    setTimeout(fn){timeout=fn;},clearTimeout(){timeout=null;},
+    localStorage:{getItem(){return '0';}},
+    speechSynthesis:{
+      getVoices:()=>voices,speak:u=>spoken.push(u),cancel:()=>spoken.push('stop'),
+      addEventListener(type,fn){changed=fn;},removeEventListener(){changed=null;}
+    },
+    SpeechSynthesisUtterance:class{constructor(text){this.text=text;}}
+  };
   env.window=env;
   runInNewContext(read('voce-guida.js'),env);
-  const v=env.VoceGuida('it',{setAttribute(){}},msg=>warnings.push(msg));
-  v.toggle('Ciao');
-  assert.equal(warnings.length,1);assert.equal(spoken.length,0);
-  voices.push({lang:'it-IT',localService:true});
-  v.toggle('Un *tocco*');
+  return {spoken,warnings,attrs,label,local,voices,
+    open:()=>env.VoceGuida('it',button,msg=>warnings.push(msg)),
+    update:()=>changed?.(),expire:()=>timeout?.()};
+}
+test('Ogni tutorial parte con la voce locale attiva, anche dopo averla spenta',()=>{
+  const device=audioDevice(),{voices,local,attrs,spoken}=device;
+  voices.push(local);
+  const v=device.open();
+  assert.equal(attrs['aria-pressed'],'true');
+  v.say('Un *tocco*');
   assert.equal(spoken[0].text,'Un tocco');
-  assert.equal(spoken[0].voice,voices[2]);
+  assert.equal(spoken[0].voice,local);
+  spoken[0].onstart();
   assert.ok(v.busy);
-  v.close();
+  v.toggle('Un tocco');
   assert.equal(spoken[1],'stop');
-  assert.equal(v.busy,false);
+  assert.ok(v.muted&&!v.busy);
+  assert.equal(attrs['aria-pressed'],'false');
+  v.say('In silenzio');v.close();
+  assert.equal(spoken.length,2);
+  const next=device.open();
+  next.say('Nuova guida');
+  assert.equal(spoken[2].text,'Nuova guida');
+  spoken[2].onend();
+  assert.equal(next.busy,false);
+  next.close();
+});
+test('Una voce caricata in ritardo legge solo la frase corrente e rispetta il silenzioso',()=>{
+  const device=audioDevice(),{voices,local,spoken,attrs}=device;
+  const v=device.open();
+  v.say('Prima');device.expire();
+  assert.equal(attrs['data-audio'],'missing');
+  assert.ok(!v.busy);
+  v.say('Seconda');assert.equal(spoken.length,0);
+  voices.push(local);device.update();
+  assert.equal(spoken[0].text,'Seconda');
+  spoken[0].onstart();
+  assert.equal(attrs['data-audio'],'on');
+  v.close();
+  voices.pop();
+  const next=device.open();
+  next.say('Terza');next.toggle('Terza');
+  voices.push(local);device.update();
+  assert.equal(spoken.length,2); // First utterance and cancellation on close.
+  next.close();
+});
+test('Il blocco automatico non ferma la guida e un tocco riprova la frase attuale',()=>{
+  for(const silent of [true,false]){
+    const device=audioDevice(),{voices,local,spoken,attrs,label}=device;
+    voices.push(local);
+    const v=device.open();
+    v.say('Prima');
+    if(silent)device.expire();
+    else spoken[0].onerror({error:'not-allowed'});
+    assert.equal(label.textContent,'Tocca qui');
+    assert.ok(!v.busy);
+    v.say('Seconda');assert.equal(spoken.length,2);
+    v.toggle('Seconda');assert.equal(spoken.at(-1).text,'Seconda');
+    spoken.at(-1).onstart();
+    assert.equal(attrs['aria-pressed'],'true');
+    v.close();
+  }
+});
+test('Un motore vocale che si blocca non rallenta le frasi successive',()=>{
+  const device=audioDevice(),{voices,local,spoken,attrs}=device;
+  voices.push(local);
+  const v=device.open();
+  v.say('Prima');spoken[0].onstart();device.expire();
+  assert.ok(!v.busy);
+  assert.equal(attrs['data-audio'],'missing');
+  v.say('Seconda');assert.equal(spoken.length,2);
+  v.toggle('Seconda');assert.equal(spoken.at(-1).text,'Seconda');
+  v.close();
 });
 test('Il catalogo dei giochi segue le lingue di MundoCity',()=>{
   const languages=file=>JSON.parse(read(file)).languages.map(l=>l.code);

@@ -7,7 +7,7 @@ window.Impara=(()=>{
   const svg=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
   const icons={
     leave:svg('<path d="M5 5l14 14M5 19 19 5"/>'),
-    audio:svg('<path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/>'),
+    audio:svg('<path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8"/><path class="on wave" d="M19 5q7 7 0 14"/>'),
     replay:svg('<path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/>'),
     back:svg('<path d="m14 5-7 7 7 7"/>'),
     pause:svg('<path d="M8 5v14m8-14v14" stroke-width="4"/>'),
@@ -63,7 +63,7 @@ window.Impara=(()=>{
     modal.innerHTML='<div class="cup-window meadow '+theme+'">'+
       '<div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+icon+'"></span></span>'+
       '<div class="tutor-brand"><small>IMPARA A GIOCARE</small><strong>'+name+'</strong></div>'+
-      '<button data-nav="audio">'+icons.audio+'<span>Voce</span></button>'+
+      '<button type="button" data-nav="audio">'+icons.audio+'<span>Audio<span data-audio-status></span></span></button>'+
       '<button data-nav="leave" aria-label="Chiudi e torna al gioco">'+icons.leave+'</button></div>'+
       '<div class="tutor-area"><div class="tutor-page">'+
         '<div class="tutor-intro"><div class="tutor-path"><b></b><progress aria-label="Avanzamento"></progress>'+
@@ -381,7 +381,10 @@ window.Impara=(()=>{
         case 'leave':stop();leave();break;
         case 'index':index();break;
         case 'resume':resume();break;
-        case 'audio':voice.toggle(translate(list.hidden?currentText:'Segui la mano e leggi le regole.'));break;
+        case 'audio':
+          note.hidden=true;clearTimeout(noticeTimer);
+          voice.toggle(!paused&&list.hidden?translate(currentText):'');
+          break;
         case 'pause':pauseClip(!paused);break;
         case 'back':go(manual||won?pos:Math.max(0,pos-1));break;
         case 'replay':go(pos);break;
@@ -502,7 +505,8 @@ window.Impara=(()=>{
     function suspend(){if(document.hidden){pauseClip(true);voice.stop();}}
     const unsubscribe=window.GameI18n?.onChange(code=>{
       if(modal.lang===code||!modal.open)return;
-      modal.lang=code;voice.close();voice=VoceGuida(code,nav('audio'),notify);
+      const muted=voice.muted;
+      modal.lang=code;voice.close();voice=VoceGuida(code,nav('audio'),notify,muted);
       if(beat&&!manual&&list.hidden&&!paused)begin(idx);
       else caption(message,translate(currentText));
     });
