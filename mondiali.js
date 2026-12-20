@@ -600,6 +600,7 @@ function openBallot(slot){
       app.append(notice);
       setTimeout(()=>notice.remove(),3000);
     }
+    window.FinePartita(tree||app.firstElementChild,game.round!==7);
   };
   dialog.showModal();
 }
@@ -746,6 +747,7 @@ function soloAction(action,target){
     default:return false;
   }
   draw();
+  if(action==='a'||action==='b')window.FinePartita(app.firstElementChild,game.round!==7);
   const focus=app.querySelector('.question,.celebrate h2');
   if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true});}
   return true;
@@ -873,7 +875,7 @@ function sprintScreen(){
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule)sprintModule=import('./sprint/gioco.js?v=2').catch(()=>{sprintModule=null;return null;});
+  if(!sprintModule)sprintModule=import('./sprint/gioco.js?v=3').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
   sprintModule.then(module=>{
     if(!root.isConnected)return;
@@ -1098,6 +1100,8 @@ app.addEventListener('click',async e=>{
     default:return;
   }
   draw();
+  if(signedIn&&['guest','preview'].includes(mode)&&['qualify','a','b','next','advance'].includes(action))
+    window.FinePartita(app.firstElementChild,game.round!==7);
   if(signedIn&&['a','b','next','qualify'].includes(action)){
     const focus=app.querySelector('.question,.voted,.crown h2');
     if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true});}

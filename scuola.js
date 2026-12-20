@@ -430,9 +430,12 @@ window.Impara=(()=>{
       if(result.wrong||result.bad)find(keys[0])?.classList.add('tutor-wrong');
       if(won)stage.firstElementChild.classList.add('film-won');
       say(won?course.win:result.wrong||result.text||exam.task,won?'good':result.wrong||result.bad||lost?'retry':'task');
-      if(won||lost)exam=null;
+      if(won||lost){
+        exam=null;
+        window.FinePartita(modal);
+      }
       const el=find(keys.at(-1));
-      (won||lost?action:el?.matches('button:enabled')?el:heading).focus({preventScroll:true});
+      (won||lost?heading:el?.matches('button:enabled')?el:heading).focus({preventScroll:true});
     }
     function tap(key,time,enter=false){
       const twice=enter||!!(pending&&pending.key===key&&time-pending.time<=400);

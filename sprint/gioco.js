@@ -36,8 +36,8 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
     '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
-    '<div class="pr-info"></div><button class="pr-go" data-pr="again"></button>'+
-    '<div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div>'+
+    '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
+    '<div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
   '</div></div></div>';
 
 export function mount(root,house){
@@ -162,6 +162,10 @@ export function mount(root,house){
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
       el('info').textContent=reason[run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?'Riprova':'Riprendi';
+      if(ended){
+        panel.scrollTop=0;
+        window.FinePartita(panel);
+      }
       return;
     }
     if(next==='home'){

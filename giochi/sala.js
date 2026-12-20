@@ -85,16 +85,23 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   function panel(end){
     if(guide)return;
+    end=!!(end||s.over);
     paused=true;release();save();
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
     box.innerHTML='<div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
-      '<p>'+(end?s.over:game.rules)+'</p>'+btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
+      '<p>'+(end?s.over:game.rules)+'</p><div class="result-menu"><div>'+
+      btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
       (prize?'<p class="arc-prize">'+prize+'</p>':'')+leaderboard()+
       '<div class="arc-row">'+btn('help','Come si gioca')+btn('sound','Suoni '+(sound?'sì':'no'))+'</div>'+
-      '<div class="arc-row">'+(end?'':btn('again','Nuova partita'))+btn('exit','Esci')+'</div>';
+      '<div class="arc-row">'+(end?'':btn('again','Nuova partita'))+btn('exit','Esci')+'</div></div></div>';
     modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
-    box.querySelector('button').focus({preventScroll:true});
+    if(end){
+      window.FinePartita(modal);
+      const title=box.querySelector('h2');
+      title.tabIndex=-1;
+      title.focus({preventScroll:true});
+    }else box.querySelector('button').focus({preventScroll:true});
   }
   function resetClock(){last=undefined;acc=0;slowTime=0;}
   function closePanel(){

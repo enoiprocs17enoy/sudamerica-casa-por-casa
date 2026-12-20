@@ -231,3 +231,16 @@
 @media(orientation:landscape) and (max-height:500px){
  .arc-stage.live:not(.teaching) .arc-hud .arc-pace{display:none}
 }
+
+/* Prima il risultato, poi i comandi. La griglia resta leggibile. */
+#sim [data-result-lock] :is(button,summary),.tree-dialog[data-result-lock] button{pointer-events:none}
+#sim .result-menu{display:grid;grid-template-rows:1fr;gap:inherit}
+#sim .pr-sheet .result-menu>div{display:grid;gap:inherit}
+#sim [data-result-lock] .result-menu>div{overflow:hidden}
+#sim [data-result-lock=score] .result-menu{grid-template-rows:0fr}
+#sim [data-result-lock=score] :is(.result-menu,.finish-actions){visibility:hidden}
+#sim :is([data-result-lock=waiting],[data-result-lock=score]) :is(button:enabled:not([data-cell],[data-key]),summary),
+.tree-dialog[data-result-lock=waiting] button{opacity:.42}
+@media(prefers-reduced-motion:no-preference){
+ #sim [data-result-lock=waiting] .result-menu{transition:grid-template-rows .2s ease-out}
+}

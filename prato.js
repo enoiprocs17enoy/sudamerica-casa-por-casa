@@ -410,9 +410,16 @@ window.Prato=(()=>{
         nav.lastElementChild.disabled=final;
       }
     }
+    let activeGame;
     function render(focus){
+      const finished=screen==='play'&&state.done&&activeGame===state;
+      activeGame=screen==='play'&&!state.done?state:null;
       root.innerHTML=(screen==='play'?play():ranking())+
         (temporary?'<p>Memoria del browser non disponibile. Risultati temporanei.</p>':'');
+      if(finished){
+        focus=null;
+        window.FinePartita(root.closest('.cup-window')||root);
+      }
       const options=root.querySelector('.game-options');
       if(options)options.ontoggle=()=>{
         lastTap=null;
@@ -520,7 +527,7 @@ window.Prato=(()=>{
       let focus=field.move(command,value);
       if(!state.done&&!['cell','edge','pencil'].includes(command)){
         if(!state.cells.includes(0)&&field.won()){
-          win();root.scrollTop=0;focus='[data-meadow="level'+level+'"]';
+          win();root.scrollTop=0;focus=null;
           delete state.undo;delete state.redo;
         }
         persist();
