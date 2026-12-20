@@ -18,7 +18,7 @@ const foods = [
  ['PL','Pierogi','Bigos'],['HU','Gulasch','Lángos'],
  ['GB','Fish and chips','Shepherd’s pie'],['SE','Köttbullar','Kanelbulle']
 ];
-const country = new Intl.DisplayNames(['it'],{type:'region'});
+const country = typeof Intl.DisplayNames==='function'?new Intl.DisplayNames(['it'],{type:'region'}):{of:code=>code};
 const catalog = foods.flatMap(([code,...names],index)=>names.map(name=>({name,code,index})));
 const rounds=['Qualificazioni','Trentaduesimi','Sedicesimi','Ottavi','Quarti','Semifinali','Finale','Podio'];
 const scenarios=['Voti casuali','Pareggio nazionale','Nessun voto automatico'];
@@ -655,7 +655,7 @@ function houseLogin(){
     '<p>Usa solo un codice di prova. Il codice reale resta privato.</p>'+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login',puzzles[mode]?.login||(mode==='solo'?'Entra nel torneo':'Entra nel Mondiale'),'primary')+
+    '<div id="codeError" role="alert"></div>'+button('login',puzzles[mode]?.login||(mode==='volaposta'?'Gioca a Posta al volo':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale'),'primary')+
     '<p class="hint">Tocca un codice per provarlo</p>'+
     examples.map(h=>button('sample','<b>'+h.key+'</b><span>'+h.city+'</span>','sample')).join('');
 }
@@ -812,8 +812,16 @@ const categories=[
       {action:'prato',title:puzzles.prato.title,description:'Scopri tutte le caselle sicure. Se trovi una bomba, perdi la partita.'},
       {action:'grattacieli',title:puzzles.grattacieli.title,description:'Quante case vedi dal fondo della strada? Scegli i piani e costruisci la città senza ripetere le altezze.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza punti o classifiche.',
-    games:[{action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
+    games:[{action:'volaposta',title:'Posta al volo',description:'Corri sui tetti del mondo. Raccogli sei lettere e spicca il volo!'},
+      {action:'solo',title:'Il mio torneo dei sapori',images:[6,1],description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
+const mailArt='<img src="volaposta/posta.svg" alt="" width="216" height="138" style="max-width:100%;height:auto">';
+function gameArt(g){
+  if(g.action==='volaposta')return mailArt;
+  if(g.images)return g.images.map(i=>photo(catalog[i])).join('');
+  const puzzle=puzzles[g.action];
+  return '<span class="'+puzzle.cover+'" aria-hidden="true"><span class="'+puzzle.icon+'"></span></span>';
+}
 function gameMenu(){
   const category=categories.find(c=>location.hash==='#'+c.id);
   if(!category){
@@ -823,7 +831,7 @@ function gameMenu(){
   }
   return '<a class="categories-back" href="#minigiochi">← Tutte le categorie</a>'+
     '<h2>'+category.name+'</h2><p>Scegli a cosa giocare</p><div class="game-list game-list-'+category.id+'">'+
-    category.games.map(g=>button(g.action,'<span class="game-art">'+(g.images?g.images.map(i=>photo(catalog[i])).join(''):'<span class="'+puzzles[g.action].cover+'" aria-hidden="true"><span class="'+puzzles[g.action].icon+'"></span></span>')+
+    category.games.map(g=>button(g.action,'<span class="game-art">'+gameArt(g)+
       '</span><span class="game-info"><strong>'+g.title+'</strong><span>'+g.description+'</span>'+
       '<b>Gioca →</b></span>','game-tile')).join('')+'</div>'+
     (category.id==='competitivi'?button('dev','Sviluppatore · Mondiali','wide'):'');
@@ -837,10 +845,26 @@ function showMenu(){
   heading.tabIndex=-1;
   heading.focus({preventScroll:true});
 }
+let stopMail,mailModule;
+function mailScreen(){
+  const login='<div class="cup-head"><div><small>GIOCHI PER SVAGO</small><strong>Posta al volo</strong></div>'+
+    button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+mailArt+'</div>'+houseLogin()+'</div>';
+  app.innerHTML='<div class="cup-window mail-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
+  const root=app.firstElementChild;
+  if(!mailModule)mailModule=import('./volaposta/gioco.js?v=1').catch(()=>{mailModule=null;return null;});
+  if(!signedIn)return;
+  mailModule.then(module=>{
+    if(!root.isConnected)return;
+    if(module){stopMail=module.mount(root,game.house);return;}
+    root.innerHTML='<div class="cup-body">Connessione interrotta. '+button('retryMail','Riprova')+button('back','Esci')+'</div>';
+  });
+}
 function draw(){
+  if(stopMail){stopMail();stopMail=null;}
   document.querySelector('.tree-dialog[open]')?.close();
   const puzzle=puzzles[mode];
-  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||!!puzzle);
+  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||mode==='volaposta'||!!puzzle);
+  if(mode==='volaposta')return mailScreen();
   if(puzzle){
     app.innerHTML='<div class="cup-window meadow '+puzzle.theme+'"><div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+puzzle.icon+'"></span></span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+puzzle.title+'</strong></div>'+
       button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
@@ -975,6 +999,10 @@ app.addEventListener('click',async e=>{
     case 'back':
       if(history.state?.gameEntry){history.back();return;}
       showMenu();return;
+    case 'retryMail':if(mode==='volaposta')draw();return;
+    case 'volaposta':
+      history.pushState({gameEntry:action},'','#volaposta');
+      mode=action;game=create();signedIn=false;break;
     case 'grattacieli':case 'quartieri':case 'prato':case 'solo':case 'guest':
       history.pushState({gameEntry:action},'',location.href);
       mode=action;game=create();signedIn=false;break;
@@ -1047,6 +1075,12 @@ app.addEventListener('click',async e=>{
 });
 $('rules').onclick=e=>{e.preventDefault();$('guida').open=true;$('guida').scrollIntoView();};
 function directEntry(){
+  if(location.hash==='#volaposta'){
+    history.replaceState(null,'','#svago');
+    history.pushState({gameEntry:'volaposta'},'','#volaposta');
+    signedIn=false;mode='volaposta';game=create();draw();
+    return true;
+  }
   if(location.hash!=='#grattacieli')return false;
   history.replaceState(null,'','#competitivi');
   history.pushState({gameEntry:'grattacieli'},'','#grattacieli');
@@ -1095,7 +1129,7 @@ window.addEventListener('popstate',()=>{
   if(history.state?.lesson&&history.state.gameEntry===mode){showLesson();return;}
   if(openLessonLink())return;
   if(location.hash==='#guida')return;
-  if(history.state?.gameEntry&&['guest','solo',...Object.keys(puzzles)].includes(history.state.gameEntry)){
+  if(history.state?.gameEntry&&['guest','solo','volaposta',...Object.keys(puzzles)].includes(history.state.gameEntry)){
     signedIn=false;mode=history.state.gameEntry;game=create();draw();
   }else if(!directEntry()&&!openChallenge())showMenu();
 });

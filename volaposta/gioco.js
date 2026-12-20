@@ -1,0 +1,220 @@
+import {Run,LEG} from './corsa.js';
+import {cities} from './citta.js';
+import {Scene} from './disegno.js';
+import {styles} from './stile.js';
+
+const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
+const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
+const envelope=icon('<rect x="2" y="5" width="20" height="14" rx="3" fill="#fff5c9" stroke="#fdaf22" stroke-width="2"/><path d="m3 6 9 7 9-7" stroke="#f59b16" stroke-width="2"/><circle cx="12" cy="13" r="3" stroke="none" fill="#ff4538"/>');
+const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
+const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
+const reason={pot:'Hai urtato la fioriera. Scorri in su per saltarla.',tower:'Hai urtato il comignolo. Scorri di lato per evitarlo.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const actions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'up',a:'left',d:'right',w:'up',s:'down'};
+function read(key){
+  try{return localStorage.getItem('posta.'+key);}catch{return null;}
+}
+function save(key,value){
+  try{localStorage.setItem('posta.'+key,value);}catch{/* Storage is optional. */}
+}
+const markup='<style>'+styles+'</style><div class="post-run">'+
+  '<canvas aria-label="Corsa sui tetti. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
+  '<div class="pr-home"><div class="pr-top"><button data-do="back">Esci</button>'+
+    '<div class="pr-best"></div><button data-pr="sound" class="pr-icon"></button></div>'+
+    '<div class="pr-title">Posta <span>al volo</span></div>'+
+    '<div class="pr-choice"><div class="pr-cities">'+
+      '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div class="pr-city" aria-live="polite"></div>'+
+      '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
+      '<div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
+  '<div class="pr-game" hidden><div class="pr-bar">'+
+    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance"></span></div>'+
+    '<div class="pr-pill pr-letters">'+envelope+'<span></span></div>'+
+    '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
+    '</div><div class="pr-tip" role="status" hidden></div>'+
+    '</div>'+
+  '<div class="pr-cover" hidden><div class="pr-sheet">'+
+    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div></div>'+
+    '<div class="pr-info"></div><button class="pr-go" data-pr="again"></button>'+
+    '<div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div>'+
+  '</div></div></div>';
+
+export function mount(root,house){
+  root.classList.add('running');
+  root.innerHTML=markup;
+  const get=selector=>root.querySelector(selector);
+  const el=name=>get('.pr-'+name);
+  const canvas=get('canvas'),scene=new Scene(canvas),bestKey='record.'+house.number;
+  const home=el('home'),panel=el('cover'),hud=el('game'),sound=get('[data-pr=sound]');
+  const meters=el('distance'),name=el('name'),letters=el('letters'),count=letters.lastElementChild,tip=el('tip');
+  const cleanup=[];
+  function on(node,type,callback){
+    node.addEventListener(type,callback);
+    cleanup.push(()=>node.removeEventListener(type,callback));
+  }
+  let run,city=0,state='home',startSwipe,frame,last=0,clock=0,slow=0,samples=0;
+  let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=read('audio')==='1',audio;
+  let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=0;
+  const setText=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
+  function showSound(){
+    sound.setAttribute('aria-label',enabled?'Disattiva suoni':'Attiva suoni');
+    sound.innerHTML=icon('<path fill="currentColor" d="M4 10h3l5-5v14l-5-5H4z"/>'+(enabled?'<path d="M16 8q4 4 0 8M19 5q7 7 0 14" stroke-width="2"/>':'<path d="m16 10 5 5m0-5-5 5" stroke-width="2"/>'));
+  }
+  function unlock(){
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!enabled||!Audio)return;
+    try{if(!audio)audio=new Audio();if(audio.state==='suspended')audio.resume().catch(()=>{});}catch{enabled=false;showSound();}
+  }
+  function note(hz,duration=.11,delay=0){
+    if(!audio||!enabled)return;
+    const time=audio.currentTime+delay,osc=audio.createOscillator(),gain=audio.createGain();
+    osc.frequency.value=hz;
+    gain.gain.setValueAtTime(.001,time);
+    gain.gain.exponentialRampToValueAtTime(.08,time+.012);
+    gain.gain.exponentialRampToValueAtTime(.001,time+duration);
+    osc.connect(gain);gain.connect(audio.destination);osc.start(time);osc.stop(time+duration);
+  }
+  function message(text,seconds){
+    notice=text;expires=run.clock+seconds;
+  }
+  function signal(event){
+    if(event==='hit'){note(116,.29);return;}
+    scene.burst(run,event==='fly');
+    if(event==='fly'){
+      message('6 lettere! Si vola!',1.4);
+      note(660);note(880,.16,.085);note(1320,.21,.17);
+    }else note(523+run.mail*65);
+  }
+  function updateHud(){
+    const leg=Math.floor(run.distance/LEG),cityName=cities[(city+leg)%cities.length].name;
+    if(leg!==previousLeg){previousLeg=leg;message('Arrivo a '+cityName+'!',1.5);}
+    if(learn&&!run.learn){learn=false;save('imparato','1');}
+    if(Math.floor(run.distance)!==lastMeter){
+      lastMeter=Math.floor(run.distance);
+      setText(meters,lastMeter+' m');
+    }
+    setText(name,cityName);
+    const n=run.flight?-Math.ceil(run.flight):run.mail;
+    if(lastCount!==n){
+      lastCount=n;
+      letters.classList.toggle('flying',n<0);
+      setText(count,n<0?'Volo '+(-n)+'s':n+'/6');
+    }
+    const cue=run.cue||(run.clock<expires?notice:'');
+    if(cue!==lastCue){
+      tip.hidden=!cue;
+      tip.dataset.cue=cue;
+      if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
+      else tip.textContent=cue;
+      lastCue=cue;
+    }
+  }
+  function paint(){scene.draw(run,city,clock,state==='home');}
+  function animate(now){
+    const elapsed=last?now-last:0;
+    if(state==='home'&&elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
+    const dt=Math.min(.066,elapsed*.001);
+    last=now;clock+=dt;
+    if(state==='play'){
+      if(elapsed>24)slow++;
+      if(++samples===32){
+        if(slow>10&&scene.quality>.74){scene.quality*=.81;scene.resize();}
+        slow=samples=0;
+      }
+      const steps=Math.ceil(dt*120);
+      for(let i=0;i<steps;i++)run.tick(dt/steps,signal);
+      updateHud();
+    }
+    paint();
+    if(run.dead){show('end');return;}
+    frame=requestAnimationFrame(animate);
+  }
+  function show(next){
+    cancelAnimationFrame(frame);
+    startSwipe=null;last=0;
+    state=next;
+    home.hidden=next!=='home';hud.hidden=next!=='play';panel.hidden=!hud.hidden||!home.hidden;
+    if(!panel.hidden){
+      const ended=!!run.dead,distance=Math.floor(run.distance);
+      const record=ended&&distance>best;
+      if(record){best=distance;save(bestKey,best);}
+      el('head').textContent=ended?(record?'Nuovo record!':'Corsa finita'):'In pausa';
+      el('score').textContent=distance+' m';
+      el('stat').textContent=(run.posted+run.mail)+' lettere · Record '+best+' m';
+      el('info').textContent=reason[run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare. Con 6 lettere voli!';
+      get('[data-pr=again]').textContent=ended?'Riprova':'Riprendi';
+      return;
+    }
+    if(next==='home'){
+      run=new Run();scene.particles.forEach(p=>p.life=0);
+      el('city').textContent=cities[city].name;
+      el('best').textContent=best?'Record '+best+' m':'6 lettere per volare';
+    }else updateHud();
+    paint();frame=requestAnimationFrame(animate);
+  }
+  function start(){
+    unlock();
+    run=new Run(learn);previousLeg=0;lastCue=null;
+    scene.particles.forEach(p=>p.life=0);
+    message('Raccogli 6 lettere per volare',1.35);
+    show('play');
+  }
+  function pause(){if(state==='play')show('paused');}
+  function move(dir){if(state==='play')run.input(dir);}
+  on(root,'click',e=>{
+    const button=e.target.closest('button');
+    if(!button)return;
+    switch(button.dataset.pr){
+      case 'sound':
+        enabled=!enabled;unlock();note(880);save('audio',enabled?'1':'0');showSound();break;
+      case 'prev':case 'next':
+        city=(city+cities.length+(button.dataset.pr==='prev'?-1:1))%cities.length;
+        show('home');break;
+      case 'home':show('home');break;
+      case 'pause':pause();break;
+      case 'again':if(state==='paused'){unlock();show('play');}else start();break;
+    }
+  });
+  on(root,'pointerdown',e=>{
+    if((state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
+    if(e.target.closest('[data-pr=pause]')){e.preventDefault();pause();return;}
+    if(e.target.closest('button'))return;
+    startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+    root.setPointerCapture(e.pointerId);
+  });
+  function swipe(e){
+    if(!startSwipe||e.pointerId!==startSwipe.id)return;
+    const dx=e.clientX-startSwipe.x,dy=e.clientY-startSwipe.y;
+    if(Math.max(Math.abs(dx),Math.abs(dy))>=Math.min(21,canvas.clientWidth*.045)){
+      const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
+      startSwipe=null;
+      if(state==='home'){
+        if(direction==='up')start();
+        else if(direction==='left'||direction==='right')get(direction==='left'?'[data-pr=next]':'[data-pr=prev]').click();
+      }else move(direction);
+    }
+    if(e.type==='pointerup')startSwipe=null;
+  }
+  on(root,'pointermove',swipe);on(root,'pointerup',swipe);
+  on(root,'pointercancel',()=>{startSwipe=null;});
+  on(window,'keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    if(state==='play'&&actions[e.key]){
+      e.preventDefault();if(!e.repeat)move(actions[e.key]);
+    }else if(!e.repeat&&(e.key==='Escape'||e.key==='p')){
+      if(state==='paused')show('play');else pause();
+    }else if(state==='home'&&!e.repeat&&(e.key==='ArrowUp'||(e.key==='Enter'&&!root.contains(document.activeElement)))){
+      e.preventDefault();start();
+    }
+  });
+  on(window,'blur',pause);
+  on(document,'visibilitychange',()=>{if(document.hidden)pause();});
+  function resize(){scene.resize();paint();}
+  on(window,'resize',resize);
+  showSound();scene.resize();show('home');
+  return ()=>{
+    cancelAnimationFrame(frame);
+    for(const clear of cleanup)clear();
+    if(audio)audio.close().catch(()=>{});
+    canvas.width=canvas.height=0;
+    scene.dispose();
+  };
+}
