@@ -96,6 +96,8 @@ export const styles=`
   margin:auto;background:var(--paper);color:var(--plum);width:min(90%,340px);border:3px solid var(--plum);
   border-radius:28px;padding:22px;box-shadow:0 6px 0 var(--plum);display:grid;gap:14px;
 }
+.sprint-run .pr-share:empty{display:none}
+.sprint-run .pr-cover{overscroll-behavior:contain}
 .sprint-run .pr-head{font-size:18px;color:#7526bc}
 .sprint-run .pr-score{font-size:42px;letter-spacing:-1.6px}
 .sprint-run .pr-info{font-size:16px;font-weight:800;line-height:1.35}

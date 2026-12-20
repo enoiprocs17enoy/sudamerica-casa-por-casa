@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=5';
+import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=6';
 export const hint='Tocca per partire. Ritocca per girare';
 export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
 export const demo=[
@@ -48,6 +48,8 @@ export function update(s,d){
   }
   const delta=d*2.28*pace(s);
   s.i+=delta;s.x+=s.dir*delta;
+  // Roll the painted seam by the actual distance travelled along each roof.
+  s.roll=((s.roll||0)+s.dir*delta*Math.hypot(X,Y)/16)%(2*Math.PI);
   if(s.tiles[0].i<s.i-behind)s.tiles.shift();
   extend(s);
   const look=s.i+2.6,k=Math.floor(look)-s.tiles[0].i;
@@ -142,6 +144,12 @@ export function draw(c,s,tile){
   const x=t=>sx+t.x*X,y=t=>sy-t.i*Y;
   for(let u=mod(sx,W)-W;u<360;u+=W)for(let v=mod(sy+126+s.pad,B)-B-s.pad;v<600+s.tail;v+=B)
     if(v+B>=-s.pad)tile(c,'city',u,v,W+.3,B+.3,city);
+  if(!s.low&&!s.reduced){
+    const u=mod(s.time*11+sx*.17,488)-64;
+    tile(c,'clouds',u,137-s.pad,112,36,t=>{
+      for(const x of [22,43,61,83])oval(t,x,20,21,9+x%7,'#ffd7bcac');
+    });
+  }
   tile(c,'mist',0,-s.pad,360,600+s.pad+s.tail,t=>{
     const h=600+s.pad+s.tail;
     rect(t,0,0,360,h,grad(t,0,h,'#fa988bcd','#9b6eb599','#37275c85','#15154299','#20162c99'));
@@ -173,7 +181,14 @@ export function draw(c,s,tile){
   if(!s.fall)oval(c,cx+3,H+1,15,7,'#19094899');
   const f=s.fall;
   c.save();c.translate(cx+s.dir*55*f,H-14+f*f*880);
-  c.scale(1-f,1-f);c.globalAlpha=clamp(1.6-f*3.7,0,1);tile(c,'ball',-20,-20,40,40,marble);c.restore();
+  c.scale(1-f,1-f);c.globalAlpha=clamp(1.6-f*3.7,0,1);tile(c,'ball',-20,-20,40,40,marble);
+  if(!s.reduced){
+    c.rotate(.49*s.dir);
+    const bend=Math.sin(s.roll||0)*13;
+    c.beginPath();c.moveTo(0,-14);c.bezierCurveTo(bend*1.25,-8,bend*1.25,8,0,14);
+    c.strokeStyle='#fff9b9be';c.lineWidth=2;c.stroke();
+  }
+  c.restore();
 }
 
 function roofline(c,s,tile,visible,x,y){

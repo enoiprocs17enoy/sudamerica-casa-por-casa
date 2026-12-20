@@ -1,4 +1,4 @@
-import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=5';
+import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=6';
 export const hint='Tocca il lato senza vaso';
 export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Ogni colpo ricarica il tempo. Salendo, il robot accelera e il tempo si consuma più in fretta. Batti il robot rivale ogni 20 piani.';
 export const demo=[
@@ -88,9 +88,14 @@ export function draw(c,s,tile){
   for(let y=390;y<450;y+=17)rect(c,117,y,126,4,'#e79555');
   rect(c,124,413,112,22,'#ffce37',3,ink,2);
   for(let x=127;x<226;x+=19)poly(c,[x,432,x+8,416,x+16,416,x+8,432],ink);
-  const x=180+s.side*(100-9*s.swing);
+  const kick=s.reduced?0:Math.sin(Math.PI*s.swing);
+  const x=180+s.side*(100-9*s.swing-6*kick);
   oval(c,x,460,37,9,'#30115442');
-  robot(c,x,460,1.45,-s.side,6*s.swing);
+  robot(c,x,460-6*kick,1.45,-s.side,6*s.swing);
+  if(kick>.15){
+    path(c,[x-s.side*13,381,x-s.side*25,390,x-s.side*32,405],'#fff4ad',3);
+    path(c,[x-s.side*18,380,x-s.side*35,395],'#ffaf1a',2);
+  }
   at(c,x-s.side*16,428,1,c=>{
     c.rotate(-s.side*(.48+s.swing*.94));
     rect(c,-4,-27,8,35,gold,3,ink,2);rect(c,-15,-34,30,15,'#99dbf1',4,ink,2);
@@ -109,5 +114,6 @@ export function draw(c,s,tile){
     const rival=53+254*Math.min(1,s.enemy/20),player=53+254*(s.count%20)/20;
     rect(c,rival-5,y+14,10,11,'#ff4e77',3,ink,1.4);
     dot(c,player,y+19.5,5.5,'#55f9de',ink,1.4);
+    if(!s.low)tile(c,'runner',rival-13,y+24,26,34,t=>robot(t,13,33,.6,-1,0));
   }
 }

@@ -1,4 +1,4 @@
-import {Mesh,tone} from './spazio.js?v=3';
+import {Mesh,tone} from './spazio.js?v=4';
 import {cities} from './citta.js?v=2';
 
 export const LENGTH=9, LANE=1.42, ROAD=2.33;
@@ -172,6 +172,16 @@ export function street(city,variant,simple){
   }
   // Sunlight from the left. Long shadows reach into the road at an angle.
   m.quad(tone(asphalt,.87),[-2.1,.003,-4.5],[-.96,.003,-4.5],[-1.81,.003,.43],[-2.1,.003,.43]);
+  if(c.night){
+    // Coloured light pools follow the windows without real-time shadow maps.
+    for(const side of [-1,1]){
+      const light=side>0?'#e984b5':'#58d8eb';
+      m.floor(light,side*1.96,.012,0,.07,2.4);
+      m.floor(light,side*1.81,.012,-.24,.04,1.4);
+    }
+  }else if(variant===1){
+    m.quad(tone(asphalt,.91),[.43,.004,3.8],[2,.004,2.3],[2,.004,3.3],[1.39,.004,3.8]);
+  }
   if(variant===2){
     for(let j=-4;j<=4;j++)m.floor(tone(asphalt,1.27),j*.464,.012,.82,.248,1.12);
   }

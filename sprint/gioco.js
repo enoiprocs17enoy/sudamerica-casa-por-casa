@@ -1,14 +1,14 @@
-import {Run,LEG} from './corsa.js?v=2';
+import {Run,LEG} from './corsa.js?v=3';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=3';
-import {styles} from './stile.js?v=2';
+import {Scene} from './disegno.js?v=4';
+import {styles} from './stile.js?v=3';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
 const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
-const reason={pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const reason={market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const number=new Intl.NumberFormat('it-IT');
 const points=value=>number.format(value);
 const rate=value=>'×'+number.format(value/100);
@@ -37,7 +37,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
     '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
-    '<div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
+    '<div class="pr-share"></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
   '</div></div></div>';
 
 export function mount(root,house){
@@ -65,8 +65,8 @@ export function mount(root,house){
     node.addEventListener(type,callback);
     cleanup.push(()=>node.removeEventListener(type,callback));
   }
-  let run,city=0,state='home',startSwipe,frame,last=0,clock=0,slow=0,samples=0;
-  let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=read('audio')==='1',audio;
+  let run,seed,city=history.state?.invite?.extra??0,state='home',startSwipe,frame,last=0,clock=0,slow=0,samples=0;
+  let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=-1;
   const setText=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
   function showSound(){
@@ -91,7 +91,9 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event){
-    if(event==='hit'){note(116,.29);return;}
+    if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
+    if(run.stars%5===0)MundoPlay.pulse();
+    if(run.score>highScore&&highScore&&run.score-run.starValue<=highScore)message('Nuovo record!',1.1);
     scene.burst(run);
     note([523,659,784,880,1046][(run.stars-1)%5]);
   }
@@ -103,6 +105,7 @@ export function mount(root,house){
       setText(speed,rate(run.starValue));
       setText(value,'+'+run.starValue+' per stella');
       if(run.leg>0){
+        MundoPlay.pulse(22);note(784);note(1046,.15,.08);
         message(place.name+' · '+place.country+'\nVelocità '+rate(run.starValue)+'  ·  ★ +'+run.starValue,1.65);
       }
     }
@@ -163,9 +166,12 @@ export function mount(root,house){
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
-      el('info').textContent=reason[run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
+      el('info').textContent=reason[run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?'Riprova':'Riprendi';
+      el('share').replaceChildren();
       if(ended){
+        MundoPlay.actions(el('share'),{id:'sprint',title:'Mundo Sprint',value:distance,result:points(distance)+' m',
+          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city)});
         panel.scrollTop=0;
         window.FinePartita(panel);
       }
@@ -182,7 +188,8 @@ export function mount(root,house){
   function start(){
     if(scene.stage.gl.isContextLost())return;
     unlock();
-    run=new Run(learn);previousLeg=-1;lastCue=null;
+    seed=history.state?.invite?.seed??MundoPlay.seed();
+    run=new Run(learn,MundoPlay.random(seed));previousLeg=-1;lastCue=null;
     scene.reset();
     message('Segui le stelle · +'+run.starValue+' ciascuna',1.35);
     show('play');
@@ -234,6 +241,7 @@ export function mount(root,house){
   on(root,'pointermove',swipe);on(root,'pointerup',swipe);
   on(root,'pointercancel',()=>{startSwipe=null;});
   on(window,'keydown',e=>{
+    if(e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(state==='play'&&actions[e.key]){
       e.preventDefault();if(!e.repeat)move(actions[e.key]);

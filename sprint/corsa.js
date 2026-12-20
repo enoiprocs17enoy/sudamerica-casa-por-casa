@@ -16,7 +16,7 @@ export class Run {
     this.distance=this.clock=this.x=this.lane=this.jump=this.duck=this.lean=this.follow=this.stride=this.settle=0;
     this.leg=0;
     this.speed=speedForLeg(0);
-    this.motion=this.slide=0;
+    this.motion=this.slide=this.landing=0;
     this.stars=this.score=0;
     this.dead='';
     this.items=[8,15].map(z=>({z,x:0,kind:'star'}));
@@ -54,7 +54,7 @@ export class Run {
         }
       }
       const guide=i<3?cues[i]:'';
-      for(let j=0;j<3;j++)if(row[j])this.items.push({z:d,x:j-1,kind:row[j],guide,dir:Math.sign(lane-j+1)});
+      for(let j=0;j<3;j++)if(row[j])this.items.push({z:d,x:j-1,kind:row[j],guide,dir:Math.sign(lane-j+1),festival:i>=3&&(i+j)%3===1});
       // Stars trace a safe line. They are never inside scenery.
       const lead=kind?d-8.5:d-6;
       this.items.push({z:lead,x:lane,kind:'star'});
@@ -91,6 +91,7 @@ export class Run {
     this.x+=clamp(dx*(1-Math.exp(-dt*30)),-dt*7,dt*7);
     if(Math.abs(this.x-this.lane)<.003)this.x=this.lane;
     this.duck=Math.max(0,this.duck-dt);
+    this.landing=this.jump>0&&this.jump<=dt?1:Math.max(0,this.landing-6*dt);
     this.jump=Math.max(0,this.jump-dt);
     this.slide=clamp(this.slide+(this.duck>.105?9:-9)*dt,0,1);
     this.settle=Math.max(0,this.settle-10*dt);
@@ -136,6 +137,7 @@ export class Run {
         if(Math.abs(this.x-o.x)>.51)continue;
         if(o.kind==='pot'&&this.jump>.055&&this.jump<JUMP-.025)continue;
         if(o.kind==='awning'&&this.duck>0)continue;
+        this.fruit=o.festival&&o.kind==='pot';
         this.dead=o.kind;
         signal('hit',o.x);
         break;

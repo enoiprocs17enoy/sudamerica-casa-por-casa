@@ -1,4 +1,4 @@
-import {Mesh} from './spazio.js?v=3';
+import {Mesh} from './spazio.js?v=4';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale=1){
   for(const [t,col] of [[.14,ink],[.089,cream]]){
@@ -40,16 +40,25 @@ function planter(){
   chevron(m,0,.334,-.398,0,.94);
   return m;
 }
-function arch(){
+function market(){
+  const m=new Mesh();
+  m.box(ink,0,.4,0,1.28,.8,.68);
+  m.box('#cc5344',0,.405,-.03,1.2,.72,.69);
+  for(const y of [.12,.66])m.box('#ffb949',0,y,-.4,1.28,.075,.09);
+  for(let i=-2;i<=2;i++)m.orb(i%2?'#ffbf2f':'#e83a54',i*.22,.8,0,.145,.143,.135,6,3);
+  chevron(m,0,.39,-.44,0,1);
+  return m;
+}
+function arch(festival=false){
   const m=new Mesh();
   for(const x of [-.666,.666]){
     m.box(ink,x,1.06,0,.081,2.12,.166);
     m.box('#ff9d26',x,.13,0,.115,.26,.23);
   }
   m.box(ink,0,1.62,0,1.41,.97,.43);
-  m.box('#06778a',0,1.64,-.03,1.38,.915,.45);
+  m.box(festival?'#79238d':'#06778a',0,1.64,-.03,1.38,.915,.45);
   for(let j=0;j<7;j++){
-    const c=j%2?cream:'#0bcaba';
+    const c=j%2?cream:festival?'#ff5971':'#0bcaba';
     m.box(c,j*.202-.606,2.13,0,.202,.16,.68);
     m.box(c,j*.202-.606,2.025,-.28,.202,.19,.133);
   }
@@ -74,6 +83,6 @@ export function props(stage){
   const shine=new Mesh(),shadow=new Mesh();
   shine.orb('#fff798',0,0,0,.045,.086,.045,4,3);
   shadow.disc('#4c395e',0,0,0,.49,.35);
-  return {pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
+  return {market:stage.add(market()),festival:stage.add(arch(true)),pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
     right:stage.add(barrier(-1)),star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)};
 }

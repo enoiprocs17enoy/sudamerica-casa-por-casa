@@ -35,7 +35,8 @@ window.Viale=(()=>{
           face('#78e4ff',rect(x+1.6,bottom,x+9,top-1.6,0));
       }
       svg+=face('#45247e',side(28,bottom,top,7,24))+
-        face('#85e0ff',side(28,bottom,top-1.4,9,24))+'</g>';
+        face('#85e0ff',side(28,bottom,top-1.4,9,24))+
+        face('#e2faff',side(28,top-2.5,top-1.4,9,24))+'</g>';
     }
     const ridge=height+11;
     svg+=face('#ffda71',[[-30,height,0],[0,ridge,0],[30,height,0]],2)+
@@ -116,7 +117,7 @@ window.Viale=(()=>{
     const {notes,undo,redo}=state;
     let edge=edges.findIndex((v,e)=>v&&b.road(e).some(i=>cells[i])&&b.road(e).some(i=>!cells[i]));
     if(edge<0)edge=0;
-    let pick,help,last,pencil=false,fixed=false;
+    let pick,help,last,looking=false,pencil=false,fixed=false;
     const cellFocus=i=>'[data-cell="'+i+'"]';
     const editable=i=>i!==undefined&&!state.done&&!b.given[i];
     const won=()=>cells.every((v,i)=>v===b.answer[i]);
@@ -137,6 +138,10 @@ window.Viale=(()=>{
     }
     function status(){
       if(help)return help.why;
+      if(looking){
+        const clue=edges[edge];
+        return from(b,edge)+(clue?' devi vedere '+(clue===1?'una casa':clue+' case')+'. Le più alte nascondono quelle dietro.':' non c’è un numero. Qui basta evitare i doppioni.');
+      }
       if(fixed)return 'È una casa iniziale. Puoi cambiare solo quelle senza lucchetto.';
       if(!cells.includes(0))return 'Griglia piena, ma qualcosa non torna. Tocca una casa per correggerla.';
       if(pencil&&pick===undefined)return 'Matita attiva. Tocca un terreno per prendere appunti.';
@@ -149,7 +154,16 @@ window.Viale=(()=>{
     function play(advice,existing){
       const view={cells,edge,pick,last,notes,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
       const grid=existing?'':'<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
-      if(existing)map(b,view,existing);
+      if(existing){
+        map(b,view,existing);
+        if(looking&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+          // Trace the actual sight line. Blank lots stay blank, even on an incorrect board.
+          b.road(edge).forEach((i,j)=>{
+            const tile=existing.querySelector('[data-cell="'+i+'"]');
+            tile.animate?.([{outline:'3px solid transparent',outlineOffset:'-4px'},{outline:'3px solid #ec7300',outlineOffset:'-4px'},{outline:'3px solid transparent',outlineOffset:'-4px'}],{duration:380,delay:j*85});
+          });
+        }
+      }
       if(state.done)return grid;
       const style=help?' sky-help':!cells.includes(0)?' sky-error':'';
       const action=help?.h?'Premi '+help.h+' per costruire nel cerchio.':help?.erase?'Premi la gomma per toglierla.':'';
@@ -229,7 +243,7 @@ window.Viale=(()=>{
       if(help)state.helps++;
     }
     function move(command,value){
-      last=undefined;fixed=false;
+      last=undefined;fixed=false;looking=command==='edge';
       if(state.done&&command!=='edge'&&command!=='cell')return;
       if(command==='explain'||command==='check'){
         assistance(command==='check');

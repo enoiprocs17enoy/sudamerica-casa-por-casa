@@ -1,5 +1,5 @@
-import {Mesh,pose} from './spazio.js?v=3';
-import {LANE} from './strada.js?v=3';
+import {Mesh,pose} from './spazio.js?v=4';
+import {LANE} from './strada.js?v=4';
 const hair='#362052',lilac='#603795',skin='#ffad69',teal='#08e1cd',yellow='#ffbd17';
 const white='#fff6d6',coral='#ff4d36',purple='#7d32ce',navy='#392779';
 const pi=Math.PI,sin=Math.sin,cos=Math.cos;
@@ -131,8 +131,9 @@ export class Athlete {
       const shoe=pose(0,-.42,0,pitch-2*bend+toe,0,0,shin);
       g.draw(this.thigh,thigh);g.draw(this.calf,shin);g.draw(this.foot,shoe);
     }
+    const absorb=sin(pi*(run.landing||0));
     const bank=-run.lean*.32+.042*sin(phase)*stride;
-    const chest=pose(x+sway,y,0,.19*move+.095*jump-slide*1.28,-.225*swing+.17*run.lean,bank);
+    const chest=pose(x+sway,y,0,.19*move+.095*jump-slide*1.28+.115*absorb,-.225*swing+.17*run.lean,bank);
     g.draw(this.body,chest);
     for(const s of [-1,1]){
       const angle=.19+.36*move-.99*s*swing+(.64*s-.4)*jump+.84*slide+breathing*3;
@@ -141,9 +142,9 @@ export class Athlete {
       const wrist=pose(0,-.28,0,-.64-.76*move+.15*s*swing+.68*slide,0,-.18*s,arm);
       g.draw(this.wrist,wrist);
     }
-    const neck=pose(0,.762,.012,-.14*move+.64*slide+.035*stride*cos(phase*2),.16*swing+.18*cos(clock*2.4)*(1-move),-.28*bank,chest);
+    const neck=pose(0,.762,.012,-.14*move+.64*slide+.035*stride*cos(phase*2),.16*swing+.18*cos(clock*2.4)*(1-move),-.42*bank,chest);
     g.draw(this.head,neck);
-    const tail=pose(-.043,.161,-.325,.2+.8*move+.22*sin(phase*2-.6)*stride+.42*jump-.58*slide,0,
+    const tail=pose(-.043,.161,-.325,.2+.8*move+.22*sin(phase*2-.6)*stride+.42*jump-.58*slide-.24*absorb,0,
       -.48+.45*stride*sin(phase-.65)+.13*sin(clock*3)+.69*run.lean,neck);
     g.draw(this.tail,tail);
   }

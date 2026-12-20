@@ -1,4 +1,4 @@
-import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=5';
+import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=6';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -29,6 +29,7 @@ export function mount(root,g,game,{house,houses,leave}){
       btn('voice',speaker+'<span>Audio<span data-audio-status></span></span>')+'</div>'+
     '<div class="arc-view"><canvas tabindex="0" dir="ltr"></canvas>'+
       '<div class="arc-hud"><b></b><span></span><small class="arc-pace" title="Ritmo di gioco">'+icon('M4 5l7 7-7 7m9-14 7 7-7 7')+'<strong></strong></small></div>'+
+      '<div class="mc-call" hidden></div>'+
       '<div class="arc-title">'+title.join(' ')+' <em>'+accent+'</em></div>'+
       '<div class="arc-tip">'+game.hint+'</div>'+
       '<div class="arc-hand">'+hand+'</div>'+
@@ -48,21 +49,14 @@ export function mount(root,g,game,{house,houses,leave}){
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
   let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
   let scale=slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
-  let s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,audio,sound=true;
+  let s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
+  const call=$('.mc-call');
   const listeners=[];
   function listen(el,name,fn){el.addEventListener(name,fn);listeners.push(()=>el.removeEventListener(name,fn));}
-  function tone(n){
-    if(!sound||guide||!audio||audio.state!=='running')return;
-    if(game.sound){game.sound(audio,n);return;}
-    const o=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime;
-    o.frequency.value=[0,330,415,494,660,830][n]||330;
-    o.frequency.exponentialRampToValueAtTime(o.frequency.value*1.25,t+.065);
-    gain.gain.setValueAtTime(.043,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.14);
-    o.connect(gain);gain.connect(audio.destination);o.start();o.stop(t+.15);
-  }
-  function unlock(){
-    if(!sound||guide)return;
-    try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{});}catch{}
+  function unlock(){if(!guide)MundoPlay.unlock();}
+  function flash(label){
+    call.hidden=false;call.textContent=label;lastCall=s.time+.85;
+    if(!reduced&&!s.low)call.animate?.([{transform:'scale(.84)'},{transform:'scale(1.05)'},{transform:'scale(1)'}],{duration:220});
   }
   function save(){
     if(!house||!active||guide)return;
@@ -80,21 +74,32 @@ export function mount(root,g,game,{house,houses,leave}){
   function leaderboard(){
     if(!g.goal)return '';
     const ranks=houses.map(h=>({h,score:h===house?record.best:read(storage(h)).best})).sort((a,b)=>b.score-a.score);
-    return '<div class="arc-ranking"><strong>Classifica su questo dispositivo</strong>'+
-      ranks.map(({h,score})=>'<div'+(h===house?' class="me"':'')+'><span>'+h.city+(h===house?' · Tu':'')+'</span><b>'+fmt(score)+'</b></div>').join('')+'</div>';
+    return '<details class="mc-local"><summary>Record sul dispositivo</summary><div class="arc-ranking">'+
+      ranks.map(({h,score})=>'<div'+(h===house?' class="me"':'')+'><span>'+h.city+(h===house?' · Tu':'')+'</span><b>'+fmt(score)+'</b></div>').join('')+'</div></details>';
   }
   function panel(end){
     if(guide)return;
     end=!!(end||s.over);
     paused=true;release();save();
+    if(end&&!s.endedOn){
+      s.endedOn=daily();MundoPlay.cue(id,s.won||s.score>oldBest?5:6,true);
+    }
+    call.hidden=true;
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
     box.innerHTML='<div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
-      '<p>'+(end?s.over:game.rules)+'</p><div class="result-menu"><div>'+
+      '<p>'+(end?s.over:game.rules+(s.comboWindow?' Fai punti in rapida successione. Dal quarto bonus i punti raddoppiano, dall’ottavo triplicano.':''))+'</p><div class="result-menu"><div>'+
       btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
-      (prize?'<p class="arc-prize">'+prize+'</p>':'')+leaderboard()+
-      '<div class="arc-row">'+btn('help','Come si gioca')+btn('sound','Suoni '+(sound?'sì':'no'))+'</div>'+
-      '<div class="arc-row">'+(end?'':btn('again','Nuova partita'))+btn('exit','Esci')+'</div></div></div>';
+      (prize?'<p class="arc-prize">'+prize+'</p>':'')+
+      '<div class="mc-results"></div>'+MundoPlay.settings()+
+      btn('help','Come si gioca')+
+      '<div class="arc-row">'+(end?'':btn('again','Nuova partita'))+btn('exit','Esci')+'</div>'+leaderboard()+'</div></div>';
+    if(end||g.goal){
+      const combo=s.bestMultiplier>1?' · Combo ×'+s.bestMultiplier:'';
+      MundoPlay.actions($('.mc-results'),{id,title:g.title,team:house.number,rank:!!g.goal,
+        value:end?s.score:0,noMedal:!end,date:s.endedOn,result:end?fmt(s.score)+' ★':'',
+        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed)});
+    }
     modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
     if(end){
       window.FinePartita(modal);
@@ -112,7 +117,12 @@ export function mount(root,g,game,{house,houses,leave}){
   function restart(){
     oldBest=record.best;earned=false;active=false;
     stage.classList.remove('live');
-    s=game.create(Math.random);hint.hidden=false;closePanel();paint();
+    seed=history.state?.invite?.seed??MundoPlay.seed();
+    s=game.create(seeded(seed));
+    // Only the competitive live run has a multiplier. Never change bot size, physics or training demos.
+    s.comboWindow={passi:.86,attico:1.55,ponteggi:.66,tetti:.65}[id];
+    passed=false;call.hidden=true;lastCall=0;
+    hint.hidden=false;closePanel();paint();
   }
   function resize(){
     if(!mounted)return;
@@ -138,20 +148,34 @@ export function mount(root,g,game,{house,houses,leave}){
     dirty=false;
     const desc=game.info(a);
     if(info.textContent!==desc)info.textContent=desc;
-    if(lastScore!==a.score){lastScore=a.score;value.textContent='★ '+fmt(lastScore);}
+    if(lastScore!==a.score){
+      if(!guide&&active&&a.score>lastScore){
+        if(!passed&&oldBest&&a.score>oldBest){passed=true;flash('Nuovo record!');}
+        else if(a.multiplier>1&&a.combo%4===0)flash('Combo ×'+a.multiplier);
+        else if(id==='prismi'&&a.chain&&a.chain%3===0)flash(a.chain+' varchi di fila!');
+        if(!reduced&&!a.low)value.animate?.([{transform:'scale(1.13)'},{transform:'none'}],{duration:155});
+      }
+      lastScore=a.score;value.textContent='★ '+fmt(lastScore);
+    }
+    if(!call.hidden&&(guide||a.time>=lastCall))call.hidden=true;
     if(!guide){
       const speed=rate(game,a);
       if(gauge.textContent!==speed)gauge.textContent=speed;
     }
     const best=guide?null:record.best;
     if(lastBest!==best){lastBest=best;stats.textContent=guide?'Impara a giocare':'Record '+fmt(best);}
-    if(a.tone){tone(a.tone);a.tone=0;}
+    if(a.tone){
+      if(!guide)MundoPlay.cue(id,a.tone,a.tone>=4,game.sound);
+      a.tone=0;
+    }
   }
   function schedule(){if(!frame&&mounted&&!document.hidden)frame=requestAnimationFrame(loop);}
   function loop(now){
     frame=0;if(!mounted||paused||document.hidden)return;
     const raw=(now-(last??now))/1000;
-    last=now;acc+=Math.min(.083,raw);
+    // Slow the final impact only after the outcome is fixed. Never change playable time.
+    const impact=!guide&&!reduced&&(s?.fall>0||s?.dead&&s.ending>0);
+    last=now;acc+=Math.min(.083,raw)*(impact ? .62:1);
     if(!guide&&active&&scale>.86){
       slowTime=raw>.025?slowTime+raw:Math.max(0,slowTime-raw*.55);
       if(slowTime>1.05){scale=scale>1?1:.86;slowTime=0;resize();}
@@ -269,6 +293,7 @@ export function mount(root,g,game,{house,houses,leave}){
   for(const k of ['pointercancel','lostpointercapture'])listen(canvas,k,release);
   listen(canvas,'contextmenu',e=>e.preventDefault());
   listen(window,'keydown',e=>{
+    if(e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
     if(e.key==='Escape'){
       if(guide)finishLesson();else if(!paused)panel(false);else if(!s.over)closePanel();return;
@@ -297,9 +322,7 @@ export function mount(root,g,game,{house,houses,leave}){
     else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
     else if(action==='again')restart();
-    else if(action==='sound'){
-      sound=!sound;box.querySelector('[data-arc=sound]').textContent='Suoni '+(sound?'sì':'no');
-    }else if(action==='help'||action==='replay')lesson();
+    else if(action==='help'||action==='replay')lesson();
     else if(action==='done')finishLesson();
     else if(action==='voice')voice.toggle(guide.done?game.hint:game.demo[guide.index].text);
   });
@@ -315,7 +338,7 @@ export function mount(root,g,game,{house,houses,leave}){
   if(house)restart();else lesson();
   resize();
   return ()=>{
-    mounted=false;save();cancelAnimationFrame(frame);observer.disconnect();voice?.close();audio?.close();
+    mounted=false;save();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
     listeners.forEach(remove=>remove());
   };
 }

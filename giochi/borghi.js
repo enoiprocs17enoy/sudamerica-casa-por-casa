@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=5';
+import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=6';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='La sagoma mostra dove la bolla toccherà la prima volta. La spunta indica una coppia uguale. Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
@@ -50,8 +50,11 @@ function merge(s,a,b){
       ((b.x-a.x)*(b.vy-a.vy)-(b.y-a.y)*(b.vx-a.vx))/(2*p.r*p.r)),-7,7);
     s.pieces.push(p);s.best=Math.max(s.best,k);
   }
+  s.combo=s.time-s.lastMerge<.72?s.combo+1:1;
+  s.lastMerge=s.time;
+  s.ripple={x,y,r:a.r,color:colors[a.k]};
   burst(s,x,y,colors[a.k],12);
-  reward(s,k*k,k===10?'Festa in città!':names[k]+' +'+k*k,2+k%4);
+  reward(s,k*k,k===10?'Festa in città!':s.combo>1?'Cascata ×'+s.combo+' · '+names[k]:names[k]+' +'+k*k,2+k%4);
 }
 function wall(p,nx,ny){
   // Normal points out of the bin. A solid disk has I = m·r²/2.
@@ -187,7 +190,18 @@ export function draw(c,s,tile){
     dot(c,s.x,target.y,target.r-1,target.match?'#65f0ba5c':'#ffffff41',target.match?'#047455':'#4c337498',2);
     if(target.match)path(c,[s.x-7,target.y,s.x-2,target.y+5,s.x+8,target.y-6],'#006953',3);
   }
-  for(const p of s.pieces)show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2?1+.1*Math.sin(p.age*15):1),p.angle);
+  if(s.ripple&&!s.reduced&&s.time-s.lastMerge<.38){
+    const {x,y,r,color}=s.ripple,t=(s.time-s.lastMerge)/.38;
+    c.save();c.globalAlpha=1-t;
+    dot(c,x,y,r*(1.15+t*1.4),null,color,4);c.restore();
+  }
+  for(const p of s.pieces){
+    if(!s.low&&!s.reduced&&p.vy>50&&p.y+p.r>B-64){
+      const gap=Math.max(0,B-p.y-p.r);
+      oval(c,p.x,B,p.r*.86-gap*.12,3,'#45126742');
+    }
+    show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2&&!s.reduced?1+.1*Math.sin(p.age*15):1),p.angle);
+  }
   c.globalAlpha=s.cool>0 ? .36:1;
   show(c,tile,s.current,s.x,107,radius[s.current]);c.globalAlpha=1;
   const preview=Math.max(86-s.pad,52-s.pad*.56);

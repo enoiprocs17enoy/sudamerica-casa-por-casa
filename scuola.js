@@ -78,6 +78,7 @@ window.Impara=(()=>{
           '<button data-nav="pause"></button><button data-nav="action"></button></div>'+
         '<button data-nav="try">Prova la mossa</button></div></div>'+
         '<div class="tutor-index" hidden><div class="tutor-guide-head"><button data-nav="resume">← Torna</button><h2>Regole</h2></div>'+
+        '<button data-nav="quick">Vai subito alla prova senza punti →</button>'+
         course.rules.map(([label,txt])=>'<h3>'+label+'</h3><p>'+txt+'</p>').join('')+
         '<h3>Vai a un passaggio</h3>'+[...scenes.map(s=>s.title),'Tocca a te'].map((title,i)=>
           '<button data-jump="'+i+'"><b>'+(i+1)+'</b>'+title+'</button>').join('')+
@@ -312,6 +313,11 @@ window.Impara=(()=>{
     }
     function tick(now){
       if(!modal.open||paused||!list.hidden)return;
+      // The gesture finishes before longer voice clips. Leave the final
+      // frame still while the narration catches up.
+      if(elapsed>=plan.end&&voice.busy){
+        frame=requestAnimationFrame(tick);return;
+      }
       elapsed+=Math.min(100,now-(previous??now));previous=now;
       if(beat.path.length)gesture();
       course.animate?.(stage,elapsed,beat,lastContact);
@@ -380,6 +386,7 @@ window.Impara=(()=>{
       switch(command){
         case 'leave':stop();leave();break;
         case 'index':index();break;
+        case 'quick':go(last);break;
         case 'resume':resume();break;
         case 'audio':
           note.hidden=true;clearTimeout(noticeTimer);

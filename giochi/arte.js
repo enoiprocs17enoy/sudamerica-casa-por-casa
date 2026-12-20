@@ -75,12 +75,22 @@ export function scene(s,rng){
   return Object.assign({pad:0,tail:0,rng,score:0,over:'',time:0,fx:[],tip:'',ttl:0,tone:0},s);
 }
 export function burst(s,x,y,color=gold,n=9,speed=120){
-  for(let i=0;i<n&&s.fx.length<38;i++){
+  if(s.reduced)return;
+  if(s.low)n=Math.ceil(n*.55);
+  for(let i=0;i<n&&s.fx.length<(s.low?18:38);i++){
     const a=Math.random()*6.28,v=(.45+Math.random())*speed;
     s.fx.push({x,y,vx:Math.sin(a)*v,vy:Math.cos(a)*v-50,life:.5,color:i%3?color:milk});
   }
 }
 export function reward(s,n,tip='',tone=1){
+  if(n>0&&s.comboWindow){
+    s.combo=s.time-s.lastPoint<=s.comboWindow?s.combo+1:1;
+    s.lastPoint=s.time;
+    s.multiplier=Math.min(3,1+Math.floor(s.combo/4));
+    s.bestMultiplier=Math.max(s.bestMultiplier||1,s.multiplier);
+    if(s.multiplier>1&&tip)tip=tip.replace('+'+n,'+'+n*s.multiplier);
+    n*=s.multiplier;
+  }
   s.score+=n;s.tone=tone;
   if(tip){s.tip=tip;s.ttl=.86;}
 }

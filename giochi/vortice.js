@@ -1,4 +1,4 @@
-import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=5';
+import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=6';
 export const hint='Trascina sulle stelle. Evita i rossi!';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 export const demo=[
@@ -65,6 +65,8 @@ function collect(s,p){
   nearby(s,p,p.r,a=>{
     if(a.k>p.rank||dist2(a,p)>p.r*p.r)return;
     a.fall=1;a.owner=p;s.falling.push(a);p.total++;
+    if(s.map)invalidate(s.map,a);
+    if(p===s&&a.k>=3&&!s.low)burst(s,180,290,'#ffd680',7,94);
     power(s,p,cost[a.k]);
   });
 }
@@ -79,6 +81,11 @@ function decide(s,b,rate){
   }
   if(target&&nearest<((target.score>b.score?160:229+b.r)*(1+.58*(rate-1)))**2){
     escape=target.score>b.score;
+    if(!escape&&s.time>5){
+      // Aim ahead of a moving rival instead of always following its trail.
+      const lead=Math.min(.38,Math.sqrt(nearest)/510)*(1+.4*(rate-1));
+      target={x:target.x+target.vx*lead,y:target.y+target.vy*lead};
+    }
   }else{
     let best=Infinity,food;
     nearby(s,b,275,a=>{
@@ -92,6 +99,10 @@ function decide(s,b,rate){
   let x=target.x-b.x,y=target.y-b.y;
   if(escape){
     x=-x;y=-y;
+    if(Math.abs(x)<55&&Math.abs(y)<55){
+      const turn=b.id%2?1:-1;
+      const side=x;x-=y*.44*turn;y+=side*.44*turn;
+    }
     if(b.x<120||b.x>edge-120)x=mid-b.x;
     if(b.y<120||b.y>edge-120)y=mid-b.y;
   }
@@ -221,12 +232,14 @@ function vortexArt(c,x,y,r,color,time){
   }
   dot(c,0,0,12,'#080929');c.restore();
 }
-function pointer(c,x,y,color,angle,k){
+function pointer(c,tile,x,y,color,angle,k){
   c.save();c.translate(x,y);c.rotate(angle);
   poly(c,[14,0,-6,-8,-3,0,-6,8],color,ink,2);
   c.restore();
-  dot(c,x-11*Math.cos(angle),y-11*Math.sin(angle),8,ink,color,1.3);
-  text(c,x-11*Math.cos(angle),y-11*Math.sin(angle),k,10,milk,'');
+  tile(c,'sign'+k,x-11*Math.cos(angle)-10,y-11*Math.sin(angle)-10,20,20,t=>{
+    dot(t,10,10,8,ink,color,1.3);
+    text(t,10,10,k,10,milk,'');
+  });
 }
 // One shared texture for the six sizes, with and without a collection
 // ring. Switching between hundreds of individual canvases stalls mobile GPUs.
@@ -244,7 +257,8 @@ function sprites(low){
 function drawItem(c,s,a){
   const k=a.fall||1;
   if(a.fall){
-    c.save();c.translate(mix(a.owner.x,a.x,k),mix(a.owner.y,a.y,k));c.rotate((1-k)*1.6);c.scale(k,k);c.translate(-a.x,-a.y);
+    c.save();c.translate(mix(a.owner.x,a.x,k),mix(a.owner.y,a.y,k));
+    c.rotate((1-k)*(a.k>=3?2.5:1.6));c.scale(k,a.k>=3?k*k:k);c.translate(-a.x,-a.y);
   }
   const ring=a.k<=s.rank&&a.k&&!a.fall;
   const w=a.k>1?80:a.k?38:22,h=a.k>2?96:a.k?44:16,total=h+(ring?19:8);
@@ -253,28 +267,76 @@ function drawItem(c,s,a){
     a.x-w/2,a.y-h,w,total);
   if(a.fall)c.restore();
 }
+// Slow phones keep a small texture per visible district. Moving the camera
+// never invalidates it. Rivals collecting off screen do no rendering work.
+const chunk=unit*4,side=N/4;
+function invalidate(map,a){
+  const left=Math.max(0,Math.floor((a.x-40)/chunk)),right=Math.min(side-1,Math.floor((a.x+40)/chunk));
+  const top=Math.max(0,Math.floor((a.y-96)/chunk)),bottom=Math.min(side-1,Math.floor((a.y+19)/chunk));
+  for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++)map[j*side+i]?.changes.push(a);
+}
+function skyline(s,c,tile,x,y){
+  s.map??=[];
+  const i=x/chunk,j=y/chunk,key=j*side+i;
+  let block=s.map[key];
+  if(!block){
+    const map=document.createElement('canvas');
+    map.width=map.height=chunk*.75;
+    const ctx=map.getContext('2d',{alpha:false});
+    ctx.scale(.75,.75);ctx.translate(-x,-y);
+    const pieces=[];
+    for(let b=Math.max(0,j*4-1);b<Math.min(N,j*4+5);b++)for(let a=Math.max(0,i*4-1);a<Math.min(N,i*4+5);a++)
+      for(const obj of s.bins[b*N+a]){
+        if(obj.x+40>=x&&obj.x-40<=x+chunk&&obj.y+19>=y&&obj.y-96<=y+chunk)pieces.push(obj);
+      }
+    block=s.map[key]={ctx,pieces,changes:[],rank:-1};
+  }
+  const {ctx,pieces,changes}=block;
+  if(block.rank!==s.rank||changes.length){
+    const partial=block.rank===s.rank&&changes.length===1;
+    const a=changes[0];
+    if(partial){
+      ctx.save();ctx.beginPath();
+      ctx.rect(Math.floor((a.x-44)/4)*4,Math.floor((a.y-100)/4)*4,92,124);
+      ctx.clip();
+    }
+    tile(ctx,'district',x,y,chunk,chunk,district);
+    if((i===1||i===2)&&(j===1||j===2))tile(ctx,'square',mid-208,mid-208,416,416,square);
+    for(const obj of pieces){
+      if(obj.fall||obj.gone||partial&&(Math.abs(obj.x-a.x)>90||Math.abs(obj.y-a.y)>124))continue;
+      drawItem(ctx,s,obj);
+    }
+    if(partial)ctx.restore();
+    block.rank=s.rank;changes.length=0;
+  }
+  c.drawImage(ctx.canvas,x,y,chunk+.5,chunk+.5);
+}
 export const anchor=.5;
 export function draw(c,s,tile){
   if(!s.sprites||s.sprites.low!==s.low)s.sprites=sprites(s.low);
   const scale=1.035-s.r*.0046;
   const vw=185/scale,vh=(320+s.pad)/scale;
   c.save();c.translate(180,312);c.scale(scale,scale);c.translate(-s.x,-s.y);
-  rect(c,s.x-vw,s.y-vh,vw*2,vh*2,'#26abcf');
-  rect(c,-14,-14,edge+28,edge+28,'#ffe997',16,ink,3);
-  const chunk=unit*4;
-  for(let x=0;x<edge;x+=chunk)for(let y=0;y<edge;y+=chunk)
-    if(x<s.x+vw&&x+chunk>s.x-vw&&y<s.y+vh&&y+chunk>s.y-vh)
-      tile(c,'district',x,y,chunk+.4,chunk+.4,district);
-  if(Math.abs(s.x-mid)<vw+208&&Math.abs(s.y-mid)<vh+208)
-    tile(c,'square',mid-208,mid-208,416,416,square);
-  // Reuse the collision bins and the small sprites. No canvas is allocated
-  // or discarded when an item disappears or the camera crosses a block.
-  const left=Math.max(0,Math.floor((s.x-vw-40)/unit)),right=Math.min(N-1,Math.floor((s.x+vw+40)/unit));
-  const top=Math.max(0,Math.floor((s.y-vh-20)/unit)),bottom=Math.min(N-1,Math.floor((s.y+vh+96)/unit));
-  for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
-    for(const a of s.bins[j*N+i]){
-      if(a.gone||a.fall||Math.abs(a.x-s.x)>vw+40||a.y<s.y-vh-19||a.y>s.y+vh+96)continue;
-      drawItem(c,s,a);
+  if(s.x<vw+14||s.x>edge-vw-14||s.y<vh+14||s.y>edge-vh-14){
+    rect(c,s.x-vw,s.y-vh,vw*2,vh*2,'#26abcf');
+    rect(c,-14,-14,edge+28,edge+28,'#ffe997',16,ink,3);
+  }
+  const cached=s.low&&s.rank>=2;
+  for(let x=0;x<edge;x+=chunk)for(let y=0;y<edge;y+=chunk){
+    if(x>=s.x+vw||x+chunk<=s.x-vw||y>=s.y+vh||y+chunk<=s.y-vh)continue;
+    if(cached)skyline(s,c,tile,x,y);
+    else tile(c,'district',x,y,chunk+.4,chunk+.4,district);
+  }
+  if(!cached){
+    if(Math.abs(s.x-mid)<vw+208&&Math.abs(s.y-mid)<vh+208)
+      tile(c,'square',mid-208,mid-208,416,416,square);
+    const left=Math.max(0,Math.floor((s.x-vw-40)/unit)),right=Math.min(N-1,Math.floor((s.x+vw+40)/unit));
+    const top=Math.max(0,Math.floor((s.y-vh-20)/unit)),bottom=Math.min(N-1,Math.floor((s.y+vh+96)/unit));
+    for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+      for(const a of s.bins[j*N+i]){
+        if(a.gone||a.fall||Math.abs(a.x-s.x)>vw+40||a.y<s.y-vh-19||a.y>s.y+vh+96)continue;
+        drawItem(c,s,a);
+      }
     }
   }
   const signs=[];
@@ -302,7 +364,7 @@ export function draw(c,s,tile){
   }
   for(const a of s.falling)if(Math.abs(a.x-s.x)<vw+60&&Math.abs(a.y-s.y)<vh+110)drawItem(c,s,a);
   c.restore();
-  if(s.active)for(const sign of signs)pointer(c,...sign);
+  if(s.active)for(const sign of signs)pointer(c,tile,...sign);
   const next=need[s.rank+1];
   if(s.active&&!s.dead){
     const y=561+s.tail-10;

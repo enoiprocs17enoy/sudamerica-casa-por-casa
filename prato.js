@@ -181,7 +181,7 @@ window.Prato=(()=>{
     }
     function assisted(game){return game.helps>0||game.hints>0;}
     function win(){
-      state.done=true;
+      state.done=true;state.finishedOn=date;
       state.points=assisted(state)?0:points();
       state.xp=assisted(state)?0:10*(level+1);
     }
@@ -197,7 +197,7 @@ window.Prato=(()=>{
         (state.seed!==undefined?'<small>'+resultText()+'</small>':'')+'</div>';
     }
     function finish(){
-      return '<div class="finish-actions">'+btn('level'+level,'Nuova partita','primary')+shareButton()+btn('today','Classifiche','wide')+'</div>';
+      return '<div class="finish-actions">'+btn('level'+level,'Nuova partita','primary')+btn('today','Record locali','wide')+'</div>';
     }
     function menu(counter){
       const daily=state.seed===dailySeed()&&level===dailySeed()%5&&(state.version||1)===revision(level);
@@ -214,8 +214,8 @@ window.Prato=(()=>{
       const daily=list.find(s=>s.seed===seed&&s.level===difficulty&&(s.version||1)===revision(difficulty));
       const action=daily?.done?'Rivedi':daily?'Continua':'Gioca';
       return '<div class="game-score">Casa '+house.number+' · '+totals.xp+' EXP · '+totals.points+' punti</div>'+
-        Impara.button+btn('daily','<span>Sfida del giorno<small>'+levels[difficulty]+' · Stessa griglia per tutti</small></span><b>'+action+' →</b>','daily-game')+
-        '<div class="social-tools">'+btn('today','Classifiche','wide')+shareButton()+'</div>'+
+        Impara.button+MundoPlay.settings()+btn('daily','<span>Sfida del giorno<small>'+levels[difficulty]+' · Stessa griglia per tutti</small></span><b>'+action+' →</b>','daily-game')+
+        '<div class="social-tools">'+btn('today','Record locali','wide')+shareButton()+'</div>'+
         '<h3>Nuova partita</h3><p class="note">Scegli la difficoltà. La partita in corso resta salvata.</p>'+
         [0,1,2,3,4].map(i=>{
           const label=levels[i],size=sky?Grattacieli.sizes[i]:5+i;
@@ -226,14 +226,14 @@ window.Prato=(()=>{
             (last?btn('resume'+last.id,(last.hit!==undefined?'Rivedi sconfitta · ':'Rivedi ultima partita · ')+label,'review-game'):'');
         }).join('')+savedGames(list)+
         '<details><summary>Come si gioca e come si vince</summary>'+rules()+'</details>'+
-        '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Partite e classifiche restano in questo browser.</p>';
+        '<p class="note">Premi simulati una volta per livello al giorno. Il premio si rinnova a mezzanotte UTC. Le partite restano sul dispositivo. Puoi inviare i risultati validi alla gara demo.</p>';
     }
     function rules(){
       const helpRule='<p>'+(sky?'':'“Spiega una mossa” passa la partita in allenamento. ')+'Puoi usare tutti gli aiuti che vuoi. La partita non dà punti o EXP e non entra in classifica. Il premio giornaliero resta disponibile se non lo hai già vinto.</p>';
       if(sky)return Viale.rules+helpRule;
       if(!city)return '<p><b>Apri tutte le caselle sicure.</b> Se apri una bomba perdi subito.</p>'+
         '<p>Due tocchi rapidi aprono una casella. Un tocco mette o toglie un segno. Prima di aprire togli il segno.</p>'+
-        '<p>In alto leggi quante bombe ci sono sotto. A sinistra leggi quante ce ne sono a destra. I numeri su fondo bianco contano le bombe vicine, anche in diagonale.</p>'+
+        '<p>Tocca un numero per vedere le caselle che conta. In alto leggi quante bombe ci sono sotto. A sinistra leggi quante ce ne sono a destra. I numeri su fondo bianco contano le bombe vicine, anche in diagonale.</p>'+
         '<p>Se apri uno 0 si aprono anche le caselle vicine. Le bombe col lucchetto sono certe. Quando raggiungi il totale, il gioco controlla i tuoi segni.</p>'+
         '<p>Da tastiera usa Spazio per segnare e Invio per aprire.</p>'+helpRule;
       return '<p>'+districtRule()+'</p><p>'+controls+'</p>'+
@@ -340,6 +340,7 @@ window.Prato=(()=>{
       const simple=!step&&!temporary;
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
       if(!changed.length)return;
+      MundoPlay.cue(mode,1);
       state.undo.push({changed,value});
       for(const i of changed)state.cells[i]=value;
       const followed=step?.trial&&value===2&&changed.every(i=>step.targets.includes(i));
@@ -397,6 +398,8 @@ window.Prato=(()=>{
       state.undo=state.undo.filter(op=>op.changed.length);
       if(state.done){delete state.undo;root.scrollTop=0;}
       persist();render();
+      if(!state.done)MundoPlay.cue(mode,step?.error?6:3,true);
+      if(!step?.error)root.querySelector('[data-cell="'+i+'"] .villa')?.classList.add('mc-built');
     }
     const points=()=>Math.max(10,100*(level+1)-10*state.errors);
     function highlightSources(proof){
@@ -443,6 +446,14 @@ window.Prato=(()=>{
       activeGame=screen==='play'&&!state.done?state:null;
       root.innerHTML=(screen==='play'?play():ranking())+
         (temporary?'<p>Memoria del browser non disponibile. Risultati temporanei.</p>':'');
+      if(screen==='play'&&state.done){
+        const valid=!assisted(state)&&!state.replayOnly&&state.hit===undefined&&state.points>0;
+        const path=Number.isInteger(state.seed)?'#sfida-'+(state.version||1)+'-'+(mode==='prato'?'miccia':mode)+'-'+level+'-'+state.seed.toString(16).padStart(8,'0'):'';
+        MundoPlay.actions(root.querySelector('.finish-actions'),{id:mode,title:gameName,rank:true,team:house.number,
+          result:state.hit!==undefined?'Da riprovare':valid?state.points+' punti':assisted(state)?'Allenamento':'Completato',
+          detail:levels[level]+' · '+(board.n||0)+' × '+board.n,value:valid?state.points:0,noMedal:!valid,date:state.finishedOn,path});
+        if(finished)MundoPlay.cue(mode,state.hit===undefined?5:6,true);
+      }
       if(finished){
         focus=null;
         window.FinePartita(root.closest('.cup-window')||root);
@@ -517,10 +528,16 @@ window.Prato=(()=>{
         };
         if(city&&!state.undo?.length)root.querySelector('[data-meadow=undo]').disabled=true;
       }
+      if(!city&&!state.done&&!step&&screen==='play'){
+        for(const hint of root.querySelectorAll('.meadow-board span[data-check]')){
+          hint.tabIndex=0;hint.setAttribute('role','button');hint.setAttribute('aria-pressed','false');
+        }
+      }
       if(focus)root.querySelector(focus)?.focus({preventScroll:true});
     }
     function mineMove(slot,open,time){
       date=day();
+      clearInspection();
       const simple=!step&&!temporary;
       const opening=step?.open&&step.targets[0]===slot&&!open&&time!==undefined;
       if(!opening)step=null;
@@ -532,6 +549,7 @@ window.Prato=(()=>{
       }
       lastTap=!open&&time!==undefined?{slot,time,before:state.cells[slot]}:null;
       message=field.move(slot,!open);
+      if(!state.done)MundoPlay.cue(mode,open?3:1,open);
       if(opening&&step){
         // The intermediate mark is real. If the second tap doesn't come,
         // explain how to remove the mark before trying again.
@@ -569,7 +587,9 @@ window.Prato=(()=>{
     }
     function towerMove(command,value){
       date=day();
+      const before=state.undo?.length;
       let focus=field.move(command,value);
+      if(before!==state.undo?.length)MundoPlay.cue(mode,command==='floor'?3:1,true);
       if(!state.done&&!['cell','edge','pencil'].includes(command)){
         if(!state.cells.includes(0)&&field.won()){
           win();root.scrollTop=0;focus=null;
@@ -579,7 +599,36 @@ window.Prato=(()=>{
       }
       render(focus);
     }
+    let inspecting,oldMessage;
+    function clearInspection(){
+      if(!inspecting)return;
+      inspecting.setAttribute('aria-pressed','false');
+      for(const el of root.querySelectorAll('.mc-source,.mc-counted'))el.classList.remove('mc-source','mc-counted');
+      const box=root.querySelector('.meadow-msg');
+      if(box&&inspecting.isConnected)box.textContent=oldMessage;
+      inspecting=null;
+    }
+    function inspect(el){
+      const same=inspecting===el;
+      clearInspection();
+      if(same||step||state.done)return;
+      const key=el.dataset.check,index=Number(key.match(/\d+$/)[0]),n=board.n;
+      const ids=key.startsWith('numero')?board.neighbors[index]:board.ids.filter(i=>
+        key.startsWith('Riga')?Math.floor(i/n)===index:i%n===index);
+      const marked=ids.filter(i=>state.cells[i]===1).length;
+      const box=root.querySelector('.meadow-msg');
+      oldMessage=box.textContent;inspecting=el;
+      el.setAttribute('aria-pressed','true');el.classList.add('mc-source');
+      for(const i of ids)root.querySelector('[data-cell="'+i+'"],[data-check="numero'+i+'"]')?.classList.add('mc-counted');
+      const total=Number(el.textContent);
+      box.textContent='Nelle caselle blu '+(total===0?'non ci sono bombe':total===1?'c’è 1 bomba':'ci sono '+total+' bombe')+
+        '. '+(marked===0?'Nessun segno.':marked===1?'Hai messo 1 segno.':'Hai messo '+marked+' segni.');
+      lastTap=null;
+    }
     root.onkeydown=e=>{
+      if(e.target.matches('[role=button][data-check]')&&['Enter',' '].includes(e.key)){
+        e.preventDefault();if(!e.repeat)inspect(e.target);return;
+      }
       if(e.key==='Escape'){
         const menu=root.querySelector('.game-options[open]');
         if(menu){menu.open=false;menu.querySelector('summary').focus();root.scrollTop=0;}
@@ -608,6 +657,7 @@ window.Prato=(()=>{
       }
     };
     root.onclick=e=>{
+      if(e.target.matches('[role=button][data-check]')){inspect(e.target);return;}
       const b=e.target.closest('button');
       if(!b||b.disabled||b.dataset.do==='learn')return;
       if(b.hasAttribute('data-why')){

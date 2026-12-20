@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=5';
+import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=6';
 
 export const anchor=.46;
 export const hint='Tocca il bersaglio arancione sul vetro';
@@ -111,7 +111,8 @@ function fracture(s,p,depth,x,y,r){
     edge.push([u,v]);
     if(i%2===0)rays.push([u,v,u+dx*.32,v+dy*.39,u+dx*.57+4,v+dy*.63-4]);
   }
-  p.holes.push({x,y,r,edge,rays});p.key={};
+  // One projected contour feeds the three texture passes and the impact glint.
+  p.holes.push({x,y,r,edge,rays,outline:edge.flat(),born:s.time});p.key={};
   const turn=(u,v)=>[k*(cos*u-sin*v),k*(sin*u+cos*v)];
   for(let i=0;i<count;i++){
     const [u,v]=edge[i],[b,d]=edge[(i+1)%count];
@@ -328,11 +329,11 @@ function pane(c,s,p,depth,tile,first,closed){
       for(const line of hole.rays){
         path(t,line,'#095476b0',1.8);path(t,line,'#e2ffff',.76);
       }
-      poly(t,hole.edge.flat(),null,'#055078c9',4);
-      poly(t,hole.edge.flat(),null,'#f8ffff',2.4);
+      poly(t,hole.outline,null,'#055078c9',4);
+      poly(t,hole.outline,null,'#f8ffff',2.4);
     }
     t.globalCompositeOperation='destination-out';
-    for(const hole of p.holes)poly(t,hole.edge.flat(),'black');
+    for(const hole of p.holes)poly(t,hole.outline,'black');
   }
   const fade=clamp((4-depth)*.8,0,1);
   const floor=horizon+145*k;
@@ -347,7 +348,16 @@ function pane(c,s,p,depth,tile,first,closed){
   tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass);
   if(first){
     const sx=(s.travel*.32+.68)%1*(p.w-14)-p.w/2+7;
-    glow(c,sx,4-p.h/2,13,'#fff');
+    if(!s.low)glow(c,sx,4-p.h/2,13,'#fff');
+    const fresh=p.holes.at(-1);
+    if(fresh&&!s.reduced&&s.time-fresh.born<.19){
+      c.save();c.globalAlpha=1-(s.time-fresh.born)/.19;
+      poly(c,fresh.outline,null,'#fff',3.3);c.restore();
+    }
+    if(!s.low&&!s.reduced){
+      const glint=(Math.sin(s.travel*.61+a)+1)*.5*(p.h-20)-p.h/2+10;
+      path(c,[p.w/2-3,glint-8,p.w/2-3,glint+8],'#eaffffda',2.4);
+    }
     path(c,[sx-9,3-p.h/2,sx+11,3-p.h/2],'#fff',1.4);
   }
   c.restore();
@@ -445,6 +455,9 @@ export function draw(c,s,tile){
       const k=zoom(Math.max(0,plane+depth-shot.depth))/zoom(Math.max(0,plane));
       const x=180+shot.dx*k*t;
       const y=mix(610+s.tail,horizon+shot.dy*k,t)-t*(1-t)*154;
+      if(!s.low&&!s.reduced&&t<.98){
+        path(c,[mix(x,180,.055),y+17,x,y],'#d2f9ff8c',5);
+      }
       ball(c,tile,x,y,(32-24*t)/(1+Math.max(0,shot.age-shot.first)*6));
     }
   }

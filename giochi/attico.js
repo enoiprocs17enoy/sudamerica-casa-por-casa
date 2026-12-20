@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=5';
+import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=6';
 export const hint='Tocca quando i piani combaciano';
 export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
@@ -36,7 +36,7 @@ export function act(s){
       n.w=Math.min(125,n.w+13);n.d=Math.min(125,n.d+13);
       reward(s,5,'Terrazzo più largo!',5);
     }else reward(s,3,'In centro! +3',3);
-    burst(s,180,295);
+    burst(s,180,295);s.centered=s.time;
   }else{
     s.streak=0;
     n[a]+=s.offset/2;n[b]-=drift;
@@ -114,10 +114,21 @@ export function draw(c,s,tile){
     const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-elevation;
     if(v>657+s.tail)return;
     const key=live?(base.movingKey??={}):f;
-    if(live)shadow(c,base,180,y,u,v+26+lift,Math.abs(s.offset)<6);
+    if(live){
+      const aligned=Math.abs(s.offset)<6;
+      shadow(c,base,180,y,u,v+26+lift,aligned);
+      if(aligned)poly(c,projection(f,u,v+26),'#61ffde88','#94ffed',3);
+    }
     tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live));
   }
   for(const f of s.floors)show(f);
+  if(s.centered!==undefined&&s.time-s.centered<.4&&!s.reduced){
+    const t=(s.time-s.centered)*2.5;
+    c.save();c.globalAlpha=1-t;
+    const ring={w:base.w+t*44,d:base.d+t*44};
+    poly(c,projection(ring,180,y),null,s.streak%3?'#fffbd3':'#63ffde',3);
+    c.restore();
+  }
   for(const p of s.drop){
     const t=Math.max(0,p.t-.06);
     c.save();c.translate(180+p.sign*t*100,300+t*t*790);

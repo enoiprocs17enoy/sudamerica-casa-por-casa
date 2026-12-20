@@ -1,4 +1,4 @@
-import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=5';
+import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=6';
 export const hint='Tocca per saltare in avanti';
 export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo.';
 export const demo=[
@@ -383,7 +383,7 @@ function snowfall(c,s){
   c.beginPath();
   for(let i=0;i<(s.low?22:40);i++){
     const y=mod(i*113+s.time*(24+i%8*4),635+s.pad+s.tail)-14-s.pad;
-    const x=mod(i*247+11*Math.sin(y*.015+i)-s.time*7,392)-16;
+    const x=mod(i*247+11*Math.sin(y*.015+i)-s.time*(7+i%4*2),392)-16;
     const r=i%4===0?2:1.16;
     c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2);
   }
@@ -432,6 +432,8 @@ export function draw(c,s,tile){
       const min=Math.max(-11,Math.floor((-60-x)/dx)),max=Math.min(11,Math.ceil((420-x)/dx));
       for(let b=min;b<=max;b++){
         if(a&&Math.abs(b)<=3)continue;
+        const ey=y+dy*tilt*b;
+        if(ey< -s.pad-36||ey>672+s.tail)continue;
         if(!a&&i===-1&&Math.abs(b)<3)continue;
         const k=mod(i*13+b*7,11);
         if((a&&Math.abs(b)===4&&i%3===0)||(!a&&i===-1&&Math.abs(b)===3)){
@@ -442,7 +444,7 @@ export function draw(c,s,tile){
         if(k%2===1&&!building)continue;
         sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,y+dy*tilt*b);
       }
-      if(a&&a.star!==null){
+      if(a&&a.star!==null&&Math.abs(x+dx*a.star-180)<197){
         const xx=x+dx*a.star,yy=y+dy*tilt*a.star;
         oval(c,xx,yy+1,10,5,'#265b423d');
         tile(c,'snow-star',xx-16,yy-31+Math.sin(5*s.time)*2,32,32,t=>jewel(t,16,16,1.09));
@@ -456,7 +458,14 @@ export function draw(c,s,tile){
         }
         if(red){
           // Repeated lights along the sleepers stay visible at either edge.
-          for(let b=-5;b<=5;b++)dot(c,x+dx*b-9,y+dy*tilt*b+17,3.2+Math.sin(10*s.time)*.7,'#ff3039','#ffe0c4',1);
+          const radius=3.2+Math.sin(10*s.time)*.7;
+          c.beginPath();
+          for(let b=-5;b<=5;b++){
+            const cx=x+dx*b-9,cy=y+dy*tilt*b+17;
+            if(cx< -5||cx>365)continue;
+            c.moveTo(cx+radius,cy);c.arc(cx,cy,radius,0,Math.PI*2);
+          }
+          c.fillStyle='#ff3039';c.fill();c.strokeStyle='#ffe0c4';c.lineWidth=1;c.stroke();
         }
         const center=-distance(a,0);
         for(let k=-1;k<=1;k++){
@@ -467,8 +476,16 @@ export function draw(c,s,tile){
         const start=mod(a.offset+12,a.gap)-12;
         const kind=a.type==='water'?(a.wood?'log':'boat'):a.type==='car'?'car':'tram';
         for(let b=start;b<12;b+=a.gap){
+          const u=x+dx*b,v=y+dy*tilt*b;
+          if(u< -84||u>444||v< -s.pad-40||v>700+s.tail)continue;
           const key=kind==='car'?{color:a.color,dir}:a.color;
-          sprite(c,tile,kind,key,x+dx*b,y+dy*tilt*b+(a.type==='water'?Math.sin(3*s.time+b)*1.6:0));
+          if(a.type==='water'&&!s.low){
+            const wake=u-dir*48;
+            tile(c,'foam'+dir,wake-30,v-16*dir-18,60,44,t=>{
+              for(const side of [-1,1])path(t,[30,20,30-dir*14,20+side*7-dir*5,30-dir*26,20+side*13-dir*9],'#defcffcd',2);
+            });
+          }
+          sprite(c,tile,kind,key,u,v+(a.type==='water'&&!s.reduced?Math.sin(3*s.time+b)*1.6:0));
         }
       }
     }

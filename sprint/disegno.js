@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=2';
-import {Stage,pose,rgb} from './spazio.js?v=3';
-import {street,LENGTH,LANE} from './strada.js?v=3';
-import {props} from './pezzi.js?v=3';
-import {Athlete} from './atleta.js?v=3';
-import {LEG} from './corsa.js?v=2';
+import {Stage,pose,rgb} from './spazio.js?v=4';
+import {street,LENGTH,LANE} from './strada.js?v=4';
+import {props} from './pezzi.js?v=4';
+import {Athlete} from './atleta.js?v=4';
+import {LEG} from './corsa.js?v=3';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -27,6 +27,7 @@ export class Scene {
     this.particles=Array.from({length:18},()=>({life:0}));
     const modest=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
     this.quality=modest ? .83:1;
+    this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset();
   }
   reset(){
@@ -78,7 +79,8 @@ export class Scene {
     this.sky.width=this.sky.height=0;
   }
   burst(r){
-    for(let i=0;i<8;i++){
+    if(this.reduced)return;
+    for(let i=0;i<8;i+=this.quality<.9?2:1){
       const p=this.particles[this.cursor++%this.particles.length],a=i*Math.PI*.25;
       p.x=r.x*LANE;p.y=.88+r.height;
       p.dx=Math.sin(a)*1.98;p.dy=Math.cos(a)*2.1+1.5;
@@ -105,7 +107,7 @@ export class Scene {
     else if(idle)this.warm(index);
     const pitch=Math.min(.198*w,.109*h),f=h*.682;
     const eyeX=r.follow*LANE*.44;
-    const bob=Math.sin(r.stride*2)*.012*r.motion;
+    const bob=this.reduced?0:Math.sin(r.stride*2)*.012*r.motion;
     const horizon=.422;
     const eyeY=h*(.773-horizon)/pitch+bob+r.height*.12;
     g.begin(w,h,f,horizon,eyeX,eyeY,f/pitch,.00075*Math.sin(r.distance/51),rgb(cities[index].sky[2]));
@@ -130,9 +132,10 @@ export class Scene {
       if(o.kind==='star'){
         const t=clock*3.1+o.z;
         g.draw(a.star,pose(x,.9+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
-        if(z<14)g.draw(a.spark,pose(x+.288,1.108+.09*Math.sin(t),z-.11,0,0,clock*2));
+        if(z<(this.quality<.9?6:14))g.draw(a.spark,pose(x+.288,1.108+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
-        const shape=o.kind==='barrier'?(o.dir>0?a.right:a.left):a[o.kind];
+        const shape=o.kind==='barrier'?(o.dir>0?a.right:a.left):
+          o.festival?(o.kind==='pot'?a.market:a.festival):a[o.kind];
         g.draw(shape,pose(x,0,z));
       }
     }

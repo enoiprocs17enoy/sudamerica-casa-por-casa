@@ -116,7 +116,8 @@ void main(){
   vec2 clip=vec2(x,p.y-camera.y)*projection.xy;
   gl_Position=vec4(clip.x,clip.y+z*projection.z,1.004*z-.4,z);
   float veil=smoothstep(8.,74.,p.z);
-  lit=mix(color*projection.w,fog,veil);
+  float light=clamp(.95+.019*p.y+.009*p.x,.91,1.06);
+  lit=mix(color*(light*projection.w),fog,veil);
 }`;
 const fragment=`
 precision mediump float;
