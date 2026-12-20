@@ -1,6 +1,6 @@
-import {scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=3';
+import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=5';
 export const hint='Trascina sulle stelle. Evita i rossi!';
-export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi e scappa dai rossi. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
+export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi e scappa dai rossi. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 export const demo=[
  {text:'Trascina verso le stelle. Quando cresci puoi prendere oggetti più grandi.',x:124,y:405,dx:65,hold:.86,after:.32},
  {text:'Continua con le stelle. I vortici rossi sono più grandi di te. Evitali.',x:194,y:415,dy:-63,hold:.95,after:.22},
@@ -72,14 +72,16 @@ function collect(s,p){
     power(s,p,cost[a.k]);
   });
 }
-function decide(s,b){
+// Only the live simulation clock advances. Give new players time to steer.
+export const pace=s=>1+.66*ramp(Math.max(0,s.time-3)+s.knockouts*5+s.rank*1.6,32);
+function decide(s,b,rate){
   let nearest=Infinity,target,escape=false;
   for(const other of [s,...s.bots]){
     if(other===b||other.dead||other.score===b.score)continue;
     const d=dist2(b,other);
     if(d<nearest){nearest=d;target=other;}
   }
-  if(target&&nearest<(target.score>b.score?160:229+b.r)**2){
+  if(target&&nearest<((target.score>b.score?160:229+b.r)*(1+.58*(rate-1)))**2){
     escape=target.score>b.score;
   }else{
     let best=Infinity,food;
@@ -98,10 +100,10 @@ function decide(s,b){
     if(b.y<120||b.y>edge-120)y=mid-b.y;
   }
   const d=Math.hypot(x,y)||1;
-  b.dx=x/d;b.dy=y/d;b.think=.12+s.rng()*.13;
+  b.dx=x/d;b.dy=y/d;b.think=(.12+s.rng()*.13)/rate;
 }
-function move(s,p,d){
-  const speed=p===s?(s.boost?409:186)+s.rank*4:100+7*p.id+5*p.rank;
+function move(s,p,d,rate){
+  const speed=p===s?((s.boost?409:186)+s.rank*4)*(1+.37*(rate-1)):(100+7*p.id+5*p.rank)*rate;
   p.vx=mix(p.vx,p.dx*speed,Math.min(1,d*14));
   p.vy=mix(p.vy,p.dy*speed,Math.min(1,d*14));
   const i=p.rank,f=i===5?Math.min(1,(p.score-need[5])/900):(p.score-need[i])/(need[i+1]-need[i]);
@@ -137,12 +139,13 @@ export function update(s,d){
     const a=s.falling[i];a.fall-=5*d;
     if(a.fall<=0){a.gone=true;a.owner=null;s.falling.splice(i,1);}
   }
-  move(s,s,d);
+  const rate=pace(s);
+  move(s,s,d,rate);
   for(const b of s.bots){
     if(b.dead)continue;
     b.think-=d;
-    if(b.think<=0)decide(s,b);
-    move(s,b,d);
+    if(b.think<=0)decide(s,b,rate);
+    move(s,b,d,rate);
     duel(s,s,b);if(s.dead)return;
     for(const other of s.bots){
       if(other.id>=b.id||b.dead||other.dead)continue;

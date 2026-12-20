@@ -1,6 +1,6 @@
-import {scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=3';
+import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=5';
 export const hint='Tocca il lato senza vaso';
-export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Il tempo si ricarica a ogni colpo. Batti il robot rivale ogni 20 piani.';
+export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Ogni colpo ricarica il tempo. Salendo, il robot accelera e il tempo si consuma più in fretta. Batti il robot rivale ogni 20 piani.';
 export const demo=[
  {text:'Il vaso scende a destra. Tocca a sinistra.',x:88,y:419,wait:0,after:.3},
  {text:'Adesso il vaso è a sinistra. Vai a destra!',x:270,y:415,wait:.12,after:.4},
@@ -9,11 +9,13 @@ export const demo=[
 export function create(rng){
   return scene({pieces:[1,-1,0,1,1,-1,0,-1,1],side:-1,count:0,enemy:0,battery:1,swing:0,active:false},rng);
 }
+export const pace=s=>1+2.55*ramp(s.count,65);
 export function update(s,d){
-  s.swing=Math.max(0,s.swing-d*7);
+  const rate=pace(s);
+  s.swing=Math.max(0,s.swing-d*(7+2*(rate-1)));
   if(!s.active)return;
-  s.enemy+=d*(1.45+Math.min(s.count/110,1.6));
-  s.battery-=d*(.165+Math.min(s.count*.0027,.36));
+  s.enemy+=d*(1.45+.97*(rate-1));
+  s.battery-=d*.165*rate;
   if(s.battery<=0)s.over='Tempo finito. Ogni tocco sul lato libero ricarica il tempo.';
 }
 export function act(s,x){
@@ -21,7 +23,7 @@ export function act(s,x){
   s.active=true;
   if(s.pieces[0]===s.side){s.over='C’era un vaso sul lato '+(s.side<0?'sinistro':'destro')+'. Guarda la fascia gialla prima di toccare.';return;}
   s.swing=1;
-  s.pieces.shift();s.pieces.push(pick(s,5)===0?0:pick(s,2)?1:-1);
+  s.pieces.shift();s.pieces.push(s.rng()<.20-.16*ramp(s.count,45)?0:pick(s,2)?1:-1);
   s.battery=Math.min(1,s.battery+.115);
   s.count++;
   reward(s,1,'',1+s.count%3);
@@ -32,7 +34,7 @@ export function act(s,x){
     s.enemy=0;
   }
 }
-export const info=s=>'Duello   ·   Tu '+s.count%20+'/20   ·   Robot '+Math.min(20,Math.floor(s.enemy))+'/20';
+export const info=s=>'Tu '+s.count%20+'/20   ·   Robot '+Math.min(20,Math.floor(s.enemy))+'/20';
 function segment(c,side,style){
   const front=['#ffd596','#ffd7d9','#a3ecea'][style];
   rect(c,56,0,119,72,front,0,ink,1.6);

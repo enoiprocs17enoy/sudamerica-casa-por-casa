@@ -10,11 +10,11 @@ window.ArcadeCity=(()=>{
     ['vortice','Vortice in piazza','Cresci, scatta e affronta cinque vortici rivali. Vince l’ultimo rimasto in piazza.',0]
   ].map(([action,title,description,goal])=>({action,title,description,goal,category:goal?'competitivi':'svago'}));
   const get=id=>games.find(g=>g.action===id);
-  const version=g=>g.action==='prismi'?4:3;
-  const art=g=>'<img alt="" loading="lazy" decoding="async" class="arc-cover" width="216" height="138" src="giochi/'+g.action+'.webp?v='+version(g)+'">';
+  const coverVersion=g=>g.action==='prismi'?4:3;
+  const art=g=>'<img alt="" loading="lazy" decoding="async" class="arc-cover" width="216" height="138" src="giochi/'+g.action+'.webp?v='+coverVersion(g)+'">';
   async function load(g){
     if(!games.includes(g))throw Error('Gioco sconosciuto');
-    const [screen,game]=await Promise.all([import('./sala.js?v=3'),import('./'+g.action+'.js?v='+version(g))]);
+    const [screen,game]=await Promise.all([import('./sala.js?v=5'),import('./'+g.action+'.js?v=5')]);
     return (root,options)=>screen.mount(root,g,game,options);
   }
   return {games,get,art,load};

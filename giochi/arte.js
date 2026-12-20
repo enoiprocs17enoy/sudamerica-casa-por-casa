@@ -2,6 +2,9 @@
 // are painted once at the current backing resolution, never fetched.
 export const ink='#341254',gold='#ffbc21',milk='#fff8e4',purple='#7026cc';
 export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+// The same fraction is reached at the same milestone on every phone.
+// Half the increase is reached at "half", then the rise becomes gentler.
+export const ramp=(progress,half)=>progress/(progress+half);
 export const mix=(a,b,t)=>a+(b-a)*t;
 export const mod=(a,b)=>(a%b+b)%b;
 export const pick=(s,n)=>Math.floor(s.rng()*n);

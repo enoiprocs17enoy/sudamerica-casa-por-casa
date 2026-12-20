@@ -50,6 +50,22 @@ La [scheda di Hole.io](https://github.com/ChristianP01/Gamenter/blob/933ad8498af
 
 Trascina per muoverti. Allunga il gesto per scattare quando l’anello dorato è pieno. Parti dalle stelle e cresci fino a poter assorbire alberi, chioschi, case, palazzi e torri. I cinque rivali simulati competono per gli stessi oggetti e possono eliminarsi tra loro. Il vortice con più punti assorbe quello con meno punti. Fuggi dai rossi e insegui i verdi. Vince l’ultimo rimasto, senza limite di tempo.
 
+## Come aumenta la difficoltà
+
+Le due frecce vicino al punteggio indicano il ritmo rispetto all'inizio della partita. A 1,50× il movimento di riferimento è più veloce del 50%. L’accelerazione è più evidente all’inizio e poi diventa graduale. In pausa il ritmo si ferma e una nuova partita riparte da 1,00×.
+
+| Gioco | Cosa fa aumentare il ritmo | Cosa cambia |
+| --- | --- | --- |
+| Passi in città | Fila più lontana raggiunta | Accelerano traffico e corrente. I treni accelerano più lentamente per conservare il preavviso. Diventano più frequenti le strade a due corsie. |
+| Piano su piano | Piani posati | Il piano sospeso scorre più veloce. Il margine per un centro perfetto resta uguale. |
+| Galleria di luce | Arcate superate | Aumentano la velocità di avanzamento e quella di rotazione. Serve più anticipo. |
+| Via i ponteggi | Piani smontati | Il tempo si consuma più in fretta, il robot accelera e compaiono meno piani senza vasi. |
+| Rotta sui tetti | Tetti superati | La sfera accelera e le curve si avvicinano. Restano almeno due tratti fra le svolte. |
+| Borgo in bolla | Bolle lasciate cadere | Le bolle si muovono più velocemente ed entrano in gioco pezzi più grandi. Resta tutto il tempo per mirare. |
+| Vortice in piazza | Tempo di gioco, crescita ed eliminazioni | Il ritmo indica l’accelerazione dei rivali. Anche il tuo vortice accelera. I rivali reagiscono prima e ti inseguono da più lontano. |
+
+In [Mundo Sprint](https://mundo.city/mondiali.html#sprint) la velocità aumenta a ogni cambio di città. Cala il tempo tra gli ostacoli e cresce il valore delle stelle anche dopo il giro delle 24 città.
+
 ## Record e prestazioni
 
 I primi cinque giochi confrontano le case di prova sullo stesso browser. Le soglie sono rispettivamente 20, 15, 40, 25 e 25 punti. Il premio di 10 EXP demo si può ottenere una volta per gioco, casa e giorno UTC. Gli ultimi due conservano solo il record personale. Tutti i dati restano sul dispositivo. I tutorial usano uno stato separato e non danno premi.

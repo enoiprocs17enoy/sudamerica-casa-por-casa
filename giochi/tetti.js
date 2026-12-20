@@ -1,6 +1,6 @@
-import {scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=3';
+import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=5';
 export const hint='Tocca per partire. Ritocca per girare';
-export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
+export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
 export const demo=[
  {text:'Un tocco fa partire la sfera.',x:135,y:398,after:1},
  {text:'Ora gira. La sfera cambia direzione proprio qui.',x:206,y:395,wait:.72,after:.7},
@@ -14,6 +14,8 @@ function extend(s){
   while(s.tiles.at(-1).i<s.i+ahead){
     const from=s.tiles.at(-1);
     let len=from.i===0?4:from.i===4?3:2+pick(s,4);
+    // Keep at least two tiles between turns, even at full speed.
+    if(from.i>=24&&len>3&&s.rng()<ramp(from.i-24,60))len-=2;
     if(Math.abs(from.x+s.turn*len)>4)len=Math.max(2,4-from.x*s.turn);
     for(let i=1;i<=len;i++)s.tiles.push({i:from.i+i,x:from.x+i*s.turn,turn:i===len,star:len>2&&i===len-1});
     s.turn*=-1;
@@ -35,8 +37,8 @@ export function act(s){
     break;
   }
 }
-export const info=s=>s.steps+(s.steps===1?' tetto':' tetti')+'   ·   '+speed(s).toFixed(2).replace('.',',')+'×';
-function speed(s){return 1+Math.min(1.25,s.steps*.008);}
+export const info=s=>s.steps+(s.steps===1?' tetto':' tetti');
+export const pace=s=>1+1.5*ramp(Math.max(0,s.steps-6),48);
 export function update(s,d){
   if(!s.moving)return;
   if(s.fall){
@@ -44,7 +46,7 @@ export function update(s,d){
     if(s.fall>.43)s.over='La sfera ha superato il bordo. Tocca quando arrivi al centro della curva.';
     return;
   }
-  const delta=d*2.28*speed(s);
+  const delta=d*2.28*pace(s);
   s.i+=delta;s.x+=s.dir*delta;
   if(s.tiles[0].i<s.i-behind)s.tiles.shift();
   extend(s);

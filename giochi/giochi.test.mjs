@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advance} from './sala.js';
-import {seeded} from './arte.js?v=3';
+import {seeded} from './arte.js?v=5';
 import * as passi from './passi.js';
 import * as attico from './attico.js';
 import * as prismi from './prismi.js';
@@ -153,7 +153,7 @@ test('Galleria · i tocchi fissi al centro falliscono anche aspettando l’ultim
     assert.ok(s.over&&s.score<40);
   }
 });
-test('Galleria · le rotazioni restano superabili anticipando il movimento alla massima velocità',()=>{
+test('Galleria · le rotazioni restano superabili anticipando il movimento anche ad alta velocità',()=>{
   for(const seed of [8,20,91]){
     const s=prismi.create(seeded(seed));
     s.low=seed===8;
@@ -161,7 +161,7 @@ test('Galleria · le rotazioni restano superabili anticipando il movimento alla 
     for(let i=0;i<5000&&s.n<40&&!s.over;i++){
       if(turn!==s.n&&s.z>=.43&&prismi.blocked(s)){
         const d=1-s.z;
-        const ahead=(.38+Math.min(.52,s.n*.022))*(.05+.14*d);
+        const ahead=(.38*prismi.pace(s))*(.05+.14*d);
         const pt=prismi.target(s.gates[0].panes[0],d-ahead);
         const k=(.08+.92*(d-ahead))/(.08+.92*d);
         prismi.act(s,180+(pt.x-180)*k,271+(pt.y-271)*k);
@@ -251,5 +251,82 @@ test('Vortice · una sconfitta contro un rivale e una vittoria per eliminazione'
     vortice.steer(s,0,0);run(vortice,s,40);
     assert.ok(s.over);assert.equal(!!s.won,win);
     if(win)assert.equal(s.knockouts,1);else assert.match(s.over,/assorbito/);
+  }
+});
+
+test('Arcade · il ritmo cresce, resta controllabile e si azzera a ogni partita',()=>{
+  for(const [g,key] of [[passi,'top'],[attico,'n'],[prismi,'n'],[ponteggi,'count'],[tetti,'steps'],[borghi,'drops'],[vortice,'time']]){
+    const s=g.create(seeded(4));
+    let rate=g.pace(s);
+    assert.equal(rate,1);
+    for(const n of [10,30,80,200,600,10000]){
+      s[key]=n;
+      const next=g.pace(s);
+      assert.ok(next>rate&&next<3.6,key+' '+n);
+      rate=next;
+    }
+    assert.equal(g.pace(g.create(seeded(4))),1);
+  }
+});
+test('Passi · cresce la velocità di ogni corsia e tornare indietro non la riduce',()=>{
+  const s=passi.create(seeded(55));
+  const road=s.lanes[4],river=s.lanes[7],rail=s.lanes[9];
+  const initial=[road,river,rail].map(a=>Math.abs(a.speed));
+  passi.act(s);run(passi,s,12);
+  for(const [i,a] of [road,river,rail].entries())assert.ok(Math.abs(a.speed)>initial[i]);
+  const rate=passi.pace(s);
+  passi.act(s,0,0,0,40);run(passi,s,12);
+  assert.equal(s.row,0);assert.equal(passi.pace(s),rate);
+  for(let i=0;i<350;i++){
+    s.lanes.find(a=>a.i===s.row+1).type='park';
+    passi.act(s);run(passi,s,12);
+    const lane=s.lanes.at(-1);
+    if(lane.type==='rail')assert.ok(7.15+1.15*Math.abs(lane.speed)<lane.gap/2);
+    if(lane.type==='car')assert.ok((lane.gap-1.62)/Math.abs(lane.speed)>.46);
+  }
+});
+test('Piani, tetti e galleria · a parità di tempo avanzano di più nelle fasi avanzate',()=>{
+  for(const [g,key,field] of [[attico,'n','offset'],[tetti,'steps','i'],[prismi,'n','z']]){
+    const displacement=n=>{
+      const s=g.create(seeded(22));
+      if(g===prismi){
+        for(let i=0;i<n;i++){
+          s.z=.999;s.active=true;s.lights=99;s.crash=0;run(g,s,1);
+        }
+        s.crash=0;s.active=true;s.z=0;
+      }else if(g===tetti){tetti.act(s);s.steps=n;}
+      else s.n=n;
+      const start=s[field];
+      run(g,s,12);
+      return s[field]-start;
+    };
+    assert.ok(displacement(40)>displacement(0)*1.4);
+  }
+});
+test('Ponteggi · il rivale accelera e il tempo si consuma più in fretta',()=>{
+  const a=ponteggi.create(seeded(6)),b=ponteggi.create(seeded(6));
+  a.active=b.active=true;b.count=85;
+  run(ponteggi,a,60);run(ponteggi,b,60);
+  assert.ok(b.enemy>a.enemy&&b.battery<a.battery);
+});
+test('Borgo · aumenta la velocità di caduta e si può sempre mirare prima di rilasciare',()=>{
+  const a=borghi.create(()=>.99),b=borghi.create(()=>.99);
+  b.drops=40;
+  for(const s of [a,b]){
+    borghi.aim(s,180);run(borghi,s,180);assert.equal(s.pieces.length,6);
+    borghi.act(s,180);run(borghi,s,12);
+  }
+  assert.ok(b.pieces.at(-1).y>a.pieces.at(-1).y);
+  assert.ok(b.next>a.next&&b.cool<a.cool);
+});
+test('Vortice · dopo un minuto di gioco i rivali corrono e reagiscono più in fretta',()=>{
+  const before=vortice.create(seeded(36)),after=vortice.create(seeded(36));
+  after.time=60;
+  for(const s of [before,after]){vortice.steer(s,50,0);run(vortice,s,1);}
+  const speed=p=>Math.hypot(p.vx,p.vy);
+  assert.ok(speed(after)>speed(before));
+  for(const [i,b] of after.bots.entries()){
+    assert.ok(speed(b)>speed(before.bots[i]));
+    assert.ok(b.think<before.bots[i].think);
   }
 });

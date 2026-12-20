@@ -1,6 +1,6 @@
-import {scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=3';
+import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=5';
 export const hint='Tocca per saltare in avanti';
-export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Auto e tram sono sempre in movimento. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo.';
+export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo.';
 export const demo=[
  {text:'Un tocco fa saltare il pinguino in avanti.',x:157,y:369,wait:0,after:.4},
  {text:'Scorri a destra per spostarti di una casella.',x:122,y:413,dx:65,dy:19,wait:.2,after:.42},
@@ -15,23 +15,31 @@ const screenY=(x,y,z=0)=>(dy*x-dx*y)*tilt-height*z;
 const originX=s=>137-screenX(s.pan,s.cam);
 const originY=s=>base-screenY(s.pan,s.cam);
 const intro=['park','park','road','park','car','car','park','water','park','rail','park','water','park'];
+export const pace=s=>1+1.07*ramp(s.top,36);
+function accelerate(s){
+  const rate=pace(s);
+  for(const a of s.lanes){
+    // Leave at least 1.15 seconds of warning on the railway.
+    a.speed=a.baseSpeed*(a.type==='rail'?1+(rate-1)*.28:rate);
+  }
+}
 const traffic=a=>a.type==='road'||a.type==='car';
 function lane(s,i){
   const prev=s.lanes.at(-1);
   let type=intro[i];
   if(!type){
     if(prev.type==='rail'||prev.type==='water'||(traffic(prev)&&traffic(s.lanes.at(-2))))type='park';
-    else if(traffic(prev))type=pick(s,3)?'car':'park';
+    else if(traffic(prev))type=s.rng()<.64+.27*ramp(i,42)?'car':'park';
     else type=['water','rail','car','car','road','water','road'][pick(s,7)];
   }
   const water=type==='water',rail=type==='rail',car=type==='car',park=type==='park';
   const dir=i===2||i===4||i===9?1:i===5?-1:pick(s,2)?1:-1;
   const wood=water&&(i===7||i>12&&pick(s,3)!==0);
-  const speed=rail?7.8+Math.min(i*.04,3):water ? .77+Math.min(.5,i*.004):
-    i===2?1.38:(car?2:1.55)+pick(s,6)*.17+Math.min(i*.022,1.8);
-  const gap=rail?39:water?4.3:car?4.85+pick(s,3)*.52:6.4+pick(s,3)*.65;
+  const speed=rail?8.16:water ? .77:i===2?1.38:(car?2:1.55)+pick(s,6)*.17;
+  const density=1-.08*ramp(Math.max(0,i-12),40);
+  const gap=rail?39:water?4.3:density*(car?4.85+pick(s,3)*.52:6.4+pick(s,3)*.65);
   const offset=({2:1,4:-1.6,5:.75,7:-1.26,9:-2,11:-2.3})[i]??pick(s,7)-3;
-  return {i,type,offset,speed:dir*speed,gap,wood,color:i===4?0:i===5?1:pick(s,4)%3,
+  return {i,type,offset,baseSpeed:dir*speed,speed:dir*speed,gap,wood,color:i===4?0:i===5?1:pick(s,4)%3,
     star:park&&i>0?(i===1?0:pick(s,5)-2):null};
 }
 const distance=(a,x)=>mod(x-a.offset+a.gap/2,a.gap)-a.gap/2;
@@ -71,6 +79,7 @@ export function update(s,d){
       if(s.row>s.top){
         s.top=s.row;reward(s,1,'',0);
         s.lanes.push(lane(s,s.lanes.at(-1).i+1));if(s.lanes[0].i<s.top-8)s.lanes.shift();
+        accelerate(s);
       }
     }
   }

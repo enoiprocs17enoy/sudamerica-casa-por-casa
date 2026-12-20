@@ -1,12 +1,13 @@
-import {scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=3';
+import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=5';
 export const hint='Tocca quando i piani combaciano';
-export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Tre centri di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
+export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Tre centri di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
  {text:'Guarda l’ombra. Tocca quando copre tutta la terrazza.',x:181,y:322,wait:.56,after:.3},
  {text:'Qui tocchiamo prima. La parte fuori dal bordo cade.',x:133,y:300,wait:.44,after:.7},
  {text:'La base è più piccola. Punta di nuovo al centro.',x:173,y:300,wait:.28,after:.6}
 ];
 export const ambient=true;
+export const pace=s=>1+1.62*ramp(s.n,17);
 const colors=[
  ['#ffe593','#ffbe3d','#cb642a'],['#ffb48c','#fc765e','#b13561'],['#ffafe0','#ed60aa','#a72c87'],
  ['#d6a5ff','#9755ef','#5a2eac'],['#97c9ff','#4385e4','#4d3eaa'],['#85f0e2','#21beb5','#137683']
@@ -18,7 +19,7 @@ export function create(rng){
 }
 export function update(s,d){
   if(s.lock<.07)s.rise*=Math.exp(-17*d);s.lock-=d;
-  s.offset+=d*s.dir*Math.min(292,136+s.n*4);
+  s.offset+=d*s.dir*136*pace(s);
   const limit=s.n?136:85;
   if(Math.abs(s.offset)>=limit){s.offset=limit*Math.sign(s.offset);s.dir=-Math.sign(s.offset);}
   for(const p of s.drop)p.t+=d;
@@ -47,7 +48,7 @@ export function act(s){
   s.n++;s.rise=1;s.lock=.16;s.axis^=1;
   s.dir=s.n%4<2?1:-1;s.offset=-136*s.dir;
 }
-export const info=s=>s.n+(s.n===1?' piano':' piani')+'   ·   '+s.streak+(s.streak===1?' centro':' centri di fila');
+export const info=s=>s.n+(s.n===1?' piano':' piani')+(s.streak?' · '+s.streak+(s.streak===1?' centro':' centri di fila'):'');
 function floor(c,x,y,f,live=false){
   const [cap,left,right]=colors[live?0:1+((Math.floor(f.i/3)+60)%5)];
   const w=f.w*.83,h=f.d*.83;

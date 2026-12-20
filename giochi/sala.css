@@ -213,3 +213,21 @@
  .arc-title{animation:arc-arrive .36s ease-out}
  @keyframes arc-arrive{from{transform:translateY(-16px) rotate(-8deg) scale(.8);opacity:0}}
 }
+
+/* Keep the speed next to the score without covering the playfield. */
+.arc-stage .arc-hud .arc-pace{display:none}
+.arc-stage.live:not(.teaching) .arc-hud .arc-pace{
+ display:flex;align-items:center;gap:3px;white-space:nowrap;flex:none;margin:0;
+ font-size:clamp(12px,3.3vw,15px);padding:7px 8px;color:#dcfffd
+}
+.arc-pace svg{width:15px;height:15px;color:#63ffdc}
+.arc-stage.live:not(.teaching) .arc-hud span{min-width:0;text-wrap:balance}
+@media(max-width:380px),(max-height:590px){
+ .arc-stage.live:not(.teaching) .arc-hud{gap:4px}
+ .arc-stage.live:not(.teaching) .arc-hud>*{padding:6px 7px}
+ .arc-stage.live:not(.teaching) .arc-hud .arc-pace{padding:6px}
+ .arc-stage.live:not(.teaching) .arc-hud b{font-size:15px}
+}
+@media(orientation:landscape) and (max-height:500px){
+ .arc-stage.live:not(.teaching) .arc-hud .arc-pace{display:none}
+}

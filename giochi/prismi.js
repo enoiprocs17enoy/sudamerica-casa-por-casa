@@ -1,8 +1,8 @@
-import {scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=3';
+import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=5';
 
 export const anchor=.46;
 export const hint='Tocca il bersaglio arancione sul vetro';
-export const rules='Il bersaglio indica il punto che passerà davanti a te. Anche il foro gira col vetro. Tira in anticipo. Se aspetti troppo, il foro resta piccolo. La spunta verde indica che passerai. Una stella restituisce tre sfere, un urto ne costa tre.';
+export const rules='Il bersaglio indica il punto che passerà davanti a te. Anche il foro gira col vetro. A ogni arcata acceleri. Tira in anticipo. Se aspetti troppo, il foro resta piccolo. La spunta verde indica che passerai. Una stella restituisce tre sfere, un urto ne costa tre.';
 export const demo=[
   {text:'Tocca il cerchio arancione. Guarda come il foro gira fino a passare davanti a te.',x:152,y:208,after:1.55},
   {text:'La stella gira insieme al vetro. Mira appena davanti per riprendere tre sfere.',x:212,y:211,wait:.55,after:2.09},
@@ -10,7 +10,10 @@ export const demo=[
 ];
 export const info=s=>s.lights+(s.lights===1?' sfera':' sfere')+'  ·  '+(s.n+1)+'ª arcata';
 const horizon=271,TAU=Math.PI*2;
-const tempo=s=>.38+Math.min(.52,s.n*.022);
+// Retain the timing of the first gates. Beyond them leave time for
+// a precisely aimed shot to arrive and for the opening to spread.
+const tempo=s=>.38+.022*Math.min(s.n,20)+.16*ramp(Math.max(0,s.n-20),8);
+export const pace=s=>tempo(s)/.38;
 const zoom=depth=>.64/(.08+.92*depth);
 const distance=(s,g)=>g.n-s.n+1-s.z;
 const flight=depth=>.05+.14*depth;

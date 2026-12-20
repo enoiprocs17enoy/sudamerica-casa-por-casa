@@ -1,4 +1,4 @@
-import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=3';
+import {clamp,sheet,seeded,effects,confetti} from './arte.js?v=5';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -6,6 +6,7 @@ const hand='<svg aria-hidden="true" viewBox="0 0 52 62"><path d="M17 51 3 32q-3-
 const btn=(action,label,cls='')=>'<button type="button" class="'+cls+'" data-arc="'+action+'">'+label+'</button>';
 const icon=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
 const speaker='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8"/><path class="on wave" d="M19 5q7 7 0 14"/></svg>';
+const rate=(game,s)=>game.pace(s).toFixed(2).replace('.',',')+'×';
 const daily=()=>new Date().toISOString().slice(0,10);
 function read(key){
   try{
@@ -27,7 +28,7 @@ export function mount(root,g,game,{house,houses,leave}){
       btn('help','?','arc-icon')+btn('pause',icon('M8 5v14m8-14v14'),'arc-icon')+
       btn('voice',speaker+'<span>Audio<span data-audio-status></span></span>')+'</div>'+
     '<div class="arc-view"><canvas tabindex="0" dir="ltr"></canvas>'+
-      '<div class="arc-hud"><b></b><span></span></div>'+
+      '<div class="arc-hud"><b></b><span></span><small class="arc-pace" title="Ritmo di gioco">'+icon('M4 5l7 7-7 7m9-14 7 7-7 7')+'<strong></strong></small></div>'+
       '<div class="arc-title">'+title.join(' ')+' <em>'+accent+'</em></div>'+
       '<div class="arc-tip">'+game.hint+'</div>'+
       '<div class="arc-hand">'+hand+'</div>'+
@@ -36,7 +37,7 @@ export function mount(root,g,game,{house,houses,leave}){
   const $=q=>root.querySelector(q),control=a=>$('[data-arc="'+a+'"]');
   const stage=$('.arc-stage'),view=$('.arc-view'),canvas=$('canvas'),c=canvas.getContext('2d',{alpha:false});
   const modal=$('.arc-overlay'),box=$('.arc-sheet'),hint=$('.arc-tip'),info=$('.arc-hud span'),value=$('.arc-hud b'),stats=$('.arc-stats');
-  const finger=$('.arc-hand'),caption=$('.arc-caption [role=status]');
+  const gauge=$('.arc-pace strong'),finger=$('.arc-hand'),caption=$('.arc-caption [role=status]');
   for(const [a,title] of Object.entries({pause:'Pausa',help:'Come si gioca',exit:'Esci'}))control(a).setAttribute('aria-label',title);
   stage.classList.toggle('glass',id==='prismi');
   hint.classList.toggle('lift',id==='borghi');
@@ -86,7 +87,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(guide)return;
     paused=true;release();save();
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
-    box.innerHTML='<div class="arc-kicker">'+g.title+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
+    box.innerHTML='<div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
       '<p>'+(end?s.over:game.rules)+'</p>'+btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
       (prize?'<p class="arc-prize">'+prize+'</p>':'')+leaderboard()+
@@ -127,6 +128,10 @@ export function mount(root,g,game,{house,houses,leave}){
     const desc=game.info(a),score='★ '+fmt(a.score);
     if(info.textContent!==desc)info.textContent=desc;
     if(value.textContent!==score)value.textContent=score;
+    if(!guide){
+      const speed=rate(game,a);
+      if(gauge.textContent!==speed)gauge.textContent=speed;
+    }
     const top=guide?'Impara a giocare':'Record '+fmt(record.best);
     if(stats.textContent!==top)stats.textContent=top;
     if(a.tone){tone(a.tone);a.tone=0;}
@@ -259,11 +264,18 @@ export function mount(root,g,game,{house,houses,leave}){
     input(game.aim?s.x:180+dx,285+dy,dx,dy);
   });
   listen(window,'keyup',e=>{if(e.key===keyStick)release();});
+  // Mobile browsers can drop the synthetic click immediately after a swipe.
+  // A release inside Pause must still stop the clock. Keep click for keyboards.
+  listen(control('pause'),'pointerup',e=>{
+    if(paused||guide||!active||e.pointerType==='mouse')return;
+    const r=control('pause').getBoundingClientRect();
+    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)panel(false);
+  });
   listen(root,'click',e=>{
     const action=e.target.closest('button')?.dataset.arc;
     if(!action)return;
     if(action==='exit'){save();leave();}
-    else if(action==='pause')panel(false);
+    else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
     else if(action==='again')restart();
     else if(action==='sound'){

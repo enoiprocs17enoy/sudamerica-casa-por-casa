@@ -1,7 +1,7 @@
-import {scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=3';
+import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=5';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
-export const rules='Lascia cadere due bolle uguali per costruire un edificio più grande. Unisci due cupole per liberare spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
+export const rules='Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
 export const demo=[
  {text:'Trascina verso il centro e lascia la prima casa.',x:85,y:336,dx:90,wait:0,after:1.4},
  {text:'Fai cadere una casa uguale sulla prima. Ecco un nuovo edificio!',x:270,y:316,dx:-90,wait:0,after:1.65}
@@ -14,14 +14,16 @@ export function create(rng){
   const pieces=[[1,45],[2,98],[2,262],[1,315],[0,66],[0,294]].map(([k,x],i)=>piece(k,x,B-radius[k]-(i>3?38:0)));
   return scene({pieces,x:180,current:0,next:0,cool:0,high:0,best:2,drops:0},rng);
 }
-export const info=s=>names[s.best]+'   ·   Livello '+(s.best+1)+'/10';
+export const info=s=>names[s.best]+' · Liv. '+(s.best+1)+'/10';
 export function aim(s,x){s.x=clamp(x,L+radius[s.current],R-radius[s.current]);}
 function piece(k,x,y){return {k,x,y,vx:0,vy:0,angle:0,omega:0,r:radius[k],age:0};}
+export const pace=s=>1+.68*ramp(Math.max(0,s.drops-3),26);
 export function act(s,x){
   if(s.cool>0)return;
   aim(s,x);s.pieces.push(piece(s.current,s.x,105));
-  s.drops++;s.cool=.43;s.current=s.next;
-  s.next=pick(s,Math.min(4,2+Math.floor(s.drops/5)));
+  s.drops++;s.cool=.43/pace(s);s.current=s.next;
+  // The next piece remains visible. Larger pieces enter the pool later.
+  s.next=pick(s,s.drops<5?2:s.drops<12?3:s.drops<32?4:5);
   aim(s,s.x);s.tone=1;
 }
 function merge(s,a,b){
@@ -101,7 +103,11 @@ function integrate(s,d){
 }
 export function update(s,d){
   s.cool=Math.max(0,s.cool-d);
-  integrate(s,d/2);integrate(s,d/2);
+  // Run physics faster, keeping the small collision steps. Deliberation
+  // and the two-second overflow warning always use real time.
+  const dt=d*pace(s);
+  const steps=Math.max(2,Math.ceil(dt*120));
+  for(let i=0;i<steps;i++)integrate(s,dt/steps);
   const high=s.pieces.some(p=>p.age>.8&&p.y-p.r<line&&Math.abs(p.vy)<80);
   s.high=high?s.high+d:0;
   if(s.high>=2)s.over='Una bolla è rimasta sopra la linea rossa. Unisci le case più in alto per fare spazio.';
