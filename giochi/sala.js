@@ -1,5 +1,5 @@
-import {step,gesture,apply,watch} from './traccia.js?v=1';
-import {clamp,sheet,seeded,confetti} from './arte.js?v=7';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=2';
+import {clamp,sheet,seeded,confetti} from './arte.js?v=8';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -46,17 +46,75 @@ export function mount(root,g,game,{house,houses,leave}){
   canvas.setAttribute('aria-label',g.title+'. '+game.hint+'. '+game.rules);
   const storage=h=>'mondo.arcade.'+id+'.'+h.number;
   const record=house?read(storage(house)):{best:0};
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const light=!!window.Salone?.settings.light;
+  const reduced=window.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
   let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
-  let scale=slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
+  let scale=light ? .84:slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
   const localized=text=>window.GameI18n?.t(text)??text;
   let lastDesc,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
   const call=$('.mc-call');
+  const firstKey='mc.gesto.'+id;
+  let first=!history.state?.invite&&!record.best;
+  try{if(localStorage.getItem(firstKey))first=false;}catch{}
+  const trainer=document.createElement('div');
+  trainer.className='arc-first';trainer.setAttribute('aria-hidden','true');
+  trainer.innerHTML=hand;trainer.hidden=true;view.append(trainer);
+  function prompt(){
+    if(!first||active||guide||race||!s){
+      if(!trainer.hidden)trainer.hidden=true;
+      return;
+    }
+    const point=id==='ponteggi'?{x:83,y:351}:id==='prismi'?game.target(s.gates[0].panes[0],1-s.z):game.demo[0];
+    trainer.style.left=point.x/3.6+'%';
+    trainer.style.top=(pad+point.y)*100/height+'%';
+    trainer.classList.toggle('drag',!!point.dx);
+    trainer.hidden=false;
+  }
+  const key=house&&storage(house)+'.continue2';
+  // Rebuild from gestures instead of accepting an arbitrary score or serialized game.
+  function checkpoint(){
+    if(!key||guide||!active||race||history.state?.invite)return;
+    try{
+      if(!events||s.over||events.length>12000||tick>108000)localStorage.removeItem(key);
+      else localStorage.setItem(key,JSON.stringify({seed,tick,events,score:s.score}));
+    }catch{}
+  }
+  function offer(){
+    if(!key||history.state?.invite)return;
+    let data;
+    try{data=JSON.parse(localStorage.getItem(key));}catch{return;}
+    if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>108000||
+      !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>12000||
+      !data.events.every(e=>Array.isArray(e)&&e.length===3&&e.every(Number.isFinite)))return;
+    const button=document.createElement('button');
+    button.className='arc-continue';button.textContent=localized('Riprendi')+' · ★ '+fmt(data.score);
+    button.onclick=()=>{
+      if(active||paused||guide)return;
+      const previous=s;
+      const run=playback(game,id,data.seed,data.events);
+      run.s.reduced=true;
+      button.disabled=true;button.textContent=localized('Preparo il replay…');
+      function seek(){
+        if(!mounted||s!==previous||active||paused||guide){button.remove();return;}
+        const start=performance.now();
+        do{run.play(Math.min(data.tick,run.tick+12));}
+        while(run.tick<data.tick&&!run.s.over&&performance.now()-start<4);
+        if(run.tick<data.tick&&!run.s.over){requestAnimationFrame(seek);return;}
+        button.remove();
+        if(run.s.over||run.index!==data.events.length||run.s.score!==data.score)return;
+        s=run.s;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
+        active=true;race=false;split=null;hint.hidden=true;stage.classList.add('live');
+        prompt();resetClock();paint();schedule();
+      }
+      requestAnimationFrame(seek);
+    };
+    view.append(button);
+  }
   let race,events,tick,ghost,split,duel,cupDay;
   // Detect sustained pressure, including thermal throttling on long runs.
   // Lower backing pixels only. Simulation, controls and HUD stay full speed.
-  const floorScale=id==='vortice'||id==='passi' ? .78:.86;
+  const floorScale=light ? .7:id==='vortice'||id==='passi' ? .78:.86;
   let frames=0,late=0;
   const clock=document.createElement('span');
   clock.className='club-clock';clock.hidden=true;view.append(clock);
@@ -69,6 +127,7 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   function save(){
     if(!house||!active||guide)return;
+    checkpoint();
     const previous=read(storage(house));
     record.best=Math.max(s.score,record.best,previous.best);
     if(g.goal){
@@ -108,16 +167,34 @@ export function mount(root,g,game,{house,houses,leave}){
     if(end||g.goal){
       const combo=s.bestMultiplier>1?' · Combo ×'+s.bestMultiplier:'';
       MundoPlay.actions($('.mc-results'),{id,title:g.title,team:house.number,rank:!!g.goal,
-        mission:s.mission,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score}:null,
+        mission:s.mission,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score,revision:2}:null,
         value:end?s.score:0,noMedal:!end,date:s.endedOn,result:end?fmt(s.score)+' ★':'',
-        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed)+MundoPlay.splitLink(split)});
+        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed)+MundoPlay.splitLink(split||[])});
     }
     modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
     if(end){
+      if(game.finalFrame&&s.n>0){
+        const see=document.createElement('button');see.className='club-watch';
+        see.textContent='La mia torre';
+        see.onclick=()=>{
+          const d=document.createElement('dialog');d.className='mc-dialog club-replay';
+          d.innerHTML='<header><h2></h2><button aria-label="Chiudi">✕</button></header><canvas></canvas>';
+          const tower=d.querySelector('canvas'),context=tower.getContext('2d',{alpha:false});
+          d.querySelector('h2').textContent=game.info(s);
+          tower.width=360;tower.height=600;context.lineJoin='round';
+          game.draw(context,{...s,drop:[],rise:0,pad:0,tail:0,endingView:1},tiles);
+          const close=()=>d.close();
+          window.addEventListener('popstate',close);
+          d.onclose=()=>{window.removeEventListener('popstate',close);d.remove();};
+          d.querySelector('button').onclick=close;
+          document.body.append(d);d.showModal();
+        };
+        $('.mc-results').append(see);
+      }
       if(events&&tick>8){
         const replay=document.createElement('button');replay.className='club-watch';
         replay.textContent='↻ Rivedi il finale';
-        replay.onclick=()=>watch(game,id,seed,events,tick,s,tiles);
+        replay.onclick=()=>watch(game,id,seed,events,tick,s,tiles,g.title);
         $('.mc-results').append(replay);
       }
       window.FinePartita(modal);
@@ -146,7 +223,7 @@ export function mount(root,g,game,{house,houses,leave}){
     hint.textContent=race&&game.ambient?'Tocca per iniziare i 90 secondi':game.hint;
     if(race)clock.textContent='90 s';else if(ghost)clock.textContent='Sfida tra amici';
     passed=false;call.hidden=true;lastCall=0;
-    hint.hidden=false;closePanel();paint();
+    hint.hidden=false;closePanel();prompt();paint();
   }
   function resize(){
     if(!mounted)return;
@@ -161,20 +238,24 @@ export function mount(root,g,game,{house,houses,leave}){
     height=clamp(360*h/w,600,860);
     pad=(height-600)*(game.anchor??.65);
     c.setTransform(canvas.width/360,0,0,canvas.height/height,0,pad*canvas.height/height);
-    c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);paint();
+    c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);prompt();paint();
   }
   function paint(){
     if(!tiles)return;
     const a=guide?.board??s;
     if(!a)return;
+    if(id==='attico'&&first&&!active&&!guide&&!race){
+      const on=Math.abs(s.offset)<14;
+      if(on!==trainer.classList.contains('aligned'))trainer.classList.toggle('aligned',on);
+    }
     a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;
-    c.save();game.draw(c,a,tiles);if(!reduced)confetti(c,a);c.restore();
+    c.save();game.draw(c,a,tiles);if(!reduced||a.ttl>0)confetti(c,a,reduced);c.restore();
     dirty=false;
     const desc=game.info(a);
     if(lastDesc!==desc)info.textContent=lastDesc=desc;
     if(lastScore!==a.score){
       if(!guide&&active&&a.score>lastScore){
-        if(!passed&&oldBest&&a.score>oldBest){passed=true;flash('Nuovo record!');}
+        if(!passed&&oldBest&&a.score>oldBest){passed=true;flash('Nuovo record!');MundoPlay.pulse([12,36,24]);}
         else if(a.multiplier>1&&a.combo%4===0)flash('Combo ×'+a.multiplier);
         else if(id==='prismi'&&a.chain&&a.chain%3===0)flash(a.chain+' varchi di fila!');
         if(!reduced&&!a.low)value.animate?.([{transform:'scale(1.13)'},{transform:'none'}],{duration:155});
@@ -214,7 +295,10 @@ export function mount(root,g,game,{house,houses,leave}){
       if(raw>.023)late++;
       slowTime+=Math.min(.08,raw);frames++;
       if(slowTime>.88&&frames>=12){
-        if(late/frames>.24) {scale=scale>1?1:scale>.86 ? .86:floorScale;resize();}
+        if(late/frames>.24){
+          const next=scale>1?1:scale>.86 ? .86:floorScale;
+          if(next<scale){scale=next;resize();}
+        }
         frames=late=slowTime=0;
       }
     }
@@ -226,14 +310,27 @@ export function mount(root,g,game,{house,houses,leave}){
       if(guide)teach(1/60);
       else if(active||game.ambient&&!race){
         advance(game,s,1/60);tick++;
-        if(tick%60===0&&split.length<180)split.push(s.score);
+        if(tick%60===0&&split&&split.length<180)split.push(s.score);
         if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
       }
       if(!guide&&s.over)break;
     }
     if(dirty)paint();
     if(guide){if(!guide.done)schedule();return;}
-    if(s.over){panel(true);return;}
+    if(s.over){
+      panel(true);
+      if(game.finalFrame){
+        const ended=s;
+        function finish(t){
+          if(!mounted||ended!==s||guide||!paused)return;
+          const part=reduced?1:Math.min(1,(t-now)/740);
+          s.endingView=part*part*(3-2*part);paint();
+          if(part<1)requestAnimationFrame(finish);
+        }
+        requestAnimationFrame(finish);
+      }
+      return;
+    }
     if(active||game.ambient&&!race)schedule();
   }
   // The hand drives an isolated copy through the real controls and physics.
@@ -283,13 +380,20 @@ export function mount(root,g,game,{house,houses,leave}){
   function finishLesson(){
     voice.close();guide=null;stage.classList.remove('teaching');
     if(!house){leave();return;}
-    hint.hidden=active;resize();
+    hint.hidden=active;resize();prompt();
     if(s.over){paint();panel(true);}else closePanel();
   }
   function input(x,y,dx=0,dy=0){
     if(guide||paused||s.over)return;
     if(!active&&(!game.ambient||race))resetClock();
-    if(!active)stage.classList.add('live');
+    if(!active){
+      stage.classList.add('live');
+      $('.arc-continue')?.remove();
+      if(first&&!race){
+        first=false;trainer.hidden=true;
+        try{localStorage.setItem(firstKey,'1');}catch{}
+      }
+    }
     const start=!active&&race&&game.ambient;
     active=true;hint.hidden=true;
     if(!start){
@@ -376,7 +480,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(action==='exit'){save();leave();}
     else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
-    else if(action==='again')restart();
+    else if(action==='again'){try{localStorage.removeItem(key);}catch{}restart();}
     else if(action==='help'||action==='replay')lesson();
     else if(action==='done')finishLesson();
     else if(action==='voice')voice.toggle(localized(guide.done?game.hint:game.demo[guide.index].text));
@@ -390,7 +494,8 @@ export function mount(root,g,game,{house,houses,leave}){
     }
   });
   const observer=new ResizeObserver(resize);observer.observe(view);
-  if(house)restart();else lesson();
+  listen(window,'pagehide',checkpoint);
+  if(house){restart();offer();}else lesson();
   resize();
   return ()=>{
     mounted=false;save();cancelAnimationFrame(frame);observer.disconnect();voice?.close();

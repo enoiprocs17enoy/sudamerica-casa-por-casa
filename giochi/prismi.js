@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=7';
+import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=8';
 
 export const anchor=.46;
 export const hint='Tocca il bersaglio arancione sul vetro';
@@ -327,6 +327,8 @@ function pane(c,s,p,depth,tile,first,closed){
     t.translate(p.w/2,p.h/2);
     for(const hole of p.holes){
       for(const line of hole.rays){
+        const [,,x,y,u,v]=line;
+        path(t,[x,y,x+(y-v)*.45,y+(u-x)*.45],'#c9ffff',1);
         path(t,line,'#095476b0',1.8);path(t,line,'#e2ffff',.76);
       }
       poly(t,hole.outline,null,'#055078c9',4);
@@ -449,6 +451,12 @@ export function draw(c,s,tile){
     c.save();c.globalAlpha=.5*(1-phase)**3;
     c.fillStyle=s.n%8<4?'#84f8ff':'#ffbaff';
     for(const x of [0,357])c.fillRect(x,-s.pad,3,600+s.pad+s.tail);
+    if(!s.low)for(const sign of [-1,1]){
+      const x=180+sign*154,y=horizon+37+phase*23;
+      poly(c,[x-7,y,x,y-19,x+7,y,x,y+19],'#bbfbff','#fff',1.4);
+      poly(c,[x-7,y,x,y-19,x,y+19],'#5cd8ff');
+      path(c,[x,y+22,x+sign*11,y+70],'#a2f9ff',2);
+    }
     c.restore();
   }
   const closed=blocked(s);

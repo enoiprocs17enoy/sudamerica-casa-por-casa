@@ -469,3 +469,10 @@ body:has(.tree-dialog[open]){overflow:hidden}
 .cup-page main:has(.game-list) header,
 .cup-page main:has(.game-list-svago) :is(#rules,#guida){display:none}
 .cup-page main:has(.game-list) #sim{margin-top:0}
+#personal-cup label{display:grid;gap:6px;margin:12px auto;font-weight:800;text-align:left}
+#personal-cup :is(input,textarea){font:inherit;font-weight:600;min-width:0;width:100%;padding:12px;border:2px solid #ceb0f2;border-radius:16px;background:#fffdf9;color:#341a5a}
+#personal-cup [role=alert]{color:#a52c08;font-weight:800}
+#sim .solo-camera{position:relative;overflow:hidden;padding:12px;background:#f2e5ff;color:#521cb0;border-radius:15px;font-weight:850;cursor:pointer;flex:none}
+.solo-camera input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.solo-camera:focus-within{outline:3px solid #561094}
+#sim .dish-photo.initial{display:grid;place-items:center;container-type:inline-size;background:linear-gradient(142deg,#ffc12b,#ed6372 65%,#8d40de);font-size:clamp(20px,7vw,50px);font-weight:1000;color:white;text-shadow:0 2px 3px #31125880}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './circuito.js';
 import {board} from './coppe.js';
-import {gesture,playback,verify} from './traccia.js?v=1';
+import {gesture,playback,verify} from './traccia.js?v=2';
 import * as ponteggi from './ponteggi.js';
 import * as attico from './attico.js';
 import * as tetti from './tetti.js';
@@ -55,4 +55,23 @@ test('National league takes an average including inactive cities',()=>{
   const rows=[{team_id:27,weekly:3,monthly:24},{team_id:12,weekly:2,monthly:15}];
   assert.deepEqual(board(roster,rows,'monthly'),[{name:'Giappone',points:15},{name:'Italia',points:12}]);
   assert.equal(board(roster,rows,'weekly')[0].name,'Bologna');
+});
+
+import {weeklyRival,division} from './coppe.js';
+test('All teams meet once in five weeks and face the same opponent until Monday',()=>{
+  const teams=Circuito.teams;
+  for(const id of teams){
+    const opponents=new Set();
+    for(let i=0;i<teams.length-1;i++){
+      const monday=19723+7*i;
+      const rival=weeklyRival(teams,id,monday);
+      assert.notEqual(id,rival);
+      assert.equal(weeklyRival(teams,rival,monday+6),id);
+      opponents.add(rival);
+    }
+    assert.equal(opponents.size,teams.length-1);
+  }
+});
+test('Every division begins at the published season score',()=>{
+  assert.deepEqual([0,699,700,1400,2800,4199,4200,8400].map(division),[0,0,1,2,3,3,4,4]);
 });

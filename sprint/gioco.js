@@ -1,7 +1,7 @@
-import {Run,LEG} from './corsa.js?v=4';
+import {Run,LEG,reconstruct} from './corsa.js?v=6';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=5';
-import {styles} from './stile.js?v=4';
+import {Scene} from './disegno.js?v=6';
+import {styles} from './stile.js?v=6';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -27,7 +27,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-choice"><div class="pr-cities">'+
       '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div aria-live="polite"><div class="pr-city"></div><div class="pr-country"></div></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
-      '<div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
+      '<button data-pr="continue" hidden>Riprendi</button><div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
   '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
     '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span></div>'+
@@ -69,6 +69,44 @@ export function mount(root,house){
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   let trace,inputs,tick,learning,acc=0;
   const ghostKey='traccia.'+house.number;
+  const progressKey='continua2.'+house.number;
+  const continueButton=get('[data-pr=continue]');
+  let savedRun,restoring=false;
+  function remember(){
+    if(history.state?.invite||!inputs||tick<1||tick>216000||run.dead||!['play','paused'].includes(state))return;
+    savedRun={seed,city,tick,learning,inputs,distance:Math.floor(run.distance)};
+    save(progressKey,JSON.stringify(savedRun));
+  }
+  function forget(){
+    if(history.state?.invite)return;
+    savedRun=null;save(progressKey,'');
+  }
+  try{
+    if(!history.state?.invite)savedRun=JSON.parse(read(progressKey));
+  }catch{}
+  function restore(){
+    if(!savedRun||restoring||state!=='home')return;
+    const job=reconstruct(savedRun,MundoPlay.random);
+    if(!job){forget();continueButton.hidden=true;return;}
+    unlock();restoring=true;home.inert=true;continueButton.disabled=true;
+    cancelAnimationFrame(frame);
+    function seek(){
+      if(state!=='home'||!restoring)return;
+      const limit=performance.now()+4;
+      while(!job.advance()){
+        if(performance.now()>=limit){frame=requestAnimationFrame(seek);return;}
+      }
+      restoring=false;home.inert=false;continueButton.disabled=false;
+      if(job.run.dead||Math.floor(job.run.distance)!==savedRun.distance){
+        forget();show('home');return;
+      }
+      ({seed,city,tick,learning,inputs}=savedRun);
+      run=job.run;trace=job.trace;acc=0;
+      previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset();
+      show('play');
+    }
+    frame=requestAnimationFrame(seek);
+  }
   function bestGhost(){
     try{
       const data=JSON.parse(read(ghostKey));
@@ -100,7 +138,7 @@ export function mount(root,house){
   }
   function signal(event){
     if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
-    if(event==='gem'){message('Cristallo · +'+run.starValue*2,1.15);note(1047,.14,.08);}
+    if(event==='gem'){message((window.GameI18n?.t('Scorciatoia')??'Scorciatoia')+' · +2 m · ★ +'+run.starValue*2,1.15);note(1047,.14,.08);}
     if(run.stars%5===0)MundoPlay.pulse();
     if(run.score>highScore&&highScore&&run.score-run.starValue<=highScore)message('Nuovo record!',1.1);
     scene.burst(run);
@@ -172,6 +210,8 @@ export function mount(root,house){
   function show(next){
     cancelAnimationFrame(frame);
     startSwipe=null;last=0;
+    if(next==='paused')remember();
+    if(next==='end')forget();
     state=next;
     if(next==='play')slow=samples=0;
     home.hidden=next!=='home';hud.hidden=next!=='play';panel.hidden=!hud.hidden||!home.hidden;
@@ -201,6 +241,8 @@ export function mount(root,house){
     }
     if(next==='home'){
       run=new Run();scene.reset();
+      continueButton.hidden=!savedRun||!Number.isInteger(savedRun.city)||!cities[savedRun.city]||!Number.isInteger(savedRun.distance);
+      if(!continueButton.hidden)continueButton.textContent=(window.GameI18n?.t('Riprendi')??'Riprendi')+' · '+cities[savedRun.city].name+' · '+savedRun.distance+' m';
       el('city').textContent=cities[city].name;
       el('country').textContent=cities[city].country;
       el('best').textContent=best?'Record '+best+' m':'MundoCity';
@@ -211,8 +253,8 @@ export function mount(root,house){
     paint();frame=requestAnimationFrame(animate);
   }
   function start(ghost){
-    if(scene.stage.gl.isContextLost())return;
-    unlock();
+    if(restoring||scene.stage.gl.isContextLost())return;
+    unlock();forget();
     if(ghost)city=ghost.city;
     seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
     learning=learn;tick=acc=0;trace=[];inputs=[];
@@ -277,6 +319,7 @@ export function mount(root,house){
         city=(city+cities.length+(button.dataset.pr==='prev'?-1:1))%cities.length;
         show('home');break;
       case 'home':show('home');break;
+      case 'continue':restore();break;
       case 'ghost':start(bestGhost());break;
       case 'watch':watch();break;
       case 'pause':pause();break;
@@ -317,6 +360,7 @@ export function mount(root,house){
     }
   });
   on(window,'blur',pause);
+  on(window,'pagehide',remember);
   on(document,'visibilitychange',()=>{if(document.hidden)pause();});
   on(canvas,'webglcontextlost',event=>{
     event.preventDefault();
@@ -338,7 +382,7 @@ export function mount(root,house){
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
-    cancelAnimationFrame(frame);
+    remember();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     if(audio)audio.close().catch(()=>{});
     canvas.width=canvas.height=0;

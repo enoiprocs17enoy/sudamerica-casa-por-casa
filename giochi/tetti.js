@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=7';
+import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=8';
 export const hint='Tocca per partire. Ritocca per girare';
 export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
 export const demo=[
@@ -17,7 +17,7 @@ function extend(s){
     // Keep at least two tiles between turns, even at full speed.
     if(from.i>=24&&len>3&&s.rng()<ramp(from.i-24,60))len-=2;
     if(Math.abs(from.x+s.turn*len)>4)len=Math.max(2,4-from.x*s.turn);
-    for(let i=1;i<=len;i++)s.tiles.push({i:from.i+i,x:from.x+i*s.turn,turn:i===len,star:len>2&&i===len-1});
+    for(let i=1;i<=len;i++)s.tiles.push({i:from.i+i,x:from.x+i*s.turn,turn:i===len,gap:from.i>=8&&len>=4&&i===2,star:len>2&&i===len-1});
     s.turn*=-1;
   }
 }
@@ -185,9 +185,11 @@ export function draw(c,s,tile){
     }
   }
   if(!s.reduced)s.trail.forEach((v,i)=>dot(c,x(v),y(v)-6,1+i*.7,'#fffada77'));
-  if(!s.fall)oval(c,cx+3,H+1,15,7,'#19094899');
+  const jump=s.reduced||s.fall?0:s.tiles.find(t=>t.gap&&Math.abs(t.i-s.i)<1.1);
+  const lift=jump?Math.max(0,1-((jump.i-s.i)/1.1)**2):0;
+  if(!s.fall)oval(c,cx+3,H+1,15-6*lift,7-3*lift,'#19094899');
   const f=s.fall;
-  c.save();c.translate(cx+s.dir*55*f,H-14+f*f*880);
+  c.save();c.translate(cx+s.dir*55*f,H-14-29*lift+f*f*880);
   c.scale(1-f,1-f);c.globalAlpha=clamp(1.6-f*3.7,0,1);tile(c,'ball',-20,-20,40,40,marble);
   if(!s.reduced){
     c.rotate(.49*s.dir);
@@ -201,14 +203,19 @@ export function draw(c,s,tile){
 function roofline(c,s,tile,visible,x,y){
   // Paint walls first, then the continuous surface. A joint is never a gap.
   for(let i=visible.length-1;i>=0;i--){
-    const t=visible[i];
+    const t=visible[i];if(t.gap)continue;
     tile(c,'wall',x(t)-37,y(t),74,142,facade);
   }
   for(const t of visible){
     const u=x(t),v=y(t);
+    if(t.gap){
+      for(const d of [-1,0,1])path(c,[u-10,v+4+d*8,u,v-2+d*8,u+10,v+4+d*8],'#ffda63',2);
+      continue;
+    }
     poly(c,[u-X,v,u,v-Y,u+X,v,u,v+Y],t.turn?'#86f9de':'#3cc8cd','#48d4d0',1.4);
   }
   for(const t of visible){
+    if(t.gap)continue;
     const u=x(t),v=y(t),index=t.i-s.tiles[0].i;
     for(const dir of [-1,1])for(const side of [-1,1]){
       if(s.tiles[index+dir]?.x===t.x+side)continue;

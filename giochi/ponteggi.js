@@ -1,4 +1,4 @@
-import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=7';
+import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=8';
 export const hint='Tocca il lato senza vaso';
 export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Ogni colpo ricarica il tempo. Salendo, il robot accelera e il tempo si consuma più in fretta. Batti il robot rivale ogni 20 piani.';
 export const demo=[
@@ -42,12 +42,23 @@ function segment(c,side,style){
   const front=['#ffd596','#ffd7d9','#a3ecea'][style];
   rect(c,56,0,119,72,front,0,ink,1.6);
   rect(c,156,1,18,70,'#66327130');
+  if(style===1)for(let y=1;y<61;y+=12){
+    rect(c,61,y,94,1.8,'#da897b');
+    for(let j=69+y%24;j<150;j+=24)rect(c,j,y,2,12,'#da897b');
+  }
   for(const x of [72,119]){
+    if(style===2)for(const edge of [x-7,x+29]){
+      rect(c,edge,15,7,34,'#238f90',1,ink,1);
+      for(let y=20;y<46;y+=6)rect(c,edge,y,6,2,'#64d5c4');
+    }
     rect(c,x,11,29,44,'#4a376e',8,ink,2);
     rect(c,x+3,14,23,30,'#82c4ef',6);
     path(c,[x+7,34,x+20,17],milk,2);
     rect(c,x+12,12,4,36,milk);rect(c,x+2,31,26,3,milk);
     rect(c,x-4,51,37,5,milk,2,ink);
+    if(!style){
+      for(let j=0;j<6;j++)rect(c,x-3+j*6,10,6,10,j%2?'#ec435d':milk,2,ink,.5);
+    }
   }
   for(const x of [51,170])rect(c,x,0,9,71,'#a99dcb',2,ink,1.5);
   path(c,[57,63,174,3,174,63,57,3],'#503369b8',3);
@@ -77,6 +88,12 @@ export function draw(c,s,tile){
     for(let i=602;i<600+s.tail;i+=40)rect(c,0,i,360,3,'#dd9886');
   }
   const bounce=65*s.swing;
+  if(s.swing&&!s.reduced){
+    const t=1-s.swing;
+    c.save();c.translate(180-s.side*t*200,381-t*51+130*t*t);c.rotate(-s.side*t*2.7);
+    rect(c,-58,-6,116,12,'#d57c3e',3,ink,2);
+    rect(c,-54,-4,108,3,'#ffb96a');c.restore();
+  }
   rect(c,0,315,360,73,'#ffd64c99');
   for(let i=8;i>=0;i--){
     const side=s.pieces[i],style=Math.floor((s.count+i)/20)%3;

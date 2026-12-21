@@ -1,0 +1,136 @@
+'use strict';
+window.Salone=(()=>{
+  const read=(key,fallback=null)=>{try{return JSON.parse(localStorage.getItem('mc.sala.'+key))??fallback;}catch{return fallback;}};
+  const store=(key,value)=>{try{localStorage.setItem('mc.sala.'+key,JSON.stringify(value));return true;}catch{return false;}};
+  const settings={light:read('light',!!navigator.connection?.saveData),contrast:read('contrast',false),moves:read('moves',true)};
+  const savedFavorites=read('favorites');
+  const favorites=new Set(Array.isArray(savedFavorites)?savedFavorites:[]);
+  const root=document.documentElement;
+  function apply(){
+    root.classList.toggle('mc-easy',settings.light);
+    root.classList.toggle('mc-contrast',settings.contrast);
+    root.classList.toggle('mc-still',!settings.moves);
+  }
+  apply();
+  let install;
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();install=event;});
+  window.addEventListener('appinstalled',()=>{install=null;});
+  const icon=path=>'<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+  const shapes={
+    star:icon('M12 2.5 15 9l7 1-5 5 1 7-6-3.5L6 22l1-7-5-5 7-1Z'),
+    save:icon('M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'),
+    tune:icon('M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0m7 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'),
+    close:icon('M6 6l12 12M6 18 18 6')
+  };
+  function tools(){
+    return '<div class="mc-tools"><button data-salon="favorites">'+shapes.star+'Preferiti</button>'+
+      '<button data-salon="offline">'+shapes.save+'Offline</button>'+
+      '<button data-salon="settings" aria-label="Impostazioni">'+shapes.tune+'</button></div>';
+  }
+  function star(g){
+    return '<button class="mc-star" data-favorite="'+g.action+'" aria-label="Preferiti" title="'+g.title+'" aria-pressed="'+favorites.has(g.action)+'">'+shapes.star+'</button>';
+  }
+  function remember(id){
+    const list=read('recent',[]);
+    store('recent',[id,...(Array.isArray(list)?list:[]).filter(v=>v!==id)].slice(0,4));
+  }
+  function recent(games){
+    const items=read('recent',[]);
+    let last;
+    try{last=sessionStorage.getItem('mondo.ultimoGioco');}catch{}
+    const ids=Array.isArray(items)&&items.length?items:[last];
+    return ids.map(id=>games.find(g=>g.action===id)).filter(Boolean);
+  }
+  function record(id){
+    const n=Number(read('team',27));
+    if(!Circuito.teams.includes(n))return '';
+    try{
+      const data=k=>JSON.parse(localStorage.getItem(k));
+      let number,unit=' ★',label='Record';
+      if(id==='sprint'){number=data('sprint.record.'+n);unit=' m';}
+      else if(['prato','quartieri','grattacieli'].includes(id)){
+        number=Object.values(data('mc-'+id+'-v1-'+n)||{}).reduce((a,v)=>a+(v.done?1:0),0);
+        label='Completati';unit='';
+      }else if(ArcadeCity.get(id))number=data('mondo.arcade.'+id+'.'+n)?.best;
+      if(Number.isSafeInteger(number)&&number>0)return '<small class="mc-record"><span>'+label+'</span> '+number+unit+'</small>';
+    }catch{}
+    return '';
+  }
+  function panel(title){
+    const d=document.createElement('dialog');
+    d.className='mc-dialog mc-options';
+    d.innerHTML='<header><h2>'+title+'</h2><button aria-label="Chiudi">'+shapes.close+'</button></header><section></section><p role="status"></p>';
+    const close=()=>d.close();
+    d.querySelector('button').onclick=close;
+    window.addEventListener('popstate',close);
+    d.onclose=()=>{window.removeEventListener('popstate',close);d.remove();};
+    document.body.append(d);
+    return {d,body:d.querySelector('section'),message:d.querySelector('[role=status]')};
+  }
+  function preferences(){
+    const {d,body,message}=panel('Impostazioni');
+    const choices=[
+      ['light','Ultra leggera','Meno effetti e meno pixel per ridurre il lavoro del telefono.'],
+      ['contrast','Contrasto alto','Bordi più marcati e simboli per riconoscere i pericoli.'],
+      ['moves','Animazioni','Disattiva i movimenti decorativi.']
+    ];
+    for(const [key,title,desc] of choices){
+      const label=document.createElement('label');
+      label.innerHTML='<div><b>'+title+'</b><small>'+desc+'</small></div><input type="checkbox">';
+      const input=label.lastElementChild;
+      input.checked=settings[key];
+      input.onchange=()=>{
+        settings[key]=input.checked;apply();
+        if(!store(key,input.checked))message.textContent='Progressi temporanei';
+      };
+      body.append(label);
+    }
+    const audio=document.createElement('div');audio.innerHTML=MundoPlay.settings();body.append(audio);
+    d.showModal();
+  }
+  // A single short preview on entry, with no imported engine or idle frame loop.
+  let previews;
+  function covers(app){
+    previews?.disconnect();
+    if(settings.light||!settings.moves||!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const items=app.querySelectorAll('.game-art');
+    if(!items.length)return;
+    previews=new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        if(!entry.isIntersecting)continue;
+        previews.unobserve(entry.target);
+        entry.target.classList.add('mc-preview');
+      }
+    },{threshold:.72});
+    for(const art of items)previews.observe(art);
+  }
+  function bind(app,games,render){
+    app.addEventListener('click',async e=>{
+      const star=e.target.closest('[data-favorite]');
+      if(star){
+        const id=star.dataset.favorite;
+        if(favorites.has(id))favorites.delete(id);else favorites.add(id);
+        store('favorites',[...favorites]);star.setAttribute('aria-pressed',String(favorites.has(id)));
+        if(location.hash==='#preferiti')render();
+        return;
+      }
+      const action=e.target.closest('[data-salon]')?.dataset.salon;
+      if(action==='favorites')location.hash='preferiti';
+      if(action==='settings')preferences();
+      if(action==='offline'){
+        const {d,body,message}=panel('Offline');
+        d.showModal();message.textContent='Caricamento…';
+        try{
+          const mod=await import('./offline.js?v=1');
+          if(d.open)await mod.open(body,message,games,install);
+        }catch{message.textContent='Connessione non disponibile. Riprova tra poco.';}
+      }
+    });
+  }
+  if('serviceWorker' in navigator&&isSecureContext){
+    window.addEventListener('load',()=>{
+      navigator.serviceWorker.register('./giochi-offline.js',{scope:'./mondiali.html',updateViaCache:'none'}).catch(()=>{});
+    },{once:true});
+  }
+  return {tools,star,record,covers,recent,remember,bind,settings,favorites,store};
+})();

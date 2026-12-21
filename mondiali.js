@@ -135,7 +135,7 @@ function advance(){
 function button(action,text,style=''){
   return '<button type="button" class="'+style+'" data-do="'+action+'">'+text+'</button>';
 }
-const label=d=>d.name+' · '+country.of(d.code);
+const label=d=>d.code?d.name+' · '+country.of(d.code):d.name;
 const options=(items,current)=>items.map((item,i)=>'<option value="'+i+'" '+(i===current?'selected':'')+'>'+item+'</option>').join('');
 function result(m){
   return '<div class="result">'+m.a.name+' <b>'+m.left+' – '+m.right+'</b> '+m.b.name+
@@ -542,8 +542,15 @@ function saveCup(){
 }
 function archive(){
   const list=editions();
+  const medals=new Map();
+  for(const edition of list){
+    const champion=edition.history[5][0].winner;
+    medals.set(champion.name,(medals.get(champion.name)||0)+1);
+  }
+  const leaders=[...medals].sort((a,b)=>b[1]-a[1]).slice(0,3);
   const best=list.flatMap(e=>e.history.flat()).sort((a,b)=>b.left+b.right-a.left-a.right)[0];
   return '<h2>Albo d’oro</h2><p>Simulazioni salvate in questo browser. I voti personali e le foto caricate restano fuori dallo storico.</p>'+
+    (leaders.length?'<h3>Titoli vinti</h3><div class="mc-stats">'+leaders.map(([name,total])=>'<span><b>'+total+'</b>'+name+'</span>').join('')+'</div>':'')+
     (best?'<p>Record di voti · '+best.a.name+' '+best.left+' – '+best.right+' '+best.b.name+'</p>':'<p>Salva la prima edizione dal podio.</p>')+
     list.map((e,i)=>{
       const m=e.history[5][0];
@@ -569,9 +576,9 @@ function voting(){
   return ballot(m);
 }
 function ballot(m){
-  const card=(d,key)=>'<button type="button" class="dish-card" data-do="'+key+'" aria-label="Vota '+d.name+', '+country.of(d.code)+'">'+
+  const card=(d,key)=>'<button type="button" class="dish-card" data-do="'+key+'" aria-label="Vota '+label(d)+'">'+
     dishLabel(d)+'<span class="vote-action">Vota</span></button>';
-  return '<div class="ballot"><p class="question">Quale piatto preferisci?</p>'+
+  return '<div class="ballot"><p class="question">'+(game.personal?'Quale preferisci?':'Quale piatto preferisci?')+'</p>'+
     '<div class="duel">'+card(m.a,'a')+'<span class="versus-mark" aria-hidden="true">VS</span>'+card(m.b,'b')+'</div></div>';
 }
 // Keep the bracket mounted behind the ballot so pan and zoom survive a vote.
@@ -649,6 +656,7 @@ const trophy=document.querySelector('header svg').outerHTML;
 // Three 6 × 4 sheets in the original catalog order, independent of the draw.
 const photoIndex=new Map(catalog.map((dish,i)=>[dish.name,i]));
 function photo(d,lazy=false){
+  if(!d.code&&!d.image)return '<span class="dish-photo custom initial" aria-hidden="true">'+Array.from(d.name)[0]+'</span>';
   if(d.state)return '<span class="dish-photo custom" aria-hidden="true"><img alt="" src="'+(d.image||'assets/mondiali/coperto.svg')+'"></span>';
   const i=photoIndex.get(d.name);
   const sheet=Math.floor(i/24)+1;
@@ -656,6 +664,7 @@ function photo(d,lazy=false){
   return '<span class="dish-photo" aria-hidden="true"><img decoding="async" '+(lazy?'loading="lazy" ':'')+'alt="" src="assets/mondiali/piatti-'+sheet+'.webp" style="left:-'+x*100+'%;top:-'+y*100+'%"></span>';
 }
 function origin(d){
+  if(!d.code)return '';
   return '<span class="dish-country"><img alt="" decoding="async" width="28" height="21" src="assets/mondiali/flags/'+d.code.toLowerCase()+'.svg">'+country.of(d.code)+'</span>';
 }
 function dishLabel(d,lazy=false){
@@ -679,18 +688,18 @@ function loadScript(src){
 }
 const logic=['sfide-logiche.js?v=2','deduzioni.js?v=4','partite-logiche.js?v=4'];
 const engines={
-  prato:[...logic,'cantieri.js?v=7'],
-  quartieri:[...logic,'quartieri.js?v=4'],
-  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=11']
+  prato:[...logic,'cantieri.js?v=8'],
+  quartieri:[...logic,'quartieri.js?v=6'],
+  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=13']
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=4',
-  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=2',
+  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=3',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
 const readyPuzzles=new Set();
 function preparePuzzle(id){
-  return Promise.all(['prato.js?v=26',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
+  return Promise.all(['prato.js?v=28',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
 }
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
@@ -727,8 +736,9 @@ const soloGames=new Map();
 function newSolo(house){
   return {house,round:0,history:[],matches:[],extras:[],size:16,steps:[]};
 }
-function startSolo(){
-  game.seed=history.state?.invite?.seed??MundoPlay.seed();
+function startSolo(original){
+  if(game.personal&&game.extras.length!==game.size)return;
+  game.seed=original??history.state?.invite?.seed??MundoPlay.seed();
   game.roll=MundoPlay.random(game.seed);
   const pool=game.sweets?catalog.filter(d=>sweets.has(d.name)):game.theme?catalog.filter(themes[game.theme]):catalog;
   const entries=shuffle([...game.extras,...shuffle(pool).slice(0,game.size-game.extras.length)]);
@@ -763,10 +773,69 @@ const themes={
   europa:d=>['IT','ES','FR','GR','DE','PL','AT','PT','GB','HU','SE'].includes(d.code),
   strada:d=>['Pizza','Tacos','Empanadas','Samosa','Bánh mì','Currywurst','Brezel','Hamburger','Poutine','Lumpia','Lángos','Souvlaki','Fish and chips','Churros'].includes(d.name)
 };
+const titleSolo=()=>game.personal?(game.topic||translateGame('Il mio tema')):'Il mio torneo dei sapori';
+const validEntry=value=>/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ’'().-]{0,47}$/u.test(value);
+function personalSetup(){
+  const ready=game.extras.length===game.size;
+  return '<form id="personal-cup"><h2>Il mio tema</h2><label>Nome del torneo<input required maxlength="48" name="topic" value="'+(game.topic||'')+'" placeholder="Es. Le città più belle"></label>'+
+    '<label>Un nome per riga<textarea required name="entries" maxlength="3300" rows="8" placeholder="Roma&#10;Londra&#10;Kyoto">'+game.extras.map(d=>d.name).join('\n')+'</textarea></label>'+
+    '<p class="note">Inserisci 8, 16, 32 o 64 nomi diversi. Le foto sono facoltative e restano in questa scheda.</p>'+
+    '<p role="alert"></p><button class="primary" type="submit">'+(ready?'Aggiorna elenco':'Prepara il torneo')+'</button></form>'+
+    (ready?button('startSolo','Inizia il torneo','primary'):'')+
+    game.extras.map((d,i)=>'<div class="recap">'+dishLabel(d)+'<label class="solo-camera">＋ Foto<input data-picture="'+i+'" type="file" accept="image/jpeg,image/png,image/webp"></label></div>').join('')+
+    button('food','Torna ai piatti','wide');
+}
+app.addEventListener('input',e=>{
+  if(e.target.form?.id==='personal-cup'){
+    const start=app.querySelector('[data-do="startSolo"]');
+    if(start)start.disabled=true;
+  }
+});
+app.addEventListener('submit',e=>{
+  if(e.target.id!=='personal-cup'||mode!=='solo'||!game.personal)return;
+  e.preventDefault();
+  const data=new FormData(e.target);
+  const title=data.get('topic').normalize('NFC').trim();
+  const entries=data.get('entries').normalize('NFC').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const error=e.target.querySelector('[role=alert]');
+  if(!validEntry(title)||!entries.every(validEntry)){
+    error.textContent='Usa lettere e numeri, fino a 48 caratteri per nome.';return;
+  }
+  if(![8,16,32,64].includes(entries.length)||new Set(entries.map(normalized)).size!==entries.length){
+    error.textContent='Servono 8, 16, 32 o 64 nomi diversi.';return;
+  }
+  const old=game.extras;
+  game.extras=entries.map(name=>old.find(d=>name===d.name)||{name,state:'approved'});
+  for(const d of old)if(d.image&&!game.extras.includes(d))URL.revokeObjectURL(d.image);
+  game.topic=title;game.size=entries.length;draw();
+  app.querySelector('[data-do=startSolo]').scrollIntoView({block:'center'});
+});
+app.addEventListener('change',async e=>{
+  const input=e.target;
+  if(mode!=='solo'||!game.personal||!input.matches('[data-picture]'))return;
+  const file=input.files[0],entry=game.extras[Number(input.dataset.picture)];
+  if(!entry||!file)return;
+  const error=$('personal-cup').querySelector('[role=alert]');
+  try{
+    if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>5242880)throw Error();
+    const bitmap=await createImageBitmap(file);
+    const canvas=document.createElement('canvas'),k=Math.min(1,400/Math.max(bitmap.width,bitmap.height));
+    canvas.width=Math.max(1,Math.round(bitmap.width*k));canvas.height=Math.max(1,Math.round(bitmap.height*k));
+    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.84));
+    if(!input.isConnected)return;
+    const url=URL.createObjectURL(blob);
+    if(entry.image)URL.revokeObjectURL(entry.image);
+    entry.image=url;
+    input.closest('.recap').querySelector('.dish-photo').outerHTML=photo(entry);
+    error.textContent='';
+  }catch{error.textContent='Scegli una foto JPG, PNG o WebP fino a 5 MB.';error.scrollIntoView({block:'center'});}
+});
 function soloSetup(){
+  if(game.personal)return personalSetup();
   const sizes=[8,16,32,64].map(size=>'<button data-do="size" data-size="'+size+'" aria-pressed="'+(size===game.size)+'" '+(size<game.extras.length?'disabled':'')+'>'+size+'</button>').join('');
   return '<div class="arena">'+trophy+'<div><small>GIOCHI PER SVAGO</small><h2>Il mio torneo dei sapori</h2>Solo le tue scelte decidono chi passa.</div></div>'+
-    Impara.button+'<h3>Quanti piatti vuoi in gara?</h3><div class="sizes">'+sizes+'</div>'+
+    Impara.button+button('personal','＋ Crea un torneo su qualsiasi tema','wide')+'<h3>Quanti piatti vuoi in gara?</h3><div class="sizes">'+sizes+'</div>'+
     (game.size===8&&!game.extras.length?'<div class="mc-tabs">'+
       button('variety','Tutti i piatti',game.sweets||game.theme?'':'primary')+
       button('dessert','Solo dolci',game.sweets?'primary':'')+
@@ -788,30 +857,37 @@ function soloScreen(){
     const previous=last&&(game.history[last.round-1]||game.matches)[last.slot].winner;
     const finished=game.round===7;
     content=button('tree','Tabellone completo','tree-open')+
-      (finished?'<div class="celebrate">'+trophy+'<h2>Il tuo piatto campione</h2><div>'+dishLabel(previous)+'</div></div>'+
-        button('replay','Gioca ancora','primary'):
+      (finished?'<div class="celebrate">'+trophy+'<h2>'+(game.personal?'Il tuo campione':'Il tuo piatto campione')+'</h2><div>'+dishLabel(previous)+'</div></div>'+
+        button('replay','Gioca ancora','primary')+button('rematch','Passa il telefono a un amico','wide'):
         '<div class="row"><h2>'+rounds[game.round]+'</h2><strong>Sfida '+(game.steps.length+1)+' di '+(game.size-1)+'</strong></div>'+
         '<progress aria-label="Scelte fatte" max="'+(game.size-1)+'" value="'+game.steps.length+'"></progress>'+ballot(game.matches[game.slot]))+
       (last?button('undo','↶ Annulla la scelta di '+previous.name,'wide'):'')+
       button('configure','Cambia torneo','skip');
   }
   app.innerHTML='<div class="cup-window solo"><div class="cup-head">'+trophy+
-    '<div><small>GIOCHI PER SVAGO</small><strong>Il mio torneo dei sapori</strong></div>'+button('back','Esci','exit')+'</div>'+
+    '<div><small>GIOCHI PER SVAGO</small><strong data-i18n-skip="'+(game.personal?'true':'false')+'">'+(game.personal?titleSolo():translateGame(titleSolo()))+'</strong></div>'+button('back','Esci','exit')+'</div>'+
     '<div class="cup-body" aria-live="polite">'+content+'</div></div>';
   if(signedIn&&game.round===7){
     const winner=game.history[5][0].winner;
-    const friend=catalog[history.state?.invite?.winner];
+    const friend=game.friend||catalog[history.state?.invite?.winner];
     if(friend&&game.history[game.first-1].some(m=>m.a===friend||m.b===friend)){
       const comparison=document.createElement('p');
       comparison.textContent=friend===winner?'Stesso campione!':'Il tuo amico ha scelto '+friend.name+'.';
       app.querySelector('.celebrate').append(comparison);
     }
-    MundoPlay.actions(app.querySelector('.celebrate'),{winner:catalog.indexOf(winner),title:'Il mio torneo dei sapori',id:'solo',result:winner.name,
-      detail:'Il mio campione fra '+game.size+' piatti',path:game.extras.length?'':MundoPlay.link('solo',game.seed,game.size,game.theme||game.sweets)});
+    MundoPlay.actions(app.querySelector('.celebrate'),{winner:catalog.indexOf(winner),title:titleSolo(),id:'solo',result:winner.name,
+      detail:game.personal?'Il mio campione':'Il mio campione fra '+game.size+' piatti',path:game.extras.length?'':MundoPlay.link('solo',game.seed,game.size,game.theme||game.sweets)});
   }
 }
 function soloAction(action,target){
   switch(action){
+    case 'personal':case 'food':{
+      const previous=game;
+      game=game.alternative||{...newSolo(game.house),personal:true,topic:'',size:8};
+      previous.alternative=undefined;game.alternative=previous;
+      if(!history.state?.invite)soloGames.set(game.house.key,game);
+      break;
+    }
     case 'asia':case 'europa':case 'strada':
       if(game.size===8&&!game.extras.length){game.theme=action;game.sweets=false;}
       break;
@@ -828,9 +904,11 @@ function soloAction(action,target){
       if(d.image)URL.revokeObjectURL(d.image);
       break;
     }
-    case 'configure':case 'replay':
+    case 'configure':case 'rematch':case 'replay':
       if(game.round<7&&!confirm(translateGame('Lasciare la partita e creare un nuovo torneo?')))return true;
-      game={...newSolo(game.house),extras:game.extras,size:game.size,sweets:game.sweets,theme:game.theme};
+      const prior=game;
+      game={...newSolo(game.house),extras:prior.extras,size:prior.size,sweets:prior.sweets,theme:prior.theme,personal:prior.personal,topic:prior.topic,alternative:prior.alternative};
+      if(action==='rematch'){game.friend=prior.history[5][0].winner;startSolo(prior.seed);}
       if(!history.state?.invite)soloGames.set(game.house.key,game);
       if(action==='replay')startSolo();
       break;
@@ -929,6 +1007,7 @@ function gameArt(g){
 }
 const translateGame=value=>window.GameI18n?.t(value)??value;
 const library=categories.flatMap(c=>c.games);
+Salone.bind(app,library,draw);
 document.querySelector('header p').textContent=library.length+' giochi da scoprire';
 const gestures={
   guest:'Vota il tuo piatto',solo:'Decidi chi vince',sprint:'Scorri per schivare',
@@ -936,29 +1015,30 @@ const gestures={
   passi:'Salta e attraversa',attico:'Allinea i piani',prismi:'Mira e colpisci',
   ponteggi:'Scegli il lato',tetti:'Tocca per girare',borghi:'Unisci le bolle',vortice:'Trascina per crescere'
 };
+function tile(g){
+  return '<div class="mc-tile">'+button(g.action,'<span class="game-art">'+gameArt(g)+
+    '<b class="play-arrow" aria-hidden="true"></b></span>'+
+    '<span class="game-info"><strong>'+g.title+'</strong><span>'+gestures[g.action]+'</span>'+Salone.record(g.action)+'</span>','game-tile')+Salone.star(g)+'</div>';
+}
 function gameMenu(){
-  const category=categories.find(c=>location.hash==='#'+c.id);
+  const favorites=location.hash==='#preferiti';
+  const category=favorites?{id:'preferiti',name:'Preferiti',games:library.filter(g=>Salone.favorites.has(g.action))}:
+    categories.find(c=>location.hash==='#'+c.id);
   if(!category){
-    // Remember just the most recent title in this tab, never the house code.
-    let last;
-    try{
-      const previous=sessionStorage.getItem('mondo.ultimoGioco');
-      last=library.find(g=>g.action===previous);
-    }catch{}
-    const recent=last?button(last.action,'<span class="last-art">'+gameArt(last)+'</span>'+
-      '<span><small>Ultimo gioco</small>'+last.title+'</span><b aria-hidden="true">→</b>','last-game'):'';
-    return recent+'<h2>Scegli una categoria</h2><div class="game-categories">'+categories.map((c,i)=>{
+    const games=Salone.recent(library);
+    const recent=games.length?'<h2>Continua a giocare</h2><div class="mc-recent">'+games.map(g=>button(g.action,
+      '<span class="last-art">'+gameArt(g)+'</span><span>'+g.title+'</span>','last-game')).join('')+'</div>':'';
+    return Salone.tools()+recent+Circuito.hub()+'<h2>Scegli una categoria</h2><div class="game-categories">'+categories.map((c,i)=>{
       const art=i?['vortice','sprint']:['prismi','passi'];
       return '<a class="portal" href="#'+c.id+'"><span class="portal-art" aria-hidden="true">'+
         art.map(id=>gameArt(library.find(g=>g.action===id))).join('')+'</span>'+
         '<strong>'+c.name+'</strong><span>'+c.description+'</span><b>Vedi i '+c.games.length+' giochi →</b></a>';
-    }).join('')+'</div>'+Circuito.hub()+MundoPlay.settings();
+    }).join('')+'</div>'+MundoPlay.settings();
   }
   return '<a class="categories-back" href="#minigiochi">← Tutte le categorie</a>'+
     '<h2>'+category.name+'</h2><div class="game-list game-list-'+category.id+'">'+
-    category.games.map(g=>button(g.action,'<span class="game-art">'+gameArt(g)+
-      '<b class="play-arrow" aria-hidden="true"></b></span>'+
-      '<span class="game-info"><strong>'+g.title+'</strong><span>'+gestures[g.action]+'</span></span>','game-tile')).join('')+'</div>'+
+    category.games.map(tile).join('')+'</div>'+
+    (!category.games.length?'<p>Tocca la stella sulla copertina per aggiungere un gioco.</p>':'')+
     (category.id==='competitivi'?button('dev','Sviluppatore · Mondiali','wide'):'');
 }
 function showMenu(){
@@ -996,7 +1076,7 @@ function sprintScreen(){
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=6').catch(()=>{sprintModule=null;return null;});
+  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=7').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
   sprintModule.then(module=>{
     if(!root.isConnected)return;
@@ -1033,7 +1113,7 @@ function draw(){
   if(mode==='solo')return soloScreen();
   if(!mode){
     signedIn=false;
-    app.innerHTML=gameMenu();
+    app.innerHTML=gameMenu();Salone.covers(app);
     return;
   }
   const dev=mode==='dev',done=game.round===7;
@@ -1212,7 +1292,7 @@ app.addEventListener('click',async e=>{
       game.home=house.code;
       signedIn=true;tab='home';
       if(library.some(g=>g.action===mode)){
-        try{sessionStorage.setItem('mondo.ultimoGioco',mode);}catch{}
+        Salone.remember(mode);Salone.store('team',house.number);
       }
       break;
     }
@@ -1279,11 +1359,11 @@ function directEntry(){
     signedIn=false;mode='sprint';game=create();draw();
     return true;
   }
-  if(location.hash!=='#grattacieli')return false;
-  history.replaceState(null,'','#competitivi');
-  history.pushState({gameEntry:'grattacieli'},'','#grattacieli');
-  signedIn=false;mode='grattacieli';game=create();draw();
-  return true;
+  if(!['#grattacieli','#quartieri','#prato','#guest','#solo'].includes(location.hash))return false;
+  const entry=location.hash.slice(1);
+  history.replaceState(null,'',entry==='solo'?'#svago':'#competitivi');
+  history.pushState({gameEntry:entry},'','#'+entry);
+  signedIn=false;mode=entry;game=create();draw();return true;
 }
 function openChallenge(){
   const challengeLink=/^#sfida-([12])-(miccia|quartieri|grattacieli)-([0-4])-([0-9a-f]{8})$/.exec(location.hash);

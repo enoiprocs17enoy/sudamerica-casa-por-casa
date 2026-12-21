@@ -76,7 +76,7 @@ globalThis.Circuito=(()=>{
   async function show(button,team=last(),race=null){
     if(button.disabled)return;
     button.disabled=true;
-    try{const m=await import('./coppe.js?v=1');if(button.isConnected)m.open(team,race,roster);}
+    try{const m=await import('./coppe.js?v=2');if(button.isConnected)m.open(team,race,roster);}
     catch{button.textContent='Riprova con la rete';}
     finally{button.disabled=false;}
   }

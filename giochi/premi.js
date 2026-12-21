@@ -12,7 +12,7 @@ export function places(teams,rows,period,nations){
   }
   return [...best].sort((a,b)=>b[1]-a[1]);
 }
-function card(info){
+function card(info,team){
   const cv=document.createElement('canvas');cv.width=900;cv.height=1600;
   const c=cv.getContext('2d'),g=c.createLinearGradient(0,0,810,1570);
   g.addColorStop(0,'#2d086c');g.addColorStop(.63,'#7024c4');g.addColorStop(1,'#ff7382');
@@ -49,6 +49,18 @@ function card(info){
   line(info.result,918,110,'#ffde42');
   line(info.detail||'Giochi di MundoCity',1030,36,'#fff9e6');
   c.fillStyle='#2d086c';c.fillRect(0,1400,900,200);
+  if(team){
+    // Draw the demo city's flag locally, with no request for a remote image.
+    const vertical=team.code==='IT';
+    const shades=team.code==='JP'?['#fff','#fff','#fff']:vertical?['#119665','#fff','#ed4438']:['#63b5ef','#fff','#63b5ef'];
+    shades.forEach((v,i)=>{
+      c.fillStyle=v;c.fillRect(385+(vertical?i*44:0),1090+(vertical?0:i*28),vertical?44:132,vertical?84:28);
+    });
+    c.fillStyle=team.code==='AR'?'#ffb120':'#cc173e';c.beginPath();
+    if(!vertical){c.arc(451,1132,team.code==='AR'?10:24,0,Math.PI*2);c.fill();}
+    c.fillStyle='#321052';c.fillRect(86,1195,728,68);
+    line('⌂  '+team.city+'  ·  '+(globalThis.GameI18n?.t('Casa')??'Casa')+' '+team.number,1242,37,'#fffada');
+  }
   const prompt=info.path?'Tocca a te!':'Sala giochi';
   line('mundo.city   ★   '+(globalThis.GameI18n?.t(prompt)??prompt),1490,41,'#fff');
   cv.setAttribute('aria-label',info.title+' · '+info.result);cv.setAttribute('role','img');
@@ -82,7 +94,7 @@ export function open(info,tab,teams){
     const url=new URL(location.pathname,location.origin);url.hash=info.path||'minigiochi';
     const t=v=>globalThis.GameI18n?.t(v)??v;
     const text=t(info.title)+' · '+t(info.result)+(info.path?' · '+t('Prova la stessa sfida!'):'');
-    const cv=card(info);
+    const cv=card(info,teams.find(t=>t.number===info.team));
     main.append(cv);
     const share=async data=>{
       try{await navigator.share(data);}

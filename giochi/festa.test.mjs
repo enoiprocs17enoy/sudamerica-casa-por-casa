@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {scene,reward,seeded} from './arte.js?v=7';
+import {scene,reward,seeded} from './arte.js?v=8';
 import {places} from './premi.js';
 import {Run} from '../sprint/corsa.js';
 import {cities} from '../sprint/citta.js';

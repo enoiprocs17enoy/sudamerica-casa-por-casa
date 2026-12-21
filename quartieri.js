@@ -295,10 +295,16 @@ window.Quartieri=(()=>{
     const rule=area+(left===1?' manca una casa.':' mancano due case.')+' Restano solo i '+spots.length+' posti numerati.';
     const grid=root.querySelector('.meadow-board');
     grid.classList.add('show-trial');
+    // Keep guaranteed exclusions distinct from the neighbours of just this trial.
+    const near=(i,j)=>Math.max(Math.abs(Math.floor(i/n)-Math.floor(j/n)),Math.abs(i%n-j%n))===1;
     for(const el of grid.querySelectorAll('.plot')){
       const i=Number(el.dataset.cell),k=spots.indexOf(i);
       if(k<0){
         el.disabled=true;
+        if(!step.targets.includes(i)&&near(i,here)&&!el.querySelector('.mark').innerHTML){
+          el.classList.add('trial-only');
+          el.querySelector('.mark').textContent='×';
+        }
         if(step.targets.includes(i))el.setAttribute('aria-label','Casella con la croce, troppo vicina alla casa di prova');
         continue;
       }
@@ -314,7 +320,8 @@ window.Quartieri=(()=>{
     guide.innerHTML='<b>Prova '+(index+1)+' di '+spots.length+'</b> E se la casa fosse qui?';
     root.querySelector('.district-rule').textContent=rule;
     const msg=root.querySelector('.meadow-msg');
-    msg.textContent=why;
+    msg.textContent=grid.querySelector('.trial-only')?
+      'Le × chiare cambiano con la casa di prova. Quelle rosse restano sempre.':why;
     msg.id='trial-why';
     msg.setAttribute('aria-label',rule+' '+msg.textContent);
     const tools=root.querySelector('.reasoning');

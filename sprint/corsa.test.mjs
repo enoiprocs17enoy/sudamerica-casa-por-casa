@@ -1,11 +1,11 @@
 // Run from the repository root with Node 22.7+ via node --test sprint/corsa.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run,LEG,speedForLeg} from './corsa.js';
+import {Run,LEG,speedForLeg,reconstruct} from './corsa.js';
 import {cities} from './citta.js';
 import {street} from './strada.js';
 import {Athlete} from './atleta.js';
-import {beginPoses} from './spazio.js?v=4';
+import {beginPoses} from './spazio.js?v=5';
 
 const advance=(r,n)=>{
   for(let i=0;i<n;i++)r.tick(1/120,()=>{});
@@ -151,4 +151,20 @@ test('Le scarpe toccano la strada a ogni passo senza attraversarla',()=>{
     }
     assert(contacts>=4);
   }
+});
+
+test('Resume after a browser close reconstructs the exact run from gestures',()=>{
+  const random=n=>()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+  const a=new Run(true,random(272));
+  const data={tick:348,learning:true,seed:272,inputs:[[77,'left'],[280,'up'],[348,'down']]};
+  for(let i=0;i<=data.tick;i++){
+    for(const [t,d] of data.inputs)if(t===i)a.input(d);
+    if(i<data.tick)a.tick(1/120,()=>{});
+  }
+  const job=reconstruct(data,random);
+  while(!job.advance()){}
+  assert.equal(job.frame,data.tick);
+  assert.deepEqual(JSON.parse(JSON.stringify(job.run)),JSON.parse(JSON.stringify(a)));
+  assert.equal(reconstruct({...data,tick:1e9},random),undefined);
+  assert.equal(reconstruct({...data,inputs:[[100,'left'],[91,'up']]},random),undefined);
 });

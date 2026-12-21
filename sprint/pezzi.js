@@ -1,4 +1,4 @@
-import {Mesh} from './spazio.js?v=4';
+import {Mesh} from './spazio.js?v=5';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale=1){
   for(const [t,col] of [[.14,ink],[.089,cream]]){
@@ -107,10 +107,32 @@ function star(){
   }
   return m;
 }
+// Three original gateways, each batched into a single static mesh.
+function gateway(style){
+  const m=new Mesh(),body=['#ffe2b1','#c23930','#30a19d'][style],trim=['#aa662d','#332044','#174668'][style];
+  for(const side of [-1,1]){
+    const x=side*2.7;
+    m.box(body,x,2.4,0,.62,4.8,.94);
+    m.box(trim,x,.39,0,.81,.78,1.14);
+    m.box('#ffca49',x,4.2,0,.93,.24,1.1);
+    m.box(trim,x,2.48,-.48,.24,2.87,.06);
+    m.box('#fff2ad',x,2.48,-.53,.1,2.42,.05);
+    if(style===1)m.box(trim,x,5.25,0,.38,.9,.51);
+    else if(style===2)m.orb('#ffca49',x,5.12,0,.45,.62,.45,8,4);
+    else for(let j=0;j<4;j++)m.box(body,side*(2.37-j*.11),4.12+j*.19,0,.27,.25,.85);
+  }
+  m.box(body,0,4.92,0,6.45,.68,.85);
+  m.box(trim,0,5.28,0,style===1?7.04:6.62,.21,1.12);
+  m.box('#ffcd45',0,4.68,-.46,6.49,.14,.08);
+  if(style===1)m.box(body,0,4.1,0,6.6,.24,.46);
+  if(style===2)m.orb('#20beb8',0,5.4,0,1.26,.78,.62,10,4);
+  m.quad('#ffad17',[0,5.64,-.52],[.46,5.12,-.52],[0,4.58,-.52],[-.46,5.12,-.52]);
+  return m;
+}
 export function props(stage){
   const shine=new Mesh(),shadow=new Mesh();
   shine.orb('#fff798',0,0,0,.045,.086,.045,4,3);
   shadow.disc('#4c395e',0,0,0,.49,.35);
-  return {lantern:stage.add(lantern()),gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market()),festival:stage.add(arch(true)),pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
+  return {gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern()),gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market()),festival:stage.add(arch(true)),pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
     right:stage.add(barrier(-1)),star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)};
 }

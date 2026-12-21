@@ -1,4 +1,4 @@
-import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=7';
+import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=8';
 export const hint='Trascina sulle stelle. Evita i rossi!';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 export const demo=[
@@ -84,7 +84,17 @@ function decide(s,b,rate){
     if(!escape&&s.time>5){
       // Aim ahead of a moving rival instead of always following its trail.
       const lead=Math.min(.42,Math.sqrt(nearest)/510)*(1+.4*(rate-1))*(.76+b.id*.11);
-      target={x:target.x+target.vx*lead,y:target.y+target.vy*lead};
+      const rival=target;
+      target={x:rival.x+rival.vx*lead,y:rival.y+rival.vy*lead};
+      // Split only when two hunters would overlap. Leave the other side open.
+      if(nearest>10000&&rival===s&&s.time>9){
+        const mate=s.bots.find(p=>p!==b&&!p.dead&&p.score>s.score&&dist2(p,b)<125**2);
+        if(mate){
+          const flank=(b.id<mate.id?-1:1)*Math.min(62,Math.sqrt(nearest)*.3);
+          const theta=Math.atan2(s.y-b.y,s.x-b.x);
+          target.x-=flank*Math.sin(theta);target.y+=flank*Math.cos(theta);
+        }
+      }
     }
   }else{
     let best=Infinity,food;
@@ -272,7 +282,15 @@ function drawItem(c,s,a){
   const {sheet,ratio}=s.sprites;
   c.drawImage(sheet,(a.k*84+42-w/2)*ratio,((ring?120:0)+98-h)*ratio,w*ratio,total*ratio,
     a.x-w/2,a.y-h,w,total);
-  if(a.fall)c.restore();
+  if(a.fall){
+    c.restore();
+    if(a.k>=3&&!s.low&&!s.reduced){
+      for(let j=0;j<4;j++){
+        const spread=(j-1.5)*32*(1-k);
+        rect(c,mix(a.owner.x,a.x,k)+spread,mix(a.owner.y,a.y,k)-Math.sin(k*3.14)*(21+j*6),7*k,12*k,j%2?'#f8bc60':'#ddd6fc');
+      }
+    }
+  }
 }
 // Slow phones keep a small texture per visible district. Moving the camera
 // never invalidates it. Rivals collecting off screen do no rendering work.

@@ -1,6 +1,6 @@
-import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=7';
+import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=8';
 export const hint='Tocca per saltare in avanti';
-export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo. Sul ghiaccio azzurro un salto laterale scivola di due caselle.';
+export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo. Sul ghiaccio azzurro un salto laterale scivola di due caselle. Il ghiaccio si rompe quando salti via. Puoi usare il ponte al centro quando è verde.';
 export const demo=[
  {text:'Un tocco fa saltare il pinguino in avanti.',x:157,y:369,wait:0,after:.4},
  {text:'Scorri a destra per spostarti di una casella.',x:122,y:413,dx:65,dy:19,wait:.2,after:.42},
@@ -39,10 +39,18 @@ function lane(s,i){
   const density=1-.08*ramp(Math.max(0,i-12),40);
   const gap=rail?39:water?4.3:density*(car?4.85+pick(s,3)*.52:6.4+pick(s,3)*.65);
   const offset=({2:1,4:-1.6,5:.75,7:-1.26,9:-2,11:-2.3})[i]??pick(s,7)-3;
-  return {i,type,ice:park&&i>12&&Math.floor(i/4)%3===1,offset,baseSpeed:dir*speed,speed:dir*speed,gap,wood,color:i===4?0:i===5?1:pick(s,4)%3,
+  return {i,type,bridge:water&&i>12&&i%3===0,ice:park&&i>12&&Math.floor(i/4)%3===1,offset,baseSpeed:dir*speed,speed:dir*speed,gap,wood,color:i===4?0:i===5?1:pick(s,4)%3,
     star:park&&i>0?(i===1?0:pick(s,5)-2):null};
 }
 const distance=(a,x)=>mod(x-a.offset+a.gap/2,a.gap)-a.gap/2;
+// A retracting bridge stays down while occupied. Planks and logs remain
+// independently usable, so the river always has more than one crossing.
+function bridge(a,t){
+  if(!a.bridge)return 0;
+  if(a.held)return 1;
+  const phase=(t+a.i)%4.8;
+  return Math.max(0,Math.min(1,phase*2,(3.2-phase)*2));
+}
 function trainWarning(a){
   // The train clears the crossing when the last carriage leaves the playable lane.
   const approach=distance(a,0)*Math.sign(a.speed);
@@ -59,6 +67,9 @@ export function act(s,x,y,dx=0,dy=0){
   let row=s.row+(side?0:dy>15?-1:1);
   if(row<Math.max(0,s.top-3)||Math.abs(Math.round(s.x)+side)>3)return;
   const here=s.lanes[s.row-s.lanes[0].i];
+  if(here.ice){
+    (here.broken??=[]).push(Math.round(s.x));
+  }
   if(side&&here.ice&&Math.abs(Math.round(s.x)+side*2)<=3){
     s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side*2,row,t:0,slide:true};
     s.tone=2;return;
@@ -76,6 +87,7 @@ export function info(s){
     const vehicle=next.type==='car'?'Auto':'Tram';
     return next.speed>0?vehicle+' da sinistra →':'← '+vehicle+' da destra';
   }
+  if(next?.bridge&&bridge(next,s.time+.18)===1)return 'Ponte verde al centro';
   if(next?.type==='rail')return trainWarning(next)?'Treno in arrivo · Aspetta':'Via libera · Attraversa';
   if(next?.type==='water')return next.wood?'Salta sul tronco':'Salta sulla barca';
   return s.top+(s.top===1?' fila':' file')+'   ·   '+s.stars+(s.stars===1?' stella':' stelle');
@@ -85,7 +97,11 @@ export function update(s,d){
   if(s.jump){
     const j=s.jump;j.t+=d/(j.slide ? .285:.176);
     if(j.t>=1){
+      const old=s.lanes[j.start-s.lanes[0].i];
+      if(old)old.held=false;
       s.jump=null;s.x=j.x;s.row=j.row;
+      const at=s.lanes[j.row-s.lanes[0].i];
+      if(at?.bridge&&Math.abs(j.x)<.45&&bridge(at,s.time)===1)at.held=true;
       if(s.row>s.top){
         s.top=s.row;reward(s,1,'',0);
         s.lanes.push(lane(s,s.lanes.at(-1).i+1));if(s.lanes[0].i<s.top-8)s.lanes.shift();
@@ -97,11 +113,12 @@ export function update(s,d){
   s.pan=mix(s.pan,s.x*.68,Math.min(1,d*9));
   if(s.jump)return;
   const a=s.lanes[s.row-s.lanes[0].i];
-  if(a.type==='water')s.x+=a.speed*d;
+  if(a.ice&&a.broken?.includes(Math.round(s.x)))s.over='Il ghiaccio qui si era rotto. Evita i buchi blu.';
+  if(a.type==='water'&&!a.held)s.x+=a.speed*d;
   const gap=Math.abs(distance(a,s.x));
   if(a.type==='car'&&gap<.81)s.over='Ti ha preso un’auto. Attraversa dopo il suo passaggio.';
   if(a.type==='rail'&&gap<3.72)s.over='È arrivato il treno. Aspetta il verde prima di saltare sui binari.';
-  if(a.type==='water'&&(gap>1.15||Math.abs(s.x)>3.55))s.over='Sei finito nel fiume. Salta su '+(a.wood?'un tronco':'una barca')+' e raggiungi la riva prima del bordo.';
+  if(a.type==='water'&&!a.held&&(gap>1.15||Math.abs(s.x)>3.55))s.over='Sei finito nel fiume. Salta su '+(a.wood?'un tronco':'una barca')+' e raggiungi la riva prima del bordo.';
   if(a.type==='road'&&gap<1.09)s.over='Il tram ti ha preso. Puoi aspettare sulla neve finché la strada è libera.';
   if(a.star!==null&&Math.abs(a.star-s.x)<.45){
     a.star=null;s.stars++;burst(s,originX(s)+screenX(s.x,s.row),originY(s)+screenY(s.x,s.row,1));reward(s,2,'Stella! +2',3);
@@ -241,7 +258,7 @@ function penguin({c},back,pose){
 function car({box,shade,face,c},key){
   const {color:i,dir}=key;
   const [col,dark,roof]=[
-    ['#ffb316','#df6825','#ffe04d'],['#ff5554','#b02248','#ff9081'],['#27baba','#176098','#69eee8']
+    ['#ffb316','#df6825','#ffe04d'],['#ff5554','#b02248','#ff9081'],['#27baba','#176098','#69eee8'],['#fff4ea','#8493bd','#f2f5ff']
   ][i];
   shade(0,0,1.28,.73);
   box(0,0,.08,1.29,.62,.08,'#272e48','#45475a','#e5e0dc');
@@ -254,6 +271,11 @@ function car({box,shade,face,c},key){
   face('#5fa5cc',[x+.03,-.3,.39],[x+.38,-.3,.39],[x+.26,-.26,.61],[x+.03,-.26,.61]);
   box(x,0,.65,.6,.51,.048,col,dark,roof);
   box(x-.034,0,.698,.46,.452,.04,'#cce2f7','#a1bfe0','#fff');
+  if(i===3){
+    box(x,-.1,.74,.36,.19,.12,'#e4204f','#b60b50','#ff7183');
+    box(x,.1,.74,.36,.19,.12,'#176df0','#2652cb','#40cfff');
+    box(0,-.331,.21,1.08,.025,.085,'#dc3444','#ff4353','#fc9090');
+  }
   if(!i)box(x,0,.73,.14,.26,.09,'#fdf2d1','#f5d6a4','#fff9ec');
   for(const k of [-1,1]){
     const xx=screenX(k*.4,-.33),yy=screenY(k*.4,-.33,.16);
@@ -461,9 +483,17 @@ export function draw(c,s,tile){
           const snowman=(i===0&&b===-4)||(i===-1&&b===3)||(a&&i%9===6);
           sprite(c,tile,snowman?'snowman':'lamp',0,x+dx*b,y+dy*tilt*b);continue;
         }
-        const building=k%3===0&&(a?Math.abs(b)>=5:i< -1);
+        const quarter=Math.floor(i/16);
+        const building=(k+quarter)%3===0&&(a?Math.abs(b)>=5:i< -1);
         if(k%2===1&&!building)continue;
         sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,y+dy*tilt*b);
+      }
+      if(a?.broken)for(const col of a.broken){
+        const bx=x+dx*col,by=y+dy*tilt*col;
+        tile(c,'cracked',bx-26,by-19,52,38,t=>{
+          poly(t,[3,14,14,1,39,7,50,21,34,36,10,26],'#207fbb','#efffff',2);
+          path(t,[8,17,18,11,30,22,44,19],'#83ddff',2.2);
+        });
       }
       if(a&&a.star!==null&&Math.abs(x+dx*a.star-180)<197){
         const xx=x+dx*a.star,yy=y+dy*tilt*a.star;
@@ -485,7 +515,14 @@ export function draw(c,s,tile){
           });
         }
         for(const b of [-3.65,3.65]){
-          sprite(c,tile,'signal',red,x+dx*b+8,y+dy*tilt*b-14);
+          const sx=x+dx*b+8,sy=y+dy*tilt*b-14;
+          sprite(c,tile,'signal',red,sx,sy);
+          const reach=red?38:4,rise=red?4:36;
+          path(c,[sx,sy-12,sx-Math.sign(b)*reach,sy-12-rise],'#fff4e0',6);
+          for(let j=0;j<4;j+=2){
+            const ax=sx-Math.sign(b)*reach*j/4,ay=sy-12-rise*j/4;
+            path(c,[ax,ay,ax-Math.sign(b)*reach/4,ay-rise/4],'#e3234a',5);
+          }
         }
         if(red){
           // Repeated lights along the sleepers stay visible at either edge.
@@ -506,7 +543,7 @@ export function draw(c,s,tile){
       }else{
         const start=mod(a.offset+12,a.gap)-12;
         const kind=a.type==='water'?(a.wood?'log':'boat'):a.type==='car'?'car':'tram';
-        const key=kind==='car'?{color:a.color,dir}:a.color;
+        const key=kind==='car'?{color:a.i>7&&a.i%4===0?3:a.color,dir}:a.color;
         for(let b=start;b<12;b+=a.gap){
           const u=x+dx*b,v=y+dy*tilt*b;
           if(u< -84||u>444||v< -s.pad-40||v>700+s.tail)continue;
@@ -520,9 +557,21 @@ export function draw(c,s,tile){
         }
       }
     }
+    if(a?.bridge){
+      const ext=bridge(a,s.time);
+      c.save();c.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,x,y);
+      for(const side of [-1,1]){
+        const top=side<0?-28:28-29*ext;
+        if(ext>0)rect(c,-22,top,44,29*ext,'#d99849',1,'#563049',1.8);
+        for(let l=0;l<3*ext;l++)rect(c,-20,top+9*l,40,1.3,'#ffdea2');
+        for(const z of [-19,19])dot(c,z,side*27,4,ext===1?'#59f7b3':'#fe4c63','#2a224e',1.6);
+      }
+      if(ext===1)path(c,[-8,1,-1,7,9,-7],'#2f1659',4);
+      c.restore();
+    }
     if(i===Math.round(v)){
       const air=j?Math.sin(j.t*Math.PI)*(j.slide ? .17:1):0;
-      const feet=a?.type==='water'?9:0;
+      const feet=a?.type==='water'&&!a.held?9:0;
       oval(c,px,py-feet+1,17-4*air,10-3*air,'#25285152');
       sprite(c,tile,'penguin',j?j.row>=j.start:s.top>0,px,py-26*air-feet,air>.66?2:air>.1?1:0);
     }

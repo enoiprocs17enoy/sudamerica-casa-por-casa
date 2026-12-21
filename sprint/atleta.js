@@ -1,5 +1,5 @@
-import {Mesh,pose} from './spazio.js?v=4';
-import {LANE} from './strada.js?v=4';
+import {Mesh,pose} from './spazio.js?v=5';
+import {LANE} from './strada.js?v=5';
 const hair='#362052',lilac='#603795',skin='#ffad69',teal='#08e1cd',yellow='#ffbd17';
 const white='#fff6d6',coral='#ff4d36',purple='#7d32ce',navy='#392779';
 const pi=Math.PI,sin=Math.sin,cos=Math.cos;
@@ -132,8 +132,9 @@ export class Athlete {
       g.draw(this.thigh,thigh);g.draw(this.calf,shin);g.draw(this.foot,shoe);
     }
     const absorb=sin(pi*(run.landing||0));
-    const bank=-run.lean*.32+.042*sin(phase)*stride;
-    const chest=pose(x+sway,y,0,.19*move+.095*jump-slide*1.28+.115*absorb,-.225*swing+.17*run.lean,bank);
+    const bank=-run.lean*.32+.042*sin(phase)*stride+.037*sin(run.distance/29)*move;
+    // The shoulders settle after the feet on landing.
+    const chest=pose(x+sway,y,0,.19*move+.095*jump-slide*1.28+.135*absorb+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank);
     g.draw(this.body,chest);
     for(const s of [-1,1]){
       const angle=.19+.36*move-.99*s*swing+(.64*s-.4)*jump+.84*slide+breathing*3;

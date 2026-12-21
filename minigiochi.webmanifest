@@ -1,0 +1,14 @@
+{
+  "name": "MundoCity · Minigiochi",
+  "short_name": "MundoCity",
+  "id": "./mondiali.html",
+  "start_url": "./mondiali.html",
+  "scope": "./mondiali.html",
+  "display": "standalone",
+  "background_color": "#fff9ed",
+  "theme_color": "#421387",
+  "icons": [
+    {"src":"assets/brand/mundocity-icon-v18.png","type":"image/png","sizes":"192x192"},
+    {"src":"giochi/salone.svg","type":"image/svg+xml","sizes":"any","purpose":"any maskable"}
+  ]
+}

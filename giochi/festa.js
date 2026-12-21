@@ -47,11 +47,11 @@ window.MundoPlay=(()=>{
     }catch{}
   }
   function pulse(ms=12){
-    if(touch&&!reduced&&!document.hidden)navigator.vibrate?.(ms);
+    if(touch&&!reduced&&!document.hidden&&window.Salone?.settings.moves!==false)navigator.vibrate?.(ms);
   }
   function cue(id,n=1,hit=false,custom){
     if(document.hidden)return;
-    if(hit)pulse(n===6?36:14);
+    if(hit)pulse(n===6?42:n===5?[18,42,24]:n===4?19:10);
     if(!sound||!ctx||ctx.state!=='running'||ctx.currentTime<next&&n<5)return;
     const t=ctx.currentTime,base=pitch[id]||330;
     next=t+.065;
@@ -122,7 +122,7 @@ window.MundoPlay=(()=>{
         if(b.disabled)return;
         b.disabled=true;
         try{
-          const mod=await import('./premi.js?v=2');
+          const mod=await import('./premi.js?v=3');
           if(b.isConnected)mod.open(info,tab,teams);
         }catch{b.textContent='Riprova';}
         finally{b.disabled=false;}
@@ -140,6 +140,6 @@ window.MundoPlay=(()=>{
     root.append(row);
   }
   return {seed,random,link,invite,splitLink,settings:options,unlock,pulse,cue,music,actions,milestone,
-    get enabled(){return sound;},get reduced(){return reduced;},
+    get enabled(){return sound;},get reduced(){return reduced||window.Salone?.settings.moves===false;},
     setTeams(houses){teams=houses.map(({number,city,code})=>({number,city,code}));}};
 })();

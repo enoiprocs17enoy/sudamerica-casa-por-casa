@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=7';
+import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=8';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='La sagoma mostra dove la bolla toccherà la prima volta. La spunta indica una coppia uguale. Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
@@ -65,10 +65,16 @@ function merge(s,a,b){
   burst(s,x,y,colors[a.k],12);
   reward(s,k*k,k===10?'Festa in città!':s.combo>1?'Cascata ×'+s.combo+' · '+names[k]:names[k]+' +'+k*k,2+k%4);
 }
+function compression(p,speed,nx,ny){
+  if(speed<62)return;
+  p.squash=Math.min(.16,speed*.00038);p.hitAge=p.age;
+  p.normal=Math.atan2(ny,nx);
+}
 function wall(p,nx,ny){
   // Normal points out of the bin. A solid disk has I = m·r²/2.
   const approach=p.vx*nx+p.vy*ny;
   if(approach<=0)return;
+  compression(p,approach,nx,ny);
   const impulse=approach*(approach>55?1.26:1);
   const slip=-ny*p.vx+nx*p.vy+p.omega*p.r;
   const drag=clamp(-slip/3,-.38*impulse,.38*impulse);
@@ -91,6 +97,7 @@ function resolve(a,b,dx,dy,dist,span){
   const vx=b.vx-a.vx,vy=b.vy-a.vy;
   const closing=-(vx*nx+vy*ny);
   if(closing<=0)return;
+  compression(a,closing,nx,ny);compression(b,closing,nx,ny);
   const normal=closing*(closing>48?1.23:1);
   // Static friction couples lateral motion and spin until the surfaces slide.
   const slip=-ny*vx+nx*vy-a.omega*a.r-b.omega*b.r;
@@ -214,7 +221,14 @@ export function draw(c,s,tile){
       const gap=Math.max(0,B-p.y-p.r);
       oval(c,p.x,B,p.r*.86-gap*.12,3,'#45126742');
     }
+    const dt=p.age-p.hitAge,soft=!s.reduced&&dt<.24;
+    if(soft){
+      const ratio=1-p.squash*Math.cos(dt*26)*Math.exp(-dt*12);
+      c.save();c.translate(p.x,p.y);c.rotate(p.normal);c.scale(ratio,1/ratio);
+      c.rotate(-p.normal);c.translate(-p.x,-p.y);
+    }
     show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2&&!s.reduced?1+.1*Math.sin(p.age*15):1),p.angle);
+    if(soft)c.restore();
   }
   c.globalAlpha=s.cool>0 ? .36:1;
   show(c,tile,s.current,s.x,107,radius[s.current]);c.globalAlpha=1;

@@ -107,13 +107,16 @@ uniform mat4 model;
 uniform vec4 camera;
 uniform vec4 projection;
 uniform vec3 fog;
+uniform float grade;
 varying lowp vec3 lit;
 void main(){
   vec3 p=(model*vec4(position,1.)).xyz;
   float z=p.z+camera.z;
   float curve=max(0.,p.z-4.);
   float x=p.x-camera.x+curve*curve*camera.w;
-  vec2 clip=vec2(x,p.y-camera.y)*projection.xy;
+  // Road, buildings, gates and pickups share the same world-space grade.
+  float y=p.y-camera.y+grade*curve*curve;
+  vec2 clip=vec2(x,y)*projection.xy;
   gl_Position=vec4(clip.x,clip.y+z*projection.z,1.004*z-.4,z);
   float veil=smoothstep(8.,74.,p.z);
   float light=clamp(.95+.019*p.y+.009*p.x,.91,1.06);
@@ -143,7 +146,7 @@ export class Stage {
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);this.program=program;
-    for(const name of ['model','camera','projection','fog'])this[name]=gl.getUniformLocation(program,name);
+    for(const name of ['model','camera','projection','fog','grade'])this[name]=gl.getUniformLocation(program,name);
     for(const name of ['position','color']){
       this[name]=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(this[name]);
     }
@@ -183,14 +186,14 @@ export class Stage {
     if(s.layout)this.vao.deleteVertexArrayOES(s.layout);
     this.gl.deleteBuffer(s.buffer);
   }
-  begin(w,h,f,horizon,eyeX,eyeY,distance,curve,fog){
+  begin(w,h,f,horizon,eyeX,eyeY,distance,curve,fog,grade=0){
     beginPoses();
     const gl=this.gl;
     gl.viewport(0,0,w,h);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform4f(this.camera,eyeX,eyeY,distance,curve);
     gl.uniform4f(this.projection,2*f/w,2*f/h,1-2*horizon,1);
-    gl.uniform3fv(this.fog,fog);
+    gl.uniform3fv(this.fog,fog);gl.uniform1f(this.grade,grade);
     this.last=null;
   }
   draw(shape,transform){

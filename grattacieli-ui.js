@@ -26,7 +26,7 @@ window.Viale=(()=>{
       face('#b599e5',side(28,0,height,0,31),2.6);
     for(let i=0;i<h;i++){
       const lo=i*rise,hi=lo+rise;
-      svg+='<g class="sky-storey">'+
+      svg+='<g class="sky-storey" style="--floor:'+i+'">'+
         face('#ffc053',rect(-27,lo+1,27,lo+2.6,0))+
         face('#7655b6',side(28,lo+1,lo+2.6,1,30));
       const bottom=lo+rise*.26,top=hi-rise*.17;
@@ -167,11 +167,16 @@ window.Viale=(()=>{
       if(existing){
         map(b,view,existing);
         if(looking){
-          const seen=lineOfSight(),animate=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+          let order=0;
+          const seen=lineOfSight(),animate=window.Salone?.settings.moves!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
           // Trace the actual sight line. Blank lots stay blank, even on an incorrect board.
           b.road(edge).forEach((i,j)=>{
             const tile=existing.querySelector('[data-cell="'+i+'"]');
             if(cells[i])tile.classList.add(seen.has(i)?'sky-visible':'sky-behind');
+            if(seen.has(i)){
+              tile.dataset.seen='✓';order++;
+              tile.setAttribute('aria-label',tile.getAttribute('aria-label')+', '+(window.GameI18n?.t('Visibile')??'Visibile')+' '+order);
+            }
             if(animate)tile.animate?.([{outline:'3px solid transparent',outlineOffset:'-4px'},{outline:'3px solid #ec7300',outlineOffset:'-4px'},{outline:'3px solid transparent',outlineOffset:'-4px'}],{duration:380,delay:j*85});
           });
         }

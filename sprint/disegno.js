@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=2';
-import {Stage,pose,rgb} from './spazio.js?v=4';
-import {street,LENGTH,LANE} from './strada.js?v=4';
-import {props} from './pezzi.js?v=5';
-import {Athlete} from './atleta.js?v=4';
-import {LEG} from './corsa.js?v=4';
+import {Stage,pose,rgb} from './spazio.js?v=5';
+import {street,LENGTH,LANE} from './strada.js?v=5';
+import {props} from './pezzi.js?v=6';
+import {Athlete} from './atleta.js?v=5';
+import {LEG} from './corsa.js?v=6';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -26,8 +26,8 @@ export class Scene {
     this.cache=new Map();
     this.particles=Array.from({length:18},()=>({life:0}));
     const modest=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
-    this.quality=modest ? .83:1;
-    this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.quality=globalThis.Salone?.settings.light ? .67:modest ? .83:1;
+    this.reduced=globalThis.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset();
   }
   reset(){
@@ -108,9 +108,12 @@ export class Scene {
     const pitch=Math.min(.198*w,.109*h),f=h*.682;
     const eyeX=r.follow*LANE*.44;
     const bob=this.reduced?0:Math.sin(r.stride*2)*.012*r.motion;
-    const horizon=.422;
+    // Smooth, bounded bends keep all three lanes visible at the next obstacle.
+    const slope=this.reduced?0:Math.sin(r.distance/38+city*.5);
+    const bend=(this.reduced ? .001:.0048)*Math.sin(r.distance/29+city*.72);
+    const horizon=.422+.013*slope;
     const eyeY=h*(.773-horizon)/pitch+bob+r.height*.12;
-    g.begin(w,h,f,horizon,eyeX,eyeY,f/pitch,.00075*Math.sin(r.distance/51),rgb(cities[index].sky[2]));
+    g.begin(w,h,f,horizon,eyeX,eyeY,f/pitch,bend,rgb(cities[index].sky[2]),.00138*slope);
     const travel=r.distance*metres;
     const groundNear=eyeY*f/(h*(1-horizon))-f/pitch;
     const first=Math.floor((travel+groundNear+LENGTH*.5-.25)/LENGTH);
@@ -121,6 +124,11 @@ export class Scene {
       g.draw(this.block(i,n),pose(0,0,z));
     }
     const a=this.assets;
+    const gateZ=(LEG-progress)*metres;
+    if(gateZ<maxDepth&&gateZ>1.3){
+      const shape=[3,5].includes(next%12)?1:[1,6].includes(next%12)?2:0;
+      g.draw(a.gates[shape],pose(0,0,gateZ));
+    }
     g.draw(a.shadow,pose(r.x*LANE,.013,-.036));
     if(r.ghost){
       for(let j=1;j<=3;j++){
@@ -139,6 +147,7 @@ export class Scene {
       const x=o.x*LANE;
       if(o.kind==='star'){
         const t=clock*3.1+o.z;
+        if(o.shortcut)g.draw(a.trace,pose(x,0,z));
         g.draw(o.gem?a.gem:a.star,pose(x,.9+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
         if(z<(this.quality<.9?6:14))g.draw(a.spark,pose(x+.288,1.108+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{

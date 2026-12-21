@@ -11,6 +11,34 @@ export function board(roster,rows,period){
   }
   return [...values.values()].map(({name,sum,count})=>({name,points:sum/count})).sort((a,b)=>b.points-a.points);
 }
+const divisions=['Bronzo','Argento','Oro','Diamante','Leggenda'];
+const thresholds=[0,700,1400,2800,4200];
+export function weeklyRival(ids,team,day){
+  // Circle method. Opponents rotate each Monday, everyone plays once a week.
+  const circle=ids.slice(1),week=Math.floor((day-4)/7);
+  const pivot=(week%circle.length+circle.length)%circle.length;
+  const order=[ids[0],...circle.slice(pivot),...circle.slice(0,pivot)];
+  return order[order.length-1-order.indexOf(team)];
+}
+export function division(points){return thresholds.filter(min=>points>=min).length-1;}
+function rivalry(box,team,roster,rows){
+  const day=Circuito.day(),until=28-((day-19723)%28+28)%28;
+  const opponent=weeklyRival(roster.map(t=>t.number),team,day);
+  const find=n=>rows.find(r=>r.team_id===n)||{};
+  const row=find(team),now=row.season||0,tier=division(now);
+  const side=n=>'<span>'+roster.find(t=>t.number===n).city+'<b>'+(find(n).weekly||0)+'</b></span>';
+  const badge=divisions[row.tier||0];
+  box.innerHTML='<small>Duello della settimana</small><div>'+side(team)+'<i>VS</i>'+side(opponent)+'</div>'+
+    '<small>Divisione attuale</small><strong>'+badge+'</strong>'+
+    '<small>Record</small><b>'+(row.record||0)+'</b>'+
+    '<small>Fine stagione</small><b>'+until+' <span>giorni</span></b>'+
+    '<small>Prossima divisione</small><b>'+divisions[tier]+'</b>'+
+    '<progress value="'+now+'" max="'+(thresholds[tier+1]||8400)+'"></progress>'+
+    '<span>'+now+(thresholds[tier+1]?' / '+thresholds[tier+1]:'')+'</span>'+
+    '<details><summary>Come funziona</summary><p>Ogni stagione dura 28 giorni. Il totale della città determina la divisione successiva. Puoi salire o scendere.</p>'+
+    divisions.map((name,i)=>'<div><span>'+name+'</span><b>'+thresholds[i]+'</b></div>').join('')+
+    '<div><span>Record giornaliero</span><b>'+(row.record||0)+'</b></div></details>';
+}
 export function open(team,race,roster){
   const d=document.createElement('dialog');d.className='mc-dialog';
   d.innerHTML='<header><h2>Coppe e missioni</h2><button aria-label="Chiudi">✕</button></header>'+
@@ -50,10 +78,10 @@ export function open(team,race,roster){
     }
     main.innerHTML='<p><b>Coppa delle città</b> · Demo</p><p>'+Circuito.title()+' · 90 s</p>'+
       (race&&!sent?'<p class="cup-note">Per la verifica invii la squadra, il risultato e i gesti di gioco. Il server ricostruisce la partita e conserva solo il miglior punteggio della città.</p><button class="mc-go" data-send>Verifica e invia</button>':'')+
-      '<div class="club-tabs"><button>Oggi</button><button>Settimana</button><button>Paesi</button></div><ol></ol>'+
+      '<div class="club-tabs"><button>Oggi</button><button>Settimana</button><button>Paesi</button><button>Stagione</button></div><ol></ol><div class="mc-league" hidden></div>'+
       '<small></small><button data-refresh>Aggiorna</button>';
     const dates=main.querySelectorAll('.club-tabs button'),list=main.querySelector('ol');
-    const periods=['today_best','weekly','monthly'];
+    const periods=['today_best','weekly','monthly','season'];
     const send=main.querySelector('[data-send]'),retry=main.querySelector('[data-refresh]');
     function rank(){
       dates.forEach((b,i)=>b.setAttribute('aria-pressed',periods[i]===period));
@@ -69,7 +97,10 @@ export function open(team,race,roster){
         const b=document.createElement('b');b.textContent=points?points.toLocaleString('it-IT'):'–';
         li.append(b);list.append(li);
       }
-      main.querySelector('small').textContent=(period==='monthly'?'Campionato mensile · Media delle città del Paese, comprese quelle a zero.':
+      const league=main.querySelector('.mc-league');
+      league.hidden=period!=='season'||!received;
+      if(!league.hidden)rivalry(league,team,roster,rows);
+      main.querySelector('article > small').textContent=(period==='season'?'Stagione di 28 giorni · Miglior punteggio di ogni giorno.':period==='monthly'?'Campionato mensile · Media delle città del Paese, comprese quelle a zero.':
         'Dal lunedì si somma il miglior risultato di ogni giorno. Orario UTC.')+' Oggi '+Circuito.goals[Circuito.current().id]+' punti valgono 100 in coppa. Massimo 300 al giorno. Nessun premio reale.';
     }
     async function request(post){

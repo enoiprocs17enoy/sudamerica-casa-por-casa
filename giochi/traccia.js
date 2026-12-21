@@ -1,4 +1,4 @@
-import {seeded,effects} from './arte.js?v=7';
+import {seeded,effects} from './arte.js?v=8';
 
 // Replay normalized gestures on the fixed 60 Hz simulation. No video, audio,
 // house identifier or browser coordinates are recorded.
@@ -58,7 +58,7 @@ export function verify(game,receipt,today=Circuito.day()){
 }
 
 // Prepare only after the user asks. Break long seeks into small work units.
-export function watch(game,id,seed,events,end,view,tile){
+export function watch(game,id,seed,events,end,view,tile,title){
   const replay=playback(game,id,seed,events);
   const {s}=replay;
   s.pad=view.pad;s.tail=view.tail;
@@ -93,5 +93,19 @@ export function watch(game,id,seed,events,end,view,tile){
   };
   window.addEventListener('popstate',close);
   dialog.querySelector('button').onclick=close;
+  if(cv.captureStream&&window.MediaRecorder?.isTypeSupported){
+    const make=document.createElement('button');
+    make.textContent='Crea clip verticale';make.className='mc-go';
+    dialog.append(make);
+    make.onclick=async()=>{
+      make.disabled=true;make.textContent='Creo la clip…';
+      try{
+        const {clip}=await import('./clip.js?v=1');
+        if(!dialog.open)return;
+        cancelAnimationFrame(frame);
+        clip(dialog,make,game,id,seed,events,end,view,tile,title);
+      }catch{make.textContent='Clip non disponibile';}
+    };
+  }
   dialog.showModal();frame=requestAnimationFrame(animate);
 }

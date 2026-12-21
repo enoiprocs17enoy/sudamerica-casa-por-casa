@@ -196,3 +196,8 @@
  .towers .sky-press{animation:key-cue .5s ease-out 2}
  @keyframes key-cue{50%{transform:translateY(-3px)}}
 }
+.sky-map .sky-visible::before{content:'✓';position:absolute;bottom:2px;left:2px;width:1.26em;height:1.26em;line-height:1.26em;background:#105a63;color:white;border:1.4px solid white;border-radius:50%;font-weight:1000;font-size:clamp(10px,2.7vw,15px);z-index:2}
+@media(prefers-reduced-motion:no-preference){
+ .sky-lot.rising .sky-storey{animation:raise-floor .13s ease-out backwards;animation-delay:calc(var(--floor)*45ms)}
+}
+@keyframes raise-floor{from{opacity:0;transform:translateY(8px)}}

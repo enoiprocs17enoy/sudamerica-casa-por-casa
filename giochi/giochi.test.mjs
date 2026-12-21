@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advance} from './sala.js';
-import {seeded} from './arte.js?v=7';
+import {seeded} from './arte.js?v=8';
 import * as passi from './passi.js';
 import * as attico from './attico.js';
 import * as prismi from './prismi.js';
@@ -350,4 +350,44 @@ test('Vortice · dopo un minuto di gioco i rivali corrono e reagiscono più in f
     assert.ok(speed(b)>speed(before.bots[i]));
     assert.ok(b.think<before.bots[i].think);
   }
+});
+
+test('Passi · il ponte verde resta sotto il pinguino finché non raggiunge la riva',()=>{
+  const s=passi.create(seeded(501));
+  Object.assign(s.lanes[1],{type:'water',bridge:true,speed:1,offset:2,gap:20});
+  Object.assign(s.lanes[2],{type:'park'});
+  passi.act(s);run(passi,s,12);
+  assert.equal(s.lanes[1].held,true);
+  run(passi,s,300);
+  assert.equal(s.over,'');assert.equal(s.x,0);
+  passi.act(s);run(passi,s,12);
+  assert.equal(s.lanes[1].held,false);assert.equal(s.row,2);
+});
+test('Passi · un buco nel ghiaccio resta pericoloso al ritorno',()=>{
+  const s=passi.create(seeded(118));
+  Object.assign(s.lanes[0],{ice:true,type:'park'});
+  Object.assign(s.lanes[1],{type:'park'});
+  passi.act(s);run(passi,s,12);
+  assert.deepEqual(s.lanes[0].broken,[0]);
+  passi.act(s,0,0,0,60);run(passi,s,12);
+  assert.match(s.over,/ghiaccio/);
+});
+test('Piano su piano · archivio limitato, tagli e caduta finale',()=>{
+  const s=attico.create(seeded(50));
+  for(let i=0;i<320;i++){s.lock=0;s.offset=0;attico.act(s);}
+  assert.equal(s.tower.length,256);assert.equal(s.tower.at(-1).i,320);
+  assert.equal(s.floors.length,15);
+  s.lock=0;s.offset=132;attico.act(s);assert.ok(s.over);assert.ok(s.drop.length);
+});
+test('Tetti · i salti automatici lasciano libero il punto di svolta',()=>{
+  let found=0;
+  for(let i=0;i<32;i++){
+    const s=tetti.create(seeded(i+4));
+    for(const t of s.tiles.filter(t=>t.gap)){
+      assert.ok(t.i>8&&!t.turn);found++;
+      s.i=t.i;s.x=t.x+.22;s.moving=true;
+      const before=s.x;tetti.act(s);assert.equal(s.x,before);
+    }
+  }
+  assert.ok(found>0);
 });

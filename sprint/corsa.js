@@ -62,7 +62,7 @@ export class Run {
       // star trail is always viable and has priority for the guided run.
       if(i>=4&&i%3===1){
         const alt=row.findIndex((kind,j)=>!kind&&Math.abs(j-1-lane)===1);
-        if(alt>=0)this.items.push({z:lead,x:alt-1,kind:'star',gem:true});
+        if(alt>=0)this.items.push({z:lead,x:alt-1,kind:'star',gem:true,shortcut:true});
       }
       if(i>2&&rand()<.68)this.items.push({z:d+4,x:lane,kind:'star'});
       this.route=lane;
@@ -121,7 +121,11 @@ export class Run {
       }
     }
     this.motion=Math.min(1,this.motion+dt*6);
-    this.distance+=step;
+    // A quick two-metre cut through a marked open lane. Integrate the extra
+    // distance across several ticks so collisions, pickups and replay all agree.
+    const cut=Math.min(this.cut||0,step*.42);
+    this.cut=(this.cut||0)-cut;
+    this.distance+=step+cut;
     if(this.distance>=(this.leg+1)*LEG){
       this.leg=Math.floor(this.distance/LEG);
       this.speed=speedForLeg(this.leg);
@@ -137,6 +141,7 @@ export class Run {
         o.done=true;
         this.stars++;
         this.score+=this.starValue*(o.gem?2:1);
+        if(o.shortcut)this.cut=2;
         signal(o.gem?'gem':'star',o.x);
       }else if(gap<=0){
         o.done=true;
@@ -152,4 +157,30 @@ export class Run {
     while(this.items.length&&this.items[0].z<this.distance-9)this.items.shift();
     if(this.next<this.distance+81)this.fill();
   }
+}
+
+// Replay the inputs, never a saved score, with a bounded amount of work per frame.
+export function reconstruct(record,random){
+  const {tick,seed,learning,inputs}=record||{};
+  if(!Number.isInteger(tick)||tick<1||tick>216000||!Number.isInteger(seed)||seed<0||seed>4294967295||
+    typeof learning!=='boolean'||!Array.isArray(inputs)||inputs.length>8192)return;
+  let previous=-1;
+  for(const entry of inputs){
+    if(!Array.isArray(entry)||entry.length!==2||!Number.isInteger(entry[0])||entry[0]<previous||
+      entry[0]>tick||!['up','down','left','right'].includes(entry[1]))return;
+    previous=entry[0];
+  }
+  const run=new Run(learning,random(seed)),trace=[];
+  let i=0,frame=0;
+  function advance(){
+    const stop=Math.min(tick,frame+72);
+    while(!run.dead){
+      while(inputs[i]?.[0]===frame)run.input(inputs[i++][1]);
+      if(frame===stop)break;
+      run.tick(1/120,()=>{});frame++;
+      if(trace.length<180&&run.distance>=trace.length*6)trace.push(Math.round((run.x+1)*12));
+    }
+    return run.dead||frame===tick;
+  }
+  return {run,trace,advance,get frame(){return frame;},get index(){return i;}};
 }

@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,path,sky,balloon,star,ink,milk,burst,reward} from './arte.js?v=7';
+import {ramp,scene,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=8';
 export const hint='Tocca quando i piani combaciano';
 export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
@@ -6,7 +6,7 @@ export const demo=[
  {text:'Qui tocchiamo prima. La parte fuori dal bordo cade.',x:133,y:300,wait:.44,after:.7},
  {text:'La base è più piccola. Punta di nuovo al centro.',x:173,y:300,wait:.28,after:.6}
 ];
-export const ambient=true;
+export const ambient=true,finalFrame=true;
 export const pace=s=>1+1.62*ramp(s.n,17);
 const colors=[
  ['#ffe593','#ffbe3d','#cb642a'],['#ffb48c','#fc765e','#b13561'],['#ffafe0','#ed60aa','#a72c87'],
@@ -15,7 +15,7 @@ const colors=[
 export function create(rng){
   const floors=[];
   for(let i=-11;i<=0;i++)floors.push({x:0,z:0,w:112,d:112,i});
-  return scene({floors,style:Math.floor(rng()*5),axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
+  return scene({floors,tower:[floors.at(-1)],style:Math.floor(rng()*5),axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
 }
 export function update(s,d){
   if(s.lock<.07)s.rise*=Math.exp(-17*d);s.lock-=d;
@@ -29,7 +29,7 @@ export function act(s){
   if(s.lock>0)return;
   const prev=s.floors.at(-1),a=s.axis?'z':'x',b=s.axis?'d':'w';
   const n={...prev,i:prev.i+1,style:s.style,movingKey:null},drift=Math.abs(s.offset),sign=Math.sign(s.offset);
-  if(drift>=prev[b]){s.over='Il piano è caduto fuori dalla base. Aspetta che si sovrappongano.';return;}
+  if(drift>=prev[b]){s.drop.push({...n,[a]:prev[a]+s.offset,t:0,sign:s.axis?-sign:sign});s.over='Il piano è caduto fuori dalla base. Aspetta che si sovrappongano.';return;}
   if(drift<6){
     s.streak++;
     if(s.streak%3===0){
@@ -44,6 +44,7 @@ export function act(s){
     piece[b]=drift;piece[a]=prev[a]+sign*(prev[b]+drift)/2;
     s.drop.push(piece);reward(s,1);
   }
+  s.tower.push(n);if(s.tower.length>256)s.tower.shift();
   s.floors.push(n);if(s.floors.length>15)s.floors.shift();
   s.n++;
   if(s.n===10||s.n===24){s.tip=s.n===10?'Tramonto in città':'Si accendono le luci';s.ttl=1.1;}
@@ -62,7 +63,17 @@ function floor(c,x,y,f,live=false){
     c.transform(i?-1:1,.45,0,1,0,0);
     rect(c,0,0,length,26,i?right:left);
     rect(c,0,2,length,2,'#fff0ae6e');rect(c,0,22,length,4,'#3b0d553c');
+    const style=Math.floor(Math.max(f.i,0)/8)%3;
     for(let j=5;j<length-9;j+=15){
+      if(style===1){ // Loggia with arched windows
+        rect(c,j-1,4,11,16,milk,5);rect(c,j,6,9,13,ink,4);
+        rect(c,j+2,7,5,11,'#ffd678',3);rect(c,j-2,18,13,3,'#ec7c42');continue;
+      }
+      if(style===2){ // Narrow wooden screens
+        rect(c,j-1,4,13,16,ink);rect(c,j,5,11,14,'#fce2a8');
+        for(let k=2;k<11;k+=4)rect(c,j+k,5,1.3,14,'#8e3851');
+        rect(c,j-3,3,16,2,ink);continue;
+      }
       rect(c,j,6,9,13,ink,1);rect(c,j+1,7,7,9,(j+f.i)%4===0||f.i>=10&&(j+f.i)%3||f.i>=24?'#fff095':'#87d9fa');
       rect(c,j,17,10,2,milk);
     }
@@ -104,27 +115,65 @@ export function draw(c,s,tile){
   });
   const bx=49+(s.reduced?0:Math.sin(s.time*.32)*25),by=157+(s.reduced?0:Math.cos(s.time)*6);
   tile(c,'balloon',bx-21,by-26,42,59,t=>balloon(t,21,26,1));
-  if(s.n){
+  if(s.n&&!s.endingView){
     const filled=s.streak%3||(s.streak&&s.ttl>0?3:0);
     rect(c,131,82-s.pad,98,32,'#22134bba',16);
     for(let i=0;i<3;i++)star(c,152+i*28,98-s.pad,11,i<filled?'#ffcd32':'#6d648c',i<filled?'#fff4c2':'#c6bfe6',1.4);
   }
+  const end=s.endingView||0;
+  if(!s.reduced&&!s.low){
+    c.save();c.globalAlpha=.6;
+    clouds(c,(s.time*9+270)%470-55,208-s.pad*.5,.85);c.restore();
+  }
   const base=s.floors.at(-1),y=336-s.rise*26;
+  const zoom=1-(1-Math.min(1,(390+s.tail)/(s.tower.length*26+90)))*end;
+  c.save();
+  const sway=s.reduced?0:Math.min(3,s.n*.13)*Math.sin(s.time*1.25);
+  const first=s.tower[0],rx=first.x-base.x,rz=first.z-base.z;
+  const ground=(base.i-first.i+1)*26+(rx+rz)*.3735;
+  const cx=180+sway-end*zoom*(rx-rz)*.83;
+  const top=y+end*(474+s.tail*.55-zoom*ground-y);
+  if(end){
+    c.save();c.globalAlpha=end;
+    const px=cx+zoom*(rx-rz)*.83,py=top+zoom*ground;
+    rect(c,-2,py-32,364,300+s.tail,'#398f89');
+    rect(c,-2,py-32,364,6,'#7dc98c');
+    rect(c,-2,py+45,364,130+s.tail,'#34305e');
+    rect(c,-2,py+49,364,5,'#ffb847');
+    for(let i=0;i<360;i+=42)rect(c,i,py+81,26,4,'#fff6c1');
+    const w=104+zoom*24;
+    poly(c,[px-w,py,px,py-60,px+w,py,px,py+60],'#96e895',ink,2);
+    poly(c,[px-w,py,px,py+60,px+w,py,px+w,py+9,px,py+69,px-w,py+9],'#5b61a0',ink,2);
+    for(const i of [-1,1]){
+      const x=px+i*(w+9);
+      rect(c,x-4,py-18,8,35,'#82454c',2);
+      for(let j=0;j<3;j++){
+        const dy=py-j*13-12,k=19-j*3;
+        poly(c,[x-k,dy,x,dy-31,x+k,dy],['#126c69','#169b79','#52d57a'][j],ink,1.3);
+      }
+    }
+    c.restore();
+  }
+  c.translate(cx,top);c.scale(zoom,zoom);c.translate(-180,-y);
   const falling=clamp((s.lock-.065)/.095,0,1);
   function show(f,live=false){
     const dx=f.x-base.x,dz=f.z-base.z;
     const elevation=live?lift:f===base||'t' in f?lift*falling*falling:0;
     const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-elevation;
-    if(v>657+s.tail)return;
+    if(!end&&v>657+s.tail)return;
     const key=live?(base.movingKey??={}):f;
     if(live){
       const aligned=Math.abs(s.offset)<6;
       shadow(c,base,180,y,u,v+26+lift,aligned);
       if(aligned)poly(c,projection(f,u,v+26),'#61ffde88','#94ffed',3);
     }
+    if(end&&zoom<.4){
+      poly(c,[u-f.w*.83,v,u,v+f.w*.37,u+f.d*.83,v,u+f.d*.83,v+26,u,v+f.w*.37+26,u-f.w*.83,v+26],colors[1+Math.floor(f.i/3)%5][1],ink,2);
+      return;
+    }
     tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live));
   }
-  for(const f of s.floors)show(f);
+  for(const f of end?s.tower:s.floors)show(f);
   if(s.centered!==undefined&&s.time-s.centered<.4&&!s.reduced){
     const t=(s.time-s.centered)*2.5;
     c.save();c.globalAlpha=1-t;
@@ -133,7 +182,8 @@ export function draw(c,s,tile){
     c.restore();
   }
   for(const p of s.drop){
-    const t=Math.max(0,p.t-.06);
+    const t=Math.max(0,p.t-.06)+end;
+    if(t>=.85)continue;
     c.save();c.translate(180+p.sign*t*100,300+t*t*790);
     c.rotate(p.sign*t*t*1.35);c.translate(-180,-300);
     c.globalAlpha=clamp(1.7-p.t*2,0,1);show(p);c.restore();
@@ -143,4 +193,5 @@ export function draw(c,s,tile){
     moving[s.axis?'z':'x']+=s.offset;
     show(moving,true);
   }
+  c.restore();
 }

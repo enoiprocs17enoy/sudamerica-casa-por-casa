@@ -111,14 +111,14 @@ export function effects(s,d){
     if((f.life-=d)<=0)s.fx.splice(i,1);
   }
 }
-export function confetti(c,s){
-  for(const p of s.fx){
+export function confetti(c,s,still=false){
+  if(!still)for(const p of s.fx){
     const r=p.life*9;
     poly(c,[p.x-r,p.y,p.x+r,p.y-r,p.x,p.y+r*1.6],p.color);
   }
   if(s.ttl>0){
     c.globalAlpha=clamp(s.ttl*5,0,1);
-    text(c,180,105+s.ttl*13,s.tip,19,'#fff093',ink,5);c.globalAlpha=1;
+    text(c,180,still?110:105+s.ttl*13,s.tip,19,'#fff093',ink,5);c.globalAlpha=1;
   }
 }
 export function clouds(c,x,y,k){
