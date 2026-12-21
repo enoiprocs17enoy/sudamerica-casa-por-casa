@@ -66,3 +66,37 @@ test('Salvataggi in pausa fra i fotogrammi, senza code o scritture dopo la fine'
     assert.equal(writes,226);
   }
 });
+
+import {stepsDue} from './fluidita.js';
+test('Timestamps rounded by mobile browsers do not create alternating missed and double frames',()=>{
+  const noisy=[16.6,16.7,16.7,16.6,16.8,16.6,16.5,16.8,16.7];
+  for(const hz of [60,120]){
+    let debt=0;
+    for(let i=0;i<18000;i++){
+      const delta=noisy[i%noisy.length]/1000;
+      debt+=delta;
+      const n=stepsDue(debt,delta,hz);
+      assert.equal(n,hz/60);
+      debt-=n/hz;
+    }
+  }
+});
+test('Simulation time tracks elapsed time at variable refresh rates, including missed callbacks',()=>{
+  for(const hz of [60,120]){
+    let last=0,ticks=0,acc=0,now=0;
+    for(const refresh of [30,59.94,60,60.1,75,90,120,144,165]){
+      for(let i=0;i<refresh*30;i++){
+        now+=(i%211===0?2:1)*1000/refresh;
+        const stamp=Math.round(now*10)/10;
+        const elapsed=(stamp-last)/1000;last=stamp;acc+=elapsed;
+        const n=stepsDue(acc,elapsed,hz);
+        assert.ok(Number.isInteger(n)&&n>=0);
+        ticks+=n;acc-=n/hz;
+        const lag=stamp-ticks*1000/hz;
+        assert.ok(lag>=-.851&&lag<1000/hz+.851,refresh+' Hz '+lag+' ms');
+      }
+    }
+    assert.equal(stepsDue(acc,0,hz),0);
+    assert.ok(Math.abs(ticks-hz*now/1000)<1.11);
+  }
+});

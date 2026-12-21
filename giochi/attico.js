@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=8';
+import {ramp,scene,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=9';
 export const hint='Tocca quando i piani combaciano';
 export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
@@ -28,7 +28,7 @@ export function update(s,d){
 export function act(s){
   if(s.lock>0)return;
   const prev=s.floors.at(-1),a=s.axis?'z':'x',b=s.axis?'d':'w';
-  const n={...prev,i:prev.i+1,style:s.style,movingKey:null},drift=Math.abs(s.offset),sign=Math.sign(s.offset);
+  const n={...prev,i:prev.i+1,style:s.style},drift=Math.abs(s.offset),sign=Math.sign(s.offset);
   if(drift>=prev[b]){s.drop.push({...n,[a]:prev[a]+s.offset,t:0,sign:s.axis?-sign:sign});s.over='Il piano è caduto fuori dalla base. Aspetta che si sovrappongano.';return;}
   if(drift<6){
     s.streak++;
@@ -108,6 +108,40 @@ function shadow(c,base,x,y,u,v,aligned){
   }
   c.setLineDash([]);
 }
+// Only the top fifteen floors need individual detailed textures. At the end
+// flatten the lower floors into one bounded image, preserving their real cuts.
+function overview(c,s,tile,base,y){
+  let map=s.overview;
+  if(!map||map.base!==base){
+    const lower=s.tower.length-15,parts=[];
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    for(let i=0;i<lower;i++){
+      const f=s.tower[i],dx=f.x-base.x,dz=f.z-base.z;
+      const x=180+(dx-dz)*.83,v=(dx+dz)*.3735+(base.i-f.i)*26;
+      left=Math.min(left,x-106);top=Math.min(top,v-52);
+      right=Math.max(right,x+106);bottom=Math.max(bottom,v+78);
+      parts.push({f,x,v});
+    }
+    const w=right-left,h=bottom-top,k=Math.min(.8,440/w,840/h);
+    map=s.overview={base,parts,left,top,w,h,k};
+  }
+  const {parts,left,top,w,h,k}=map;
+  c.save();c.translate(left,top+y);c.scale(1/k,1/k);
+  tile(c,'building-base',0,0,w*k,h*k,t=>{
+    t.scale(k,k);t.translate(-left,-top);
+    for(const {f,x,v} of parts){
+      if(k>.35){floor(t,x,v,f);continue;}
+      const [cap,sun,shade]=colors[1+((Math.floor(f.i/3)+60+(f.style||0))%5)];
+      const a=projection(f,x,v),[,,rx,ry,bx,by,lx,ly]=a;
+      poly(t,[lx,ly,bx,by,bx,by+26,lx,ly+26],sun,ink,1.3);
+      poly(t,[bx,by,rx,ry,rx,ry+26,bx,by+26],shade,ink,1.3);
+      poly(t,a,cap,ink,1.3);
+      if(f.w>12)path(t,[lx+3,ly+12,bx-3,by+9],'#fff4aa',5);
+      if(f.d>12)path(t,[bx+3,by+9,rx-3,ry+12],'#ffdc84',5);
+    }
+  },map);
+  c.restore();
+}
 export function draw(c,s,tile){
   const period=s.n<10?'day':s.n<24?'dusk':'night';
   tile(c,'sky'+period,0,-s.pad,360,600+s.pad+s.tail,t=>{
@@ -161,19 +195,17 @@ export function draw(c,s,tile){
     const elevation=live?lift:f===base||'t' in f?lift*falling*falling:0;
     const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-elevation;
     if(!end&&v>657+s.tail)return;
-    const key=live?(base.movingKey??={}):f;
+    const fragment='t' in f;
+    const key=live?'moving-floor':fragment?f:'floor'+((f.i%15+15)%15);
     if(live){
       const aligned=Math.abs(s.offset)<6;
       shadow(c,base,180,y,u,v+26+lift,aligned);
       if(aligned)poly(c,projection(f,u,v+26),'#61ffde88','#94ffed',3);
     }
-    if(end&&zoom<.4){
-      poly(c,[u-f.w*.83,v,u,v+f.w*.37,u+f.d*.83,v,u+f.d*.83,v+26,u,v+f.w*.37+26,u-f.w*.83,v+26],colors[1+Math.floor(f.i/3)%5][1],ink,2);
-      return;
-    }
-    tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live));
+    tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live),live?base:f);
   }
-  for(const f of end?s.tower:s.floors)show(f);
+  if(end&&s.tower.length>15)overview(c,s,tile,base,y);
+  for(const f of s.floors)if(!end||f.i>=first.i)show(f);
   if(s.centered!==undefined&&s.time-s.centered<.4&&!s.reduced){
     const t=(s.time-s.centered)*2.5;
     c.save();c.globalAlpha=1-t;

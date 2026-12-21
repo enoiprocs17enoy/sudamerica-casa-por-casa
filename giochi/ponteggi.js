@@ -1,4 +1,4 @@
-import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=8';
+import {ramp,scene,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=9';
 export const hint='Tocca il lato senza vaso';
 export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia gialla prima di scegliere il lato. Ogni colpo ricarica il tempo. Salendo, il robot accelera e il tempo si consuma più in fretta. Batti il robot rivale ogni 20 piani.';
 export const demo=[

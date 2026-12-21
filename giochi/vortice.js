@@ -1,4 +1,4 @@
-import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=8';
+import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=9';
 export const hint='Trascina sulle stelle. Evita i rossi!';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 const boostThreshold=88;

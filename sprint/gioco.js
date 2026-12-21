@@ -1,8 +1,8 @@
-import {FrameBudget,idleSave} from '../giochi/fluidita.js?v=2';
+import {FrameBudget,idleSave,stepsDue} from '../giochi/fluidita.js?v=3';
 import {Run,LEG,reconstruct} from './corsa.js?v=6';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=6';
-import {styles} from './stile.js?v=7';
+import {Scene} from './disegno.js?v=7';
+import {styles} from './stile.js?v=8';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -67,7 +67,8 @@ export function mount(root,house){
     cleanup.push(()=>node.removeEventListener(type,callback));
   }
   let run,seed,city=history.state?.invite?.extra??0,state='home',startSwipe,frame,last=0,clock=0,idle=0,fresh=false;
-  const budget=new FrameBudget([scene.quality,.83,.67,.58].filter((v,i,list)=>v<=scene.quality&&list.indexOf(v)===i),!!window.Salone?.settings.battery);
+  const budget=new FrameBudget([scene.quality,.83,.67,.58].filter((v,i,list)=>v<=scene.quality&&list.indexOf(v)===i),!!window.Salone?.settings.battery,
+    window.Salone?.trial?.channel('sprint',window.Salone.settings));
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   let trace,inputs,tick,learning,acc=0;
@@ -76,7 +77,7 @@ export function mount(root,house){
   const continueButton=get('[data-pr=continue]');
   const invited=!!history.state?.invite;
   const autosave=idleSave(remember);
-  let savedRun,restoring=false;
+  let savedRun,restoring=false,exportDialog;
   function remember(){
     if(invited||tick<1||run.dead||!['play','paused'].includes(state))return;
     if(!inputs||tick>216000){if(savedRun)forget();return;}
@@ -188,14 +189,25 @@ export function mount(root,house){
     }
   }
   function paint(){scene.draw(run,city,clock,state==='home');}
+  // A tutorial cue can wait indefinitely. Once the runner settles, only the
+  // short CSS hand gesture needs to remain visible. Input wakes the 3D scene.
+  let waiting=false;
+  function waitForGesture(value){
+    if(waiting===value)return;
+    waiting=value;
+    el('weather').style.animationPlayState=value?'paused':'';
+    budget.reset();
+    last=0;
+  }
   function animate(now){
-    const elapsed=last?now-last:0;
+    const elapsed=last?Math.max(0,now-last):0;
     // Cap the idle preview and avoid drawing the full 3D city 120 times a
     // second on high-refresh phones. Physics still uses the entire elapsed time.
     if(state==='home'){
       if(scene.reduced||budget.battery||now-idle>5500)return;
       if(elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
     }
+    const previous=tick;
     const dt=Math.min(.085,elapsed*.001);
     last=now;clock+=dt;
     if(state==='play'){
@@ -205,20 +217,24 @@ export function mount(root,house){
         el('weather').hidden=scene.reduced||scene.quality<.92||!hasWeather;
       }
       acc+=dt;
-      while(acc>=1/120&&!run.dead){
+      for(let n=stepsDue(acc,dt,120);n>0&&!run.dead;n--){
         run.tick(1/120,signal);tick++;acc-=1/120;
         if(tick%120===0&&!invited&&!run.dead)autosave.tick(tick/120);
         if(trace.length<180&&run.distance>=trace.length*6)trace.push(Math.round((run.x+1)*12));
       }
       if(!budget.due(now,fresh||run.dead)){frame=requestAnimationFrame(animate);return;}
-      fresh=false;updateHud();budget.painted(now);
+      fresh=false;updateHud();budget.painted(now,!run.learn);
     }
     paint();
     if(run.dead){show('end');return;}
+    if(state==='play'&&tick!==previous&&run.learn&&run.cue&&!run.motion&&!run.jump&&!run.duck&&!run.settle){
+      waitForGesture(true);return;
+    }
     frame=requestAnimationFrame(animate);
   }
   function show(next){
     cancelAnimationFrame(frame);
+    waitForGesture(false);
     startSwipe=null;last=0;
     autosave.reset();
     if(next==='paused')remember();
@@ -247,6 +263,11 @@ export function mount(root,house){
       if(ended){
         MundoPlay.actions(el('share'),{id:'sprint',title:'Mundo Sprint',value:distance,result:points(distance)+' m',
           detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city)+MundoPlay.splitLink(trace)});
+        if(inputs&&canvas.captureStream&&window.MediaRecorder?.isTypeSupported){
+          const button=document.createElement('button');
+          button.textContent='Crea clip verticale';button.dataset.pr='clip';
+          el('share').querySelector('.mc-links').append(button);
+        }
         panel.scrollTop=0;
         window.FinePartita(panel);
       }
@@ -284,30 +305,70 @@ export function mount(root,house){
     if(state!=='play')return;
     if(inputs){if(inputs.length<8192)inputs.push([tick,dir]);else inputs=null;}
     run.input(dir);fresh=true;
+    if(waiting){
+      waitForGesture(false);
+      last=performance.now();
+      frame=requestAnimationFrame(animate);
+    }
+  }
+  function playback(){
+    const s=new Run(learning,MundoPlay.random(seed));
+    const moves=inputs;
+    let cursor=0,i=0;
+    function play(to){
+      while(cursor<to&&!s.dead){
+        while(moves[i]?.[0]===cursor)s.input(moves[i++][1]);
+        s.tick(1/120,()=>{});cursor++;
+      }
+    }
+    return {s,play,get tick(){return cursor;}};
+  }
+  async function exportRun(){
+    if(state!=='end'||!inputs||exportDialog||scene.stage.gl.isContextLost())return;
+    const dialog=exportDialog=document.createElement('dialog');
+    dialog.className='mc-dialog club-replay';
+    dialog.innerHTML='<header><h2>Mundo Sprint</h2><button aria-label="Chiudi">✕</button></header>'+
+      '<canvas data-clip width="360" height="640"></canvas><button class="mc-go" disabled>Creo la clip…</button>';
+    const close=()=>dialog.close();
+    window.addEventListener('popstate',close);
+    dialog.onclose=()=>{
+      window.removeEventListener('popstate',close);
+      dialog.remove();exportDialog=null;
+    };
+    dialog.querySelector('button').onclick=close;
+    document.body.append(dialog);dialog.showModal();
+    const make=dialog.querySelector('.mc-go');
+    try{
+      const {sprintClip}=await import('../giochi/clip.js?v=2');
+      if(!dialog.open)return;
+      sprintClip(dialog,make,scene,city,playback(),tick,()=>{
+        if(!canvas.isConnected||!canvas.width||scene.stage.gl.isContextLost())return;
+        scene.resize();paint();
+      });
+    }catch{make.textContent='Clip non disponibile';}
   }
   function watch(){
     if(state!=='end'||!inputs)return;
-    const movie=new Run(learning,MundoPlay.random(seed));
+    const clip=playback(),movie=clip.s;
     const first=Math.max(0,tick-600);
-    let cursor=0,i=0,time=0,stamp=0;
+    let time=0,stamp=0;
     state='watch';panel.hidden=true;hud.hidden=false;
     tip.hidden=false;tip.textContent='Replay';
     scene.reset();
     function draw(now){
       if(state!=='watch')return;
       const until=performance.now()+5;
-      if(cursor>=first){time+=stamp?Math.min(70,now-stamp):0;stamp=now;}
+      if(clip.tick>=first){time+=stamp?Math.min(70,now-stamp):0;stamp=now;}
       const target=Math.min(tick,first+Math.floor(time*.12));
-      while(cursor<target&&!movie.dead){
-        while(inputs[i]?.[0]===cursor)movie.input(inputs[i++][1]);
-        movie.tick(1/120,()=>{});cursor++;
-        if(cursor%120===0&&performance.now()>until)break;
+      while(clip.tick<target&&!movie.dead){
+        clip.play(Math.min(target,clip.tick+120));
+        if(performance.now()>until)break;
       }
-      if(cursor>=first){
+      if(clip.tick>=first){
         scene.draw(movie,city,movie.clock,false);
         setText(meters,points(Math.floor(movie.distance))+' m');setText(count,points(movie.score));
       }
-      if(movie.dead||cursor>=tick){
+      if(movie.dead||clip.tick>=tick){
         lastMeter=lastCount=-1;updateHud();show('end');return;
       }
       frame=requestAnimationFrame(draw);
@@ -334,6 +395,7 @@ export function mount(root,house){
       case 'home':show('home');break;
       case 'continue':restore();break;
       case 'ghost':start(bestGhost());break;
+      case 'clip':exportRun();break;
       case 'watch':watch();break;
       case 'pause':pause();break;
       case 'again':if(state==='paused'){unlock();show('play');}else if(state==='end')start();break;
@@ -377,6 +439,7 @@ export function mount(root,house){
   on(document,'visibilitychange',()=>{if(document.hidden)pause();});
   on(canvas,'webglcontextlost',event=>{
     event.preventDefault();
+    exportDialog?.close();
     pause();
     cancelAnimationFrame(frame);
     resume.disabled=true;
@@ -390,11 +453,12 @@ export function mount(root,house){
   });
   function resize(){
     const {w,h}=scene;scene.resize();
-    if((scene.w!==w||scene.h!==h)&&state!=='play')paint();
+    if((scene.w!==w||scene.h!==h)&&(state!=='play'||waiting))paint();
   }
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
+    exportDialog?.close();
     autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     if(audio)audio.close().catch(()=>{});

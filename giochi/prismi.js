@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=8';
+import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=9';
 
 export const anchor=.46;
 export const hint='Tocca il bersaglio arancione sul vetro';

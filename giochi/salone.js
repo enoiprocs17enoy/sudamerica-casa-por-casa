@@ -75,6 +75,54 @@ window.Salone=(()=>{
     if(!stats)return;
     results.delete(title);results.set(title,stats);
   }
+  let trial=null;
+  function trialPanel(details,message){
+    const box=document.createElement('aside');
+    box.className='mc-trial';
+    details.append(box);
+    function button(text,action,main=false){
+      const el=document.createElement('button');
+      if(main)el.className='mc-go';
+      el.textContent=text;el.onclick=action;box.append(el);
+      return el;
+    }
+    function render(focus=false){
+      box.replaceChildren();
+      const info=document.createElement('small');
+      info.setAttribute('role','status');
+      box.append(info);
+      if(!trial){
+        info.textContent='Prova fino a 30 minuti. Gioca più partite dello stesso arcade o di Sprint. Le pause non contano. Se ricarichi la pagina, la prova si cancella.';
+        button('Avvia la prova',async e=>{
+          const el=e.currentTarget;
+          el.disabled=true;
+          try{
+            const {Trial}=await import('./prova.js?v=1');
+            if(!box.isConnected)return;
+            trial=new Trial();render(true);
+          }catch{
+            el.disabled=false;
+            message.textContent='Connessione non disponibile. Riprova tra poco.';
+          }
+        },true);
+      }else{
+        info.textContent=trial.done?'Prova terminata':trial.game?'Prova in corso':'Chiudi le impostazioni e gioca a Sprint o a un arcade. Torna qui per i risultati.';
+        const table=trial.view(box);
+        if(!trial.done)button('Termina la prova',()=>{
+          trial.done=true;
+          if(!trial.game)trial=null;
+          render(true);
+        });
+        if(trial.game){
+          button('Scarica CSV',()=>trial.download(),true);
+          if(trial.done)button('Cancella la prova',()=>{trial=null;render(true);});
+          box.append(table);
+        }
+      }
+      if(focus)box.querySelector('button').focus();
+    }
+    render();
+  }
   function preferences(){
     const {d,body,message}=panel('Impostazioni');
     const choices=[
@@ -98,6 +146,7 @@ window.Salone=(()=>{
     const details=document.createElement('details');
     details.className='mc-health';
     details.innerHTML='<summary>Fluidità sul telefono</summary><small>Qui trovi le ultime partite di almeno 3 secondi. I dati restano in questa scheda.</small>';
+    trialPanel(details,message);
     for(const [game,stat] of Array.from(results).reverse()){
       const row=document.createElement('div');
       row.innerHTML='<b></b><strong></strong><small><span></span> · <span>Pause oltre 50 ms</span> <b></b></small>';
@@ -166,5 +215,5 @@ window.Salone=(()=>{
       }).catch(()=>{});
     },{once:true});
   }
-  return {measure,tools,star,record,covers,recent,remember,bind,settings,favorites,store};
+  return {get trial(){return trial;},measure,tools,star,record,covers,recent,remember,bind,settings,favorites,store};
 })();

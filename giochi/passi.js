@@ -1,4 +1,4 @@
-import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=8';
+import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=9';
 export const hint='Tocca per saltare in avanti';
 export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo. Sul ghiaccio azzurro un salto laterale scivola di due caselle. Il ghiaccio si rompe quando salti via. Puoi usare il ponte al centro quando è verde.';
 export const demo=[
@@ -464,12 +464,12 @@ export function draw(c,s,tile){
   // edge of the overscan, keeping one small patch per active board.
   let patch=s.ground;
   if(!patch||Math.abs(ox-patch.x)>112||Math.abs(oy-patch.y)>104||patch.pad!==s.pad||patch.low!==s.low){
-    patch=s.ground={x:ox,y:oy,center:Math.round(s.cam),pad:s.pad,low:s.low};
+    patch=s.ground={layer:patch?.layer||{},x:ox,y:oy,center:Math.round(s.cam),pad:s.pad,low:s.low};
   }
   // The ground is opaque. Align the cached patch on low-end screens only;
   // the penguin, trains and moving obstacles retain subpixel motion.
   const gx=ox-patch.x-114,gy=oy-patch.y-106-s.pad;
-  tile(c,patch,s.low?Math.round(gx):gx,s.low?Math.round(gy):gy,588,812+s.pad+s.tail,t=>{
+  tile(c,patch.layer,s.low?Math.round(gx):gx,s.low?Math.round(gy):gy,588,812+s.pad+s.tail,t=>{
     t.save();t.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,patch.x+114,patch.y+106+s.pad);
     const width=24*size;
     for(let i=patch.center+22;i>=patch.center-17;i--){
@@ -483,7 +483,7 @@ export function draw(c,s,tile){
       const a=laneAt(i);
       if(!a||a.type==='park')scenery(t,tile,a,i,patch.x+114+screenX(0,i),patch.y+106+s.pad+screenY(0,i),588,0,812+s.pad+s.tail);
     }
-  });
+  },patch);
   for(const p of s.tracks){
     if(!laneAt(p.row))continue;
     const tx=ox+screenX(p.x,p.row),ty=oy+screenY(p.x,p.row);

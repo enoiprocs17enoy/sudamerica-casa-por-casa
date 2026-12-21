@@ -69,16 +69,26 @@ export function at(c,x,y,k,fn){
 }
 export function sheet(scale){
   const shared=new Map(),temporary=new WeakMap();
-  return (ctx,key,x,y,w,h,fn)=>{
+  // A revision lets frequently replaced images reuse one backing canvas.
+  // Immutable images still take a single lookup and one draw per frame.
+  return (ctx,key,x,y,w,h,fn,revision)=>{
     const cache=typeof key==='object'?temporary:shared;
-    let tile=cache.get(key);
-    if(!tile){
-      tile=document.createElement('canvas');
-      tile.width=Math.ceil(w*scale);tile.height=Math.ceil(h*scale);
-      const c=tile.getContext('2d');c.scale(tile.width/w,tile.height/h);
-      c.lineJoin=c.lineCap='round';fn(c);cache.set(key,tile);
+    let entry=cache.get(key);
+    if(!entry||entry.revision!==revision){
+      const tile=entry?.tile||document.createElement('canvas');
+      const width=Math.ceil(w*scale),height=Math.ceil(h*scale);
+      if(tile.width!==width)tile.width=width;
+      if(tile.height!==height)tile.height=height;
+      const c=tile.getContext('2d');
+      if(entry)c.clearRect(0,0,width,height);
+      c.save();
+      c.scale(width/w,height/h);
+      c.lineJoin=c.lineCap='round';fn(c);
+      c.restore();
+      entry={tile,revision};
+      cache.set(key,entry);
     }
-    ctx.drawImage(tile,x,y,w,h);
+    ctx.drawImage(entry.tile,x,y,w,h);
   };
 }
 export function scene(s,rng){

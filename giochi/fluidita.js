@@ -1,7 +1,19 @@
+// Browser timestamps around 60 Hz alternate between 16.6 and 16.7 ms.
+// Near an integral number of ticks keep the same cadence. The caller retains
+// the full remainder (including any time borrowed) so rounding cannot accumulate.
+export function stepsDue(accumulated,elapsed,hz){
+  if(elapsed<=0)return 0;
+  const span=elapsed*hz,nearest=Math.round(span);
+  const due=accumulated*hz,slack=.00085*hz;
+  if(nearest>0&&Math.abs(span-nearest)<=slack&&due>=nearest-slack&&due<nearest+1+slack)return nearest;
+  return Math.max(0,Math.floor(due+.0003*hz));
+}
+
 // Display pacing only. A simulation must still advance on every elapsed tick.
 // The counters are bounded, stay in memory and exclude menus, pauses and replays.
 export class FrameBudget{
-  constructor(scales,battery=false){
+  constructor(scales,battery=false,trial){
+    this.trial=trial;
     this.scales=scales;
     this.level=0;
     this.battery=battery;
@@ -58,9 +70,10 @@ export class FrameBudget{
     this.next=(this.next&&now-this.next<interval?this.next:now)+interval;
     return true;
   }
-  painted(now){
+  painted(now,playing=true){
     if(this.last!==null&&now>this.last){
       const gap=now-this.last;
+      if(playing&&this.trial)this.trial(gap,this.level,this.half);
       this.total+=gap;this.frames++;
       if(gap>50.5)this.gaps++;
       if(gap>this.longest)this.longest=gap;

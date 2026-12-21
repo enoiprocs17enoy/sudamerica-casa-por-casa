@@ -38,7 +38,9 @@ export class Scene {
     const a=this.canvas.clientWidth,b=this.canvas.clientHeight;
     if(!a||!b)return;
     const ratio=Math.min(1.6,devicePixelRatio||1,Math.sqrt(470000/(a*b)))*this.quality;
-    const w=Math.ceil(a*ratio),h=Math.ceil(b*ratio);
+    this.size(Math.ceil(a*ratio),Math.ceil(b*ratio));
+  }
+  size(w,h){
     if(w===this.w&&h===this.h)return;
     this.w=this.canvas.width=w;this.h=this.canvas.height=h;
     this.sky.width=w;this.sky.height=Math.ceil(h*.55);

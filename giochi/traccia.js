@@ -1,4 +1,4 @@
-import {seeded,effects} from './arte.js?v=8';
+import {seeded,effects} from './arte.js?v=9';
 
 // Replay normalized gestures on the fixed 60 Hz simulation. No video, audio,
 // house identifier or browser coordinates are recorded.
@@ -100,10 +100,10 @@ export function watch(game,id,seed,events,end,view,tile,title){
     make.onclick=async()=>{
       make.disabled=true;make.textContent='Creo la clip…';
       try{
-        const {clip}=await import('./clip.js?v=1');
+        const {clip}=await import('./clip.js?v=2');
         if(!dialog.open)return;
         cancelAnimationFrame(frame);
-        clip(dialog,make,game,id,seed,events,end,view,tile,title);
+        clip(dialog,make,game,id,seed,events,end,view,tile,title,playback);
       }catch{make.textContent='Clip non disponibile';}
     };
   }

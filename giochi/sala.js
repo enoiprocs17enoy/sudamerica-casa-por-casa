@@ -1,6 +1,6 @@
-import {FrameBudget,idleSave} from './fluidita.js?v=2';
-import {step,gesture,apply,watch,playback} from './traccia.js?v=2';
-import {clamp,sheet,seeded,confetti} from './arte.js?v=8';
+import {FrameBudget,idleSave,stepsDue} from './fluidita.js?v=3';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=3';
+import {clamp,sheet,seeded,confetti} from './arte.js?v=9';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -139,7 +139,8 @@ export function mount(root,g,game,{house,houses,leave}){
   let race,events,tick,ghost,split,duel,cupDay;
   const floorScale=id==='vortice'||id==='passi' ? .78:.86;
   const scales=light?[.84,.7]:[scale,1,.86,floorScale].filter((v,i,items)=>items.indexOf(v)===i);
-  const budget=new FrameBudget(scales,!!window.Salone?.settings.battery);
+  const budget=new FrameBudget(scales,!!window.Salone?.settings.battery,
+    window.Salone?.trial?.channel(g.action,window.Salone.settings));
   const report=()=>window.Salone?.measure?.(g.title,budget.report());
   let inputFrame=false;
   const clock=document.createElement('span');
@@ -289,7 +290,8 @@ export function mount(root,g,game,{house,houses,leave}){
       lastScore=a.score;value.textContent='★ '+fmt(lastScore);
     }
     if(!call.hidden&&(guide||a.time>=lastCall))call.hidden=true;
-    clock.hidden=!!guide||!race&&!ghost;
+    const hideClock=!!guide||!race&&!ghost;
+    if(clock.hidden!==hideClock)clock.hidden=hideClock;
     if(!guide){
       if(!clock.hidden&&duel!==Math.floor(tick/60)){
         duel=Math.floor(tick/60);
@@ -316,14 +318,15 @@ export function mount(root,g,game,{house,houses,leave}){
     const raw=(now-(last??now))/1000;
     // Slow the final impact only after the outcome is fixed. Never change playable time.
     const impact=!guide&&!reduced&&(s?.fall>0||s?.dead&&s.ending>0);
-    last=now;acc+=Math.min(.083,raw)*(impact ? .62:1);
+    const elapsed=Math.min(5/60,raw)*(impact ? .62:1);
+    last=now;acc+=elapsed;
     if(active&&!guide){
       budget.sample(raw*1000);
       if(scale!==budget.scale){scale=budget.scale;resize(false);}
     }
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
-    while(acc+0.0001>=1/60&&(guide||!s.over)){
+    for(let n=stepsDue(acc,elapsed,60);n>0&&(guide||!s.over);n--){
       dirty=true;
       acc-=1/60;
       if(guide)teach(1/60);

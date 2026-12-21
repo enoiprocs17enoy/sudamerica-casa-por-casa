@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='13.1',release=prefix+version;
+const prefix='mundocity-games-',version='14.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
@@ -8,7 +8,7 @@ const url=file=>new URL(file,prefixURL).href;
 const arcade=['attico','passi','prismi','ponteggi','tetti','borghi','vortice'];
 const langFile=lang=>'locales/giochi/'+lang+'.json';
 const languages=['ar','de','en','fr','id','es','ja','pt-BR','zh-Hans'];
-const shell=[page,'minigiochi.webmanifest','giochi/salone.svg','giochi/offline.js','giochi/premi.js','giochi/coppe.js',
+const shell=[page,'giochi/prova.js','minigiochi.webmanifest','giochi/salone.svg','giochi/offline.js','giochi/premi.js','giochi/coppe.js',
   'assets/brand/mundocity-logo-v18.png','assets/brand/mundocity-icon-v18.png','assets/brand/nunito-latin.woff2',
   'assets/brand/nunito-latin-ext.woff2','locales/giochi/manifest.json','assets/brand/city.svg','assets/mondiali/coperto.svg',
   'sprint/sprint.svg','quartieri-casa.svg','grattacieli.svg','miccia-corta.svg','arcade-city.svg',
@@ -21,7 +21,7 @@ const packs={
   prato:[...logic,'lezione-miccia.js','cantieri.js'],
   quartieri:[...logic,'lezione-quartieri.js','quartieri.js'],
   grattacieli:['prato.js','grattacieli.js','grattacieli-ui.js','lezione-grattacieli.js'],
-  sprint:['giochi/fluidita.js','lezione-sprint.js',...['gioco','citta','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
+  sprint:['giochi/fluidita.js','giochi/clip.js','lezione-sprint.js',...['gioco','citta','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
 };
 for(const id of arcade)packs[id]=['giochi/fluidita.js','giochi/arte.js','giochi/sala.js','giochi/traccia.js','giochi/clip.js','giochi/'+id+'.js'];
 const meta=url('giochi/saved-packs');
@@ -113,8 +113,12 @@ self.addEventListener('fetch',event=>{
     // Always check for a new page when online. Versioned scripts must use the
     // network on a new release until the worker has installed the matching pack.
     if(r.mode==='navigate'){
+      // A downloaded game should also start when mobile data looks connected
+      // but no bytes arrive. Bound both the header and the release check.
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),1600);
       try{
-        const response=await fetch(r);
+        const response=await fetch(r,{signal:controller.signal});
         if(response.ok&&response.headers.get('content-type')?.includes('text/html')){
           const pageText=await response.clone().text();
           // While an update is installing, keep the page and its cached scripts
@@ -127,7 +131,7 @@ self.addEventListener('fetch',event=>{
           }
         }
         if(response.status<500)return response;
-      }catch{}
+      }catch{}finally{clearTimeout(timeout);}
     }
     return hit;
   })());

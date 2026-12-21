@@ -618,3 +618,12 @@ html.mc-still .arc-first{animation:none}
 .mc-dialog article .mc-submit small{line-height:1.28}
 .mc-dialog .mc-submit button{overflow-wrap:anywhere}
 .mc-dialog .mc-submit [data-discard]{font-size:14px;background:#fff9e7}
+
+.mc-health .mc-trial{margin:10px 0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:9px;text-align:start;border-radius:16px;background:#fff2ca}
+.mc-health .mc-trial progress{width:100%;height:10px;accent-color:#5816b8}
+.mc-health .mc-trial table{display:block;max-height:28vh;max-height:28dvh;overflow:auto;background:white;border-radius:9px;font-size:14px;text-align:center;border-spacing:0;overscroll-behavior:contain}
+.mc-health .mc-trial th{position:sticky;top:0;background:#5615a9;color:white;padding:6px;overflow-wrap:anywhere}
+.mc-health .mc-trial td{padding:5px 8px;border-block-end:1px solid #e4d8ff;font-variant-numeric:tabular-nums}
+.mc-health .mc-trial th:first-child{min-width:45px;white-space:nowrap;overflow-wrap:normal}
+.mc-health .mc-trial td:nth-child(2){min-width:54px;width:31%;font-weight:900;background:linear-gradient(to right,#c6f2e7 var(--fps),transparent var(--fps))}
+[dir=rtl] .mc-health .mc-trial td:nth-child(2){background:linear-gradient(to left,#c6f2e7 var(--fps),transparent var(--fps))}
