@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',release=prefix+'10.1';
+const prefix='mundocity-games-',release=prefix+'10.2';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
 const url=file=>new URL(file,prefixURL).href;
@@ -88,7 +88,7 @@ self.addEventListener('fetch',event=>{
         const response=await fetch(r);
         if(response.ok&&response.headers.get('content-type')?.includes('text/html')){
           const pageText=await response.clone().text();
-          if(pageText.includes('mondiali.js')&&!pageText.includes('mondiali.js?v=31')){
+          if(pageText.includes('mondiali.js')&&(!pageText.includes('mondiali.js?v=32')||!pageText.includes('giochi/catalogo.js?v=11'))){
             updateAvailable=true;
           }
           if(pageText.includes('mondiali.js')&&!pageText.includes('giochi/salone.js')){

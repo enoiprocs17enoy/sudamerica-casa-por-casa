@@ -428,13 +428,31 @@ function snowfall(c,s){
 }
 const models={snowman,tree,home,tram,boat,penguin,car,train,log,signal,lamp};
 const bounds={snowman:[54,104],tree:[68,92],home:[94,108],tram:[144,124],boat:[160,104],penguin:[76,100],car:[112,92],train:[168,138],log:[166,100],signal:[52,96],lamp:[52,106]};
-function sprite(c,tile,kind,key,x,y,flag=false){
+function sprite(c,tile,kind,key,x,y,flag=false,edge=360){
   const [w,h]=bounds[kind];
-  if(x < -w/2||x>360+w/2||y< -230||y>730+h-36)return;
+  if(x < -w/2||x>edge+w/2||y< -230||y>(edge===360?730:1072)+h-36)return;
   const variant=kind==='car'?key.color+':'+key.dir:kind==='train'?key.engine+':'+key.dir:key;
   tile(c,kind+variant+flag,x-w/2,y-h+36,w,h,t=>{
     t.translate(w/2,h-36);models[kind](model(t),key,flag);
   });
+}
+function scenery(c,tile,a,i,x,y,width,top,bottom){
+  const min=Math.max(-11,Math.floor((-60-x)/dx)),max=Math.min(11,Math.ceil((width+60-x)/dx));
+  for(let b=min;b<=max;b++){
+    if(a&&Math.abs(b)<=3)continue;
+    const ey=y+dy*tilt*b;
+    if(ey<top-36||ey>bottom+72||x+dx*b< -47||x+dx*b>width+47)continue;
+    if(!a&&i===-1&&Math.abs(b)<3)continue;
+    const k=mod(i*13+b*7,11);
+    if((a&&Math.abs(b)===4&&i%3===0)||(!a&&i===-1&&Math.abs(b)===3)){
+      const snowman=(i===0&&b===-4)||(i===-1&&b===3)||(a&&i%9===6);
+      sprite(c,tile,snowman?'snowman':'lamp',0,x+dx*b,ey,false,width);continue;
+    }
+    const quarter=Math.floor(i/16);
+    const building=(k+quarter)%3===0&&(a?Math.abs(b)>=5:i< -1);
+    if(k%2===1&&!building)continue;
+    sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,ey,false,width);
+  }
 }
 export function draw(c,s,tile){
   const ox=originX(s),oy=originY(s);
@@ -445,18 +463,25 @@ export function draw(c,s,tile){
   // The projected streets slide as one surface. Refresh only at the
   // edge of the overscan, keeping one small patch per active board.
   let patch=s.ground;
-  if(!patch||Math.abs(ox-patch.x)>112||Math.abs(oy-patch.y)>104||patch.pad!==s.pad){
-    patch=s.ground={x:ox,y:oy,center:Math.round(s.cam),pad:s.pad};
+  if(!patch||Math.abs(ox-patch.x)>112||Math.abs(oy-patch.y)>104||patch.pad!==s.pad||patch.low!==s.low){
+    patch=s.ground={x:ox,y:oy,center:Math.round(s.cam),pad:s.pad,low:s.low};
   }
   // The ground is opaque. Align the cached patch on low-end screens only;
   // the penguin, trains and moving obstacles retain subpixel motion.
   const gx=ox-patch.x-114,gy=oy-patch.y-106-s.pad;
   tile(c,patch,s.low?Math.round(gx):gx,s.low?Math.round(gy):gy,588,812+s.pad+s.tail,t=>{
-    t.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,patch.x+114,patch.y+106+s.pad);
+    t.save();t.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,patch.x+114,patch.y+106+s.pad);
     const width=24*size;
     for(let i=patch.center+22;i>=patch.center-17;i--){
       const kind=laneAt(i)?.ice?'ice':laneAt(i)?.type??'village';
       tile(t,'ground'+kind,-width/2,-(i+.5)*size,width,size+1,b=>ground(b,kind));
+    }
+    t.restore();
+    // In low mode bake the scenery outside the lanes into the same opaque patch.
+    // Vehicles, tracks, stars, the penguin and moving hazards remain independent.
+    if(s.low)for(let i=patch.center+22;i>=patch.center-17;i--){
+      const a=laneAt(i);
+      if(!a||a.type==='park')scenery(t,tile,a,i,patch.x+114+screenX(0,i),patch.y+106+s.pad+screenY(0,i),588,0,812+s.pad+s.tail);
     }
   });
   for(const p of s.tracks){
@@ -472,22 +497,7 @@ export function draw(c,s,tile){
     // Reject whole rows outside the view, allowing for the projected slope and roofs.
     if(middle< -125-s.pad||middle>795+s.tail)continue;
     if(!a||a.type==='park'){
-      const min=Math.max(-11,Math.floor((-60-x)/dx)),max=Math.min(11,Math.ceil((420-x)/dx));
-      for(let b=min;b<=max;b++){
-        if(a&&Math.abs(b)<=3)continue;
-        const ey=y+dy*tilt*b;
-        if(ey< -s.pad-36||ey>672+s.tail||x+dx*b< -47||x+dx*b>407)continue;
-        if(!a&&i===-1&&Math.abs(b)<3)continue;
-        const k=mod(i*13+b*7,11);
-        if((a&&Math.abs(b)===4&&i%3===0)||(!a&&i===-1&&Math.abs(b)===3)){
-          const snowman=(i===0&&b===-4)||(i===-1&&b===3)||(a&&i%9===6);
-          sprite(c,tile,snowman?'snowman':'lamp',0,x+dx*b,y+dy*tilt*b);continue;
-        }
-        const quarter=Math.floor(i/16);
-        const building=(k+quarter)%3===0&&(a?Math.abs(b)>=5:i< -1);
-        if(k%2===1&&!building)continue;
-        sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,y+dy*tilt*b);
-      }
+      if(!s.low)scenery(c,tile,a,i,x,y,360,-s.pad,600+s.tail);
       if(a?.broken)for(const col of a.broken){
         const bx=x+dx*col,by=y+dy*tilt*col;
         tile(c,'cracked',bx-26,by-19,52,38,t=>{

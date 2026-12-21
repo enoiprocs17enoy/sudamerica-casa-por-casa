@@ -16,7 +16,7 @@ export function create(rng){
 }
 export const info=s=>names[s.best]+' · Liv. '+(s.best+1)+'/10';
 export function aim(s,x){s.x=clamp(x,L+radius[s.current],R-radius[s.current]);}
-function piece(k,x,y){return {k,x,y,vx:0,vy:0,angle:0,omega:0,r:radius[k],age:0};}
+function piece(k,x,y){return {k,x,y,vx:0,vy:0,angle:0,omega:0,r:radius[k],age:0,hitAge:-1,squash:0,normal:0};}
 export const pace=s=>1+.68*ramp(Math.max(0,s.drops-3),26);
 // First contact on the vertical ray. The actual bounce and rolling remain
 // entirely in the physics solver, even when the guide touches a moving bubble.
@@ -173,21 +173,16 @@ function lens(c){
   c.beginPath();c.arc(60,60,48,.15,.86);c.lineWidth=3;c.strokeStyle='#fffd';c.stroke();
 }
 function show(c,tile,k,x,y,r,angle=0){
-  const a=tileRadius(k);
-  c.save();c.translate(x,y);c.scale(r/a,r/a);
-  c.rotate(angle);tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
-  // Keep the level readable even when a house rolls upside down.
-  c.save();c.translate(0,a*32/60);c.rotate(-angle);
-  const badge=a*.29;
-  tile(c,'level'+k,-badge,-badge,badge*2,badge*2,t=>{
-    t.translate(badge,badge);t.scale(badge/17,badge/17);
-    dot(t,0,0,16,ink);text(t,0,-1,k+1,21,milk,'');
-  });
-  c.restore();
-  c.rotate(-angle);tile(c,'lens'+a,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);lens(t);});
-  c.restore();
+  const a=Math.max(42,radius[k]);
+  // The lens and badge stay upright together while the building rolls beneath them.
+  c.save();c.translate(x,y);c.scale(r/a,r/a);c.rotate(angle);
+  tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
+  c.rotate(-angle);
+  tile(c,'gloss'+k,-a,-a,a*2,a*2,t=>{
+    t.scale(a/60,a/60);lens(t);
+    dot(t,60,92,16,ink);text(t,60,91,k+1,21,milk,'');
+  });c.restore();
 }
-const tileRadius=k=>Math.max(45,radius[k]);
 export function draw(c,s,tile){
   tile(c,'bg',0,-s.pad,360,600+s.pad+s.tail,c=>{
     c.save();c.scale(1,(600+s.pad+s.tail)/600);sky(c,'dusk');c.restore();
