@@ -1,15 +1,15 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,reconstruct} from './corsa.js?v=6';
+import {Run,LEG,reconstruct} from './corsa.js?v=7';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=8';
-import {styles} from './stile.js?v=8';
+import {Scene} from './disegno.js?v=9';
+import {styles} from './stile.js?v=9';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
 const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
-const reason={market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const reason={tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const number=new Intl.NumberFormat('it-IT');
 const points=value=>number.format(value);
 const rate=value=>'×'+number.format(value/100);
@@ -31,7 +31,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
       '<button data-pr="continue" hidden>Riprendi</button><div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
   '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
-    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span></div>'+
+    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span><i class="pr-chain" aria-hidden="true"></i></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div><div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
@@ -71,7 +71,8 @@ export function mount(root,house){
     window.Salone?.trial?.channel('sprint',window.Salone.settings));
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
-  let trace,inputs,tick,learning,acc=0;
+  const chain=el('chain');
+  let trace,inputs,tick,learning,acc=0,lastChain=-1,course='';
   const ghostKey='traccia.'+house.number;
   const progressKey='continua2.'+house.number;
   const continueButton=get('[data-pr=continue]');
@@ -82,7 +83,7 @@ export function mount(root,house){
   function remember(){
     if(invited||tick<1||run.dead||!['play','paused'].includes(state))return;
     if(!inputs||tick>216000){if(savedRun)forget();return;}
-    savedRun={seed,city,tick,learning,inputs,distance:Math.floor(run.distance)};
+    savedRun={seed,city,tick,learning,course,inputs,distance:Math.floor(run.distance)};
     progress.write(JSON.stringify(savedRun));
   }
   function forget(){
@@ -114,7 +115,7 @@ export function mount(root,house){
         forget();show('home');return;
       }
       ({seed,city,tick,learning,inputs}=savedRun);
-      run=job.run;trace=job.trace;acc=0;budget.clear();
+      run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset();
       show('play');
     }
@@ -151,11 +152,21 @@ export function mount(root,house){
   }
   function signal(event){
     if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
-    if(event==='gem'){message((window.GameI18n?.t('Scorciatoia')??'Scorciatoia')+' · +2 m · ★ +'+run.starValue*2,1.15);note(1047,.14,.08);}
-    if(run.stars%5===0)MundoPlay.pulse();
-    if(run.score>highScore&&highScore&&run.score-run.starValue<=highScore)message('Nuovo record!',1.1);
+    if(run.chain===5||run.chain===10){
+      message('Combo ×'+run.multiplier,1);MundoPlay.pulse([12,36,18]);
+      note(1047,.13,.06);note(1319,.14,.12);
+    }
+    if(event==='gem'){message((window.GameI18n?.t('Scorciatoia')??'Scorciatoia')+' · +2 m · ★ +'+run.starValue*run.multiplier*2,1.15);note(1047,.14,.08);}
+    if(run.stars%5===0&&run.chain!==5&&run.chain!==10)MundoPlay.pulse();
+    if(run.score>highScore&&highScore&&run.score-run.starValue*run.multiplier*(event==='gem'?2:1)<=highScore)message('Nuovo record!',1.1);
     scene.burst(run);
     note([523,659,784,880,1046][(run.stars-1)%5]);
+  }
+  function showChain(current){
+    const bonus=current.multiplier>1;
+    setText(value,bonus?'★ +'+current.starValue+' ×'+current.multiplier:'+'+current.starValue+' per stella');
+    chain.style.transform='scaleX('+Math.min(1,current.chain/10)+')';
+    chain.dataset.multiplier=current.multiplier;
   }
   function updateHud(){
     if(run.leg!==previousLeg){
@@ -169,13 +180,17 @@ export function mount(root,house){
       weather.className='pr-weather '+(rain?'rain':'petals');
       setText(name,place.name);
       setText(speed,rate(run.starValue));
-      setText(value,'+'+run.starValue+' per stella');
+      lastChain=-1;
       if(run.leg>0){
         MundoPlay.pulse(22);note(784);note(1046,.15,.08);
         message(place.name+' · '+place.country+'\nVelocità '+rate(run.starValue)+'  ·  ★ +'+run.starValue,1.65);
       }
     }
-    if(learn&&!run.learn){learn=false;save('imparato','1');}
+    if(learn&&learning&&!run.learn){learn=false;save('imparato','1');}
+    if(lastChain!==run.chain){
+      lastChain=run.chain;
+      showChain(run);
+    }
     if(Math.floor(run.distance)!==lastMeter){
       lastMeter=Math.floor(run.distance);
       setText(meters,points(lastMeter)+' m');
@@ -223,12 +238,13 @@ export function mount(root,house){
         el('weather').hidden=scene.reduced||scene.quality<.92||!hasWeather;
       }
       acc+=dt;
-      for(let n=stepsDue(acc,dt,120);n>0&&!run.dead;n--){
+      // Apply swipes at the last displayed position, even on a capped phone.
+      if(!budget.due(now,fresh)){frame=requestAnimationFrame(animate);return;}
+      for(let n=stepsDue(acc,acc,120);n>0&&!run.dead;n--){
         run.tick(1/120,signal);tick++;acc-=1/120;
         if(tick%120===0&&!invited&&!run.dead)autosave.tick(tick/120);
         if(trace.length<180&&run.distance>=trace.length*6)trace.push(Math.round((run.x+1)*12));
       }
-      if(!budget.due(now,fresh||run.dead)){frame=requestAnimationFrame(animate);return;}
       fresh=false;updateHud();budget.painted(now,!run.learn);
     }
     paint();
@@ -254,7 +270,7 @@ export function mount(root,house){
     if(!panel.hidden){
       const ended=!!run.dead,distance=Math.floor(run.distance);
       const record=ended&&distance>best;
-      if(record){best=distance;save(bestKey,best);save(ghostKey,JSON.stringify({seed,city,path:trace}));}
+      if(record){best=distance;save(bestKey,best);save(ghostKey,JSON.stringify({seed,city,course,path:trace}));}
       get('[data-pr=ghost]').hidden=!ended||!bestGhost();
       get('[data-pr=watch]').hidden=!ended||!inputs;
       const high=ended&&run.score>highScore;
@@ -263,12 +279,12 @@ export function mount(root,house){
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
-      el('info').textContent=reason[run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
+      el('info').textContent=reason[run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?'Riprova':'Riprendi';
       el('share').replaceChildren();
       if(ended){
         MundoPlay.actions(el('share'),{id:'sprint',title:'Mundo Sprint',value:distance,result:points(distance)+' m',
-          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city)+MundoPlay.splitLink(trace)});
+          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city,course)+MundoPlay.splitLink(trace)});
         if(inputs&&canvas.captureStream&&window.MediaRecorder?.isTypeSupported){
           const button=document.createElement('button');
           button.textContent='Crea clip verticale';button.dataset.pr='clip';
@@ -280,7 +296,7 @@ export function mount(root,house){
       return;
     }
     if(next==='home'){
-      run=new Run();scene.reset();
+      run=new Run(false,()=>.29,'debutto');scene.reset();
       offer();
       el('city').textContent=cities[city].name;
       el('country').textContent=cities[city].country;
@@ -296,9 +312,11 @@ export function mount(root,house){
     unlock();forget();
     if(ghost)city=ghost.city;
     seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
-    learning=learn;tick=acc=0;trace=[];inputs=[];budget.clear();
-    run=new Run(learn,MundoPlay.random(seed));previousLeg=-1;lastCue=null;
     const invite=history.state?.invite;
+    const mode=ghost||invite;
+    course=mode?(['debutto','festa'].includes(mode.course)?mode.course:''):learn?'debutto':'festa';
+    learning=learn&&course!=='festa';tick=acc=0;trace=[];inputs=[];budget.clear();
+    run=new Run(learning,MundoPlay.random(seed),course);previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
     scene.reset();
@@ -317,7 +335,7 @@ export function mount(root,house){
     }
   }
   function playback(){
-    const s=new Run(learning,MundoPlay.random(seed));
+    const s=new Run(learning,MundoPlay.random(seed),course);
     const moves=inputs;
     let cursor=0,i=0;
     function play(to){
@@ -356,7 +374,7 @@ export function mount(root,house){
     if(state!=='end'||!inputs)return;
     const clip=playback(),movie=clip.s;
     const first=Math.max(0,tick-600);
-    let time=0,stamp=0;
+    let time=0,stamp=0,shownLeg=-1,shownChain=-1;
     state='watch';panel.hidden=true;hud.hidden=false;
     tip.hidden=false;tip.textContent='Replay';
     scene.reset();
@@ -371,6 +389,13 @@ export function mount(root,house){
       }
       if(clip.tick>=first){
         scene.draw(movie,city,movie.clock,false);
+        if(movie.leg!==shownLeg||movie.chain!==shownChain){
+          showChain(movie);
+          setText(name,cities[(city+movie.leg)%cities.length].name);
+          setText(speed,rate(movie.starValue));
+          shownLeg=movie.leg;shownChain=movie.chain;
+        }
+        track.style.transform='scaleX('+(movie.distance%LEG/LEG)+')';
         setText(meters,points(Math.floor(movie.distance))+' m');setText(count,points(movie.score));
       }
       if(movie.dead||clip.tick>=tick){

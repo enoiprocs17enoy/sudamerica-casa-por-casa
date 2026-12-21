@@ -22,13 +22,15 @@ window.MundoPlay=(()=>{
     const parts=hash.split('~');
     if(parts.length>2)return;
     hash=parts[0];
-    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa))?$/.exec(hash);
+    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa|debutto|festa))?$/.exec(hash);
     if(!m)return;
     const id=m[1],extra=+m[3];
     if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:extra!==0)return;
-    if(m[4]&&(id!=='solo'||extra!==8))return;
+    const sprint=m[5]==='debutto'||m[5]==='festa';
+    if(m[4]&&(sprint?id!=='sprint':id!=='solo'||extra!==8))return;
     const result={id,seed:parseInt(m[2],16),extra,sweets:m[5]==='dolci'};
-    if(m[5]&&!result.sweets)result.theme=m[5];
+    if(sprint)result.course=m[5];
+    else if(m[5]&&!result.sweets)result.theme=m[5];
     if(id==='solo'&&parts.length===2&&/^c[0-9]{1,2}$/.test(parts[1])){
       result.winner=Number(parts[1].slice(1));return result;
     }

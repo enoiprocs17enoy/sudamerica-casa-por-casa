@@ -10,7 +10,9 @@ export function speedForLeg(leg){
 }
 
 export class Run {
-  constructor(learn=false,random=Math.random){
+  constructor(learn=false,random=Math.random,course=''){
+    this.course=course;
+    this.chain=this.longest=0;this.multiplier=1;
     this.random=random;
     this.learn=learn;
     this.distance=this.clock=this.x=this.lane=this.jump=this.duck=this.lean=this.follow=this.stride=this.settle=0;
@@ -19,18 +21,69 @@ export class Run {
     this.motion=this.slide=this.landing=0;
     this.stars=this.score=0;
     this.dead='';
-    this.items=[8,15].map(z=>({z,x:0,kind:'star'}));
+    this.items=(course?[4.5,8,11.5]:[8,15]).map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
-    this.next=29;
+    this.next=course==='festa'?24:29;
     this.route=0;
     this.cue='';
     this.fill();
   }
   get starValue(){return Math.round(this.speed*10);}
+  // One reachable line per wave. A fork offers a more demanding second
+  // line with a crystal AFTER the obstacle. Its lane is always adjacent.
+  festivalWave(){
+    const i=this.wave++,d=this.next,rand=this.random,prev=this.route;
+    const guide=this.course==='debutto'&&i<3?cues[i]:'';
+    const row=['','',''];
+    let lane=prev,alternate=-1;
+    const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
+    let move;
+    if(guide)move=['turn','jump','slide'][i];
+    else if(i===0)move='turn';
+    else if(i%4===1)move='fork';
+    else{
+      const moves=['turn','jump','slide','turn'];
+      move=moves[Math.floor(rand()*moves.length)];
+      if(move===this.lastMove)move=move==='turn'?(rand()<.5?'jump':'slide'):'turn';
+    }
+    this.lastMove=move;
+    if(move==='turn'){
+      lane=guide?-1:adjacent();
+      row.fill('barrier');row[lane+1]='';
+    }else if(move==='fork'){
+      // The crystal is on the other side of a jump or slide, while the
+      // regular lane is always open and needs no last-second lateral swipe.
+      lane=adjacent();
+      alternate=prev+1;
+      row[alternate]=rand()<.5?'pot':'awning';
+      row[1-lane-prev]='barrier';
+    }else{
+      row.fill(move==='jump'?'pot':'awning');
+      if(!guide&&i>1&&rand()<.55)row[adjacent()+1]='';
+    }
+    for(let j=0;j<3;j++){
+      const kind=row[j];if(!kind)continue;
+      this.items.push({z:d,x:j-1,kind,guide,dir:Math.sign(lane-j+1),
+        tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
+    }
+    const lead=d-8;
+    this.items.push({z:lead,x:lane,kind:'star',route:true});
+    this.items.push({z:d-4.3,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
+    this.items.push({z:d+2.6,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
+    if(alternate>=0){
+      this.items.push({z:lead,x:prev,kind:'star',option:true});
+      this.items.push({z:d-4.3,x:prev,kind:'star',option:true,rise:row[alternate]==='pot',low:row[alternate]==='awning'});
+      this.items.push({z:d+2.6,x:prev,kind:'star',gem:true,shortcut:true,rise:row[alternate]==='pot',low:row[alternate]==='awning'});
+    }
+    this.route=lane;
+    const leg=Math.floor(d/LEG);
+    this.next+=guide?23:speedForLeg(leg)*(1.07+.42*Math.pow(.79,leg)+rand()*.23);
+  }
   fill(){
     // Every row has a route that can be reached from the previous one.
     // The opening lessons stop at the action, not at a countdown.
     while(this.next<this.distance+96){
+      if(this.course){this.festivalWave();continue;}
       const i=this.wave++,d=this.next,rand=this.random;
       let lane=this.route,kind='',row=['','',''];
       if(i<3){
@@ -137,10 +190,22 @@ export class Run {
       if(gap>1.3)break;
       if(o.done)continue;
       if(o.kind==='star'){
-        if(gap<-.65||gap>.6||Math.abs(this.x-o.x)>.57)continue;
+        if(gap<-.65){
+          if(this.course){o.done=true;this.chain=0;this.multiplier=1;}
+          continue;
+        }
+        if(gap>.6||Math.abs(this.x-o.x)>.57)continue;
         o.done=true;
+        if(this.course){
+          // Two stars abreast are one choice. Neither the unchosen prize nor
+          // crossing the lane boundary can change the chain a second time.
+          for(const other of this.items)if(other.kind==='star'&&other.z===o.z)other.done=true;
+          this.chain++;
+          this.longest=Math.max(this.longest,this.chain);
+          this.multiplier=this.chain>=10?3:this.chain>=5?2:1;
+        }
         this.stars++;
-        this.score+=this.starValue*(o.gem?2:1);
+        this.score+=this.starValue*(o.gem?2:1)*this.multiplier;
         if(o.shortcut)this.cut=2;
         signal(o.gem?'gem':'star',o.x);
       }else if(gap<=0){
@@ -148,6 +213,7 @@ export class Run {
         if(Math.abs(this.x-o.x)>.51)continue;
         if(o.kind==='pot'&&this.jump>.055&&this.jump<JUMP-.025)continue;
         if(o.kind==='awning'&&this.duck>0)continue;
+        this.tram=!!o.tram;
         this.fruit=o.festival&&o.kind==='pot';
         this.dead=o.kind;
         signal('hit',o.x);
@@ -170,7 +236,9 @@ export function reconstruct(record,random){
       entry[0]>tick||!['up','down','left','right'].includes(entry[1]))return;
     previous=entry[0];
   }
-  const run=new Run(learning,random(seed)),trace=[];
+  const course=record.course??'';
+  if(!['','debutto','festa'].includes(course))return;
+  const run=new Run(learning,random(seed),course),trace=[];
   let i=0,frame=0;
   function advance(){
     const stop=Math.min(tick,frame+72);

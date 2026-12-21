@@ -72,6 +72,12 @@ export const styles=`
   background:#16dfc6;transform-origin:left;transform:scaleX(0)
 }
 .sprint-run .pr-stars{min-width:97px}
+.sprint-run .pr-chain{
+  position:absolute;bottom:0;left:0;right:0;height:4px;
+  transform-origin:left;transform:scaleX(0);background:#ffd13d
+}
+.sprint-run .pr-chain[data-multiplier="2"]{background:#75fbea}
+.sprint-run .pr-chain[data-multiplier="3"]{background:linear-gradient(90deg,#ff87af,#ffcc34,#75fbea)}
 .sprint-run .pr-stars svg{width:20px;height:20px}
 .sprint-run .pr-stars .pr-value{grid-column:1/-1;font-size:12px;color:#ffe277}
 .sprint-run [data-pr=continue]{color:#fff;border:2px solid #fff;min-height:44px;background:#491286;line-height:1.2;padding:6px;border-radius:20px;font-size:15px}

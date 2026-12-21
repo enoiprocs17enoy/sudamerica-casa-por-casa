@@ -164,3 +164,19 @@ test('Torre completa dal suolo alla cima e dettaglio con un numero fisso di imma
   assert.equal(canvases.filter(c=>c.width===212&&c.height===130).length,22);
   assert.equal(s.floors.at(-1),top);assert.equal(s.score,score);
 });
+
+test('Tetti · un solo supporto grande anche dopo 500 cambi di tratto',async t=>{
+  const game=await import('./tetti.js');
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const s=game.create(seeded(73));
+  Object.assign(s,{reduced:true,low:true,pad:130,tail:70});
+  game.act(s);
+  for(let i=0;i<40500;i++){
+    if(s.tiles.some(t=>t.turn&&!t.done&&Math.abs(t.i-s.i)<.35&&t.i-s.i+(t.x-s.x)*s.dir<=2.28*game.pace(s)/60))game.act(s);
+    step(game,s,1/60);
+    if(!(i%30))game.draw(ctx,s,tile);
+  }
+  assert.ok(!s.over&&s.steps>3500);
+  assert.equal(canvases.filter(c=>c.width===370&&c.height>1150).length,1);
+  assert.ok(canvases.length<=22);
+});

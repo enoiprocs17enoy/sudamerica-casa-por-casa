@@ -97,3 +97,16 @@ test('Every games catalogue has valid translated labels and preserves variable s
     for(const message of Object.values(messages))assert.doesNotMatch(message,/7340[1234]|[<>]/);
   }
 });
+
+test('Sprint · gli inviti distinguono la prima corsa, le nuove strade e i percorsi salvati',()=>{
+  for(const course of ['debutto','festa']){
+    const code=play.link('sprint',901,23,course)+play.splitLink([0,12,24]);
+    const v=play.invite(code);
+    assert.equal(v.course,course);
+    assert.deepEqual([...v.ghost],[0,12,24]);
+    assert.equal(v.extra,23);
+    for(const id of ['attico','passi','guest','solo'])assert.equal(play.invite(play.link(id,901,id==='solo'?8:0,course)),undefined);
+  }
+  assert.equal(play.invite(play.link('sprint',405,4)).course,undefined);
+  assert.equal(play.invite(play.link('sprint',405,4,'europa')),undefined);
+});

@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=2';
 import {Stage,pose,rgb} from './spazio.js?v=5';
 import {street,LENGTH,LANE} from './strada.js?v=5';
-import {props} from './pezzi.js?v=7';
+import {props} from './pezzi.js?v=8';
 import {Athlete} from './atleta.js?v=5';
-import {LEG} from './corsa.js?v=6';
+import {LEG} from './corsa.js?v=7';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -82,7 +82,7 @@ export class Scene {
   }
   burst(r){
     if(this.reduced)return;
-    for(let i=0;i<8;i+=this.quality<.9?2:1){
+    for(let i=0;i<8;i+=this.quality<.8?4:this.quality<.9?2:1){
       const p=this.particles[this.cursor++%this.particles.length],a=i*Math.PI*.25;
       p.x=r.x*LANE;p.y=.88+r.height;
       p.dx=Math.sin(a)*1.98;p.dy=Math.cos(a)*2.1+1.5;
@@ -124,6 +124,14 @@ export class Scene {
       const i=wrap(city+Math.max(0,Math.floor(j*LENGTH/metres/LEG)));
       const n=((j%4)+4)%4+(z>(this.quality<.9?14:19)?4:0);
       g.draw(this.block(i,n),pose(0,0,z));
+      if(!r.course)continue;
+      if(j%4===2&&z>-.5&&z<32)g.draw(this.assets.flags,pose(0,0,z,0,0,this.reduced?0:Math.sin(clock*1.6+j)*.02));
+      // Spectators stay on the pavement and away from tree boxes and lamps.
+      if(z> -4&&z<(this.quality<.8?10:17)){
+        const sign=j%2===0?1:-1;
+        const sway=this.reduced?0:Math.sin(clock*5.7+j)*.046;
+        g.draw(this.assets.fans[j&1],pose(sign*3.13,.162,z+1.24,0,-sign*.88,sway));
+      }
     }
     const a=this.assets;
     const gateZ=(LEG-progress)*metres;
@@ -141,6 +149,10 @@ export class Scene {
       }
     }
     this.athlete.draw(r,clock);
+    // At distance, show the entrance of each trail and its prize. The
+    // intervening stars come into view well before the swipe, even at speed.
+    const light=this.quality<.8;
+    const detail=Math.max(light?15:this.quality<.9?20:28,r.speed*metres*1.04);
     for(const o of r.items){
       const z=(o.z-r.distance)*metres;
       if(z>maxDepth-1)break; // Items are ordered by distance.
@@ -148,11 +160,20 @@ export class Scene {
       if(o.kind==='awning'&&z<-.45)continue;
       const x=o.x*LANE;
       if(o.kind==='star'){
+        const entrance=o.option&&!o.rise&&!o.low;
+        if(r.course&&z>detail&&!o.route&&!o.gem&&!entrance)continue;
         const t=clock*3.1+o.z;
-        if(o.shortcut)g.draw(a.trace,pose(x,0,z));
-        g.draw(o.gem?a.gem:a.star,pose(x,.9+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
-        if(z<(this.quality<.9?6:14))g.draw(a.spark,pose(x+.288,1.108+.09*Math.sin(t),z-.11,0,0,clock*2));
+        if((o.shortcut||entrance)&&z<detail)g.draw(a.trace,pose(x,0,z));
+        const level=o.rise?1.29:o.low ? .53:.9;
+        g.draw(o.gem?a.gem:a.star,pose(x,level+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
+        if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(x+.288,level+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
+        if(o.tram){
+          // Approach slightly faster than the street. At z=0 the front
+          // reaches the player on exactly the simulated collision tick.
+          g.draw(a.trams[o.dir>0?1:0],pose(x,0,this.reduced?z:z*1.18));
+          continue;
+        }
         const district=wrap(city+Math.floor(o.z/LEG))%12;
         const shape=o.kind==='barrier'?(o.dir>0?a.right:a.left):
           o.kind==='awning'&&(district===3||district===5)?a.lantern:

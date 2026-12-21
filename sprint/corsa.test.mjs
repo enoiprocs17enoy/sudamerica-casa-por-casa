@@ -185,3 +185,65 @@ test('Le frecce a contrasto alto indicano il gesto corretto nelle stesse mesh de
     assert.ok(delta(0)*dx+delta(1)*dy>.2,name);
   }
 });
+
+const seed19=n=>()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+test('Sprint · le due nuove corse hanno un itinerario percorribile in tutte le città',()=>{
+  for(const course of ['debutto','festa'])for(let seed=1;seed<=8;seed++){
+    const r=new Run(false,seed19(seed),course);
+    let wave=-1,choices=0,passed=0;
+    for(let i=0;i<44500;i++){
+      const obstacle=r.items.find(t=>t.kind!=='star'&&!t.done);
+      const distance=obstacle.z-r.distance;
+      if(distance<12.5&&wave!==obstacle.z){
+        const trail=r.items.find(t=>t.route&&Math.abs(t.z+8-obstacle.z)<.001);
+        assert.ok(trail&&Math.abs(trail.x-r.lane)<=1);
+        if(trail.x!==r.lane)r.input(trail.x>r.lane?'right':'left');
+        if(r.items.some(t=>t.shortcut&&Math.abs(t.z-2.6-obstacle.z)<.001))choices++;
+        wave=obstacle.z;passed++;
+      }
+      const here=r.items.find(t=>t.z===obstacle.z&&t.x===r.lane);
+      if(here&&distance<r.speed*.4&&!r.jump&&!r.duck){
+        assert.notEqual(here.kind,'barrier');r.input(here.kind==='pot'?'up':'down');
+      }
+      advance(r,1);
+      assert.equal(r.dead,'');assert.ok(r.items.length<65);
+      if(i===3599){assert.ok(choices>=3);assert.ok(passed>=16);}
+    }
+    assert.ok(r.distance>LEG*cities.length&&r.longest>=10);
+  }
+});
+test('Sprint · il cristallo sostituisce la stella alla stessa altezza e la serie termina solo su una fila saltata',()=>{
+  const r=new Run(false,seed19(7),'festa');
+  r.items=[];r.next=Infinity;
+  for(let i=1;i<=11;i++){
+    r.items.push({z:i*3,x:i===11?1:0,kind:'star'});
+    if(i===5)r.items.push({z:i*3,x:-1,kind:'star',gem:true,shortcut:true});
+  }
+  advance(r,180);
+  assert.deepEqual([r.stars,r.score,r.multiplier,r.chain],[5,600,2,5]);
+  advance(r,180);
+  assert.deepEqual([r.stars,r.score,r.multiplier,r.chain],[10,1700,3,10]);
+  advance(r,48);assert.equal(r.chain,0);assert.equal(r.multiplier,1);assert.equal(r.longest,10);
+  const a=new Run(false,seed19(19),'festa');
+  a.items=[{z:1,x:-1,kind:'star'},{z:1,x:0,kind:'star',gem:true,shortcut:true}];
+  a.next=Infinity;advance(a,30);
+  assert.deepEqual([a.stars,a.score,a.chain],[1,200,1]);assert.ok(a.distance>2.5);
+});
+test('Sprint · la guida resta accessibile e i vecchi salvataggi conservano la corsa originale',()=>{
+  const guide=new Run(true,seed19(33),'debutto');
+  for(const dir of ['left','up','down']){
+    advance(guide,670);assert.equal(guide.cue,dir);
+    const before=guide.distance;advance(guide,80);assert.equal(guide.distance,before);
+    guide.input(dir);
+  }
+  advance(guide,100);assert.ok(!guide.learn&&!guide.dead);
+  const record={seed:98,tick:210,learning:false,inputs:[[120,'left']]};
+  for(const course of ['','debutto','festa']){
+    const live=new Run(false,seed19(record.seed),course);
+    advance(live,120);live.input('left');advance(live,90);
+    const job=reconstruct(course?{...record,course}:record,seed19);
+    while(!job.advance()){}
+    assert.deepEqual(JSON.parse(JSON.stringify(job.run)),JSON.parse(JSON.stringify(live)));
+  }
+  assert.equal(reconstruct({...record,course:'other'},seed19),undefined);
+});

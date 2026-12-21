@@ -164,10 +164,12 @@ export function draw(c,s,tile){
   // The roofline stays rigid in world space. Keep just the current strip.
   const key=Math.floor(s.i/7)*7;
   if(s.roof?.key!==key)s.roof={key};
-  tile(c,s.roof,sx-185,sy-key*Y-origin,370,origin+behind*Y+142,t=>{
+  // A new strip repaints the same backing canvas. Its revision belongs to
+  // this run, so a replay with a different course never reuses stale roofs.
+  tile(c,'roofline',sx-185,sy-key*Y-origin,370,origin+behind*Y+142,t=>{
     const visible=s.tiles.filter(p=>p.i>=key-behind&&p.i<=key+ahead);
     roofline(t,s,tile,visible,p=>185+p.x*X,p=>origin-(p.i-key)*Y);
-  });
+  },s.roof);
   // A single beacon marks the next turn. It never steers the marble.
   const next=s.tiles.find(t=>t.turn&&!t.done&&t.i>=s.i-.5);
   for(const t of s.tiles){
@@ -209,24 +211,30 @@ function roofline(c,s,tile,visible,x,y){
     const t=visible[i];if(t.gap)continue;
     tile(c,'wall',x(t)-37,y(t),74,142,facade);
   }
+  // The border shape depends only on the two neighbours. Stamp each of
+  // the few distinct silhouettes instead of tracing every edge on each strip.
   for(const t of visible){
     const u=x(t),v=y(t);
     if(t.gap){
-      for(const d of [-1,0,1])path(c,[u-10,v+4+d*8,u,v-2+d*8,u+10,v+4+d*8],'#ffda63',2);
+      tile(c,'roof-jump',u-12,v-12,24,26,b=>{
+        for(const d of [-1,0,1])path(b,[2,16+d*8,12,10+d*8,22,16+d*8],'#ffda63',2);
+      });
       continue;
     }
-    poly(c,[u-X,v,u,v-Y,u+X,v,u,v+Y],t.turn?'#86f9de':'#3cc8cd','#48d4d0',1.4);
-  }
-  for(const t of visible){
-    if(t.gap)continue;
-    const u=x(t),v=y(t),index=t.i-s.tiles[0].i;
-    for(const dir of [-1,1])for(const side of [-1,1]){
-      if(s.tiles[index+dir]?.x===t.x+side)continue;
-      path(c,[u,v-dir*Y,u+side*X,v],navy,4);
-      path(c,[u,v-dir*(Y-2),u+side*(X-3),v],rim,2);
-    }
-    if(t.turn){
-      oval(c,u,v,13,7,'#167c9d','#eaffea',2);oval(c,u,v,5,3,rim);
-    }
+    const index=t.i-s.tiles[0].i;
+    const before=(s.tiles[index-1]?.x??t.x)-t.x,after=(s.tiles[index+1]?.x??t.x)-t.x;
+    const key=(t.turn?'corner':'straight')+((before+1)*3+after+1);
+    tile(c,key,u-39,v-24,78,48,b=>{
+      const x=39,y=24;
+      poly(b,[x-X,y,x,y-Y,x+X,y,x,y+Y],t.turn?'#86f9de':'#3cc8cd','#48d4d0',1.4);
+      for(const dir of [-1,1])for(const side of [-1,1]){
+        if((dir<0?before:after)===side)continue;
+        path(b,[x,y-dir*Y,x+side*X,y],navy,4);
+        path(b,[x,y-dir*(Y-2),x+side*(X-3),y],rim,2);
+      }
+      if(t.turn){
+        oval(b,x,y,13,7,'#167c9d','#eaffea',2);oval(b,x,y,5,3,rim);
+      }
+    });
   }
 }

@@ -40,6 +40,75 @@ function barrier(side,contrast){
   chevron(m,0,1.1,-.496,side*Math.PI/2,1.16,contrast);
   return m;
 }
+// Enamel streetcar. Its front stays on the marked collision line.
+// A single static model per direction includes wheels, lamps and route sign.
+function tram(side,contrast){
+  const m=new Mesh(),red='#cc2845',gold='#ffd063',glass='#2186a7';
+  const face=(c,x,y,w,h,z)=>m.quad(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]);
+  m.floor('#403955',0,.02,1.08,1.37,2.38);
+  m.box(ink,0,.24,1.08,1.24,.39,2.12);
+  m.box(red,0,1.12,1.08,1.32,1.83,2.16);
+  m.box('#fbe0a4',0,1.66,1.09,1.34,.83,2.19);
+  m.box('#163059',0,2.13,1.09,1.4,.15,2.23);
+  m.box('#4284a6',0,2.23,1.09,1.21,.11,2.1);
+  m.box(gold,0,1.2,1.08,1.354,.08,2.2);
+  m.box(ink,0,.28,-.04,1.38,.13,.14);
+  for(const s of [-1,1]){
+    for(const z of [.38,1.075,1.77])m.box('#203c5a',.667*s,1.67,z,.04,.62,.56);
+    face(ink,s*.30,1.65,.55,.69,-.023);
+    face(glass,s*.30,1.65,.49,.59,-.031);
+    const x=s*.30;
+    m.quad('#78d9dc',[x-.22,1.51,-.04],[x-.22,1.74,-.04],[x+.22,1.93,-.04],[x+.22,1.83,-.04]);
+    face(gold,s*.515,.51,.19,.19,-.032);
+    face('#ffffc4',s*.515,.51,.135,.13,-.04);
+    // Folding pantograph above the roofline.
+    m.quad(ink,[0,2.26,.48],[.055*s,2.26,.48],[.44*s,2.62,.48],[.375*s,2.62,.48]);
+    m.quad(ink,[.375*s,2.62,.48],[.44*s,2.62,.48],[.065*s,2.89,.48],[0,2.89,.48]);
+  }
+  m.box(ink,0,2.9,.48,.8,.046,.048);
+  face(cream,0,.79,.81,.76,-.044);
+  face('#331951',0,.79,.74,.695,-.049);
+  chevron(m,0,.79,-.063,side*Math.PI/2,1.08,contrast);
+  return m;
+}
+
+// The string is high over the pavements, outside the runner's playable space.
+function bunting(){
+  const m=new Mesh(),palette=['#ff4353','#ffbd24','#08ccb5','#7943dc','#fff2c2'];
+  const height=x=>4.64+.055*x*x;
+  for(let i=0;i<15;i++){
+    const x=(i-7)*.56,l=x-.28,r=x+.28;
+    m.quad(ink,[l,height(l),0],[r,height(r),0],[r,height(r)+.036,0],[l,height(l)+.036,0]);
+    m.triangle(palette[i%5],[l+.04,height(l),0],[r-.04,height(r),0],[x,height(x)-.56,.04]);
+    if(i%3===0)m.triangle('#fffeda',[l+.18,height(l)-.08,-.012],[r-.18,height(r)-.08,-.012],[x,height(x)-.32,0]);
+  }
+  return m;
+}
+function supporters(variant){
+  const m=new Mesh();
+  for(let i=0;i<2;i++){
+    const x=i?.34:-.34,skin=(i^variant)?'#ac6044':'#ffc487',top=(i^variant)?'#ff5573':'#18c4bb';
+    const y=i?1.38:1.55,hair=i?'#39254f':'#7e3943';
+    m.disc('#9c7783',x,.007,0,.32,.2,6);
+    for(const side of [-1,1]){
+      const foot=x+side*.105;
+      m.box(ink,foot,.35,0,.15,.65,.16);
+      m.box(cream,foot,.082,-.048,.165,.14,.245);
+      const hand=x+side*.31,h=(side===1||!i)?y+.1:.78;
+      m.quad(top,[x+side*.135,y-.33,0],[hand+.059,h,0],[hand-.059,h,0],[x+side*.186,y-.5,0]);
+      m.box(skin,hand,h,0,.126,.14,.118);
+    }
+    m.box(top,x,(y+.31)*.5,0,.446,y-.87,.31);
+    m.box(skin,x,y,0,.36,.404,.345);
+    m.box(hair,x,y+.178,.008,.406,.164,.4);
+    for(const a of [-.08,.08])m.box(ink,x+a,y,-.177,.043,.065,.016);
+    m.box(cream,x,y-.092,-.177,.1,.036,.013);
+    if(i)m.box(hair,x,y+.31,.02,.218,.2,.24);
+    else m.box('#ffca21',x,y+.12,-.2,.43,.066,.24);
+  }
+  return m;
+}
+
 function planter(contrast){
   const m=new Mesh();
   m.box('#963454',0,.32,0,1.21,.64,.65);
@@ -146,6 +215,8 @@ export function props(stage,contrast=false){
   shine.orb('#fff798',0,0,0,.045,.086,.045,4,3);
   shadow.disc('#4c395e',0,0,0,.49,.35);
   return {
+    trams:[1,-1].map(n=>stage.add(tram(n,contrast))),
+    flags:stage.add(bunting()),fans:[0,1].map(n=>stage.add(supporters(n))),
     gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern(contrast)),
     gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market(contrast)),
     festival:stage.add(arch(true,contrast)),pot:stage.add(planter(contrast)),awning:stage.add(arch(false,contrast)),

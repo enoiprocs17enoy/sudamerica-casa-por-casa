@@ -35,7 +35,9 @@ Si può partire da qualsiasi città. Partendo da Parigi si segue la prima colonn
 
 Ogni partita inizia a 10 m/s. La velocità rimane costante per tutta la città e aumenta ogni 230 metri. Nelle prime sei tappe passa da 10 a 20 m/s a scatti di 2 m/s, poi cresce più gradualmente verso 34 m/s. Il tempo fra i gruppi di ostacoli si accorcia, lasciando sempre il tempo di completare un salto.
 
-Ogni stella vale 100 punti moltiplicati per la velocità rispetto alla partenza, arrotondati all’intero più vicino. A ×1,2 si ottengono 120 punti, a ×2 se ne ottengono 200. Le stelle già raccolte mantengono il valore di quando le hai prese.
+Il valore base di una stella è di 100 punti moltiplicati per la velocità rispetto alla partenza, arrotondati all’intero più vicino. A ×1,2 si ottengono 120 punti, a ×2 se ne ottengono 200. Le stelle già raccolte mantengono il valore di quando le hai prese.
+
+Nelle nuove corse una fila di stelle alte suggerisce di saltare e una bassa di scivolare. Al bivio puoi prendere la corsia libera oppure superare un ostacolo per ottenere il cristallo. Vale il doppio e ti fa guadagnare due metri. Le stelle affiancate sono alternative. Basta raccoglierne una per continuare la serie. Dalla quinta presa consecutiva il valore raddoppia, dalla decima triplica. Se salti una fila, torni al valore base. Le partite salvate e le sfide precedenti conservano percorso e punteggio originali.
 
 Il punteggio vale soltanto in Mundo Sprint. Nella categoria “Giochi per svago” non si guadagnano EXP o punti in classifica. Alla fine di ogni corsa il browser conserva separatamente la distanza migliore e il punteggio più alto per il codice casa usato.
 
@@ -43,11 +45,11 @@ Il punteggio vale soltanto in Mundo Sprint. Nella categoria “Giochi per svago�
 
 | Gesto durante la corsa | Azione |
 | --- | --- |
-| Scorrere a sinistra o a destra | Cambia di una corsia per evitare la barriera |
+| Scorrere a sinistra o a destra | Cambia di una corsia per evitare la barriera o il tram |
 | Scorrere in su | Salta la fioriera |
 | Scorrere in giù | Scivola sotto la tenda |
 
-La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto termina la partita e la schermata finale spiega come evitare l'ostacolo. Le stelle lasciano invariati velocità, movimenti e collisioni.
+La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto termina la partita e la schermata finale spiega come evitare l'ostacolo. Dopo l’apprendimento il primo cambio di corsia può essere verso destra o sinistra. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
 
 ## Disegno e movimento
 

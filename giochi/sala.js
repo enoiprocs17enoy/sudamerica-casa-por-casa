@@ -368,9 +368,14 @@ export function mount(root,g,game,{house,houses,leave}){
       budget.sample(raw*1000);
       if(scale!==budget.scale){scale=budget.scale;resize(false);}
     }
+    // At 30 fps keep each tap tied to the last position on screen. Defer
+    // fixed steps until the next draw, retaining all elapsed time in acc.
+    // The joystick samples continuously and does not use a discrete tap.
+    const paired=active&&!guide&&budget.half&&!game.steer;
+    if(paired&&!budget.due(now,inputFrame||dirty||!!s.over)){schedule();return;}
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
-    for(let n=stepsDue(acc,elapsed,60);n>0&&(guide||!s.over);n--){
+    for(let n=stepsDue(acc,paired?acc:elapsed,60);n>0&&(guide||!s.over);n--){
       dirty=true;
       acc-=1/60;
       if(guide)teach(1/60);
@@ -384,7 +389,7 @@ export function mount(root,g,game,{house,houses,leave}){
       }
       if(guide?.waiting||(!guide&&s.over))break;
     }
-    if(dirty&&(guide||!active||!budget.half||budget.due(now,inputFrame||!!s.over))){
+    if(dirty&&(guide||!active||paired||!budget.half||budget.due(now,inputFrame||!!s.over))){
       paint();inputFrame=false;
       if(active&&!guide)budget.painted(now);
     }
