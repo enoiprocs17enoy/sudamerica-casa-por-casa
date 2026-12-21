@@ -12,6 +12,22 @@ export function tone(color,f){
   return [c[0]*f,c[1]*f,c[2]*(.15+.85*f)];
 }
 
+// The same small rings are used on hundreds of windows, trees and props.
+// Cache unit angles only, never per-city vertices or WebGL objects.
+const circles=new Map();
+function circle(n){
+  let ring=circles.get(n);
+  if(!ring){
+    ring=[];
+    for(let i=0;i<=n;i++){
+      const a=i*2*Math.PI/n;
+      ring.push({sin:Math.sin(a),cos:Math.cos(a),light:.27*Math.cos((i+.5)*2*Math.PI/n+.9)});
+    }
+    if(n<=32)circles.set(n,ring);
+  }
+  return ring;
+}
+
 export class Mesh {
   // The two triangles of a face share four vertices. Keep separate faces
   // split so the lighting of adjacent walls and roofs stays sharp.
@@ -29,17 +45,25 @@ export class Mesh {
     this.point(a,color);this.point(b,color);this.point(d,color);this.point(e,color);
     this.indices.push(i,i+1,i+2,i,i+2,i+3);
   }
+  // Axis-aligned faces account for most of a city. Write them directly
+  // to the vertex list without allocating four points and a tinted colour.
+  face(c,light,x0,y0,z0,x1,y1,z1,x2,y2,z2,x3,y3,z3){
+    const r=c[0]*light,g=c[1]*light,b=c[2]*(.15+.85*light),i=this.data.length/6;
+    this.data.push(x0,y0,z0,r,g,b,x1,y1,z1,r,g,b,x2,y2,z2,r,g,b,x3,y3,z3,r,g,b);
+    this.indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
   box(c,x,y,z,width,height,depth){
+    if(typeof c==='string')c=rgb(c);
     const a=x-width/2,b=x+width/2,u=y-height/2,v=y+height/2,k=z-depth/2,l=z+depth/2;
     // On either side of the street, only the faces looking into the road
     // and towards the camera can be seen. Skip tiny returns on wall trims.
     const relief=!this.street||width>.25||depth<.3;
-    if(relief)this.quad(c,[a,u,k],[b,u,k],[b,v,k],[a,v,k]);
-    if(!this.street||y<4&&relief)this.quad(tone(c,1.1),[a,v,k],[b,v,k],[b,v,l],[a,v,l]);
-    if(!this.street||x>0)this.quad(tone(c,1.04),[a,u,k],[a,v,k],[a,v,l],[a,u,l]);
-    if(!this.street||x<0)this.quad(tone(c,.79),[b,u,k],[b,v,k],[b,v,l],[b,u,l]);
-    if(!this.street||y>2.8&&width>.32)this.quad(tone(c,.64),[a,u,k],[b,u,k],[b,u,l],[a,u,l]);
-    if(!this.street)this.quad(c,[a,u,l],[b,u,l],[b,v,l],[a,v,l]);
+    if(relief)this.face(c,1,a,u,k,b,u,k,b,v,k,a,v,k);
+    if(!this.street||y<4&&relief)this.face(c,1.1,a,v,k,b,v,k,b,v,l,a,v,l);
+    if(!this.street||x>0)this.face(c,1.04,a,u,k,a,v,k,a,v,l,a,u,l);
+    if(!this.street||x<0)this.face(c,.79,b,u,k,b,v,k,b,v,l,b,u,l);
+    if(!this.street||y>2.8&&width>.32)this.face(c,.64,a,u,k,b,u,k,b,u,l,a,u,l);
+    if(!this.street)this.face(c,1,a,u,l,b,u,l,b,v,l,a,v,l);
   }
   floor(c,x,y,z,w,d){
     const a=x-w/2,b=x+w/2,k=z-d/2,l=z+d/2;
@@ -48,17 +72,17 @@ export class Mesh {
   // Loft an elliptical section through a sequence of [height,rx,rz,x,z] rings.
   shape(c,rings,n=10){
     let prev,previousRadius;
+    const points=circle(n);
     for(const [y,rx,rz=rx,x=0,z=0] of rings){
       const ring=[];
       for(let j=0;j<n;j++){
-        const a=j*2*Math.PI/n;
-        ring.push([x+rx*Math.sin(a),y,z-rz*Math.cos(a)]);
+        ring.push([x+rx*points[j].sin,y,z-rz*points[j].cos]);
       }
       if(prev){
         const slope=(prev[0][1]-y),tilt=(ring[0][2]-prev[0][2])/(Math.abs(slope)+.001);
         for(let j=0;j<n;j++){
-          const a=(j+.5)*2*Math.PI/n,k=(j+1)%n;
-          const light=(.27*Math.cos(a+.9)+.32*tilt)/Math.sqrt(1+tilt*tilt);
+          const k=(j+1)%n;
+          const light=(points[j].light+.32*tilt)/Math.sqrt(1+tilt*tilt);
           const shade=tone(c,.86+light);
           if(previousRadius>.0001&&rx>.0001)this.quad(shade,prev[j],prev[k],ring[k],ring[j]);
           else if(previousRadius>.0001)this.triangle(shade,prev[j],prev[k],ring[k]);
@@ -77,11 +101,10 @@ export class Mesh {
     this.shape(c,rings,n);
   }
   disc(c,x,y,z,w,d,n=12){
-    const center=this.data.length/6,color=typeof c==='string'?rgb(c):c;
+    const center=this.data.length/6,color=typeof c==='string'?rgb(c):c,points=circle(n);
     this.point([x,y,z],color);
     for(let i=0;i<=n;i++){
-      const a=i*Math.PI*2/n;
-      this.point([x+w*Math.sin(a),y,z+d*Math.cos(a)],color);
+      this.point([x+w*points[i].sin,y,z+d*points[i].cos],color);
       if(i)this.indices.push(center,center+i,center+i+1);
     }
   }

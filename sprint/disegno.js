@@ -1,15 +1,18 @@
 import {cities,paintSky} from './citta.js?v=3';
-import {Stage,pose,rgb} from './spazio.js?v=6';
-import {street,LENGTH,LANE} from './strada.js?v=7';
-import {props} from './pezzi.js?v=13';
-import {monument,token} from './musica.js?v=2';
-import {Athlete} from './atleta.js?v=8';
+import {Stage,pose,rgb} from './spazio.js?v=7';
+import {street,LENGTH,LANE} from './strada.js?v=8';
+import {props} from './pezzi.js?v=14';
+import {monument,token} from './musica.js?v=3';
+import {Athlete} from './atleta.js?v=9';
 import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=11';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
 const gatewayStyle=index=>index%12===3||index%12===5?1:index%12===1||index%12===6?2:0;
 const maxDepth=54;
+function blockType(j,z,quality){
+  return ((j%4)+4)%4+(z>(quality<.9?14:19)?4:0);
+}
 function layer(canvas){
   const sky=document.createElement('canvas');
   sky.setAttribute('aria-hidden','true');
@@ -34,8 +37,8 @@ export class Scene {
     this.reduced=globalThis.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset();
   }
-  reset(){
-    this.warmAfter=0;
+  reset(distance=0){
+    this.warmAfter=distance+6;
     this.cursor=0;
     for(const p of this.particles)p.life=0;
   }
@@ -56,7 +59,11 @@ export class Scene {
   district(index){
     if(!this.cache.has(index)){
       if(this.cache.size===3){
-        const id=this.cache.keys().next().value;
+        const keys=this.cache.keys();
+        let id=keys.next().value;
+        // A saved run near an arch can span two other cities. Keep the
+        // street currently on screen resident during preparation.
+        if(id===this.visibleCity)id=keys.next().value;
         for(const mesh of this.cache.get(id).blocks)if(mesh)this.stage.drop(mesh);
         if(this.cache.get(id).gate)this.stage.drop(this.cache.get(id).gate);
         this.cache.delete(id);
@@ -84,6 +91,28 @@ export class Scene {
       if(!d.blocks[n]){this.block(i,n);return;}
     }
     if(music&&!d.gate)d.gate=this.stage.add(monument(i));
+  }
+  // Spread the visible part of a saved street across spare preview
+  // frames. One resource per call. This never advances or trusts a
+  // saved simulation and never schedules a frame on its own.
+  prepareResume(record){
+    if(!record||!Number.isInteger(record.city)||!cities[record.city]||
+      !Number.isSafeInteger(record.distance)||record.distance<0)return;
+    const {city,distance,course}=record;
+    const index=wrap(city+Math.floor(distance/LEG));
+    const music=course==='ritmo'||course==='musica';
+    const d=this.district(index);
+    const near=music&&index===0;
+    if(!(near?d.paris:d.sky)){this.backdrop(index,music);return;}
+    const road=distance*metres;
+    for(let j=Math.floor(road/LENGTH);j*LENGTH-road<maxDepth+1;j++){
+      const i=wrap(city+Math.floor(j*LENGTH/metres/LEG));
+      const n=blockType(j,j*LENGTH-road,this.quality);
+      if(!this.district(i).blocks[n]){this.block(i,n);return;}
+    }
+    if(music&&!d.gate){d.gate=this.stage.add(monument(index));return;}
+    if(music&&!this.token){this.token=this.stage.add(token());return;}
+    if(distance%LEG>145)this.warm(wrap(index+1),music);
   }
   music(r){
     const g=this.stage;
@@ -130,6 +159,7 @@ export class Scene {
     const {w,h,stage:g}=this;
     if(!w||!h||g.gl.isContextLost())return;
     const index=wrap(city+r.leg),next=wrap(index+1);
+    this.visibleCity=index;
     const progress=r.distance%LEG,fade=Math.max(0,1-(LEG-progress)/30);
     const sky=this.backdrop(index,r.music);
     if(this.lastSky!==sky||fade||this.faded){
@@ -142,10 +172,10 @@ export class Scene {
       }
       this.lastSky=sky;this.faded=fade>0;
     }
-    if(!idle&&progress>27&&progress<145&&r.distance>=this.warmAfter){
+    if(!idle&&progress>27&&r.distance>=this.warmAfter){
       this.warm(next,r.music);
       this.warmAfter=r.distance+6;
-    }else if(idle&&this.lastWarmCity===index)this.warm(index);
+    }else if(idle&&this.lastWarmCity===index)this.warm(index,r.music);
     this.lastWarmCity=index;
     const pitch=this.lesson?Math.min(.24*w,.134*h):Math.min(.198*w,.109*h);
     const f=h*(this.lesson ? .54:.682);
@@ -164,7 +194,7 @@ export class Scene {
     for(let j=first;j*LENGTH-travel<maxDepth;j++){
       const z=j*LENGTH-travel;
       const i=wrap(city+Math.max(0,Math.floor(j*LENGTH/metres/LEG)));
-      const n=((j%4)+4)%4+(z>(this.quality<.9?14:19)?4:0);
+      const n=blockType(j,z,this.quality);
       g.draw(this.block(i,n),pose(0,0,z));
       if(!r.course)continue;
       if(r.music&&r.songs.some(song=>Math.abs(j*LENGTH/metres-song.at[1])<7))continue;

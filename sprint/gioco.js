@@ -2,9 +2,9 @@ import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?
 import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=11';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=14';
-import {styles} from './stile.js?v=12';
-import {pitchFor} from './musica.js?v=2';
+import {Scene} from './disegno.js?v=15';
+import {styles} from './stile.js?v=13';
+import {pitchFor} from './musica.js?v=3';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -114,25 +114,40 @@ export function mount(root,house){
     continueButton.hidden=!savedRun||!Number.isInteger(savedRun.city)||!cities[savedRun.city]||!Number.isInteger(savedRun.distance);
     if(!continueButton.hidden)continueButton.textContent=(window.GameI18n?.t('Riprendi')??'Riprendi')+' · '+cities[(savedRun.city+Math.floor(Math.max(0,savedRun.distance)/LEG))%cities.length].name+' · '+savedRun.distance+' m';
   }
+  function finishSeek(){
+    restoring=false;home.inert=false;continueButton.disabled=false;
+    continueButton.removeAttribute('aria-busy');
+    continueButton.style.removeProperty('--progress');
+  }
+  function stopSeek(){
+    if(!restoring)return;
+    cancelAnimationFrame(frame);
+    finishSeek();offer();
+  }
   function restore(){
-    if(!savedRun||restoring||state!=='home')return;
+    if(!savedRun||restoring||state!=='home'||scene.stage.gl.isContextLost())return;
     const job=reconstruct(savedRun,MundoPlay.random);
     if(!job){forget();continueButton.hidden=true;return;}
     unlock();restoring=true;home.inert=true;continueButton.disabled=true;
+    continueButton.setAttribute('aria-busy','true');
     cancelAnimationFrame(frame);
     function seek(){
       if(state!=='home'||!restoring)return;
-      const limit=performance.now()+4;
+      const limit=performance.now()+7;
+      scene.prepareResume(savedRun);
       while(!job.advance()){
-        if(performance.now()>=limit){frame=requestAnimationFrame(seek);return;}
+        if(performance.now()>=limit){
+          continueButton.style.setProperty('--progress',job.frame/savedRun.tick);
+          frame=requestAnimationFrame(seek);return;
+        }
       }
-      restoring=false;home.inert=false;continueButton.disabled=false;
+      finishSeek();
       if(job.run.dead||Math.floor(job.run.distance)!==savedRun.distance){
         forget();show('home');return;
       }
       ({seed,city,tick,learning,inputs}=savedRun);
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
-      previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset();
+      previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
     }
     frame=requestAnimationFrame(seek);
@@ -312,7 +327,8 @@ export function mount(root,house){
     // second on high-refresh phones. Physics still uses the entire elapsed time.
     if(state==='home'){
       if(book.open||scene.reduced||budget.battery||now-idle>5500)return;
-      if(elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
+      if(now-idle<40||elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
+      if(now-idle>155&&now-idle<1100&&!continueButton.hidden)scene.prepareResume(savedRun);
     }
     const previous=tick;
     const dt=Math.min(.085,elapsed*.001);
@@ -358,6 +374,9 @@ export function mount(root,house){
       icon.className=passed[i]?'ok':failed?'lost':'';
     });
   }
+  function courseFor(mode){
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'musica':'ritmo';
+  }
   function show(next){
     cancelAnimationFrame(frame);
     waitForGesture(false);
@@ -402,7 +421,12 @@ export function mount(root,house){
     }
     if(next==='home'){
       book.refresh();book.reset();
-      run=new Run(false,()=>.29,'debutto');scene.reset();
+      // Preview the actual first street. No simulation ticks run in the
+      // menu, so a swipe can use this exact layout and generator state.
+      const invite=history.state?.invite;
+      seed=invite?.seed??MundoPlay.seed();
+      run=new Run(false,MundoPlay.random(seed),courseFor(invite),city);
+      scene.reset();
       offer();
       el('city').textContent=cities[city].name;
       el('country').textContent=cities[city].country;
@@ -420,19 +444,24 @@ export function mount(root,house){
     if(restoring||scene.stage.gl.isContextLost())return;
     unlock();forget();book.reset();
     if(ghost)city=ghost.city;
-    seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
     const invite=history.state?.invite;
     const mode=ghost||invite;
-    course=mode?(courses.includes(mode.course)?mode.course:''):learn?'musica':'ritmo';
+    course=courseFor(mode);
     learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo';tick=acc=0;trace=[];inputs=[];budget.clear();
-    run=new Run(learning,MundoPlay.random(seed),course,city);previousLeg=-1;lastCue=null;lastChain=-1;
+    if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
+      run.learn=learning;
+    }else{
+      seed=mode?.seed??MundoPlay.seed();
+      run=new Run(learning,MundoPlay.random(seed),course,city);
+    }
+    previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
     scene.reset();
     message(run.ghost?'Impronte azzurre · Traccia da battere':'Stelle +'+run.starValue+' · Cristalli +'+run.starValue*2,1.8);
     show('play');
   }
-  function pause(){if(state==='play')show('paused');else if(state==='watch')show('end');}
+  function pause(){if(restoring)stopSeek();else if(state==='play')show('paused');else if(state==='watch')show('end');}
   function move(dir){
     if(state!=='play')return;
     if(inputs){if(inputs.length<8192)inputs.push([tick,dir]);else inputs=null;}
@@ -564,7 +593,7 @@ export function mount(root,house){
   on(root,'pointermove',swipe);on(root,'pointerup',swipe);
   on(root,'pointercancel',()=>{startSwipe=null;});
   on(window,'keydown',e=>{
-    if(book.open||e.target.closest?.('.mc-dialog'))return;
+    if(restoring||book.open||e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(state==='play'&&actions[e.key]){
       e.preventDefault();if(!e.repeat)move(actions[e.key]);
@@ -577,7 +606,9 @@ export function mount(root,house){
   on(window,'blur',pause);
   on(window,'pagehide',remember);
   on(window,'storage',e=>{
-    if(!invited&&!restoring&&state==='home'&&(e.key===null||e.key==='sprint.'+progressKey))offer();
+    if(!invited&&state==='home'&&(e.key===null||e.key==='sprint.'+progressKey)){
+      if(restoring)stopSeek();else offer();
+    }
   });
   on(document,'visibilitychange',()=>{if(document.hidden)pause();});
   on(canvas,'webglcontextlost',event=>{
@@ -591,7 +622,10 @@ export function mount(root,house){
   on(canvas,'webglcontextrestored',()=>{
     scene.stage.init();
     resume.disabled=false;
-    show(state);
+    if(state==='home'){
+      cancelAnimationFrame(frame);idle=performance.now();last=0;
+      frame=requestAnimationFrame(animate);
+    }else show(state);
     paint();
   });
   function resize(){
