@@ -1,6 +1,6 @@
 import {FrameBudget,idleSave,stepsDue} from './fluidita.js?v=4';
-import {step,gesture,apply,watch,playback} from './traccia.js?v=3';
-import {clamp,sheet,seeded,confetti} from './arte.js?v=9';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=4';
+import {clamp,sheet,seeded,confetti} from './arte.js?v=10';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -62,7 +62,7 @@ export function mount(root,g,game,{house,houses,leave}){
   canvas.setAttribute('aria-label',g.title+'. '+game.hint+'. '+game.rules);
   const storage=h=>'mondo.arcade.'+id+'.'+h.number;
   const record=house?read(storage(house)):{best:0};
-  const light=!!window.Salone?.settings.light;
+  const light=!!window.Salone?.settings.light,contrast=!!window.Salone?.settings.contrast;
   const reduced=window.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
   let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
@@ -306,7 +306,7 @@ export function mount(root,g,game,{house,houses,leave}){
       const on=Math.abs(s.offset)<14;
       if(on!==trainer.classList.contains('aligned'))trainer.classList.toggle('aligned',on);
     }
-    a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;
+    a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;a.contrast=contrast;
     c.save();game.draw(c,a,tiles);if(!reduced||a.ttl>0)confetti(c,a,reduced);c.restore();
     dirty=false;
     const desc=game.info(a);

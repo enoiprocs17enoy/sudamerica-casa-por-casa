@@ -1,7 +1,7 @@
 import {FrameBudget,idleSave,stepsDue} from '../giochi/fluidita.js?v=3';
 import {Run,LEG,reconstruct} from './corsa.js?v=6';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=7';
+import {Scene} from './disegno.js?v=8';
 import {styles} from './stile.js?v=8';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -339,7 +339,7 @@ export function mount(root,house){
     document.body.append(dialog);dialog.showModal();
     const make=dialog.querySelector('.mc-go');
     try{
-      const {sprintClip}=await import('../giochi/clip.js?v=2');
+      const {sprintClip}=await import('../giochi/clip.js?v=3');
       if(!dialog.open)return;
       sprintClip(dialog,make,scene,city,playback(),tick,()=>{
         if(!canvas.isConnected||!canvas.width||scene.stage.gl.isContextLost())return;

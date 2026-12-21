@@ -1,7 +1,7 @@
 import {cities,paintSky} from './citta.js?v=2';
 import {Stage,pose,rgb} from './spazio.js?v=5';
 import {street,LENGTH,LANE} from './strada.js?v=5';
-import {props} from './pezzi.js?v=6';
+import {props} from './pezzi.js?v=7';
 import {Athlete} from './atleta.js?v=5';
 import {LEG} from './corsa.js?v=6';
 
@@ -21,7 +21,7 @@ export class Scene {
     this.stage=new Stage(canvas);
     this.sky=layer(canvas);
     this.ctx=this.sky.getContext('2d',{alpha:false});
-    this.assets=props(this.stage);
+    this.assets=props(this.stage,!!globalThis.Salone?.settings.contrast);
     this.athlete=new Athlete(this.stage);
     this.cache=new Map();
     this.particles=Array.from({length:18},()=>({life:0}));

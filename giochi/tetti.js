@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=9';
+import {ramp,scene,badge,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=10';
 export const hint='Tocca per partire. Ritocca per girare';
 export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
 export const demo=[
@@ -176,7 +176,10 @@ export function draw(c,s,tile){
     if(next===t&&!s.fall){
       const k=s.reduced?0:clamp((t.i-s.i)/3,0,1);
       oval(c,u,v,14+10*k,8+6*k,'#fcf49d50','#fffac2',2);
-      oval(c,u,v,6,3.8,'#ffb32b','#884726',1.2);
+      if(s.contrast){
+        const after=s.tiles.find(p=>p.i===t.i+1);
+        if(after)badge(c,tile,u,v,after.x<t.x?'left':'right',26);
+      }else oval(c,u,v,6,3.8,'#ffb32b','#884726',1.2);
     }
     if(t.star){
       tile(c,'prize',u-14,v-24+Math.sin(s.time*4)*2,28,37,t=>{

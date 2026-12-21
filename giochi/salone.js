@@ -2,7 +2,7 @@
 window.Salone=(()=>{
   const read=(key,fallback=null)=>{try{return JSON.parse(localStorage.getItem('mc.sala.'+key))??fallback;}catch{return fallback;}};
   const store=(key,value)=>{try{localStorage.setItem('mc.sala.'+key,JSON.stringify(value));return true;}catch{return false;}};
-  const settings={battery:read('battery',false),light:read('light',!!navigator.connection?.saveData),contrast:read('contrast',false),moves:read('moves',true)};
+  const settings={battery:read('battery',false),light:read('light',!!navigator.connection?.saveData),contrast:read('contrast',!!globalThis.matchMedia?.('(prefers-contrast: more), (forced-colors: active)').matches),moves:read('moves',true)};
   const savedFavorites=read('favorites');
   const favorites=new Set(Array.isArray(savedFavorites)?savedFavorites:[]);
   const root=document.documentElement;

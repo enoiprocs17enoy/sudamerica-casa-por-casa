@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=9';
+import {ramp,scene,clamp,mix,rect,poly,oval,dot,path,grad,star,reward,pick,seeded,text} from './arte.js?v=10';
 
 export const anchor=.46;
 export const hint='Tocca il bersaglio arancione sul vetro';
@@ -287,7 +287,10 @@ function beacon(c,s,p,depth,marks){
   const x=pt.x,y=pt.y;
   if(!marks||!p.passage){
     const r=marks?clamp(18*k,13,28):15*k;
-    if(p.prize)star(c,x,y,r,'#ffb235','#fff5ae',1.2);
+    if(p.prize){
+      if(s.contrast&&marks)dot(c,x,y,r+3,'#140c2c','#fff',2);
+      star(c,x,y,r,s.contrast?'#ffe529':'#ffb235',s.contrast?'#140c2c':'#fff5ae',1.2);
+    }
     return;
   }
   const r=clamp(20*k,15,32);
@@ -299,29 +302,43 @@ function beacon(c,s,p,depth,marks){
     }
   }
   c.save();c.translate(x,y);
-  glow(c,0,0,r*1.72,'#ff9623a8');
-  dot(c,0,0,r,'#ae42185c','#75290b',5.5);
+  if(!s.contrast)glow(c,0,0,r*1.72,'#ff9623a8');
+  dot(c,0,0,r,s.contrast?'#140c2ce8':'#ae42185c',s.contrast?'#140c2c':'#75290b',5.5);
   dot(c,0,0,r,null,'#fffbea',3.7);
   dot(c,0,0,r-2.5,null,'#ff7b13',3.6);
   if(p.prize){
     star(c,0,1,r*.79,'#b55400','#7e3411',2);
     star(c,0,-1,r*.79,grad(c,-r*.55,r*.54,'#fff9a3','#ffcc1d','#fd8106'),'#fff8d3',1.5);
   }else{
-    dot(c,0,0,r*.39,'#ff6819','#922f08',3);
+    dot(c,0,0,r*.39,s.contrast?'#ffeb46':'#ff6819','#922f08',3);
     dot(c,0,0,r*.39,null,'#fffbea',2);
   }
   c.rotate(s.reduced?0:s.travel*.6);
   for(let i=0;i<4;i++){
     c.rotate(TAU/4);
-    path(c,[r-4,0,r+6,0],'#853310',4.5);
+    path(c,[r-4,0,r+6,0],s.contrast?'#140c2c':'#853310',s.contrast?6:4.5);
     path(c,[r-4,0,r+6,0],'#fff4bf',2.2);
   }
   c.restore();
 }
-function pane(c,s,p,depth,tile,first,closed){
+// The crossing is fixed in the material's coordinates. Rotation alone cannot
+// change it. Every fracture gives the pane a fresh key, even on a second hit.
+// Keep this cache local to painting. Collisions always test the actual polygon.
+const covered=new WeakMap();
+function blocksView(p){
+  let blocked=covered.get(p.key);
+  if(blocked===undefined){
+    blocked=!!obstruction(p);
+    covered.set(p.key,blocked);
+  }
+  return blocked;
+}
+function pane(c,s,p,depth,tile,first,closed,slot){
   const k=zoom(depth),x=180+k*p.x,y=horizon+p.y*k;
   const a=rotation(p,depth);
-  const key=p.holes.length?p.key:'pane'+p.w+'x'+p.h;
+  const damaged=p.holes.length>0;
+  const key=damaged?'cut'+slot:'pane'+p.w+'x'+p.h;
+  const version=damaged?p.key:undefined;
   function paintGlass(t){
     t.save();t.scale(p.w/220,p.h/180);glass(t);t.restore();
     t.translate(p.w/2,p.h/2);
@@ -342,12 +359,12 @@ function pane(c,s,p,depth,tile,first,closed){
   if(floor<600+s.tail&&!s.low){
     c.save();c.translate(x,2*floor-y);c.scale(k,-k);c.rotate(a);
     c.globalAlpha=.16*fade;
-    tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass);
+    tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass,version);
     c.restore();
   }
   c.save();c.translate(x,y);c.scale(k,k);c.rotate(a);
   c.globalAlpha=fade*(first ? .89:.82);
-  tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass);
+  tile(c,key,-p.w/2,-p.h/2,p.w,p.h,paintGlass,version);
   if(first){
     const sx=(s.travel*.32+.68)%1*(p.w-14)-p.w/2+7;
     if(!s.low)glow(c,sx,4-p.h/2,13,'#fff');
@@ -367,7 +384,7 @@ function pane(c,s,p,depth,tile,first,closed){
 }
 function clearPath(c,s){
   const y=85-s.pad*.82;
-  rect(c,124,y-15,112,30,'#073e4ddd',15,'#96ffde',1.3);
+  rect(c,124,y-15,112,30,s.contrast?'#140c2c':'#073e4ddd',15,s.contrast?'#fff':'#96ffde',1.3);
   path(c,[136,y,141,y+5,150,y-5],'#62ffc8',3);
   text(c,190,y,'Via libera',14,'#dcfff3','');
 }
@@ -383,7 +400,7 @@ function debris(c,s){
     const t=f.t,u=Math.cos(t*f.spin),v=Math.sin(t*f.spin),a=Math.cos(t*f.tilt),b=Math.sin(t*f.tilt);
     c.beginPath();
     for(let j=0;j<f.pts.length;j++){
-      const [x,y]=f.pts[j];
+      const x=f.pts[j][0],y=f.pts[j][1];
       const k=1/Math.max(.35,1-f.depth*t+x*b/475);
       const px=180+(f.x-180+x*a*u-y*v)*k,py=horizon+(f.y-horizon+x*a*v+y*u)*k;
       if(!j)c.moveTo(px,py);else c.lineTo(px,py);
@@ -418,17 +435,20 @@ function impactView(c,s,tile){
   text(c,180,185-t*32,'−'+s.loss+(s.loss===1?' sfera':' sfere'),28,'#fff8df','#891c31',6);
   c.restore();
 }
-function atmosphere(c,s){
+const colors=[
+  ['#1a377b','#00e6ff10','#106abe'],['#481762','#ff752e33','#5c214e'],['#071847','#194788cc','#081f57']
+];
+function tint(c,s,zone,energy){
+  c.globalAlpha=.22+energy*.32;
+  rect(c,0,-s.pad,360,600+s.pad+s.tail,grad(c,-s.pad,600+s.tail,...colors[zone]));
+  c.globalAlpha=1;
+}
+function atmosphere(c,s,zone,baked){
   if(s.n<3)return;
   const energy=Math.min(1,(s.n-2)/18);
-  const zone=Math.floor(s.n/6)%3;
-  const pulse=.5+.5*Math.sin(s.travel*5);
-  c.globalAlpha=.22+energy*.32;
-  rect(c,0,-s.pad,360,600+s.pad+s.tail,grad(c,-s.pad,600+s.tail,...[
-    ['#1a377b','#00e6ff10','#106abe'],['#481762','#ff752e33','#5c214e'],['#071847','#194788cc','#081f57']
-  ][zone]));
-  c.globalAlpha=1;
+  if(!baked)tint(c,s,zone,energy);
   if(s.reduced)return;
+  const pulse=.5+.5*Math.sin(s.travel*5);
   for(let i=0;i<(s.low?6:10);i++){
     const f=(i*.39+s.travel*.31)%1;
     const x=180+(i%2?1:-1)*220*f,y=horizon+((i%5)-2)*135*f;
@@ -441,11 +461,15 @@ export function draw(c,s,tile){
   c.save();
   const shake=!s.reduced&&s.crash>.64?(s.crash-.64)*25:0;
   if(shake){c.translate(180+shake*Math.sin(s.time*79),horizon+shake*Math.cos(s.time*74));c.scale(1.05,1.05);c.translate(-180,-horizon);}
+  // At cruising speed the light stays constant for six gates. On a
+  // low-power device blend it once into the skyline behind the pillars.
+  const zone=Math.floor(s.n/6)%3,baked=s.low&&s.n>=20;
   tile(c,'city',0,-s.pad,360,600+s.pad+s.tail,t=>{
     t.translate(0,s.pad);
     skyline(t,s);
-  });
-  approach(c,s);atmosphere(c,s);
+    if(baked)tint(t,s,zone,1);
+  },baked?zone:-1);
+  approach(c,s);atmosphere(c,s,zone,baked);
   if(!s.reduced&&s.active&&!s.crash){
     const phase=(s.n+s.z)*4%1;
     c.save();c.globalAlpha=.5*(1-phase)**3;
@@ -459,10 +483,13 @@ export function draw(c,s,tile){
     }
     c.restore();
   }
-  const closed=blocked(s);
+  const closed=s.gates[0].panes.find(blocksView);
   for(let i=s.gates.length-1;i>=0;i--){
     const g=s.gates[i],depth=distance(s,g);
-    for(const p of g.panes)pane(c,s,p,depth,tile,!i,closed);
+    // Four consecutive gates, at most two panes each. The slot stays with
+    // a gate as it approaches and is recycled only after it has gone past.
+    const start=2*(g.n%4);
+    for(let j=0;j<g.panes.length;j++)pane(c,s,g.panes[j],depth,tile,!i,closed,start+j);
     for(const shot of s.shots){
       if(shot.next!==g.n)continue;
       const t=clamp(shot.age/shot.first,0,1);

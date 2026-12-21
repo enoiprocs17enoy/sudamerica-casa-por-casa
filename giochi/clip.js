@@ -2,7 +2,7 @@
 const tr=k=>window.GameI18n?.t(k)??k;
 export function clip(dialog,make,game,id,seed,events,end,view,tile,title,playback){
   const run=playback(game,id,seed,events),s=run.s;
-  s.pad=view.pad;s.tail=view.tail;s.reduced=view.reduced;s.low=true;
+  s.pad=view.pad;s.tail=view.tail;s.reduced=view.reduced;s.contrast=!!view.contrast;s.low=true;
   const scale=534/(600+s.pad+s.tail),left=(360-360*scale)/2;
   record(dialog,make,id,60,end,run,c=>{
     c.beginPath();c.rect(left,48,360*scale,534);c.clip();

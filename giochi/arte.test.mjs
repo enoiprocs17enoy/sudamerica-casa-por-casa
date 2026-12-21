@@ -2,10 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sheet,seeded} from './arte.js';
 import * as tower from './attico.js';
+import * as glass from './prismi.js';
+import {step} from './traccia.js';
 
 function setup(t){
   const noop=()=>{};
-  const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop})},{get:(target,key)=>target[key]??noop});
+  const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop})},{get:(target,key)=>target[key]??noop});
   const canvases=[];
   const old=globalThis.document;
   globalThis.document={createElement(type){
@@ -45,4 +47,91 @@ test('Even after 300 floors, the tower keeps 15 detailed floors, one moving laye
   assert.equal(canvases.length,before+1);
   assert.ok(canvases.at(-1).height<=1470);
   assert.ok(canvases.at(-1).width<=770);
+});
+
+test('Galleria · la spunta segue anche il secondo colpo e il foro viene ridisegnato sullo stesso supporto',t=>{
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const s=glass.create(seeded(5));
+  let clear=false;
+  ctx.fillText=word=>{if(word==='Via libera')clear=true;};
+  const paint=expected=>{
+    clear=false;
+    glass.draw(ctx,s,tile);
+    assert.equal(clear,expected);
+    assert.equal(clear,!glass.blocked(s));
+  };
+  paint(false);
+  glass.act(s,185,231);
+  for(let i=0;i<13;i++)step(glass,s,1/60);
+  paint(false);
+  const count=canvases.length;
+  const pt=glass.target(s.gates[0].panes[0],1-s.z);
+  glass.act(s,pt.x,pt.y);
+  for(let i=0;i<14;i++)step(glass,s,1/60);
+  paint(true);
+  assert.equal(canvases.length,count);
+  assert.equal(s.gates[0].panes[0].holes.length,2);
+});
+test('Galleria · le superfici restano limitate dopo 300 arcate, anche cambiando qualità',t=>{
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const s=glass.create(seeded(73));
+  let turn=-1,count=0,clear=false;
+  ctx.fillText=word=>{if(word==='Via libera')clear=true;};
+  for(let i=0;i<25000&&s.n<300&&!s.over;i++){
+    if(turn!==s.n&&s.z>=.43&&glass.blocked(s)){
+      const d=1-s.z,a=.38*glass.pace(s)*(.05+.14*d);
+      const pt=glass.target(s.gates[0].panes[0],d-a);
+      const k=(.08+.92*(d-a))/(.08+.92*d);
+      glass.act(s,180+(pt.x-180)*k,271+(pt.y-271)*k);
+      turn=s.n;
+    }
+    step(glass,s,1/60);
+    if(i%11===0){
+      clear=false;s.low=i%2===0;
+      glass.draw(ctx,s,tile);
+      assert.equal(clear,!glass.blocked(s));
+      if(s.n<100)count=canvases.length;
+    }
+  }
+  assert.equal(s.chain,300);
+  assert.equal(canvases.length,count);
+  assert.ok(count<=18);
+});
+
+test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e parità',async t=>{
+  const {ctx}=setup(t);
+  const marks=new Set();
+  for(const id of ['passi','attico','ponteggi','tetti','borghi','vortice']){
+    const g=await import('./'+id+'.js'),s=g.create(seeded(5)),drawTile=sheet(1);
+    const tile=(c,key,...args)=>{
+      if(typeof key==='string')marks.add(key);
+      drawTile(c,key,...args);
+    };
+    s.low=true;s.reduced=true;s.pad=50;s.tail=80;
+    if(id==='passi'){
+      Object.assign(s.lanes[1],{type:'rail',speed:2,gap:35,offset:-3,bridge:false});
+      Object.assign(s.lanes[2],{type:'park',ice:true,broken:[1],star:null});
+    }
+    if(id==='attico')s.offset=0;
+    if(id==='ponteggi')s.pieces[0]=1;
+    if(id==='borghi'){s.drops=3;g.aim(s,66);}
+    if(id==='vortice'){
+      s.active=true;s.score=25;
+      for(let i=0;i<3;i++)Object.assign(s.bots[i],{x:s.x+80*(i-1),y:s.y-78,score:i*25});
+    }
+    for(const high of [false,true]){
+      marks.clear();s.contrast=high;
+      const before=[s.score,s.time,s.x,s.y,s.n,s.over];
+      g.draw(ctx,s,tile);
+      assert.deepEqual([s.score,s.time,s.x,s.y,s.n,s.over],before);
+      if(!high){
+        assert.ok(![...marks].some(k=>k.startsWith('badge-')||k.startsWith('bold-gloss')));
+        continue;
+      }
+      if(id==='tetti')assert.ok(marks.has('badge-left')||marks.has('badge-right'));
+      if(id==='borghi')assert.ok(marks.has('bold-gloss0'));
+      const expected={passi:['!','cross'],attico:['check'],ponteggi:['check','!'],tetti:[],borghi:['check'],vortice:['!','=','+']};
+      for(const mark of expected[id])assert.ok(marks.has('badge-'+mark),id+' '+mark);
+    }
+  }
 });

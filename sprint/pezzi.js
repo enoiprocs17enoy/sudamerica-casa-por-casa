@@ -1,6 +1,18 @@
 import {Mesh} from './spazio.js?v=5';
 const ink='#381951',cream='#fff5d5';
-function chevron(m,x,y,z,turn,scale=1){
+function chevron(m,x,y,z,turn,scale,contrast){
+  if(contrast){
+    // Bake a solid arrow into the existing obstacle mesh. No new draw calls.
+    const a=Math.cos(turn)*scale,b=Math.sin(turn)*scale;
+    const point=(u,v,d)=>[x+a*u-b*v,y+b*u+a*v,z-d];
+    for(const [w,d,color] of [[.346,.022,'#fffdf4'],[.312,.029,'#100e24']]){
+      m.quad(color,point(-w,-w,d),point(w,-w,d),point(w,w,d),point(-w,w,d));
+    }
+    const arrow=(u,v)=>point(u,v,.042);
+    m.triangle('#ffef4f',arrow(0,.27),arrow(-.25,.01),arrow(.25,.01));
+    m.quad('#ffef4f',arrow(-.102,-.238),arrow(.102,-.238),arrow(.102,.02),arrow(-.102,.02));
+    return;
+  }
   for(const [t,col] of [[.14,ink],[.089,cream]]){
     const point=(u,v)=>[x+(Math.cos(turn)*u-Math.sin(turn)*v)*scale,y+(Math.sin(turn)*u+Math.cos(turn)*v)*scale,z+t*.06];
     for(const s of [-1,1]){
@@ -8,7 +20,7 @@ function chevron(m,x,y,z,turn,scale=1){
     }
   }
 }
-function barrier(side){
+function barrier(side,contrast){
   const m=new Mesh();
   m.box(ink,0,1.12,0,1.32,2.24,.63);
   m.box('#8339c6',0,1.12,-.05,1.22,2.11,.63);
@@ -25,10 +37,10 @@ function barrier(side){
   }
   m.box(ink,0,1.1,-.41,.84,.83,.078);
   m.box('#ffb018',0,1.1,-.46,.75,.73,.041);
-  chevron(m,0,1.1,-.496,side*Math.PI/2,1.16);
+  chevron(m,0,1.1,-.496,side*Math.PI/2,1.16,contrast);
   return m;
 }
-function planter(){
+function planter(contrast){
   const m=new Mesh();
   m.box('#963454',0,.32,0,1.21,.64,.65);
   m.box('#fc6637',0,.35,-.044,1.15,.5,.65);
@@ -37,19 +49,19 @@ function planter(){
     m.orb(i%2?'#19a785':'#58c245',i*.23,.727,0,.211,.185,.23,6,3);
     if(!(i%2))m.orb('#ff4855',i*.22,.83,-.12,.12,.1,.112,5,3);
   }
-  chevron(m,0,.334,-.398,0,.94);
+  chevron(m,0,.334,-.398,0,.94,contrast);
   return m;
 }
-function market(){
+function market(contrast){
   const m=new Mesh();
   m.box(ink,0,.4,0,1.28,.8,.68);
   m.box('#cc5344',0,.405,-.03,1.2,.72,.69);
   for(const y of [.12,.66])m.box('#ffb949',0,y,-.4,1.28,.075,.09);
   for(let i=-2;i<=2;i++)m.orb(i%2?'#ffbf2f':'#e83a54',i*.22,.8,0,.145,.143,.135,6,3);
-  chevron(m,0,.39,-.44,0,1);
+  chevron(m,0,.39,-.44,0,1,contrast);
   return m;
 }
-function arch(festival=false){
+function arch(festival,contrast){
   const m=new Mesh();
   for(const x of [-.666,.666]){
     m.box(ink,x,1.06,0,.081,2.12,.166);
@@ -62,7 +74,7 @@ function arch(festival=false){
     m.box(c,j*.202-.606,2.13,0,.202,.16,.68);
     m.box(c,j*.202-.606,2.025,-.28,.202,.19,.133);
   }
-  chevron(m,0,1.55,-.28,Math.PI,1.15);
+  chevron(m,0,1.55,-.28,Math.PI,1.15,contrast);
   return m;
 }
 function trace(){
@@ -85,8 +97,8 @@ function gem(){
   }
   return m;
 }
-function lantern(){
-  const m=arch(true);
+function lantern(contrast){
+  const m=arch(true,contrast);
   for(const x of [-.49,.49]){
     m.orb('#ff4729',x,1.58,-.34,.14,.22,.11,8,5);
     for(const y of [1.36,1.81])m.box('#ffce4d',x,y,-.34,.17,.055,.18);
@@ -129,10 +141,15 @@ function gateway(style){
   m.quad('#ffad17',[0,5.64,-.52],[.46,5.12,-.52],[0,4.58,-.52],[-.46,5.12,-.52]);
   return m;
 }
-export function props(stage){
+export function props(stage,contrast=false){
   const shine=new Mesh(),shadow=new Mesh();
   shine.orb('#fff798',0,0,0,.045,.086,.045,4,3);
   shadow.disc('#4c395e',0,0,0,.49,.35);
-  return {gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern()),gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market()),festival:stage.add(arch(true)),pot:stage.add(planter()),awning:stage.add(arch()),left:stage.add(barrier(1)),
-    right:stage.add(barrier(-1)),star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)};
+  return {
+    gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern(contrast)),
+    gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market(contrast)),
+    festival:stage.add(arch(true,contrast)),pot:stage.add(planter(contrast)),awning:stage.add(arch(false,contrast)),
+    left:stage.add(barrier(1,contrast)),right:stage.add(barrier(-1,contrast)),
+    star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)
+  };
 }

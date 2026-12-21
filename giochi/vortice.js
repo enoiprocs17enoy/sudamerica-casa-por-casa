@@ -1,11 +1,11 @@
-import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=9';
-export const hint='Trascina sulle stelle. Evita i rossi!';
+import {ramp,scene,badge,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=10';
+export const hint='Trascina verso le stelle. Evita chi ha più punti.';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 const boostThreshold=88;
 export const demo=[
  {text:'Trascina verso le stelle. Quando cresci puoi prendere oggetti più grandi.',x:124,y:405,dx:65,hold:.86,after:.32},
- {text:'Continua con le stelle. I vortici rossi sono più grandi di te. Evitali.',x:194,y:415,dy:-63,hold:.95,after:.22},
- {text:'Trascina più lontano per scattare. Quando sei più grande, insegui i verdi.',x:203,y:395,dx:-116,minLength:boostThreshold,hold:.59,after:.25}
+ {text:'Raccogli altre stelle. Scappa da chi ha più punti di te. Cerca il punto esclamativo.',x:194,y:415,dy:-63,hold:.95,after:.22},
+ {text:'Trascina più lontano per scattare. Insegui chi ha meno punti di te.',x:203,y:395,dx:-116,minLength:boostThreshold,hold:.59,after:.25}
 ];
 const need=[0,12,48,124,275,540],size=[19,26,34,44,56,71],cost=[1,3,6,9,14,22];
 const types=['Stelle','Alberi','Chioschi','Casette','Palazzi','Torri'];
@@ -250,10 +250,14 @@ function vortexArt(c,x,y,r,color,time){
   }
   dot(c,0,0,12,'#080929');c.restore();
 }
-function pointer(c,tile,x,y,color,angle,k){
+function pointer(c,tile,x,y,color,angle,k,contrast){
   c.save();c.translate(x,y);c.rotate(angle);
   poly(c,[14,0,-6,-8,-3,0,-6,8],color,ink,2);
   c.restore();
+  if(contrast){
+    badge(c,tile,x-12*Math.cos(angle),y-12*Math.sin(angle),k,23);
+    return;
+  }
   tile(c,'sign'+k,x-11*Math.cos(angle)-10,y-11*Math.sin(angle)-10,20,20,t=>{
     dot(t,10,10,8,ink,color,1.3);
     text(t,10,10,k,10,milk,'');
@@ -379,13 +383,16 @@ export function draw(c,s,tile){
   for(const b of s.bots){
     if(b.dead)continue;
     const dx=(b.x-s.x)*scale,dy=(b.y-s.y)*scale;
+    const mark=b.score>s.score?'!':b.score===s.score?'=':'+';
     const color=b.score>s.score?'#ff3656':b.score===s.score?'#ffdd55':'#66ff9a';
     const k=Math.max(Math.abs(dx)/147,dy>0?dy/(252+s.tail):-dy/(204+s.pad));
-    if(k>1)signs.push([180+dx/k,312+dy/k,color,Math.atan2(dy,dx),b.score>s.score?'!':b.score===s.score?'=':'+']);
+    if(k>1)signs.push([180+dx/k,312+dy/k,color,Math.atan2(dy,dx),mark,s.contrast]);
     if(k>1.55)continue;
     vortexArt(c,b.x,b.y,b.r,color,s.time);
     text(c,b.x,b.y,b.score,13/scale,milk,ink,2);
-    if(b.score>s.score){
+    if(s.contrast&&k<=1){
+      badge(c,tile,b.x,b.y-b.r-12/scale,mark,25/scale);
+    }else if(!s.contrast&&b.score>s.score){
       poly(c,[b.x-9,b.y-b.r-10,b.x,b.y-b.r-28,b.x+9,b.y-b.r-10],color,ink,2);
       text(c,b.x,b.y-b.r-17,'!',11,milk,'');
     }

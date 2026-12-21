@@ -1,4 +1,4 @@
-import {seeded,effects} from './arte.js?v=9';
+import {seeded,effects} from './arte.js?v=10';
 
 // Replay normalized gestures on the fixed 60 Hz simulation. No video, audio,
 // house identifier or browser coordinates are recorded.
@@ -62,7 +62,7 @@ export function watch(game,id,seed,events,end,view,tile,title){
   const replay=playback(game,id,seed,events);
   const {s}=replay;
   s.pad=view.pad;s.tail=view.tail;
-  s.reduced=!!view.reduced;
+  s.reduced=!!view.reduced;s.contrast=!!view.contrast;
   const dialog=document.createElement('dialog');
   dialog.className='mc-dialog club-replay';
   dialog.innerHTML='<header><h2>Preparo il replay…</h2><button aria-label="Chiudi">✕</button></header><canvas></canvas>';
@@ -100,7 +100,7 @@ export function watch(game,id,seed,events,end,view,tile,title){
     make.onclick=async()=>{
       make.disabled=true;make.textContent='Creo la clip…';
       try{
-        const {clip}=await import('./clip.js?v=2');
+        const {clip}=await import('./clip.js?v=3');
         if(!dialog.open)return;
         cancelAnimationFrame(frame);
         clip(dialog,make,game,id,seed,events,end,view,tile,title,playback);

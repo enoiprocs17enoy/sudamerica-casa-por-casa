@@ -1,4 +1,4 @@
-import {ramp,scene,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=9';
+import {ramp,scene,badge,clamp,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=10';
 export const hint='Tocca per saltare in avanti';
 export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo. Sul ghiaccio azzurro un salto laterale scivola di due caselle. Il ghiaccio si rompe quando salti via. Puoi usare il ponte al centro quando è verde.';
 export const demo=[
@@ -504,6 +504,7 @@ export function draw(c,s,tile){
           poly(t,[3,14,14,1,39,7,50,21,34,36,10,26],'#207fbb','#efffff',2);
           path(t,[8,17,18,11,30,22,44,19],'#83ddff',2.2);
         });
+        if(s.contrast)badge(c,tile,bx,by,'cross',21);
       }
       if(a&&a.star!==null&&Math.abs(x+dx*a.star-180)<197){
         const xx=x+dx*a.star,yy=y+dy*tilt*a.star;
@@ -545,6 +546,10 @@ export function draw(c,s,tile){
           }
           c.fillStyle='#ff3039';c.fill();c.strokeStyle='#ffe0c4';c.lineWidth=1;c.stroke();
         }
+        if(s.contrast&&red){
+          const col=clamp(Math.round((180-x)/dx),-3,3);
+          badge(c,tile,x+dx*col,y+dy*tilt*col+9,'!',29);
+        }
         const center=-distance(a,0);
         for(let k=-1;k<=1;k++){
           const b=center+k*2.39;
@@ -576,8 +581,9 @@ export function draw(c,s,tile){
         for(let l=0;l<3*ext;l++)rect(c,-20,top+9*l,40,1.3,'#ffdea2');
         for(const z of [-19,19])dot(c,z,side*27,4,ext===1?'#59f7b3':'#fe4c63','#2a224e',1.6);
       }
-      if(ext===1)path(c,[-8,1,-1,7,9,-7],'#2f1659',4);
+      if(ext===1&&!s.contrast)path(c,[-8,1,-1,7,9,-7],'#2f1659',4);
       c.restore();
+      if(s.contrast)badge(c,tile,x,y,bridge(a,s.time+.18)===1?'check':'cross',23);
     }
     if(i===Math.round(v)){
       const air=j?Math.sin(j.t*Math.PI)*(j.slide ? .17:1):0;

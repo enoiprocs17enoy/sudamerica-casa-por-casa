@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=9';
+import {ramp,scene,badge,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=10';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='La sagoma mostra dove la bolla toccherà la prima volta. La spunta indica una coppia uguale. Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
@@ -172,15 +172,21 @@ function lens(c){
   oval(c,35,23,9,5,'#fff');dot(c,21,39,3,milk);
   c.beginPath();c.arc(60,60,48,.15,.86);c.lineWidth=3;c.strokeStyle='#fffd';c.stroke();
 }
-function show(c,tile,k,x,y,r,angle=0){
+function show(c,tile,k,x,y,r,angle=0,contrast=false){
   const a=Math.max(42,radius[k]);
   // The lens and badge stay upright together while the building rolls beneath them.
   c.save();c.translate(x,y);c.scale(r/a,r/a);c.rotate(angle);
   tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
   c.rotate(-angle);
-  tile(c,'gloss'+k,-a,-a,a*2,a*2,t=>{
+  tile(c,(contrast?'bold-gloss':'gloss')+k,-a,-a,a*2,a*2,t=>{
     t.scale(a/60,a/60);lens(t);
-    dot(t,60,92,16,ink);text(t,60,91,k+1,21,milk,'');
+    if(contrast){
+      const large=k<4;
+      dot(t,60,large?85:91,large?28:20,'#140c2c','#fff',3.5);
+      text(t,60,large?84:90,k+1,large?42:27,'#fff','');
+    }else{
+      dot(t,60,92,16,ink);text(t,60,91,k+1,21,milk,'');
+    }
   });c.restore();
 }
 export function draw(c,s,tile){
@@ -194,12 +200,14 @@ export function draw(c,s,tile){
 
     path(c,[20,157,20,545,26,559],milk,3);
   });
-  c.setLineDash([6,5]);path(c,[21,line,339,line],s.high?'#f80c3c':'#d74869',s.high?4:2);
+  if(s.contrast)path(c,[21,line,339,line],'#140c2c',6);
+  c.setLineDash([6,5]);path(c,[21,line,339,line],s.contrast?'#fff':s.high?'#f80c3c':'#d74869',s.high?4:2);
   const target=landing(s);
   path(c,[s.x,115,s.x,target.y],'#38126078',2);c.setLineDash([]);
   if(s.drops&&!s.cool&&target.y>145){
     dot(c,s.x,target.y,target.r-1,target.match?'#65f0ba5c':'#ffffff41',target.match?'#047455':'#4c337498',2);
-    if(target.match)path(c,[s.x-7,target.y,s.x-2,target.y+5,s.x+8,target.y-6],'#006953',3);
+    if(s.contrast&&target.match)badge(c,tile,s.x,target.y,'check',25);
+    else if(target.match)path(c,[s.x-7,target.y,s.x-2,target.y+5,s.x+8,target.y-6],'#006953',3);
   }
   if(s.ripple&&!s.reduced&&s.time-s.lastMerge<.38){
     const {x,y,r,color}=s.ripple,t=(s.time-s.lastMerge)/.38;
@@ -222,19 +230,19 @@ export function draw(c,s,tile){
       c.save();c.translate(p.x,p.y);c.rotate(p.normal);c.scale(ratio,1/ratio);
       c.rotate(-p.normal);c.translate(-p.x,-p.y);
     }
-    show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2&&!s.reduced?1+.1*Math.sin(p.age*15):1),p.angle);
+    show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2&&!s.reduced?1+.1*Math.sin(p.age*15):1),p.angle,s.contrast);
     if(soft)c.restore();
   }
   c.globalAlpha=s.cool>0 ? .36:1;
-  show(c,tile,s.current,s.x,107,radius[s.current]);c.globalAlpha=1;
+  show(c,tile,s.current,s.x,107,radius[s.current],0,s.contrast);c.globalAlpha=1;
   const preview=Math.max(86-s.pad,52-s.pad*.56);
   if(s.drops){
     rect(c,242,preview-19,94,38,'#29104dcb',19);
-    text(c,271,preview,'Dopo',13,milk,'');show(c,tile,s.next,315,preview,16);
+    text(c,271,preview,'Dopo',13,milk,'');show(c,tile,s.next,315,preview,16,0,s.contrast);
   }
   if(!s.drops){
     text(c,180,244,'Uguali si uniscono',18,ink,'');
-    for(const [x,k] of [[91,0],[176,0],[267,1]])show(c,tile,k,x,309,k?39:28);
+    for(const [x,k] of [[91,0],[176,0],[267,1]])show(c,tile,k,x,309,k?39:28,0,s.contrast);
     text(c,133,310,'+',22,ink,'');text(c,216,310,'=',22,ink,'');
   }
   if(s.high)text(c,180,185,'Sotto la linea! '+Math.ceil(2-s.high),15,milk,'#ac183d');

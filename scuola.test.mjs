@@ -234,3 +234,19 @@ test('La pratica degli arcade ha istruzioni, gesti e conclusione in ogni lingua'
     for(const key of keys)assert.ok(messages[key]?.trim(),code+' · '+key);
   }
 });
+
+test('Le sfide aperte e i nomi dei turni del tabellone sono disponibili in ogni lingua',()=>{
+  const keys=['Tabellone completo','Trentaduesimi','Sedicesimi','Ottavi','Quarti','Semifinali','Finale',
+    'Sfida aperta precedente','Sfida aperta successiva','Usa le frecce per trovare una sfida da votare.',
+    'Tocca la sfida per votare.','Tocca una sfida per ingrandirla. Trascina per spostarti.'];
+  for(const {code} of JSON.parse(read('locales/giochi/manifest.json')).languages){
+    if(code==='it')continue;
+    const {messages,templates}=JSON.parse(read('locales/giochi/'+code+'.json'));
+    for(const key of keys)assert.ok(messages[key]?.trim(),code+' '+key);
+    for(const source of ['Sfida {id}','Vota la sfida {id}','Vincitore sfida {id}']){
+      const matches=templates.filter(t=>t.source===source);
+      assert.equal(matches.length,1,code+' '+source);
+      assert.equal(matches[0].target.split('{id}').length,2);
+    }
+  }
+});

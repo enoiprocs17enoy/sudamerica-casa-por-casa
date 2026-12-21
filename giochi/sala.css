@@ -673,3 +673,51 @@ html.mc-still .arc-first{animation:none}
 }
 
 #sim .demo-houses .cup-saved{display:block;color:#115641;background:#cefae9;padding:2px 6px;border-radius:8px;font:900 12px/1.2 Nunito,sans-serif;overflow-wrap:anywhere;white-space:normal}
+
+/* Bracket navigation fits the existing footer and never moves a ballot on close. */
+.tree-dialog,.tree-dialog button,.match-dialog button{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.tree-dialog button:active:not(:disabled){background:#ffdf60;color:#210b40}
+.tree-controls{flex:none}
+.tree-nav{display:flex;align-items:flex-start;justify-content:center;gap:4px;padding-inline:8px;max-width:560px;margin:auto}
+.tree-nav .tree-hint{flex:1;min-width:0;padding-inline:3px;align-content:center;line-height:1.16}
+.tree-nav .tree-step{direction:ltr;font-size:30px;line-height:1;padding:0;min-height:46px;color:#260b49}
+.tree-step[hidden]{display:none}
+.tree-node[data-ballot]:focus-visible{outline:4px solid #210b40;outline-offset:3px}
+.tree-view{overflow:clip}
+[dir=rtl] .tree-step{transform:scaleX(-1)}
+@media(max-height:500px){
+ .tree-controls{display:flex;align-items:center;justify-content:center;gap:7px;padding-bottom:env(safe-area-inset-bottom)}
+ .tree-nav{display:contents}
+ .tree-nav [data-view=previous]{order:-1}
+}
+@media(max-height:500px) and (max-width:485px){.tree-nav{display:none}}
+@media(max-width:385px){
+ .tree-dialog .tree-tools{gap:4px}
+ .tree-dialog .tree-tools button{padding-inline:6px;min-width:44px;min-height:44px;max-width:32%;overflow-wrap:anywhere;line-height:1.06}
+ .tree-dialog .tree-top button{padding-inline:8px}
+}
+.mc-contrast .cup-page #sim .arc-stage:not(.teaching) :is(.arc-stats,button.arc-icon,.arc-hud>*,.arc-tip){
+ background:#140c2c;border-color:#fff;box-shadow:none
+}
+.mc-contrast .arc-stage .arc-title{transform:none;-webkit-text-stroke-color:#140c2c;text-shadow:0 .09em #140c2c}
+.mc-contrast .tree-lines .pending{stroke:#5a4871;stroke-width:9;stroke-dasharray:13 10}
+.mc-contrast .tree-lines .played{stroke:#290b51;stroke-width:9}
+.mc-contrast .tree-lines .gold{stroke:#7e4400;stroke-width:14}
+.mc-contrast .tree-node,.mc-contrast .tree-side+.tree-side{border-color:#160b34}
+.mc-contrast .tree-node[data-ballot]{outline:5px solid #160b34;outline-offset:0;border-color:#ffe34c}
+.mc-contrast .tree-node[data-ballot]:focus-visible{outline:6px double #140c2c;outline-offset:3px}
+.mc-contrast .tree-side.wins{background:#ffeb6a;color:#130927}
+.mc-contrast .tree-side.unknown{color:#362447}
+.mc-contrast .cup-page.playing #sim .districts .plot small{
+ z-index:1;color:#140c2c;letter-spacing:0;font:950 clamp(11px,3vw,15px)/1 Nunito,system-ui,sans-serif;
+ text-shadow:0 1px white,0 -1px white,1px 0 white,-1px 0 white;pointer-events:none
+}
+.mc-contrast .cup-page.playing #sim .districts .plot{border-color:#130927}
+.mc-contrast .cup-page #sim .towers .sky-map{background:#170930}
+.mc-contrast #sim .sky-map .sky-lot.chosen:not(.invalid){box-shadow:inset 0 0 0 3px #140c2c,inset 0 0 0 5px white}
+.mc-contrast #sim .sky-map .sky-lot:not(.invalid) .sky-home b{color:#120723;text-shadow:none}
+.mc-contrast #sim .towers .sky-map .sky-edge.watching{background:#ffeb58;color:#140c2c}
+.mc-contrast #sim .worksites .lot.clue{color:#0c0927}
+.mc-contrast #sim .worksites .lot.hit.proof-target{outline-color:white}
+.mc-contrast #sim .worksites .quota{background:#160a3b;color:white}
+.mc-contrast #sim .worksites .mine-progress.incorrect{border:2px solid #681438;color:#540b1d}

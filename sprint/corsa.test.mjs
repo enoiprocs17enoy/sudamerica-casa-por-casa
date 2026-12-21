@@ -168,3 +168,20 @@ test('Resume after a browser close reconstructs the exact run from gestures',()=
   assert.equal(reconstruct({...data,tick:1e9},random),undefined);
   assert.equal(reconstruct({...data,inputs:[[100,'left'],[91,'up']]},random),undefined);
 });
+
+test('Le frecce a contrasto alto indicano il gesto corretto nelle stesse mesh della corsa',async()=>{
+  const {props}=await import('./pezzi.js'),{rgb}=await import('./spazio.js');
+  const normal=[],strong=[];
+  props({add:m=>normal.push(m)});
+  const shapes=props({add:m=>{strong.push(m);return m;}},true);
+  assert.equal(normal.length,strong.length);
+  for(const [name,dx,dy] of [['left',-1,0],['right',1,0],['market',0,1],['pot',0,1],['awning',0,-1],['festival',0,-1],['lantern',0,-1]]){
+    const data=shapes[name].data;
+    assert.ok(data.every(Number.isFinite));
+    const color=rgb('#ffef4f');
+    const tip=data.findIndex((v,i)=>i%6===0&&color.every((c,j)=>data[i+3+j]===c));
+    assert.ok(tip>=0,name);
+    const delta=axis=>data[tip+axis]-(data[tip+6+axis]+data[tip+12+axis])/2;
+    assert.ok(delta(0)*dx+delta(1)*dy>.2,name);
+  }
+});

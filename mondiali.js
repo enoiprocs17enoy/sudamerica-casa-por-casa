@@ -206,7 +206,7 @@ function fullBracket(sheet,source=game){
           '<b>'+(wins?'✓ ':'')+(source.first?'':((n?m?.right:m?.left)??'–'))+'</b></span>';
       };
       const title=rounds[r]+(r===6?'':' · '+(i+1));
-      const action=votable(r,m)?' data-ballot="'+i+'"':'';
+      const action=source===game&&votable(r,m)?' data-ballot="'+i+'" role="button" tabindex="-1"':'';
       nodes+='<div class="tree-node'+(r===6?' tree-final':'')+'"'+action+' style="left:'+x+'px;top:'+y+'px">'+
         '<div class="tree-caption">'+title+(action?' · Vota':'')+'</div>'+side(0)+side(1)+'</div>';
     }
@@ -217,6 +217,9 @@ function fullBracket(sheet,source=game){
   sheet.style.width=width+'px';
   sheet.style.height=height+'px';
   sheet.innerHTML='<svg class="tree-lines" width="'+width+'" height="'+height+'" aria-hidden="true">'+paths+'</svg>'+nodes+centrepiece;
+  const firstOpen=sheet.querySelector('[data-ballot]');
+  if(firstOpen)firstOpen.tabIndex=0;
+  for(const arrow of sheet.closest('.tree-dialog').querySelectorAll('.tree-step'))arrow.hidden=!firstOpen;
 }
 
 function openTree(source=game){
@@ -225,9 +228,11 @@ function openTree(source=game){
   dialog.setAttribute('aria-label','Tabellone completo dei Mondiali');
   dialog.innerHTML='<div class="tree-top"><strong>Tabellone completo</strong><button data-view="close" autofocus>Chiudi ×</button></div>'+
     '<div class="tree-view" tabindex="0" aria-label="Trascina per spostarti. Usa due dita o i tasti più e meno per lo zoom."><div class="tree-sheet"></div></div>'+
-    '<div class="tree-tools"><button data-view="less" aria-label="Riduci">−</button><button data-view="more" aria-label="Ingrandisci">+</button>'+
-    '<button data-view="fit">Tutto</button><button data-view="final">🏆 Finale</button></div>'+
-    '<div class="tree-hint" role="status">'+(source.matches.some(m=>votable(game.round,m))?'Tocca una sfida dorata per votare.':'Tocca una sfida per ingrandirla.')+' Trascina per spostarti.</div>';
+    '<div class="tree-controls"><div class="tree-tools"><button data-view="less" aria-label="Riduci">−</button><button data-view="more" aria-label="Ingrandisci">+</button>'+
+    '<button data-view="fit" aria-label="Vedi tutto il tabellone">Tutto</button><button data-view="final">🏆 Finale</button></div>'+
+    '<div class="tree-nav"><button class="tree-step" data-view="previous" aria-label="Sfida aperta precedente">‹</button>'+
+    '<div class="tree-hint" role="status">'+(source===game&&source.matches.some(m=>votable(game.round,m))?'Usa le frecce per trovare una sfida da votare.':'Tocca una sfida per ingrandirla. Trascina per spostarti.')+'</div>'+
+    '<button class="tree-step" data-view="next" aria-label="Sfida aperta successiva">›</button></div></div>';
   document.body.append(dialog);
   dialog.showModal();
   const view=dialog.querySelector('.tree-view'),sheet=view.firstElementChild;
@@ -269,7 +274,30 @@ function openTree(source=game){
     return {x:e.clientX-rect.left-rect.width/2,y:e.clientY-rect.top-rect.height/2};
   }
   const fingers=new Map();
-  let tap=null,selection=null;
+  let tap=null,selection=null,lastSlot=null,lastRound;
+  function remember(node){
+    const current=sheet.querySelector('[data-ballot][tabindex="0"]');
+    if(current)current.tabIndex=-1;
+    node.tabIndex=0;
+    lastSlot=Number(node.dataset.ballot);lastRound=game.round;
+  }
+  function visit(direction,keyboard){
+    const open=Array.from(sheet.querySelectorAll('[data-ballot]'));
+    if(!open.length)return;
+    if(direction<0)open.reverse();
+    const node=lastRound===game.round?open.find(n=>direction*(Number(n.dataset.ballot)-lastSlot)>0)||open[0]:open[0];
+    remember(node);focusMatch(node);
+    dialog.querySelector('.tree-hint').textContent='Tocca la sfida per votare.';
+    if(keyboard)node.focus({preventScroll:true});
+  }
+  // One stop in the Tab order, even with 32 open pairings. Never recenter
+  // a pointer press or the match behind a ballot that is being closed.
+  view.onfocusin=e=>{
+    const node=e.target.closest('[data-ballot]');
+    if(!node||fingers.size||app.querySelector('.match-dialog'))return;
+    view.scrollTop=view.scrollLeft=0;
+    remember(node);focusMatch(node);
+  };
   function gesture(){
     const [a,b]=fingers.values();
     return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:{...a,d:1};
@@ -297,10 +325,11 @@ function openTree(source=game){
     tap=null;
   };
   // Wait for the touch-generated click so it cannot land on a dish underneath.
-  view.onclick=()=>{
-    if(!selection)return;
-    openBallot(Number(selection.dataset.ballot));
+  view.onclick=e=>{
+    const node=selection||(e.detail===0?e.target.closest('[data-ballot]'):null);
     selection=null;
+    if(!node||!sheet.contains(node))return;
+    remember(node);openBallot(lastSlot);
   };
   view.addEventListener('wheel',e=>{
     e.preventDefault();
@@ -313,9 +342,16 @@ function openTree(source=game){
       case 'less':zoom(scale/1.6);break;
       case 'fit':reset();break;
       case 'final':focusMatch(sheet.querySelector('.tree-final'));break;
+      case 'next':visit(1,e.detail===0);break;
+      case 'previous':visit(-1,e.detail===0);break;
     }
   };
   dialog.onkeydown=e=>{
+    if((e.key==='Enter'||e.key===' ')&&e.target.matches('.tree-node[data-ballot]')){
+      e.preventDefault();
+      if(!e.repeat){remember(e.target);openBallot(lastSlot);}
+      return;
+    }
     switch(e.key){
       case 'ArrowLeft':x+=80;break;
       case 'ArrowRight':x-=80;break;
@@ -617,6 +653,7 @@ function openBallot(slot){
     const message=mode==='solo'?'✓ '+m.winner.name+(game.round===7?' è il tuo campione!':' passa il turno'):'✓ Hai votato '+m.choice.name+' · +'+m.xp+' EXP · +'+m.xp/2+' crediti';
     if(tree){
       fullBracket(tree.querySelector('.tree-sheet'));
+      tree.querySelector('.tree-view').focus({preventScroll:true});
       tree.querySelector('.tree-hint').textContent=message;
     }else{
       const notice=document.createElement('div');
@@ -694,7 +731,7 @@ const engines={
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=4',
-  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=4',
+  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=5',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
 const readyPuzzles=new Set();
@@ -1137,7 +1174,7 @@ function showMenu(){
 }
 let stopArcade,showArcadeGuide=false;
 function arcadeScreen(g){
-  const basic={passi:'Tocca per saltare. Scorri di lato per spostarti.',attico:'Tocca quando l’ombra copre la base.',prismi:'Tocca il bersaglio prima che arrivi il vetro.',ponteggi:'Tocca il lato senza vaso.',tetti:'Tocca per partire. Ritocca al centro della curva.',borghi:'Trascina e lascia cadere su una bolla uguale.',vortice:'Trascina sulle stelle. Evita i rivali rossi.'};
+  const basic={passi:'Tocca per saltare. Scorri di lato per spostarti.',attico:'Tocca quando l’ombra copre la base.',prismi:'Tocca il bersaglio prima che arrivi il vetro.',ponteggi:'Tocca il lato senza vaso.',tetti:'Tocca per partire. Ritocca al centro della curva.',borghi:'Trascina e lascia cadere su una bolla uguale.',vortice:'Trascina verso le stelle. Evita chi ha più punti.'};
   const login='<div class="cup-head"><div><small>'+(g.goal?'COMPETITIVI · DEMO':'GIOCHI PER SVAGO')+'</small><strong>'+g.title+'</strong></div>'+
     button('back','Esci','exit')+'</div><div class="cup-body"><div class="arc-intro">'+ArcadeCity.art(g)+'<p>'+g.description+'</p></div>'+
     '<div class="mc-gesture">'+basic[g.action]+'</div>'+button('arcGuide','▶ Impara a giocare','learn-link')+houseLogin()+'</div>';
@@ -1161,7 +1198,7 @@ function sprintScreen(){
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=10').catch(()=>{sprintModule=null;return null;});
+  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=11').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
   sprintModule.then(module=>{
     if(!root.isConnected)return;

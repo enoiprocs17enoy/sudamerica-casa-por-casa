@@ -1,4 +1,4 @@
-import {ramp,scene,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=9';
+import {ramp,scene,badge,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=10';
 export const hint='Tocca quando i piani combaciano';
 export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
 export const demo=[
@@ -203,6 +203,12 @@ export function draw(c,s,tile){
       if(aligned)poly(c,projection(f,u,v+26),'#61ffde88','#94ffed',3);
     }
     tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live),live?base:f);
+    if(live&&s.contrast){
+      const shape=projection(f,u,v);
+      poly(c,shape,null,'#140c2c',5);
+      poly(c,shape,null,'#fff',2);
+      if(Math.abs(s.offset)<6&&s.lock<=0)badge(c,tile,u,v,'check',30);
+    }
   }
   if(end&&s.tower.length>15)overview(c,s,tile,base,y);
   for(const f of s.floors)if(!end||f.i>=first.i)show(f);

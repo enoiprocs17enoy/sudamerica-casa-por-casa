@@ -91,6 +91,40 @@ export function sheet(scale){
     ctx.drawImage(entry.tile,x,y,w,h);
   };
 }
+// A small, fixed set of symbols. The dark keyline and white rim work on
+// snow as well as dark streets. Reuse a single bitmap per shape and scale.
+export function badge(c,tile,x,y,mark,size=28){
+  c.save();
+  c.translate(x,y);
+  c.scale(size/32,size/32);
+  tile(c,'badge-'+mark,-16,-16,32,32,t=>{
+    const night='#150e2c',white='#ffffff',yellow='#ffeb46';
+    if(mark==='!'){
+      const triangle=[16,3,30,28,2,28];
+      poly(t,triangle,yellow,white,4);
+      poly(t,triangle,null,night,2.4);
+      path(t,[16,12,16,18],night,3.8);
+      dot(t,16,23,1.9,night);
+      return;
+    }
+    dot(t,16,16,14,night,white,2);
+    if(mark==='check')path(t,[8,16,14,22,24,10],white,4);
+    else if(mark==='='||mark==='+'){
+      if(mark==='+')path(t,[16,8,16,24],white,3.5);
+      const offset=mark==='='?4:0;
+      path(t,[9,16-offset,23,16-offset],white,3.5);
+      if(offset)path(t,[9,20,23,20],white,3.5);
+    }else if(mark==='cross'){
+      path(t,[10,10,22,22],yellow,4);
+      path(t,[10,22,22,10],yellow,4);
+    }else{
+      const side=mark==='left'?-1:1;
+      path(t,[16-5*side,22,16+6*side,11],yellow,3.7);
+      path(t,[16-3*side,11,16+6*side,11,16+6*side,20],yellow,3.7);
+    }
+  });
+  c.restore();
+}
 export function scene(s,rng){
   return Object.assign({pad:0,tail:0,rng,score:0,over:'',time:0,fx:[],tip:'',ttl:0,tone:0},s);
 }
