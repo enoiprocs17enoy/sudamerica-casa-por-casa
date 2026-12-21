@@ -107,3 +107,24 @@ export function idleSave(write,host=globalThis){
   }
   return {tick,reset};
 }
+
+// A second tab may already have saved a newer run. Compare only when
+// loading, saving or clearing, never during an animation frame.
+export function progressSlot(key){
+  function read(){
+    if(!key)return;
+    try{return localStorage.getItem(key);}catch{}
+  }
+  let raw=read();
+  function current(){return raw!==undefined&&read()===raw;}
+  function write(next){
+    if(!current())return false;
+    if(next===raw)return true;
+    try{
+      if(next===null)localStorage.removeItem(key);
+      else localStorage.setItem(key,next);
+      raw=next;return true;
+    }catch{return false;}
+  }
+  return {get value(){return raw;},current,refresh(){raw=read();},write};
+}

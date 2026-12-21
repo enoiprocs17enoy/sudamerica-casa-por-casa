@@ -1198,7 +1198,7 @@ function sprintScreen(){
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=11').catch(()=>{sprintModule=null;return null;});
+  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=12').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
   sprintModule.then(module=>{
     if(!root.isConnected)return;

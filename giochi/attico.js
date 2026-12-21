@@ -7,6 +7,7 @@ export const demo=[
  {text:'La base è più piccola. Punta di nuovo al centro.',x:173,y:300,wait:.28,after:.6}
 ];
 export const ambient=true,finalFrame=true;
+export const rest=s=>s.time>=8&&Math.abs(s.offset)<3;
 export const pace=s=>1+1.62*ramp(s.n,17);
 const colors=[
  ['#ffe593','#ffbe3d','#cb642a'],['#ffb48c','#fc765e','#b13561'],['#ffafe0','#ed60aa','#a72c87'],
@@ -15,7 +16,7 @@ const colors=[
 export function create(rng){
   const floors=[];
   for(let i=-11;i<=0;i++)floors.push({x:0,z:0,w:112,d:112,i});
-  return scene({floors,tower:[floors.at(-1)],style:Math.floor(rng()*5),axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
+  return scene({floors,tower:[floors.at(-1)],archive:[],stride:1,style:Math.floor(rng()*5),axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
 }
 export function update(s,d){
   if(s.lock<.07)s.rise*=Math.exp(-17*d);s.lock-=d;
@@ -24,6 +25,31 @@ export function update(s,d){
   if(Math.abs(s.offset)>=limit){s.offset=limit*Math.sign(s.offset);s.dir=-Math.sign(s.offset);}
   for(const p of s.drop)p.t+=d;
   if(s.drop[0]?.t>.84)s.drop.shift();
+}
+// The top stays editable. Older levels only need four coordinates, never
+// a canvas. Allocate in 2 KiB pages as needed. Beyond 16,384 archived levels
+// keep every other sample, retaining the ground and the exact summit.
+const page=128,capacity=16384;
+function archive(s,f){
+  if(f.i%s.stride)return;
+  let i=f.i/s.stride;
+  if(i>=capacity){
+    for(let n=0;n<capacity/2;n++){
+      const src=s.archive[Math.floor(n*2/page)],dst=s.archive[Math.floor(n/page)];
+      for(let j=0;j<4;j++)dst[n%page*4+j]=src[(n*2%page)*4+j];
+    }
+    s.stride*=2;i/=2;
+  }
+  const block=s.archive[Math.floor(i/page)]??=new Float32Array(page*4);
+  const j=i%page*4;
+  block[j]=f.x;block[j+1]=f.z;block[j+2]=f.w;block[j+3]=f.d;
+}
+export function floorAt(s,i){
+  if(!Number.isInteger(i)||i<0||i>s.n)return null;
+  const start=s.tower[0].i;
+  if(i>=start)return s.tower[i-start];
+  const n=Math.floor(i/s.stride),block=s.archive[Math.floor(n/page)],j=n%page*4;
+  return {i,x:block[j],z:block[j+1],w:block[j+2],d:block[j+3],style:i?s.style:0};
 }
 export function act(s){
   if(s.lock>0)return;
@@ -44,7 +70,7 @@ export function act(s){
     piece[b]=drift;piece[a]=prev[a]+sign*(prev[b]+drift)/2;
     s.drop.push(piece);reward(s,1);
   }
-  s.tower.push(n);if(s.tower.length>256)s.tower.shift();
+  s.tower.push(n);if(s.tower.length>256)archive(s,s.tower.shift());
   s.floors.push(n);if(s.floors.length>15)s.floors.shift();
   s.n++;
   if(s.n===10||s.n===24){s.tip=s.n===10?'Tramonto in città':'Si accendono le luci';s.ttl=1.1;}
@@ -108,19 +134,29 @@ function shadow(c,base,x,y,u,v,aligned){
   }
   c.setLineDash([]);
 }
-// Only the top fifteen floors need individual detailed textures. At the end
-// flatten the lower floors into one bounded image, preserving their real cuts.
-function overview(c,s,tile,base,y){
+// Keep the skyline legible even for thousands of floors. In the postcard
+// only, fit the older floors into at most 100 storeys of vertical space.
+function delta(f,base,anchor,spacing,axis){
+  // Compress lateral drift by the same ratio as height, away from the seam.
+  if(spacing===1)return f[axis]-base[axis];
+  return anchor[axis]-base[axis]+(f[axis]-anchor[axis])*spacing;
+}
+function overview(c,s,tile,base,y,spacing){
   let map=s.overview;
   if(!map||map.base!==base){
-    const lower=s.tower.length-15,parts=[];
+    const lower=s.n+1-15,step=Math.ceil(lower/241),parts=[];
     let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
-    for(let i=0;i<lower;i++){
-      const f=s.tower[i],dx=f.x-base.x,dz=f.z-base.z;
-      const x=180+(dx-dz)*.83,v=(dx+dz)*.3735+(base.i-f.i)*26;
+    const spans=Math.ceil((lower-1)/step);
+    let previous=-1;
+    for(let n=0;n<=spans;n++){
+      const i=Math.min(n*step,lower-1);
+      const f=floorAt(s,i);
+      const dx=delta(f,base,s.floors[0],spacing,'x'),dz=delta(f,base,s.floors[0],spacing,'z');
+      const x=180+(dx-dz)*.83,v=(dx+dz)*.3735+(15+(base.i-f.i-15)*spacing)*26;
       left=Math.min(left,x-106);top=Math.min(top,v-52);
       right=Math.max(right,x+106);bottom=Math.max(bottom,v+78);
-      parts.push({f,x,v});
+      parts.push({f,x,v,height:26*(i-previous)*spacing});
+      previous=i;
     }
     const w=right-left,h=bottom-top,k=Math.min(.8,440/w,840/h);
     map=s.overview={base,parts,left,top,w,h,k};
@@ -129,12 +165,12 @@ function overview(c,s,tile,base,y){
   c.save();c.translate(left,top+y);c.scale(1/k,1/k);
   tile(c,'building-base',0,0,w*k,h*k,t=>{
     t.scale(k,k);t.translate(-left,-top);
-    for(const {f,x,v} of parts){
-      if(k>.35){floor(t,x,v,f);continue;}
+    for(const {f,x,v,height} of parts){
+      if(k>.35&&spacing===1){floor(t,x,v,f);continue;}
       const [cap,sun,shade]=colors[1+((Math.floor(f.i/3)+60+(f.style||0))%5)];
       const a=projection(f,x,v),[,,rx,ry,bx,by,lx,ly]=a;
-      poly(t,[lx,ly,bx,by,bx,by+26,lx,ly+26],sun,ink,1.3);
-      poly(t,[bx,by,rx,ry,rx,ry+26,bx,by+26],shade,ink,1.3);
+      poly(t,[lx,ly,bx,by,bx,by+height,lx,ly+height],sun,ink,1.3);
+      poly(t,[bx,by,rx,ry,rx,ry+height,bx,by+height],shade,ink,1.3);
       poly(t,a,cap,ink,1.3);
       if(f.w>12)path(t,[lx+3,ly+12,bx-3,by+9],'#fff4aa',5);
       if(f.d>12)path(t,[bx+3,by+9,rx-3,ry+12],'#ffdc84',5);
@@ -142,11 +178,19 @@ function overview(c,s,tile,base,y){
   },map);
   c.restore();
 }
+// The cutaway is a read-only view of the tower at a particular placement.
+// Leave the final state untouched for score reporting, clips and replays.
+export function cutaway(s,level){
+  if(!Number.isInteger(level)||level<1||level>s.n)return null;
+  const floors=[];
+  for(let i=Math.max(0,level-21);i<=level;i++)floors.push(floorAt(s,i));
+  return {...s,n:level,floors,closeup:true,drop:[],rise:0,lock:0,pad:0,tail:0,endingView:1,reduced:true,over:true};
+}
 export function draw(c,s,tile){
   const period=s.n<10?'day':s.n<24?'dusk':'night';
-  tile(c,'sky'+period,0,-s.pad,360,600+s.pad+s.tail,t=>{
+  tile(c,'sky',0,-s.pad,360,600+s.pad+s.tail,t=>{
     t.scale(1,(600+s.pad+s.tail)/600);sky(t,period);
-  });
+  },period);
   const bx=49+(s.reduced?0:Math.sin(s.time*.32)*25),by=157+(s.reduced?0:Math.cos(s.time)*6);
   tile(c,'balloon',bx-21,by-26,42,59,t=>balloon(t,21,26,1));
   if(s.n&&!s.endingView){
@@ -160,14 +204,19 @@ export function draw(c,s,tile){
     clouds(c,(s.time*9+270)%470-55,208-s.pad*.5,.85);c.restore();
   }
   const base=s.floors.at(-1),y=336-s.rise*26;
-  const zoom=1-(1-Math.min(1,(390+s.tail)/(s.tower.length*26+90)))*end;
+  const spacing=end&&!s.closeup&&s.n>114?100/(s.n-14):1;
+  const height=(s.n>14?15+(s.n-14)*spacing:s.n+1)*26;
+  const zoom=s.closeup?1:1-(1-Math.min(1,(390+s.tail)/(height+90)))*end;
   c.save();
   const sway=s.reduced?0:Math.min(3,s.n*.13)*Math.sin(s.time*1.25);
-  const first=s.tower[0],rx=first.x-base.x,rz=first.z-base.z;
-  const ground=(base.i-first.i+1)*26+(rx+rz)*.3735;
-  const cx=180+sway-end*zoom*(rx-rz)*.83;
-  const top=y+end*(474+s.tail*.55-zoom*ground-y);
-  if(end){
+  const first=end?floorAt(s,0):base;
+  const rx=end?delta(first,base,s.floors[0],spacing,'x'):0;
+  const rz=end?delta(first,base,s.floors[0],spacing,'z'):0;
+  const ground=height+(rx+rz)*.3735;
+  const pan=s.closeup?clamp((590-ground)/150,0,1):1;
+  const cx=180+sway-end*pan*zoom*(rx-rz)*.83;
+  const top=s.closeup?Math.max(180,474-ground):y+end*(474+s.tail*.55-zoom*ground-y);
+  if(end&&top+zoom*ground<675+s.tail){
     c.save();c.globalAlpha=end;
     const px=cx+zoom*(rx-rz)*.83,py=top+zoom*ground;
     rect(c,-2,py-32,364,300+s.tail,'#398f89');
@@ -196,13 +245,13 @@ export function draw(c,s,tile){
     const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-elevation;
     if(!end&&v>657+s.tail)return;
     const fragment='t' in f;
-    const key=live?'moving-floor':fragment?f:'floor'+((f.i%15+15)%15);
+    const key=live?'moving-floor':fragment?f:'floor'+(s.closeup?f.i%22:(f.i%15+15)%15);
     if(live){
       const aligned=Math.abs(s.offset)<6;
       shadow(c,base,180,y,u,v+26+lift,aligned);
       if(aligned)poly(c,projection(f,u,v+26),'#61ffde88','#94ffed',3);
     }
-    tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live),live?base:f);
+    tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live),live?base:s.closeup?f.i:f);
     if(live&&s.contrast){
       const shape=projection(f,u,v);
       poly(c,shape,null,'#140c2c',5);
@@ -210,7 +259,7 @@ export function draw(c,s,tile){
       if(Math.abs(s.offset)<6&&s.lock<=0)badge(c,tile,u,v,'check',30);
     }
   }
-  if(end&&s.tower.length>15)overview(c,s,tile,base,y);
+  if(end&&!s.closeup&&s.n>=15)overview(c,s,tile,base,y,spacing);
   for(const f of s.floors)if(!end||f.i>=first.i)show(f);
   if(s.centered!==undefined&&s.time-s.centered<.4&&!s.reduced){
     const t=(s.time-s.centered)*2.5;

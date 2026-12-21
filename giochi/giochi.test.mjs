@@ -409,3 +409,55 @@ test('La pratica aspetta la direzione, la mira e la distanza del gesto mostrato'
   assert.equal(move('vortice',vortice,2,110,395,-88,0),false);
   assert.equal(move('vortice',vortice,2,110,395,-89,0),true);
 });
+
+test('Piano su piano · attesa breve sul primo centro, primo tocco riproducibile',()=>{
+  const s=attico.create(seeded(42)),copy=attico.create(seeded(42));
+  let t=0;
+  while(t<600&&!attico.rest(s)){run(attico,s,1);t++;}
+  assert.ok(t>=480&&t<600);
+  assert.equal(s.n,0);assert.equal(s.score,0);
+  run(attico,copy,t);
+  attico.act(s);attico.act(copy);
+  assert.equal(s.n,1);assert.equal(s.streak,1);
+  assert.deepEqual(s.floors,copy.floors);
+  assert.equal(s.score,copy.score);
+});
+
+test('Piano su piano · tagli e terrazze dopo il passaggio in archivio',()=>{
+  const s=attico.create(seeded(7)),history=s.tower.slice();
+  s.reduced=true;
+  for(let i=1;i<=1800;i++){
+    s.lock=0;s.offset=i%12===1?10.375:i%12===2?-9.125:0;
+    attico.act(s);history.push(s.tower.at(-1));
+  }
+  for(const [i,expected] of history.entries()){
+    const f=attico.floorAt(s,i);
+    assert.equal(f.i,i);
+    for(const key of ['x','z','w','d'])assert.equal(f[key],expected[key]);
+    assert.equal(f.style||0,expected.style||0);
+  }
+  for(const i of [1,128,255,256,1544,1777,1800]){
+    const view=attico.cutaway(s,i);
+    assert.equal(view.n,i);
+    assert.equal(view.floors.at(-1).i,i);
+    assert.deepEqual(view.floors.at(-1),history[i]);
+    assert.ok(view.floors.length<=22);
+  }
+  for(const i of [-1,.5,1801,NaN])assert.equal(attico.floorAt(s,i),null);
+  for(const i of [0,-1,.3,1801,NaN])assert.equal(attico.cutaway(s,i),null);
+  assert.equal(s.n,1800);assert.equal(s.tower.length,256);assert.equal(s.floors.length,15);
+});
+
+test('Piano su piano · oltre 33.000 piani l’archivio resta entro 256 KiB',()=>{
+  const s=attico.create(seeded(5)),sample=[];
+  s.reduced=true;
+  for(let i=1;i<=33500;i++){
+    s.lock=0;s.offset=i%16===0?8:0;attico.act(s);
+    if(i%128===0)sample.push(s.tower.at(-1));
+  }
+  assert.equal(s.n,33500);assert.equal(s.stride,4);
+  assert.equal(s.archive.reduce((n,block)=>n+block.byteLength,0),256*1024);
+  assert.equal(attico.floorAt(s,0).w,112);
+  for(const expected of sample)assert.deepEqual(attico.floorAt(s,expected.i),expected);
+  for(const floor of s.tower)assert.equal(attico.floorAt(s,floor.i),floor);
+});

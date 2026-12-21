@@ -40,6 +40,8 @@ test('Even after 300 floors, the tower keeps 15 detailed floors, one moving laye
     s.lock=0;s.offset=0;s.time=i;tower.act(s);s.lock=0;s.rise=0;tower.draw(ctx,s,tile);
   }
   assert.equal(s.n,300);
+  // Day, dusk and night use the same full-screen texture.
+  assert.equal(canvases.filter(c=>c.width===630&&c.height===1260).length,1);
   assert.equal(canvases.filter(c=>c.width===371&&c.height===228).length,16);
   const before=canvases.length;
   s.over='fine';
@@ -134,4 +136,31 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
       for(const mark of expected[id])assert.ok(marks.has('badge-'+mark),id+' '+mark);
     }
   }
+});
+
+test('Torre completa dal suolo alla cima e dettaglio con un numero fisso di immagini',t=>{
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const s=tower.create(seeded(73));
+  s.pad=0;s.tail=0;s.reduced=true;
+  for(let i=1;i<=2200;i++){
+    s.lock=0;s.offset=0;tower.act(s);
+    if(![15,16,112,114,115,255,256,300,2200].includes(i))continue;
+    s.endingView=1;s.over='fine';s.rise=0;s.lock=0;
+    tower.draw(ctx,s,tile);
+    const {parts,w,h,k}=s.overview;
+    assert.equal(parts[0].f.i,0);
+    assert.equal(parts.at(-1).f.i,i-15);
+    assert.equal(s.floors[0].i,i-14);
+    assert.ok(parts.length<=242&&w*k<=440.001&&h*k<=840.001);
+    for(let j=1;j<parts.length;j++){
+      assert.ok(Math.abs(parts[j].v+parts[j].height-parts[j-1].v)<.001);
+    }
+    const total=parts.reduce((sum,p)=>sum+p.height,0);
+    assert.ok(Math.abs(total-26*Math.min(i-14,100))<.001);
+    s.endingView=0;s.over='';
+  }
+  const score=s.score,top=s.floors.at(-1);
+  for(let i=2200;i>=1;i-=7)tower.draw(ctx,tower.cutaway(s,i),tile);
+  assert.equal(canvases.filter(c=>c.width===212&&c.height===130).length,22);
+  assert.equal(s.floors.at(-1),top);assert.equal(s.score,score);
 });

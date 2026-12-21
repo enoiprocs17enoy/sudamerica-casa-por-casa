@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue} from './fluidita.js?v=4';
+import {FrameBudget,idleSave,stepsDue,progressSlot} from './fluidita.js?v=5';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=4';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=10';
 
@@ -59,7 +59,8 @@ export function mount(root,g,game,{house,houses,leave}){
   for(const [a,title] of Object.entries({pause:'Pausa',help:'Come si gioca',exit:'Esci'}))control(a).setAttribute('aria-label',title);
   stage.classList.toggle('glass',id==='prismi');
   hint.classList.toggle('lift',id==='borghi');
-  canvas.setAttribute('aria-label',g.title+'. '+game.hint+'. '+game.rules);
+  // Keep each instruction independently translatable for screen readers.
+  canvas.setAttribute('aria-label',[g.title,game.hint,game.rules].join('\n'));
   const storage=h=>'mondo.arcade.'+id+'.'+h.number;
   const record=house?read(storage(house)):{best:0};
   const light=!!window.Salone?.settings.light,contrast=!!window.Salone?.settings.contrast;
@@ -89,12 +90,13 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   const invited=!!history.state?.invite;
   const key=house&&!invited&&storage(house)+'.continue2';
+  const progress=progressSlot(key);
   const autosave=idleSave(()=>{
     if(mounted&&!paused&&!guide&&active&&!s.over)checkpoint();
   });
   // Rebuild from gestures instead of accepting an arbitrary score or serialized game.
   function checkpoint(){
-    if(guide||!active)return;
+    if(guide||!active||s.endedOn)return;
     if(session){
       if(s.over||s.fall||s.dead)session.clear();
       else session.save({id,seed,events,end:tick,score:s.score,revision:2});
@@ -102,12 +104,12 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     if(!key||race)return;
     try{
-      if(!events||s.over||events.length>12000||tick>108000)localStorage.removeItem(key);
+      if(!events||s.over||events.length>12000||tick>108000)progress.write(null);
       else{
         // A held joystick must be released on restore, without interrupting play now.
         const held=game.steer&&events.length&&events.at(-1).slice(1).some(Boolean);
         const snapshot=held?[...events,[tick,0,0]]:events;
-        if(snapshot.length<=12000)localStorage.setItem(key,JSON.stringify({seed,tick,events:snapshot,score:s.score}));
+        if(snapshot.length<=12000)progress.write(JSON.stringify({seed,tick,events:snapshot,score:s.score}));
       }
     }catch{}
   }
@@ -127,7 +129,7 @@ export function mount(root,g,game,{house,houses,leave}){
       button=control('continueCup');
       window.FinePartita(modal,true);
     }else{
-      try{data=JSON.parse(localStorage.getItem(key));}catch{return;}
+      try{data=JSON.parse(progress.value);}catch{return;}
       if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>108000||
         !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>12000||
         !data.events.every(e=>Array.isArray(e)&&e.length===3&&e.every(Number.isFinite)))return;
@@ -215,7 +217,7 @@ export function mount(root,g,game,{house,houses,leave}){
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
     box.innerHTML='<div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
-      '<p>'+(end?s.over:game.rules+(s.comboWindow?' Fai punti in rapida successione. Dal quarto bonus i punti raddoppiano, dall’ottavo triplicano.':''))+'</p><div class="result-menu"><div>'+
+      '<p>'+(end?s.over:game.rules+(s.comboWindow?'\nFai punti in rapida successione. Dal quarto bonus i punti raddoppiano, dall’ottavo triplicano.':''))+'</p><div class="result-menu"><div>'+
       btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
       (prize?'<p class="arc-prize">'+prize+'</p>':'')+
       '<div class="mc-results"></div>'+MundoPlay.settings()+
@@ -239,12 +241,20 @@ export function mount(root,g,game,{house,houses,leave}){
           const tower=d.querySelector('canvas'),context=tower.getContext('2d',{alpha:false});
           d.querySelector('h2').textContent=game.info(s);
           tower.width=360;tower.height=600;context.lineJoin='round';
-          game.draw(context,{...s,drop:[],rise:0,pad:0,tail:0,endingView:1},tiles);
+          const final={...s,drop:[],rise:0,lock:0,pad:0,tail:0,endingView:1,reduced:true};
+          const gallery=sheet(1);
+          game.draw(context,final,gallery);
           const close=()=>d.close();
           window.addEventListener('popstate',close);
           d.onclose=()=>{window.removeEventListener('popstate',close);d.remove();};
           d.querySelector('button').onclick=close;
           document.body.append(d);d.showModal();
+          if(s.n>1&&game.cutaway){
+            // The complete still remains usable on a slow or interrupted download.
+            import('./torre.js?v=1').then(module=>{
+              if(d.open&&mounted)module.explore(d,game,final,gallery,context);
+            },()=>{});
+          }
         };
         $('.mc-results').append(see);
       }
@@ -344,6 +354,9 @@ export function mount(root,g,game,{house,houses,leave}){
     }
   }
   function schedule(){if(!frame&&mounted&&!document.hidden)frame=requestAnimationFrame(loop);}
+  // Stop repainting a waiting demo after a few sweeps. The first actual
+  // tap still goes through the normal simulation and the saved input log.
+  function resting(){return !active&&!guide&&game.ambient&&!race&&game.rest?.(s);}
   function loop(now){
     frame=0;if(!mounted||paused||document.hidden)return;
     const raw=(now-(last??now))/1000;
@@ -361,7 +374,7 @@ export function mount(root,g,game,{house,houses,leave}){
       dirty=true;
       acc-=1/60;
       if(guide)teach(1/60);
-      else if(active||game.ambient&&!race){
+      else if(active||game.ambient&&!race&&!resting()){
         advance(game,s,1/60);tick++;
         if(tick%60===0){
           if(split&&split.length<180)split.push(s.score);
@@ -390,6 +403,7 @@ export function mount(root,g,game,{house,houses,leave}){
       }
       return;
     }
+    if(resting()){last=undefined;acc=0;return;}
     if(active||game.ambient&&!race)schedule();
   }
   // The hand drives an isolated copy through the real controls and physics.
@@ -601,7 +615,7 @@ export function mount(root,g,game,{house,houses,leave}){
         restart();offer();return;
       }
       session?.clear();
-      try{if(key&&!race)localStorage.removeItem(key);}catch{}
+      if(key&&!race)progress.write(null);
       restart();
     }
     else if(action==='help'||action==='replay')lesson();
@@ -619,6 +633,12 @@ export function mount(root,g,game,{house,houses,leave}){
   });
   const observer=new ResizeObserver(resize);observer.observe(view);
   listen(window,'pagehide',checkpoint);
+  listen(window,'storage',e=>{
+    if(!key||race||active||guide||paused||e.key!==key&&e.key!==null)return;
+    const button=$('.arc-continue');
+    if(button?.disabled||progress.current())return;
+    progress.refresh();button?.remove();offer();
+  });
   if(house){restart();offer();}else lesson();
   resize();
   return ()=>{

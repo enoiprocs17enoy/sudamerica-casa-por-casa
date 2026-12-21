@@ -721,3 +721,35 @@ html.mc-still .arc-first{animation:none}
 .mc-contrast #sim .worksites .lot.hit.proof-target{outline-color:white}
 .mc-contrast #sim .worksites .quota{background:#160a3b;color:white}
 .mc-contrast #sim .worksites .mine-progress.incorrect{border:2px solid #681438;color:#540b1d}
+
+/* Piano su piano • the finished tower has its own touch surface. */
+.cup-page .mc-dialog.arc-tower{
+ width:min(94vw,388px);max-height:96vh;max-height:96dvh;padding:0 12px 10px;
+}
+.cup-page .mc-dialog.arc-tower header{padding:7px 12px;margin:0 -12px 8px}
+.cup-page .arc-tower canvas{
+ width:auto;max-width:100%;height:auto;max-height:calc(96vh - 220px);max-height:calc(96dvh - 220px);
+ margin:auto;touch-action:none;user-select:none;cursor:grab;
+}
+.arc-tower canvas:active{cursor:grabbing}
+.tower-panel{display:grid;gap:7px;margin:10px 0 0}
+.tower-panel label{font-size:15px;font-weight:800;line-height:1.35}
+.tower-panel b{display:inline-block;color:#49108e;font-size:17px;font-weight:950;font-variant-numeric:tabular-nums}
+.tower-views,.tower-range{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tower-range{grid-template-columns:46px minmax(0,1fr) 46px;align-items:center}
+.cup-page .arc-tower .tower-range button{font-size:26px;line-height:1;padding:2px}
+.cup-page .arc-tower input[type=range]{
+ min-height:46px;padding:0;background:transparent;box-shadow:none;border:0;
+ accent-color:#621ab7;touch-action:pan-y;
+}
+.mc-contrast .mc-dialog.arc-tower button{border:2px solid #210b3c}
+.mc-contrast .mc-dialog.arc-tower button[aria-pressed=true]{color:#111;background:#ffe960}
+@media (max-height:535px) and (min-aspect-ratio:6/5){
+ .cup-page .mc-dialog.arc-tower[open]{
+  display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center;
+  width:min(96vw,592px);
+ }
+ .cup-page .mc-dialog.arc-tower header{grid-column:1/-1}
+ .cup-page .arc-tower canvas{max-height:calc(96vh - 82px);max-height:calc(96dvh - 82px)}
+ .tower-panel{margin:0}
+}

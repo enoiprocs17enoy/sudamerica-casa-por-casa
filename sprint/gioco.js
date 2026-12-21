@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue} from '../giochi/fluidita.js?v=3';
+import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
 import {Run,LEG,reconstruct} from './corsa.js?v=6';
 import {cities} from './citta.js?v=2';
 import {Scene} from './disegno.js?v=8';
@@ -76,21 +76,27 @@ export function mount(root,house){
   const progressKey='continua2.'+house.number;
   const continueButton=get('[data-pr=continue]');
   const invited=!!history.state?.invite;
+  const progress=progressSlot(!invited&&'sprint.'+progressKey);
   const autosave=idleSave(remember);
   let savedRun,restoring=false,exportDialog;
   function remember(){
     if(invited||tick<1||run.dead||!['play','paused'].includes(state))return;
     if(!inputs||tick>216000){if(savedRun)forget();return;}
     savedRun={seed,city,tick,learning,inputs,distance:Math.floor(run.distance)};
-    save(progressKey,JSON.stringify(savedRun));
+    progress.write(JSON.stringify(savedRun));
   }
   function forget(){
     if(invited)return;
-    savedRun=null;save(progressKey,'');
+    savedRun=null;progress.write('');
   }
-  try{
-    if(!invited)savedRun=JSON.parse(read(progressKey));
-  }catch{}
+  function offer(){
+    if(!invited){
+      if(!progress.current())progress.refresh();
+      try{savedRun=JSON.parse(progress.value??read(progressKey));}catch{savedRun=null;}
+    }
+    continueButton.hidden=!savedRun||!Number.isInteger(savedRun.city)||!cities[savedRun.city]||!Number.isInteger(savedRun.distance);
+    if(!continueButton.hidden)continueButton.textContent=(window.GameI18n?.t('Riprendi')??'Riprendi')+' · '+cities[savedRun.city].name+' · '+savedRun.distance+' m';
+  }
   function restore(){
     if(!savedRun||restoring||state!=='home')return;
     const job=reconstruct(savedRun,MundoPlay.random);
@@ -275,8 +281,7 @@ export function mount(root,house){
     }
     if(next==='home'){
       run=new Run();scene.reset();
-      continueButton.hidden=!savedRun||!Number.isInteger(savedRun.city)||!cities[savedRun.city]||!Number.isInteger(savedRun.distance);
-      if(!continueButton.hidden)continueButton.textContent=(window.GameI18n?.t('Riprendi')??'Riprendi')+' · '+cities[savedRun.city].name+' · '+savedRun.distance+' m';
+      offer();
       el('city').textContent=cities[city].name;
       el('country').textContent=cities[city].country;
       el('best').textContent=best?'Record '+best+' m':'MundoCity';
@@ -436,6 +441,9 @@ export function mount(root,house){
   });
   on(window,'blur',pause);
   on(window,'pagehide',remember);
+  on(window,'storage',e=>{
+    if(!invited&&!restoring&&state==='home'&&(e.key===null||e.key==='sprint.'+progressKey))offer();
+  });
   on(document,'visibilitychange',()=>{if(document.hidden)pause();});
   on(canvas,'webglcontextlost',event=>{
     event.preventDefault();

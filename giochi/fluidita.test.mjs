@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FrameBudget} from './fluidita.js';
+import {FrameBudget,progressSlot} from './fluidita.js';
 function sample(clock,ms,n){
   for(let i=0;i<n;i++)clock.sample(ms);
 }
@@ -105,4 +105,31 @@ test('Simulation time tracks elapsed time at variable refresh rates, including m
     assert.equal(stepsDue(acc,0,hz),0);
     assert.ok(Math.abs(ticks-hz*now/1000)<1.11);
   }
+});
+
+test('Le schede inattive lasciano intatto il salvataggio più recente',t=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  const records=new Map();
+  let writes=0,full=false;
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>records.get(key)??null,
+    setItem(key,value){if(full)throw Error('quota');writes++;records.set(key,value);},
+    removeItem(key){writes++;records.delete(key);}
+  }});
+  t.after(()=>{
+    if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);
+    else delete globalThis.localStorage;
+  });
+  const a=progressSlot('partita'),b=progressSlot('partita');
+  assert.equal(a.value,null);assert.equal(b.value,null);
+  assert.ok(a.write('primo'));assert.ok(a.write('primo'));assert.equal(writes,1);
+  assert.equal(b.write(null),false);assert.equal(b.write('secondo'),false);
+  b.refresh();assert.equal(b.value,'primo');assert.ok(b.write('secondo'));
+  assert.ok(!a.current());assert.equal(a.write(null),false);
+  assert.equal(records.get('partita'),'secondo');
+  full=true;assert.ok(!b.write('terzo'));assert.equal(b.value,'secondo');
+  full=false;assert.ok(b.write(null));assert.equal(records.size,0);
+  assert.equal(progressSlot(false).write('invito'),false);
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('bloccato');}});
+  assert.equal(progressSlot('partita').write(null),false);
 });
