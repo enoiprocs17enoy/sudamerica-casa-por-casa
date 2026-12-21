@@ -20,6 +20,25 @@ const flight=depth=>.05+.14*depth;
 
 // The entire queue uses one distance axis. A preview becomes the actual
 // obstacle, with the same rotation, holes and prizes when it reaches us.
+// A pair is built from the same random draws as two ordinary panes. Only
+// consecutive solid gates may pair. The first three lessons stay unchanged.
+const startsPair=n=>n%5===3&&n%7<5;
+const joinDepth=.5;
+function pairPane(p,n,frontPane){
+  const front=!frontPane;
+  const v=tempo({n:front?n:n-1}),d=front?joinDepth:joinDepth+1;
+  // Both centres rotate around their own off-axis mounts. At the second
+  // beat the projected impact points share one launch ray, taking both
+  // flight times into account. No snapping, even on a slow device.
+  const dir=Math.sign(p.spin),turn=.95;
+  const a=front?Math.atan2(p.y,p.x):Math.atan2(frontPane.y,frontPane.x);
+  const alpha=front?a:a+Math.sign(frontPane.spin)*(Math.PI-turn)/2;
+  const r=front?50:50*Math.sin(turn/2)*zoom(joinDepth)/zoom(d);
+  p.x=r*Math.cos(alpha);p.y=r*Math.sin(alpha);p.rest=alpha;
+  p.spin=front?dir*turn/(d-v*flight(d)):-Math.sign(frontPane.spin)*Math.PI/(d-v*flight(d));
+  p.mark=local(p,0,0,0);
+  p.prize=front;
+}
 function gate(s,n){
   const rand=s.course;
   const sign=n===0?1:n===1?-1:rand()<.5?1:-1;
@@ -42,11 +61,24 @@ function gate(s,n){
     const rest=n===0?.12:n===1?-.48:angle+.6*(rand()-.5);
     add(r*Math.cos(angle),r*Math.sin(angle),n<2?206:192,n<2?154:124+Math.floor(rand()*3)*14,sign*speed,rest,true,n%2===1);
   }
+  if(s.paired&&(startsPair(n)||startsPair(n-1))){
+    const first=startsPair(n);
+    pairPane(panes[0],n,first?null:s.gates.at(-1).panes[0]);
+    return {n,panes,touched:false,pair:first?1:2};
+  }
   return {n,panes,touched:false};
 }
-export function create(rng){
+export const pairRule='Quando il rombo entra nel cerchio, tocca il centro del cerchio. Una sfera può aprire due vetri.';
+// Continue the same 7123 practice run. This tap falls on the second beat
+// of the fourth gate, after the two shots and the free opening.
+export const pairDemo={text:pairRule,x:177,y:217,wait:.80,after:3.34};
+export const tandem=rng=>create(rng,true);
+export const reserveRule='Puoi tenere fino a 36 sfere.';
+const capacity=36;
+export function create(rng,paired=false){
   const s=scene({lights:12,n:0,z:.51,chain:0,shots:[],shards:[],active:false,travel:0,crash:0,loss:0,flash:0,ending:''},rng);
   s.course=seeded(pick(s,4294967296));
+  if(paired){s.paired=true;s.doubles=0;s.echo=0;}
   s.gates=Array.from({length:4},(_,i)=>gate(s,i));
   return s;
 }
@@ -61,6 +93,25 @@ function project(p,depth,x,y){
 }
 export function target(p,depth){
   return project(p,depth,p.mark.x,p.mark.y);
+}
+// Position on screen where a shot launched now will intercept the mark.
+function lead(p,d,v){
+  const a=rotation(p,d-v*flight(d)),cos=Math.cos(a),sin=Math.sin(a),k=zoom(d);
+  return {x:180+k*(p.x+p.mark.x*cos-p.mark.y*sin),y:horizon+k*(p.y+p.mark.x*sin+p.mark.y*cos)};
+}
+export function alignment(s){
+  const [a,b]=s.gates;
+  if(a.pair!==1||a.touched||b.touched||s.ending||s.crash>.54)return;
+  const d=1-s.z,v=tempo(s);
+  if(d<v*(flight(d)+.35))return;
+  const front=lead(a.panes[0],d,v),rear=lead(b.panes[0],d+1,v);
+  const gap=Math.hypot(front.x-rear.x,front.y-rear.y);
+  // The farther glass subtends a smaller angle. Lead the combined
+  // sight towards it as the two marks approach. The actual shot still
+  // uses the tap coordinates and must fit through both openings.
+  const bias=.65*clamp((29-gap)/16,0,1);
+  const aim={x:mix(front.x,rear.x,bias),y:mix(front.y,rear.y,bias)};
+  return {front,rear,aim,gap,ready:gap<=13};
 }
 function inside(h,x,y){
   if(Math.abs(x-h.x)>h.r||Math.abs(y-h.y)>h.r)return false;
@@ -98,7 +149,10 @@ export function act(s,x,y){
   // A fixed ray. If it misses or goes through a hole, keep tracing it
   // through the next two panes at their actual times of impact.
   const depth=1-s.z;
-  s.shots.push({dx:x-180,dy:y-horizon,next:s.n,depth,age:0,first:flight(depth),end:flight(depth+2)});
+  const ball={dx:x-180,dy:y-horizon,next:s.n,depth,age:0,first:flight(depth),end:flight(depth+2)};
+  const link=s.paired&&alignment(s);
+  if(link?.ready&&Math.hypot(x-link.aim.x,y-link.aim.y)<=16)ball.pair=s.n;
+  s.shots.push(ball);
   s.lights--;s.tone=1;
 }
 function fracture(s,p,depth,x,y,r){
@@ -141,7 +195,15 @@ function impact(s,b,g,depth){
     const remaining=depth/tempo(s);
     const radius=39*clamp(remaining/.55,.08,1);
     const bonus=p.prize&&Math.hypot(x-p.mark.x,y-p.mark.y)<=Math.min(18,radius-10);
-    if(bonus){s.lights+=3;s.flash=.75;p.prize=false;}
+    if(bonus){
+      s.lights+=3;
+      // Preserve the uncapped stock in legacy replays and daily events.
+      if(s.paired){
+        s.full=s.lights>=capacity;
+        if(s.full)s.lights=capacity;
+      }
+      s.flash=.75;p.prize=false;
+    }
     fracture(s,p,depth,x,y,radius);
     if(p.prize&&!solid(p,p.mark.x,p.mark.y))p.prize=false;
     // If a glancing hit removed only part of the opening, aim the next
@@ -152,7 +214,17 @@ function impact(s,b,g,depth){
     if(!narrow&&g===s.gates[0])s.ttl=0;
     if(narrow&&remaining<.55)s.late=true;
     reward(s,g.touched?0:1,narrow&&s.n<3&&!s.late?'Segui il bersaglio!':'',bonus?5:3);
-    g.touched=true;return true;
+    const clean=!g.touched;
+    g.touched=true;
+    if(g.pair&&clean&&b.pair!==undefined&&!chip){
+      // A charged ball must physically clear BOTH panes. It can miss the
+      // rear target or hit the edge and leave a hole too small to pass.
+      if(g.pair===1&&b.pair===g.n){b.pierced=true;return false;}
+      if(g.pair===2&&b.pierced&&b.pair===g.n-1){
+        s.doubles++;s.echo=1.05;s.tone=7;
+      }
+    }
+    return true;
   }
   return false;
 }
@@ -181,6 +253,11 @@ export function update(s,d){
   const dt=d*(s.crash>.54 ? .17:1);
   s.travel+=dt*(1.16+Math.min(2.9,s.n*.13));
   const dz=dt*tempo(s);
+  if(s.paired){
+    s.echo=Math.max(0,s.echo-d);
+    const first=s.gates[0];
+    if(first.pair===1&&!first.touched&&s.z<.25&&s.z+dz>=.25)s.tone=2;
+  }
   s.z+=dz;
   for(let i=s.shots.length-1;i>=0;i--){
     const b=s.shots[i];
@@ -282,8 +359,8 @@ function glass(c){
   path(c,[4,63,4,4,151,4],'#ffffff',1.3);
   path(c,[9,176,215,176,215,113],'#ffffffae',.95);
 }
-function beacon(c,s,p,depth,marks){
-  const k=zoom(depth),pt=target(p,depth);
+function beacon(c,s,p,depth,marks,link){
+  const k=zoom(depth),pt=link?link.aim:target(p,depth);
   const x=pt.x,y=pt.y;
   if(!marks||!p.passage){
     const r=marks?clamp(18*k,13,28):15*k;
@@ -293,8 +370,8 @@ function beacon(c,s,p,depth,marks){
     }
     return;
   }
-  const r=clamp(20*k,15,32);
-  if(!s.reduced){
+  const r=link?21:clamp(20*k,15,32);
+  if(!s.reduced&&!link){
     for(let i=1;i<=5;i++){
       const d=depth+i*.045;
       const a=target(p,d);
@@ -333,7 +410,7 @@ function blocksView(p){
   }
   return blocked;
 }
-function pane(c,s,p,depth,tile,first,closed,slot){
+function pane(c,s,p,depth,tile,first,closed,slot,link){
   const k=zoom(depth),x=180+k*p.x,y=horizon+p.y*k;
   const a=rotation(p,depth);
   const damaged=p.holes.length>0;
@@ -380,7 +457,37 @@ function pane(c,s,p,depth,tile,first,closed,slot){
     path(c,[sx-9,3-p.h/2,sx+11,3-p.h/2],'#fff',1.4);
   }
   c.restore();
-  if(p.prize||closed===p)beacon(c,s,p,depth,first);
+  if(p.prize||closed===p)beacon(c,s,p,depth,first,link);
+}
+function doubleMark(c,s,link){
+  const {x,y}=link.rear,ready=link.ready;
+  const r=ready?11:9;
+  const points=[x,y-r,x+r,y,x,y+r,x-r,y];
+  poly(c,points,ready?null:'#073764','#11112b',5);
+  poly(c,points,null,ready?'#fff':'#60fffa',2.8);
+  if(ready){
+    const aim=link.aim;
+    dot(c,aim.x,aim.y,32,null,'#14223a',6);
+    dot(c,aim.x,aim.y,32,null,'#63ffeb',3.3);
+    for(const dir of [-1,1]){
+      const a=aim.x+dir*37;
+      path(c,[a+dir*7,aim.y-7,a,aim.y,a+dir*7,aim.y+7],'#112146',6);
+      path(c,[a+dir*7,aim.y-7,a,aim.y,a+dir*7,aim.y+7],'#fff',3);
+    }
+  }else{
+    poly(c,[x,y-6,x+6,y,x,y+6,x-6,y],'#2adce9');
+    poly(c,[x,y-6,x,y+4,x-6,y],'#fff');
+  }
+}
+function pairCall(c,s,link){
+  const y=Math.min(476+s.tail*.48,600+s.tail-52);
+  const win=s.echo>0,ready=link?.ready;
+  const word=win?'Due varchi con un tiro!':ready?'Tocca il cerchio!':s.z<.5?'Aspetta il rombo':'Apri il primo vetro';
+  const explain=!win&&(ready||s.z<.5);
+  const h=explain?56:36;
+  rect(c,54,y-h/2,252,h,ready?'#91fff4':'#091d40f5',18,ready?'#11213b':win?'#ffde75':'#7beeff',2);
+  text(c,180,y-(explain?10:0),word,15,ready?'#091d40':win?'#ffe984':'#f3ffff','');
+  if(explain)text(c,180,y+10,'Un tiro per due vetri',13,ready?'#11213b':'#9ffbf9','');
 }
 function clearPath(c,s){
   const y=85-s.pad*.82;
@@ -484,12 +591,14 @@ export function draw(c,s,tile){
     c.restore();
   }
   const closed=s.gates[0].panes.find(blocksView);
+  const link=s.paired&&closed&&alignment(s);
   for(let i=s.gates.length-1;i>=0;i--){
     const g=s.gates[i],depth=distance(s,g);
     // Four consecutive gates, at most two panes each. The slot stays with
     // a gate as it approaches and is recycled only after it has gone past.
     const start=2*(g.n%4);
-    for(let j=0;j<g.panes.length;j++)pane(c,s,g.panes[j],depth,tile,!i,closed,start+j);
+    for(let j=0;j<g.panes.length;j++)pane(c,s,g.panes[j],depth,tile,!i,closed,start+j,!i&&link);
+    if(!i&&link)doubleMark(c,s,link);
     for(const shot of s.shots){
       if(shot.next!==g.n)continue;
       const t=clamp(shot.age/shot.first,0,1);
@@ -507,7 +616,11 @@ export function draw(c,s,tile){
   if(s.crash)impactView(c,s,tile);
   else{
     if(!closed)clearPath(c,s);
-    if(s.flash)text(c,180,158-(.75-s.flash)*46,'+3 sfere',20,'#fff9c9','#815520');
+    if(link||s.echo>0)pairCall(c,s,link);
+    if(s.flash){
+      const y=s.pad<0?370+s.tail*.35:158;
+      text(c,180,y-(.75-s.flash)*(s.pad<0?22:46),s.full?'Riserva piena':'+3 sfere',20,'#fff9c9','#815520');
+    }
   }
 }
 // Short inharmonic partials and a dry launch sound. No audio downloads.
@@ -521,6 +634,19 @@ export function music(context,beat){
   osc.connect(gain);gain.connect(context.destination);osc.start(t);osc.stop(t+.34);
 }
 export function sound(context,n){
+  if(n===2||n===7){
+    const now=context.currentTime;
+    const chord=n===2?[440,659]:[659,988,1318];
+    chord.forEach((hz,i)=>{
+      const at=now+i*.055,osc=context.createOscillator(),gain=context.createGain();
+      osc.frequency.value=hz;
+      gain.gain.setValueAtTime(.0001,at);
+      gain.gain.exponentialRampToValueAtTime(.045,at+.009);
+      gain.gain.exponentialRampToValueAtTime(.0001,at+.28);
+      osc.connect(gain);gain.connect(context.destination);osc.start(at);osc.stop(at+.29);
+    });
+    return;
+  }
   const hit=n!==1;
   if(n===4||n===6){
     const osc=context.createOscillator(),gain=context.createGain(),now=context.currentTime;

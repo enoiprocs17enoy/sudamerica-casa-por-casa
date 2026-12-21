@@ -110,3 +110,16 @@ test('Sprint · gli inviti distinguono la prima corsa, le nuove strade e i perco
   assert.equal(play.invite(play.link('sprint',405,4)).course,undefined);
   assert.equal(play.invite(play.link('sprint',405,4,'europa')),undefined);
 });
+
+test('Galleria · la sfida conserva la coppia di vetri e accetta ancora i vecchi inviti',()=>{
+  for(const extra of [0,1]){
+    const path=play.link('prismi',73,extra)+play.splitLink([1,4,8]);
+    const invitation=play.invite(path);
+    assert.equal(invitation.extra,extra);
+    assert.equal(invitation.seed,73);
+    assert.deepEqual([...invitation.ghost],[1,4,8]);
+  }
+  assert.equal(play.invite(play.link('prismi',73,2)),undefined);
+  assert.equal(play.invite(play.link('passi',73,1)),undefined);
+  assert.equal(play.invite(play.link('prismi',73,1,'portici')),undefined);
+});

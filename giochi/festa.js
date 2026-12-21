@@ -25,7 +25,7 @@ window.MundoPlay=(()=>{
     const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa|debutto|festa|scuola|portici))?$/.exec(hash);
     if(!m)return;
     const id=m[1],extra=+m[3];
-    if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:extra!==0)return;
+    if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:id==='prismi'?extra>1:extra!==0)return;
     const sprint=['debutto','festa','scuola','portici'].includes(m[5]);
     if(m[4]&&(sprint?id!=='sprint':id!=='solo'||extra!==8))return;
     const result={id,seed:parseInt(m[2],16),extra,sweets:m[5]==='dolci'};
@@ -53,7 +53,7 @@ window.MundoPlay=(()=>{
   }
   function cue(id,n=1,hit=false,custom){
     if(document.hidden)return;
-    if(hit)pulse(n===6?42:n===5?[18,42,24]:n===4?19:10);
+    if(hit)pulse(n===6?42:n===7?[14,30,14]:n===5?[18,42,24]:n===4?19:10);
     if(!sound||!ctx||ctx.state!=='running'||ctx.currentTime<next&&n<5)return;
     const t=ctx.currentTime,base=pitch[id]||330;
     next=t+.065;

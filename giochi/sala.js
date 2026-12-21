@@ -37,6 +37,13 @@ export function advance(game,s,dt){
 }
 export function mount(root,g,game,{house,houses,leave}){
   const id=g.action;
+  // Old links, saved runs and the verified daily event retain their own
+  // rules. The same module instance is passed on to replay and clip export.
+  const standard=game;
+  const doubleGlass=id==='prismi'&&game.tandem?{...game,create:game.tandem,demo:[...game.demo,game.pairDemo],rules:[game.rules,game.pairRule,game.reserveRule].join('\n')}:null;
+  const version=extra=>doubleGlass&&extra===1?doubleGlass:standard;
+  const fromLink=race=>version(race?0:history.state?.invite?.extra??1);
+  if(!house)game=fromLink(Circuito.daily(id,history.state?.invite?.seed));
   root.classList.add('running');
   root.dataset.game=id;
   const title=(window.GameI18n?.t(g.title)??g.title).split(' '),accent=title.pop();
@@ -66,7 +73,7 @@ export function mount(root,g,game,{house,houses,leave}){
   const light=!!window.Salone?.settings.light,contrast=!!window.Salone?.settings.contrast;
   const reduced=window.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
-  let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
+  let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds,lastArch=0;
   let scale=light ? .84:slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0;
   const localized=text=>window.GameI18n?.t(text)??text;
   let lastDesc,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
@@ -109,7 +116,7 @@ export function mount(root,g,game,{house,houses,leave}){
         // A held joystick must be released on restore, without interrupting play now.
         const held=game.steer&&events.length&&events.at(-1).slice(1).some(Boolean);
         const snapshot=held?[...events,[tick,0,0]]:events;
-        if(snapshot.length<=12000)progress.write(JSON.stringify({seed,tick,events:snapshot,score:s.score}));
+        if(snapshot.length<=12000)progress.write(JSON.stringify({seed,tick,events:snapshot,score:s.score,extra:s.paired?1:undefined}));
       }
     }catch{}
   }
@@ -140,7 +147,8 @@ export function mount(root,g,game,{house,houses,leave}){
     button.onclick=()=>{
       if(active||paused!==!!saved||guide||button.disabled)return;
       const previous=s,slot=session;
-      const run=playback(game,id,data.seed,data.events);
+      const selected=version(saved?0:data.extra);
+      const run=playback(selected,id,data.seed,data.events);
       run.s.reduced=true;
       button.disabled=true;button.textContent=localized('Preparo il replay…');
       const samples=[];
@@ -161,6 +169,8 @@ export function mount(root,g,game,{house,houses,leave}){
           }
           return;
         }
+        game=selected;
+        canvas.setAttribute('aria-label',[g.title,game.hint,game.rules].join('\n'));
         s=run.s;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
         active=true;race=!!saved;split=samples;hint.hidden=true;stage.classList.add('live');
         prompt();closePanel();paint();
@@ -228,7 +238,7 @@ export function mount(root,g,game,{house,houses,leave}){
       MundoPlay.actions($('.mc-results'),{id,title:g.title,team:house.number,rank:!!g.goal,
         mission:s.mission,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score,revision:2}:null,
         value:end?s.score:0,noMedal:!end,date:s.endedOn,result:end?fmt(s.score)+' ★':'',
-        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed)+MundoPlay.splitLink(split||[])});
+        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed,s.paired?1:0)+MundoPlay.splitLink(split||[])});
     }
     modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
     if(end){
@@ -280,11 +290,14 @@ export function mount(root,g,game,{house,houses,leave}){
     autosave.reset();oldBest=record.best;earned=false;active=false;budget.clear();
     stage.classList.remove('live');
     seed=history.state?.invite?.seed??MundoPlay.seed();
+    cupDay=Circuito.day();
+    race=Circuito.daily(id,seed,cupDay);
+    game=fromLink(race);
+    canvas.setAttribute('aria-label',[g.title,game.hint,game.rules].join('\n'));
     s=game.create(seeded(seed));
     // Only the competitive live run has a multiplier. Never change bot size, physics or training demos.
     s.comboWindow=Circuito.windows[id];
-    tick=0;events=[];split=[];cupDay=Circuito.day();
-    race=Circuito.daily(id,seed,cupDay);
+    tick=0;events=[];split=[];
     session=race&&house?Circuito.session(house.number,cupDay):null;
     ghost=history.state?.invite?.ghost;duel=-1;
     clock.hidden=!race&&!ghost;
@@ -303,8 +316,14 @@ export function mount(root,g,game,{house,houses,leave}){
     if(tiles&&canvas.width===width&&canvas.height===pixels)return;
     canvas.width=width;canvas.height=pixels;
     // Fit the action on narrow screens without stretching the circular pieces.
-    height=clamp(360*h/w,600,860);
+    // A small phone loses some height to subtitles. In the glass lesson
+    // crop the sky and floor instead of squashing the target into an oval.
+    height=clamp(360*h/w,guide&&id==='prismi'?350:600,860);
     pad=(height-600)*(game.anchor??.65);
+    if(guide?.waiting){
+      const move=game.demo[guide.index];
+      finger.style.top=(pad+(move.y??0)+(move.dy??0))*100/height+'%';
+    }
     c.setTransform(canvas.width/360,0,0,canvas.height/height,0,pad*canvas.height/height);
     c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);prompt();if(redraw)paint();else dirty=true;
   }
@@ -325,11 +344,12 @@ export function mount(root,g,game,{house,houses,leave}){
       if(!guide&&active&&a.score>lastScore){
         if(!passed&&oldBest&&a.score>oldBest){passed=true;flash('Nuovo record!');MundoPlay.pulse([12,36,24]);}
         else if(a.multiplier>1&&a.combo%4===0)flash('Combo ×'+a.multiplier);
-        else if(id==='prismi'&&a.chain&&a.chain%3===0)flash(a.chain+' varchi di fila!');
+        else if(id==='prismi'&&lastArch!==a.n&&a.chain&&a.chain%3===0)flash(a.chain+' varchi di fila!');
         if(!reduced&&!a.low)value.animate?.([{transform:'scale(1.13)'},{transform:'none'}],{duration:155});
       }
       lastScore=a.score;value.textContent='★ '+fmt(lastScore);
     }
+    if(!guide&&id==='prismi')lastArch=a.n;
     if(!call.hidden&&(guide||a.time>=lastCall))call.hidden=true;
     const hideClock=!!guide||!race&&!ghost;
     if(clock.hidden!==hideClock)clock.hidden=hideClock;
