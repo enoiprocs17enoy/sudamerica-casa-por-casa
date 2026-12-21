@@ -2,9 +2,9 @@ import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?
 import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=11';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=15';
-import {styles} from './stile.js?v=13';
-import {pitchFor} from './musica.js?v=3';
+import {Scene} from './disegno.js?v=16';
+import {styles} from './stile.js?v=14';
+import {pitchFor} from './musica.js?v=4';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -84,7 +84,7 @@ export function mount(root,house){
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
-  let lastSong,lastStep=-1;
+  let lastSong,lastStep=-1,lastLane;
   const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
     if(state==='home'){city=to;show('home');}
   });
@@ -250,14 +250,27 @@ export function mount(root,house){
     const s=current.songs[0];
     const visible=!!s&&s.step<3&&s.z-current.distance<current.speed*1.36;
     if(song.hidden===visible)song.hidden=!visible;
-    if(visible&&(lastSong!==s||lastStep!==s.step)){
-      if(s!==lastSong)song.querySelector('b').textContent=current.ward?'Prendi 3 note per 5 stelle extra':'Prendi 3 note per uno scudo';
-      lastSong=s;lastStep=s.step;
-      for(let i=0;i<3;i++){
-        const picked=!!(s.mask&(1<<i));
-        beats[i].className=picked?'caught':i<s.step?'miss':'';
-        beats[i].textContent=picked?'✓':i<s.step?'×':'♪';
+    if(visible&&(lastSong!==s||lastStep!==s.step||lastLane!==current.lane)){
+      if(lastSong!==s||lastStep!==s.step){
+        const label=song.querySelector('b');
+        if(s.hits<s.step){
+          label.dir='ltr';
+          label.textContent='♪ = ★ +'+current.starValue*current.multiplier;
+        }else if(s!==lastSong){
+          label.dir='auto';
+          const goal=current.ward?'Prendi 3 note per 5 stelle extra':'Prendi 3 note per uno scudo';
+          label.textContent=window.GameI18n?.t(goal)??goal;
+        }
+        for(let i=0;i<3;i++){
+          const picked=!!(s.mask&(1<<i));
+          beats[i].className=picked?'caught':i<s.step?'miss':i===s.step?'next':'';
+          beats[i].textContent=picked?'✓':i<s.step?'×':'♪';
+        }
       }
+      // Respond to the requested lane immediately, even during a sidestep.
+      const dir=s.lanes[s.step]-current.lane;
+      beats[s.step].innerHTML=dir?arrows[dir<0?'left':'right']:'♪';
+      lastSong=s;lastStep=s.step;lastLane=current.lane;
     }
     if(active)charge.style.transform='scaleX('+(current.magnet/MAGNET)+')';
   }

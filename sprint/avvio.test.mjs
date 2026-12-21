@@ -44,10 +44,12 @@ test('Ripresa vicino al cambio di città. L’anteprima rimane pronta e la memor
     assert.ok(scene.cache.get((i+1)%24).gate);
     assert.ok(scene.cache.get(i).blocks.some(Boolean));
     assert.ok(scene.cache.get((i+1)%24).blocks.some(Boolean));
-    assert.ok(loaded.size<=28);
+    // Three cities with eight blocks and one gate each. The note
+    // and its trail are shared by all cities.
+    assert.ok(loaded.size<=3*(8+1)+2);
   }
   assert.ok(scene.cache.get(0).paris);
-  assert.ok(scene.token);
+  assert.ok(scene.token&&scene.path);
 });
 test('Nessuna preparazione per distanze o città non valide. Nessuna nota sulle vecchie corse',()=>{
   const {scene,step}=preview();
@@ -59,7 +61,7 @@ test('Nessuna preparazione per distanze o città non valide. Nessuna nota sulle 
   for(let i=0;i<16;i++)step(legacy);
   assert.equal(step(legacy),0);
   const place=scene.cache.get(0);
-  assert.ok(place.sky&&!place.paris&&!place.gate&&!scene.token);
+  assert.ok(place.sky&&!place.paris&&!place.gate&&!scene.token&&!scene.path);
 });
 test('La ricostruzione delle facce conserva orientamento, luce, tinte e indici',()=>{
   for(const color of ['#ad7f51',tone('#4471ad',.71)]){

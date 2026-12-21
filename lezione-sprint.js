@@ -45,7 +45,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=11'),import('./sprint/disegno.js?v=15')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=11'),import('./sprint/disegno.js?v=16')]);
       if(disposed)return;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
       seek(at);

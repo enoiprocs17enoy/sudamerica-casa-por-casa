@@ -136,3 +136,29 @@ export function token(){
   m.disc('#582694',0,-.90,0,.365,.4);
   return m;
 }
+
+// One unit of road. The renderer stretches the same strip between
+// successive beats, including the uneven rhythms in later cities.
+export function melodyPath(){
+  const m=new Mesh();
+  const strip=(a,b,c)=>m.quad(c,[a,.019,0],[b,.019,0],[b,.019,1],[a,.019,1]);
+  // Adjacent faces instead of decals to avoid flicker at low depth precision.
+  const violet='#56218a';
+  strip(-.395,-.32,gold);
+  strip(-.32,-.235,violet);
+  strip(.235,.32,violet);
+  strip(.32,.395,gold);
+  for(const x of [-.235,.235]){
+    let start=0,edge=0;
+    function segment(color,end,side){
+      m.quad(color,[0,.019,start],[x,.019,edge],[x,.019,side],[0,.019,end]);
+      start=end;edge=side;
+    }
+    for(const z of [.24,.49,.74]){
+      segment(violet,z,z-.08);
+      segment('#fff694',z+.065,z-.015);
+    }
+    segment(violet,1,1);
+  }
+  return m;
+}

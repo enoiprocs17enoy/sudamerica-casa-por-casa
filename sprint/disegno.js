@@ -2,7 +2,7 @@ import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {street,LENGTH,LANE} from './strada.js?v=8';
 import {props} from './pezzi.js?v=14';
-import {monument,token} from './musica.js?v=3';
+import {monument,token,melodyPath} from './musica.js?v=4';
 import {Athlete} from './atleta.js?v=9';
 import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=11';
 
@@ -112,6 +112,7 @@ export class Scene {
     }
     if(music&&!d.gate){d.gate=this.stage.add(monument(index));return;}
     if(music&&!this.token){this.token=this.stage.add(token());return;}
+    if(music&&!this.path){this.path=this.stage.add(melodyPath());return;}
     if(distance%LEG>145)this.warm(wrap(index+1),music);
   }
   music(r){
@@ -129,6 +130,15 @@ export class Scene {
         const depth=(song.at[j]-r.distance)*metres;
         if(depth>maxDepth)break;
         const x=song.lanes[j]*LANE;
+        if(depth<26){
+          if(!this.path)this.path=g.add(melodyPath());
+          const from=j?song.lanes[j-1]*LANE:x;
+          const length=j?(song.at[j]-song.at[j-1])*metres:5.6;
+          // Shear the unit strip in X so it meets the next pad exactly.
+          const lane=pose(from,0,depth-length);
+          lane[8]=x-from;lane[10]=length;
+          g.draw(this.path,lane);
+        }
         g.draw(this.token,pose(x,.967,depth));
       }
     }

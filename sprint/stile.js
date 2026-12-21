@@ -256,6 +256,8 @@ export const styles=`
   display:grid;place-items:center;width:29px;height:29px;font-size:19px;
   border-radius:50%;font-style:normal;color:#ffeb74;background:#5c259b;border:2px solid currentColor
 }
+.sprint-run .pr-song .next{color:#351456;background:#fff9e5;border-color:#ffc82f}
+.sprint-run .pr-song .next svg{width:93%;height:93%;stroke-width:3.6}
 .sprint-run .pr-song .caught{background:#ffde51;border-color:#fff8ce;color:#321059}
 .sprint-run .pr-song .miss{background:#322643;color:#fee3dd;border-color:#ccaecc}
 @media(max-height:680px){
