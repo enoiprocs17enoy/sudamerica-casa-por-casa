@@ -34,7 +34,7 @@ Impara.register('sprint',()=>{
   function seek(step){
     if(!scene)return;
     if(finalFrame){cancelAnimationFrame(finalFrame);finalFrame=0;}
-    run=new Run(false,()=>.2,'passo');
+    run=new Run(false,()=>.2,'musica');
     goal=stops[step];started=null;
     for(let i=1;i<step;i++){advance(stops[i]);run.input(gestures[i]);}
     advance(goal);
@@ -45,7 +45,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=9'),import('./sprint/disegno.js?v=11')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=10'),import('./sprint/disegno.js?v=12')]);
       if(disposed)return;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
       seek(at);
@@ -108,6 +108,7 @@ Impara.register('sprint',()=>{
       ['Partenza','Scorri di lato per cambiare città. Scorri in su per partire.'],
       ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti un ostacolo, la corsa finisce.'],
       ['Il portico','La rampa porta sul tetto. Puoi anche restare in strada. Sul tetto il cristallo vale due stelle e ti fa guadagnare due metri.'],
+      ['Scudo','Segui le tre note cambiando corsia. Se le prendi tutte, lo scudo assorbe un urto. Se hai già lo scudo, guadagni 5 stelle extra.'],
       ['Calamita','Per 3,5 secondi attiri le stelle e ricevi una stella extra al secondo. I cristalli li prendi solo nella loro corsia.'],
       ['Passaporto','Prendi un cristallo per il timbro. Supera l’arco nella stessa corsa per farlo diventare d’oro.'],
       ['Serie di stelle','Prendi una stella per fila. Dopo 5 il valore raddoppia, dopo 10 triplica. Se salti una fila, la serie ricomincia.'],

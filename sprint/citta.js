@@ -443,7 +443,30 @@ function cathedral(g,c){
   line(g,gold,9,-26,194,-26,368);line(g,gold,8,-61,241,9,241);
 }
 
-export function paintSky(city,w,h){
+// The iron tower is on the road in the musical routes. Show the domes
+// of Montmartre on the horizon instead of drawing a second tower.
+function montmartre(g,c){
+  const stone='#ffe6cb',roof='#74607f';
+  oval(g,'#879997',0,919,395,241);
+  for(const [x,y,r] of [[-127,635,49],[128,635,49],[0,495,82]]){
+    rect(g,stone,x-r,y,2*r,845-y);
+    rect(g,'#ca988c',x+r*.5,y,r*.54,845-y);
+    oval(g,stone,x,y,r*1.03,r*1.53);
+    poly(g,stone,x-r*.96,y-r*.55,x,y-r*1.88,x+r*.96,y-r*.55);
+    line(g,roof,6,x,y-r*1.73,x,y-r*2.39);
+    line(g,roof,6,x-13,y-r*2.18,x+13,y-r*2.18);
+    rect(g,'#bb857d',x-r*1.09,y,r*2.18,13);
+    for(const i of [-.6,0,.6]){
+      oval(g,c.ink,x+r*i,y+45,7,13);
+      rect(g,c.ink,x+r*i-7,y+45,14,47);
+    }
+  }
+  rect(g,stone,-184,718,366,125);
+  poly(g,'#ffe9d7',-149,739,0,622,149,739);
+  oval(g,roof,0,706,21);
+  for(const x of [-70,0,70])oval(g,c.ink,x,833,25,76);
+}
+export function paintSky(city,w,h,near=false){
   const canvas=surface(w,h),g=canvas.getContext('2d',{alpha:false}),c=cities[city];
   const r=random(city+19),scale=h/1000,half=w/scale/2;
   g.translate(w/2,0);g.scale(scale,scale);
@@ -469,7 +492,7 @@ export function paintSky(city,w,h){
       i+=a-1;
     }
   }
-  g.save();g.translate(Math.min(half*.135,110),62);g.scale(.84,.9);c.landmark(g,c);g.restore();
+  g.save();g.translate(Math.min(half*.135,110),62);g.scale(.84,.9);(near&&city===0?montmartre:c.landmark)(g,c);g.restore();
   for(let i=-half;i<half;){
     const a=36+r()*89,b=66+r()*96+Math.min(100,Math.abs(i)*.12),top=1000-b;
     rect(g,c.mid,i,top,a,b+1);rect(g,'#ffffff38',i,top,a*.42,b+1);

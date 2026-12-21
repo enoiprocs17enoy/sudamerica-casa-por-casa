@@ -1,5 +1,5 @@
 import {Mesh,pose} from './spazio.js?v=5';
-import {LANE} from './strada.js?v=5';
+import {LANE} from './strada.js?v=6';
 const hair='#362052',lilac='#603795',skin='#ffad69',teal='#08e1cd',yellow='#ffbd17';
 const white='#fff6d6',coral='#ff4d36',purple='#7d32ce',navy='#392779';
 const pi=Math.PI,sin=Math.sin,cos=Math.cos;

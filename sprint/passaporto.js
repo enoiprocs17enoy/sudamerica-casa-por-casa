@@ -1,4 +1,4 @@
-import {cities,paintSky} from './citta.js?v=2';
+import {cities,paintSky} from './citta.js?v=3';
 
 // Only a grade per city. No route, date, house code or real-world location.
 export function grades(raw){

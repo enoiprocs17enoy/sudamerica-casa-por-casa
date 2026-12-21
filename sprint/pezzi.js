@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=5';
-import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=9';
+import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=10';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){

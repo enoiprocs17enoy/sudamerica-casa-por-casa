@@ -1,9 +1,10 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=9';
-import {passport,bookButton,boost} from './passaporto.js?v=1';
-import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=11';
-import {styles} from './stile.js?v=10';
+import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=10';
+import {passport,bookButton,boost} from './passaporto.js?v=2';
+import {cities} from './citta.js?v=3';
+import {Scene} from './disegno.js?v=12';
+import {styles} from './stile.js?v=11';
+import {pitchFor} from './musica.js?v=1';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -34,7 +35,10 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
     '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span><i class="pr-chain" aria-hidden="true"></i></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
-    '</div>'+boost+'<div class="pr-tip" role="status" hidden></div>'+
+    '</div>'+boost+
+    '<div class="pr-ward" hidden><svg viewBox="0 0 32 34" aria-hidden="true"><path fill="#15c6ba" stroke="#fff5a8" stroke-width="2.2" d="M16 2Q23 6 29 6V15Q29 25 16 32Q3 25 3 15V6Q9 6 16 2Z"/><path fill="none" stroke="#2b1957" stroke-width="3.5" d="m9 15 5 5 9-10"/></svg><span>Scudo</span></div>'+
+    '<div class="pr-song" hidden role="status"><b>Prendi 3 note per uno scudo</b><div dir="ltr" aria-hidden="true"><i>♪</i><i>♪</i><i>♪</i></div></div>'+
+    '<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
     '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
@@ -73,6 +77,8 @@ export function mount(root,house){
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
+  const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
+  let lastSong,lastStep=-1;
   const bookKey='passaporto.'+house.number;
   const book=passport(root,()=>read(bookKey),s=>save(bookKey,s),to=>{
     if(state==='home'){city=to;show('home');}
@@ -156,6 +162,24 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='note'){
+      const hz=pitchFor(run.songs[0].city,at);
+      note(hz,.24);note(hz*2,.09,.028);
+      MundoPlay.pulse(12);scene.burst(run);return;
+    }
+    if(event==='encore'){
+      message('Melodia completa · +5 stelle',1.25);
+      note(1175,.18,.13);note(1760,.24,.21);MundoPlay.pulse([12,36,12]);return;
+    }
+    if(event==='shield'){
+      message('Scudo attivo · Ti salva da un urto',1.45);
+      note(1046,.17,.13);note(1568,.22,.21);MundoPlay.pulse([14,42,18]);return;
+    }
+    if(event==='save'){
+      message('Scudo usato · Continua a correre!',1.25);
+      note(784,.09);note(523,.12,.07);note(392,.14,.13);
+      MundoPlay.pulse([32,48,18]);scene.burst(run);return;
+    }
     if(event==='gold'){
       // An exit belongs to the city we just crossed, not the incoming one.
       const place=(city+at)%cities.length;
@@ -198,6 +222,19 @@ export function mount(root,house){
   function showPower(current){
     const active=current.magnet>0;
     if(power.hidden===active)power.hidden=!active;
+    if(ward.hidden===current.ward)ward.hidden=!current.ward;
+    const s=current.songs[0];
+    const visible=!!s&&s.step<3&&s.z-current.distance<current.speed*1.36;
+    if(song.hidden===visible)song.hidden=!visible;
+    if(visible&&(lastSong!==s||lastStep!==s.step)){
+      if(s!==lastSong)song.querySelector('b').textContent=current.ward?'Prendi 3 note per 5 stelle extra':'Prendi 3 note per uno scudo';
+      lastSong=s;lastStep=s.step;
+      for(let i=0;i<3;i++){
+        const picked=!!(s.mask&(1<<i));
+        beats[i].className=picked?'caught':i<s.step?'miss':'';
+        beats[i].textContent=picked?'✓':i<s.step?'×':'♪';
+      }
+    }
     if(active)charge.style.transform='scaleX('+(current.magnet/MAGNET)+')';
   }
   function updateHud(){
@@ -236,9 +273,10 @@ export function mount(root,house){
     const b=run.bridges[0],approach=b&&(b.z-run.distance)/b.size;
     const hint=b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
-    const fork=run.travel&&run.leg===0&&course==='viaggio'&&run.distance>23&&run.distance<36
+    const fork=run.travel&&run.leg===0&&(course==='viaggio'||course==='ritmo')&&run.distance>23&&run.distance<36
       ?'Cristallo = calamita e timbro':'';
-    const cue=run.cue||hint||fork||(run.clock<expires?notice:'');
+    const saved=run.saves&&run.clock-run.saving<1.12;
+    const cue=!song.hidden?'':run.cue||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -353,9 +391,9 @@ export function mount(root,house){
     seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
     const invite=history.state?.invite;
     const mode=ghost||invite;
-    course=mode?(courses.includes(mode.course)?mode.course:''):learn?'passo':'viaggio';
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio';tick=acc=0;trace=[];inputs=[];budget.clear();
-    run=new Run(learning,MundoPlay.random(seed),course);previousLeg=-1;lastCue=null;lastChain=-1;
+    course=mode?(courses.includes(mode.course)?mode.course:''):learn?'musica':'ritmo';
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo';tick=acc=0;trace=[];inputs=[];budget.clear();
+    run=new Run(learning,MundoPlay.random(seed),course,city);previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
     scene.reset();
@@ -374,7 +412,7 @@ export function mount(root,house){
     }
   }
   function playback(){
-    const s=new Run(learning,MundoPlay.random(seed),course);
+    const s=new Run(learning,MundoPlay.random(seed),course,city);
     const moves=inputs;
     let cursor=0,i=0;
     function play(to){
@@ -427,7 +465,7 @@ export function mount(root,house){
         if(performance.now()>until)break;
       }
       if(clip.tick>=first){
-        scene.draw(movie,city,movie.clock,false);showPower(movie);
+        scene.draw(movie,city,movie.clock,false);showPower(movie);tip.hidden=!song.hidden;
         if(movie.leg!==shownLeg||movie.chain!==shownChain){
           showChain(movie);
           setText(name,cities[(city+movie.leg)%cities.length].name);

@@ -1,9 +1,10 @@
-import {cities,paintSky} from './citta.js?v=2';
+import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=5';
-import {street,LENGTH,LANE} from './strada.js?v=5';
-import {props} from './pezzi.js?v=10';
-import {Athlete} from './atleta.js?v=6';
-import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=9';
+import {street,LENGTH,LANE} from './strada.js?v=6';
+import {props} from './pezzi.js?v=11';
+import {monument,token} from './musica.js?v=1';
+import {Athlete} from './atleta.js?v=7';
+import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=10';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -24,6 +25,7 @@ export class Scene {
     this.sky=layer(canvas);
     this.ctx=this.sky.getContext('2d',{alpha:false});
     this.assets=props(this.stage,!!globalThis.Salone?.settings.contrast);
+    this.token=null;
     this.athlete=new Athlete(this.stage);
     this.cache=new Map();
     this.particles=Array.from({length:18},()=>({life:0}));
@@ -48,13 +50,14 @@ export class Scene {
     this.sky.width=w;this.sky.height=Math.ceil(h*.55);
     this.sky.style.height='55%';
     this.lastSky=-1;
-    for(const entry of this.cache.values())entry.sky=null;
+    for(const entry of this.cache.values())entry.sky=entry.paris=null;
   }
   district(index){
     if(!this.cache.has(index)){
       if(this.cache.size===3){
         const id=this.cache.keys().next().value;
         for(const mesh of this.cache.get(id).blocks)if(mesh)this.stage.drop(mesh);
+        if(this.cache.get(id).gate)this.stage.drop(this.cache.get(id).gate);
         this.cache.delete(id);
       }
       this.cache.set(index,{blocks:[]});
@@ -65,8 +68,9 @@ export class Scene {
     const group=this.district(i);
     return group.blocks[n]||(group.blocks[n]=this.stage.add(street(i,n%4,n>=4)));
   }
-  backdrop(i){
+  backdrop(i,near=false){
     const d=this.district(i);
+    if(near&&i===0)return d.paris||(d.paris=paintSky(i,this.w,Math.ceil(this.h*.49),true));
     return d.sky||(d.sky=paintSky(i,this.w,Math.ceil(this.h*.49)));
   }
   // Build just one missing element per frame, well ahead of a city change.
@@ -75,6 +79,33 @@ export class Scene {
     if(!d.sky){this.backdrop(i);return;}
     for(let n=0;n<8;n++){
       if(!d.blocks[n]){this.block(i,n);return;}
+    }
+  }
+  music(r){
+    const g=this.stage;
+    for(const song of r.songs){
+      const z=(song.at[1]-r.distance)*metres;
+      if(z>maxDepth+12)break;
+      if(z>1.45){
+        const d=this.district(song.city);
+        if(!d.gate)d.gate=g.add(monument(song.city));
+        if(z<maxDepth)g.draw(d.gate,pose(0,0,z));
+      }
+      if(!this.token)this.token=g.add(token());
+      for(let j=song.step;j<3;j++){
+        const depth=(song.at[j]-r.distance)*metres;
+        if(depth>maxDepth)break;
+        const x=song.lanes[j]*LANE;
+        g.draw(this.token,pose(x,.967,depth));
+      }
+    }
+    const age=r.clock-r.saving;
+    if(!this.reduced&&age>=0&&age<.4){
+      const center=r.x*LANE,t=age/.4;
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4,b=.56+t*1.14;
+        g.draw(this.assets.spark,pose(center+Math.cos(a)*b,r.elevation+.97+Math.sin(a)*b+t*(1-t),-.6,0,0,t*6));
+      }
     }
   }
   dispose(){
@@ -96,16 +127,16 @@ export class Scene {
     if(!w||!h||g.gl.isContextLost())return;
     const index=wrap(city+r.leg),next=wrap(index+1);
     const progress=r.distance%LEG,fade=Math.max(0,1-(LEG-progress)/30);
-    const sky=this.backdrop(index);
-    if(this.lastSky!==index||fade||this.faded){
+    const sky=this.backdrop(index,r.music);
+    if(this.lastSky!==sky||fade||this.faded){
       this.ctx.fillStyle=cities[index].sky[2];this.ctx.fillRect(0,0,w,this.sky.height);
       this.ctx.drawImage(sky,0,0);
       if(fade){
         this.ctx.globalAlpha=fade;
-        this.ctx.drawImage(this.backdrop(next),0,0);
+        this.ctx.drawImage(this.backdrop(next,r.music),0,0);
         this.ctx.globalAlpha=1;
       }
-      this.lastSky=index;this.faded=fade>0;
+      this.lastSky=sky;this.faded=fade>0;
     }
     if(progress>27&&progress<120)this.warm(next);
     else if(idle)this.warm(index);
@@ -129,6 +160,7 @@ export class Scene {
       const n=((j%4)+4)%4+(z>(this.quality<.9?14:19)?4:0);
       g.draw(this.block(i,n),pose(0,0,z));
       if(!r.course)continue;
+      if(r.music&&r.songs.some(song=>Math.abs(j*LENGTH/metres-song.at[1])<7))continue;
       if(j%4===2&&z>-.5&&z<32&&!r.bridges.some(b=>j*LENGTH/metres>b.z-4&&j*LENGTH/metres<b.z+(EDGE+8)*b.size))g.draw(this.assets.flags,pose(0,0,z,0,0,this.reduced?0:Math.sin(clock*1.6+j)*.02));
       // Spectators stay on the pavement and away from tree boxes and lamps.
       if(z> -4&&z<(this.quality<.8?10:17)){
@@ -138,6 +170,7 @@ export class Scene {
       }
     }
     const a=this.assets;
+    if(r.music)this.music(r);
     const gateZ=(LEG-progress)*metres;
     if(gateZ<maxDepth&&gateZ>1.3){
       const shape=gatewayStyle(next);
@@ -210,7 +243,7 @@ export class Scene {
     for(const o of r.items){
       const z=(o.z-r.distance)*metres;
       if(z>(this.lesson?21:maxDepth-1))break; // Items are ordered by distance.
-      if(z< -2.35||o.done&&o.kind==='star')continue;
+      if(o.broken||z< -2.35||o.done&&o.kind==='star')continue;
       if(o.kind==='awning'&&z<-.45)continue;
       const x=o.x*LANE;
       if(o.bridge&&o.level!==undefined&&o.bridge.up!==null&&o.bridge.up!==o.level)continue;

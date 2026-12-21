@@ -1,5 +1,5 @@
 import {Mesh,tone} from './spazio.js?v=5';
-import {cities} from './citta.js?v=2';
+import {cities} from './citta.js?v=3';
 
 export const LENGTH=9, LANE=1.42, ROAD=2.33;
 const cream='#fff0ce',ink='#333050';
