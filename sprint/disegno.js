@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=3';
-import {Stage,pose,rgb} from './spazio.js?v=5';
-import {street,LENGTH,LANE} from './strada.js?v=6';
-import {props} from './pezzi.js?v=11';
-import {monument,token} from './musica.js?v=1';
-import {Athlete} from './atleta.js?v=7';
+import {Stage,pose,rgb} from './spazio.js?v=6';
+import {street,LENGTH,LANE} from './strada.js?v=7';
+import {props} from './pezzi.js?v=12';
+import {monument,token} from './musica.js?v=2';
+import {Athlete} from './atleta.js?v=8';
 import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=10';
 
 const wrap=i=>(i+cities.length)%cities.length;
@@ -35,6 +35,7 @@ export class Scene {
     this.reset();
   }
   reset(){
+    this.warmAfter=0;
     this.cursor=0;
     for(const p of this.particles)p.life=0;
   }
@@ -73,13 +74,16 @@ export class Scene {
     if(near&&i===0)return d.paris||(d.paris=paintSky(i,this.w,Math.ceil(this.h*.49),true));
     return d.sky||(d.sky=paintSky(i,this.w,Math.ceil(this.h*.49)));
   }
-  // Build just one missing element per frame, well ahead of a city change.
-  warm(i){
+  // Prepare one model every few metres. Even at full speed the next
+  // district is ready well before its first buildings enter the frame.
+  warm(i,music=false){
     const d=this.district(i);
+    if(music&&i===0&&!d.paris){this.backdrop(i,true);return;}
     if(!d.sky){this.backdrop(i);return;}
     for(let n=0;n<8;n++){
       if(!d.blocks[n]){this.block(i,n);return;}
     }
+    if(music&&!d.gate)d.gate=this.stage.add(monument(i));
   }
   music(r){
     const g=this.stage;
@@ -138,8 +142,11 @@ export class Scene {
       }
       this.lastSky=sky;this.faded=fade>0;
     }
-    if(progress>27&&progress<120)this.warm(next);
-    else if(idle)this.warm(index);
+    if(!idle&&progress>27&&progress<145&&r.distance>=this.warmAfter){
+      this.warm(next,r.music);
+      this.warmAfter=r.distance+6;
+    }else if(idle&&this.lastWarmCity===index)this.warm(index);
+    this.lastWarmCity=index;
     const pitch=this.lesson?Math.min(.24*w,.134*h):Math.min(.198*w,.109*h);
     const f=h*(this.lesson ? .54:.682);
     const eyeX=r.follow*LANE*.44;

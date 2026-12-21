@@ -2,9 +2,9 @@ import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?
 import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=10';
 import {passport,bookButton,boost} from './passaporto.js?v=2';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=12';
+import {Scene} from './disegno.js?v=13';
 import {styles} from './stile.js?v=11';
-import {pitchFor} from './musica.js?v=1';
+import {pitchFor} from './musica.js?v=2';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -382,7 +382,10 @@ export function mount(root,house){
       if(previousLeg===run.leg)el('weather').hidden=scene.reduced||scene.quality<.92||!hasWeather;
       updateHud();
     }
-    paint();frame=requestAnimationFrame(animate);
+    // The first play frame is drawn by animate. Submitting the same full
+    // scene twice on the starting swipe can stall a low-power GPU.
+    if(next!=='play')paint();
+    frame=requestAnimationFrame(animate);
   }
   function start(ghost){
     if(restoring||scene.stage.gl.isContextLost())return;

@@ -109,7 +109,7 @@ test('Le varianti anteriori mantengono le corse senza spartiti e senza scudi',()
 test('Le architetture e le note sono geometrie finite e leggere in tutte le città',()=>{
   for(let i=0;i<24;i++){
     const m=monument(i);
-    assert.ok(m.data.length/18<600);assert.ok(m.data.every(Number.isFinite));
+    assert.ok(m.indices.length/3<600);assert.ok(m.data.every(Number.isFinite));
     assert.equal(new Set([0,1,2].map(n=>pitchFor(i,n))).size,3);
   }
   assert.ok(token().data.every(Number.isFinite));

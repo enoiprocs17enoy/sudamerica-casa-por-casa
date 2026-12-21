@@ -1,6 +1,6 @@
 import {ramp,scene,badge,clamp,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=10';
 export const hint='Tocca per saltare in avanti';
-export const rules='Scorri per saltare di lato o indietro. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Aspetta che il treno passi se il semaforo è rosso. Usa tronchi e barche per attraversare il fiume. Salta sulla neve prima di raggiungere il bordo. Sul ghiaccio azzurro un salto laterale scivola di due caselle. Il ghiaccio si rompe quando salti via. Puoi usare il ponte al centro quando è verde.';
+export const rules='Tocca per saltare in avanti. Scorri di lato o indietro per saltare in quella direzione. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Ai binari aspetta il verde. Sul fiume salta su un tronco o una barca e raggiungi la neve prima del bordo. Il ponte è al centro. Salta sulla spunta verde. Se vedi la clessidra, aspetta. Sul ghiaccio azzurro scivoli di due caselle di lato. Il ghiaccio si rompe quando salti via.';
 export const demo=[
  {text:'Un tocco fa saltare il pinguino in avanti.',x:157,y:369,wait:0,after:.4},
  {text:'Scorri a destra per spostarti di una casella.',x:122,y:413,dx:65,dy:19,wait:.2,after:.42},
@@ -51,6 +51,13 @@ function bridge(a,t){
   const phase=(t+a.i)%4.8;
   return Math.max(0,Math.min(1,phase*2,(3.2-phase)*2));
 }
+// Reserve the landing time, including a queued jump after a sideways
+// slide, before showing the tick. The bridge itself keeps its old physics.
+export function bridgeSignal(a,time){
+  const level=bridge(a,time),later=bridge(a,time+.55);
+  if(level===1&&later===1)return 'open';
+  return later<level?'closing':'closed';
+}
 function trainWarning(a){
   // The train clears the crossing when the last carriage leaves the playable lane.
   const approach=distance(a,0)*Math.sign(a.speed);
@@ -81,14 +88,19 @@ export function act(s,x,y,dx=0,dy=0){
   s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side,row,t:0};s.tone=1;
 }
 export function info(s){
-  if(s.lanes[s.row-s.lanes[0].i]?.ice)return 'Ghiaccio · 2 passi di lato';
   const next=s.lanes[s.row+1-s.lanes[0].i];
+  if(next?.bridge){
+    const status=bridgeSignal(next,s.time);
+    if(status==='open')return 'Ponte al centro ✓';
+    if(status==='closing')return 'Aspetta · Il ponte si chiude';
+  }
+  if(next?.type==='rail'&&trainWarning(next))return 'Treno in arrivo · Aspetta';
+  if(s.lanes[s.row-s.lanes[0].i]?.ice)return 'Ghiaccio · 2 passi di lato';
   if(next&&traffic(next)){
     const vehicle=next.type==='car'?'Auto':'Tram';
     return next.speed>0?vehicle+' da sinistra →':'← '+vehicle+' da destra';
   }
-  if(next?.bridge&&bridge(next,s.time+.18)===1)return 'Ponte verde al centro';
-  if(next?.type==='rail')return trainWarning(next)?'Treno in arrivo · Aspetta':'Via libera · Attraversa';
+  if(next?.type==='rail')return 'Via libera · Attraversa';
   if(next?.type==='water')return next.wood?'Salta sul tronco':'Salta sulla barca';
   return s.top+(s.top===1?' fila':' file')+'   ·   '+s.stars+(s.stars===1?' stella':' stelle');
 }
@@ -216,6 +228,71 @@ function home(m,i){
   box(.23,.18,1.09,.12,.15,.3,'#ffbd91','#c26865','#ffe6ae');
   box(.23,.18,1.39,.16,.19,.07,'#bcdbef','#91b2d8','#fff');
 }
+// Small landmarks outside the seven playable columns. They are drawn
+// into the existing tile cache, including in the low-resolution scenery.
+function station({c,box,face,shade}){
+  shade(0,0,.94,.9);
+  box(0,0,.05,.92,.78,.13,'#494c76','#302d57','#9796b4');
+  box(0,0,.71,.83,.68,1.22,'#bb5543','#933447','#ff9874');
+  for(const s of [-1,1]){
+    box(s*.32,-.35,.69,.072,.054,1.17,'#ffd9a1','#c16f54','#fff2c6');
+    box(.42,s*.14,.73,.02,.15,.68,'#ffe1a1','#304870','#fff9da');
+    box(.43,s*.14,.76,.03,.11,.5,'#fde1b2','#ffbd5c','#fff0ad');
+  }
+  box(0,-.35,.44,.43,.038,.61,'#304873','#593048','#ffffbe');
+  box(0,-.38,.54,.32,.034,.29,'#ffe581','#ef9f51','#fffeb8');
+  box(0,0,.92,1.03,.86,.085,'#ffaa57','#c05942','#ffd58a');
+  box(0,0,1.32,.93,.84,.12,'#ffd674','#ec8151','#ffdc90');
+  box(0,0,1.42,.98,.91,.08,'#d4ecff','#a2c2e7','#ffffff');
+  face('#30558b',[-.49,-.45,1.46],[.49,-.45,1.46],[0,0,1.96]);
+  face('#203562',[.49,-.45,1.46],[.49,.45,1.46],[0,0,1.96]);
+  face('#fcfdff',[-.42,-.39,1.54],[.42,-.39,1.54],[0,0,1.99]);
+  face('#cce9fa',[.42,-.39,1.54],[.42,.39,1.54],[0,0,1.99]);
+  c.save();
+  c.transform(1,dy*tilt/dx,0,.84,screenX(0,-.462),screenY(0,-.462,1.18));
+  dot(c,0,0,14.4,'#372144','#ffcb5c',2.4);
+  dot(c,0,0,11.3,'#fffada');
+  path(c,[-6,-4,0,0,4,-7],'#25224a',2.9);
+  dot(c,0,0,2.1,'#e9513a');c.restore();
+}
+function kiosk({c,box,face,shade}){
+  shade(0,0,1.08,.94);
+  box(0,0,.27,.87,.61,.48,'#713859','#522646','#d66445');
+  box(0,-.11,.54,.96,.89,.10,'#ffaa43','#d87932','#ffe6ab');
+  box(0,.27,.83,.86,.13,.61,'#61324c','#4f2457','#f59c4f');
+  for(const s of [-1,1])box(s*.4,-.23,.87,.09,.11,.6,'#ac4135','#813045','#ffe49a');
+  for(let i=0;i<5;i++){
+    const x=(i-2)*.2;
+    const color=i%2?'#fff5ce':'#f33952';
+    face(color,[x-.1,-.53,1.14],[x+.1,-.53,1.14],[x+.1,.33,1.49],[x-.1,.33,1.49]);
+    box(x,-.525,1.07,.197,.025,.14,color,'#b13238',color);
+    dot(c,screenX(x,-.55),screenY(x,-.55,.97),2.3,i%2?'#2ffbd3':'#ffce17','#652036',.8);
+    box(x*.72,-.29,.68,.124,.168,.17,i%2?'#26b59c':'#f45333','#85184b','#ffb43d');
+  }
+  box(0,.28,1.49,1.04,.24,.086,'#d7eaff','#b5d8fb','#fff');
+  for(const s of [-1,1])box(.25*s,-.34,.32,.086,.055,.18,'#ffb837','#b22744','#fff7a4');
+}
+function port({c,box,shade,face}){
+  shade(0,0,.96,.87);
+  box(0,0,.14,.95,.77,.24,'#415580','#3a2a5b','#ffd9ab');
+  for(let i=0;i<4;i++){
+    const w=.69-i*.057;
+    box(0,0,.4+.29*i,w,w,.295,...(i%2?
+      ['#f5433c','#ad2947','#ff7968']:['#fff6d8','#bfd9f3','#ffffff']));
+  }
+  box(0,0,1.46,.79,.78,.116,'#254877','#253359','#f7fcff');
+  box(0,0,1.72,.52,.52,.4,'#ffdf67','#f6952c','#ffe65f');
+  for(const side of [-1,1])box(.23*side,-.26,1.73,.064,.064,.41,'#364275','#28244e','#ffcc54');
+  box(0,0,1.96,.72,.72,.09,'#cf253a','#881942','#fe6767');
+  face('#ffffff',[-.39,-.39,2.01],[.39,-.39,2.01],[0,0,2.34]);
+  face('#c6e7ff',[.39,-.39,2.01],[.39,.39,2.01],[0,0,2.34]);
+  const x=screenX(0,-.36),y=screenY(0,-.36,.62);
+  oval(c,x,y,5,8,'#253464','#fdd47c',1.8);
+  dot(c,screenX(0,0),screenY(0,0,2.36),3.7,'#eb4848','#8e2548',1.2);
+}
+const landmarks=['home','station','kiosk','port'];
+function district(i){return Math.floor(Math.max(0,i+4)/12)%4;}
+
 function penguin({c},back,pose){
   const high=pose===2,up=pose===1;
   const navy='#14274d',sun='#ffb81b';
@@ -325,6 +402,26 @@ function log({c,face,box}){
   box(-.6,.1,.48,.22,.2,.072,'#c3daea','#8faad2','#fff');
   for(const k of [-1,1])face('#aefffe',[k*1.24,.08,0],[k*1.57,.14,0],[k*1.35,.19,0]);
 }
+function deck(c,x,y,ext,light){
+  c.save();c.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,x,y);
+  for(const side of [-1,1]){
+    const top=side<0?-28:28-29*ext;
+    if(ext>0)rect(c,-22,top,44,29*ext,'#d99849',1,'#563049',1.8);
+    for(let l=0;l<3*ext;l++)rect(c,-20,top+9*l,40,1.3,'#ffdea2');
+    for(const z of [-19,19])dot(c,z,side*27,4,light,'#2a224e',1.6);
+  }
+  c.restore();
+}
+
+function arm(c,x,y,side,lower){
+  const arc=.11+lower*1.35;
+  const reach=side*38*Math.sin(arc),rise=38*Math.cos(arc);
+  path(c,[x,y-12,x-reach,y-12-rise],'#fff4e0',6);
+  for(let j=0;j<4;j+=2){
+    const ax=x-reach*j/4,ay=y-12-rise*j/4;
+    path(c,[ax,ay,ax-reach/4,ay-rise/4],'#e3234a',5);
+  }
+}
 function signal({box,c},red){
   box(0,0,0,.14,.14,.75,'#344166','#151f46','#fff');
   box(0,0,.59,.32,.23,.49,'#212646','#17213a','#63788f');
@@ -426,8 +523,8 @@ function snowfall(c,s){
   }
   c.fillStyle='#ffffffbe';c.fill();
 }
-const models={snowman,tree,home,tram,boat,penguin,car,train,log,signal,lamp};
-const bounds={snowman:[54,104],tree:[68,92],home:[94,108],tram:[144,124],boat:[160,104],penguin:[76,100],car:[112,92],train:[168,138],log:[166,100],signal:[52,96],lamp:[52,106]};
+const models={station,kiosk,port,snowman,tree,home,tram,boat,penguin,car,train,log,signal,lamp};
+const bounds={station:[90,138],kiosk:[90,116],port:[90,144],snowman:[54,104],tree:[68,92],home:[94,108],tram:[144,124],boat:[160,104],penguin:[76,100],car:[112,92],train:[168,138],log:[166,100],signal:[52,96],lamp:[52,106]};
 function sprite(c,tile,kind,key,x,y,flag=false,edge=360){
   const [w,h]=bounds[kind];
   if(x < -w/2||x>edge+w/2||y< -230||y>(edge===360?730:1072)+h-36)return;
@@ -444,11 +541,14 @@ function scenery(c,tile,a,i,x,y,width,top,bottom){
     if(ey<top-36||ey>bottom+72||x+dx*b< -47||x+dx*b>width+47)continue;
     if(!a&&i===-1&&Math.abs(b)<3)continue;
     const k=mod(i*13+b*7,11);
+    const quarter=district(i);
+    if(a&&quarter&&Math.abs(b)===4&&i%4===(b>0?0:2)){
+      sprite(c,tile,landmarks[quarter],0,x+dx*b,ey,false,width);continue;
+    }
     if((a&&Math.abs(b)===4&&i%3===0)||(!a&&i===-1&&Math.abs(b)===3)){
       const snowman=(i===0&&b===-4)||(i===-1&&b===3)||(a&&i%9===6);
       sprite(c,tile,snowman?'snowman':'lamp',0,x+dx*b,ey,false,width);continue;
     }
-    const quarter=Math.floor(i/16);
     const building=(k+quarter)%3===0&&(a?Math.abs(b)>=5:i< -1);
     if(k%2===1&&!building)continue;
     sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,ey,false,width);
@@ -515,6 +615,8 @@ export function draw(c,s,tile){
       const dir=Math.sign(a.speed);
       if(a.type==='rail'){
         const red=trainWarning(a);
+        // As soon as the lights turn red, bring the arm down over 0.4 s.
+        const lower=!red?0:s.reduced?1:clamp((1.15-(distance(a,0)*dir-7.15)/Math.abs(a.speed))/.4,0,1);
         for(const k of [-1,1]){
           const tx=x+dx*k*5,ty=y+dy*tilt*k*5;
           if(tx< -53||tx>413)continue;
@@ -527,17 +629,16 @@ export function draw(c,s,tile){
         }
         for(const b of [-3.65,3.65]){
           const sx=x+dx*b+8,sy=y+dy*tilt*b-14;
+          if(sx< -44||sx>404)continue;
           sprite(c,tile,'signal',red,sx,sy);
-          const reach=red?38:4,rise=red?4:36;
-          path(c,[sx,sy-12,sx-Math.sign(b)*reach,sy-12-rise],'#fff4e0',6);
-          for(let j=0;j<4;j+=2){
-            const ax=sx-Math.sign(b)*reach*j/4,ay=sy-12-rise*j/4;
-            path(c,[ax,ay,ax-Math.sign(b)*reach/4,ay-rise/4],'#e3234a',5);
-          }
+          const side=Math.sign(b);
+          if(lower===0||lower===1){
+            tile(c,'arm'+side+lower,sx-44,sy-56,88,50,t=>arm(t,44,56,side,lower));
+          }else arm(c,sx,sy,side,lower);
         }
         if(red){
           // Repeated lights along the sleepers stay visible at either edge.
-          const radius=3.2+Math.sin(10*s.time)*.7;
+          const radius=s.reduced?3.2:3.2+Math.sin(6*s.time)*.7;
           c.beginPath();
           for(let b=-5;b<=5;b++){
             const cx=x+dx*b-9,cy=y+dy*tilt*b+17;
@@ -546,9 +647,9 @@ export function draw(c,s,tile){
           }
           c.fillStyle='#ff3039';c.fill();c.strokeStyle='#ffe0c4';c.lineWidth=1;c.stroke();
         }
-        if(s.contrast&&red){
+        if(red&&(s.contrast||i===s.row+1&&!s.jump)){
           const col=clamp(Math.round((180-x)/dx),-3,3);
-          badge(c,tile,x+dx*col,y+dy*tilt*col+9,'!',29);
+          badge(c,tile,x+dx*col+10,y+dy*tilt*col-4,'!',28);
         }
         const center=-distance(a,0);
         for(let k=-1;k<=1;k++){
@@ -569,21 +670,45 @@ export function draw(c,s,tile){
             });
           }
           sprite(c,tile,kind,key,u,v+(a.type==='water'&&!s.reduced?Math.sin(3*s.time+b)*1.6:0));
+          if(kind==='car'&&key.color===3){
+            // A small steady roof beacon replaces the alternating light
+            // when reduced motion is enabled. No changes to traffic speed.
+            const side=s.reduced?0:Math.sin(s.time*6);
+            tile(c,side<0?'blue-light':'amber-light',u-dir*3-14,v-44,28,24,t=>{
+              const light=side<0?'#29ebff':'#ffb438';
+              oval(t,14,12,13,11,light+'47');
+              rect(t,6,9,16,6,light,2,'#211943',1.5);
+              rect(t,8,10,9,2,'#ffffff',1);
+            });
+          }
         }
       }
     }
-    if(a?.bridge){
-      const ext=bridge(a,s.time);
-      c.save();c.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,x,y);
-      for(const side of [-1,1]){
-        const top=side<0?-28:28-29*ext;
-        if(ext>0)rect(c,-22,top,44,29*ext,'#d99849',1,'#563049',1.8);
-        for(let l=0;l<3*ext;l++)rect(c,-20,top+9*l,40,1.3,'#ffdea2');
-        for(const z of [-19,19])dot(c,z,side*27,4,ext===1?'#59f7b3':'#fe4c63','#2a224e',1.6);
-      }
-      if(ext===1&&!s.contrast)path(c,[-8,1,-1,7,9,-7],'#2f1659',4);
-      c.restore();
-      if(s.contrast)badge(c,tile,x,y,bridge(a,s.time+.18)===1?'check':'cross',23);
+    if(a?.bridge&&x>=-38&&x<=398&&y>=-s.pad-32&&y<=632+s.tail){
+      const ext=bridge(a,s.time),status=bridgeSignal(a,s.time);
+      const ready=status==='open',closing=status==='closing';
+      const light=ready?'#59f7b3':closing?'#ffc82b':'#fe4c63';
+      // Only the moving deck needs fresh geometry. Limit its cache to
+      // fully extended, about to retract, and fully retracted.
+      if(ext===0||ext===1){
+        tile(c,'deck-'+status,x-38,y-32,76,64,t=>deck(t,38,32,ext,light));
+      }else deck(c,x,y,ext,light);
+      // Project the symbol on the far half of the span, clear of the
+      // penguin's headphones when waiting on the near bank.
+      const bx=x+8,by=y-8;
+      if(ready&&!a.held){
+        if(s.contrast)badge(c,tile,bx,by,'check',26);
+        else tile(c,'bridge-open',bx-12,by-12,24,24,t=>{
+          dot(t,12,12,10,'#078459','#ffffff',2.2);
+          path(t,[7,12,11,16,17,8],'#ffffff',3.3);
+        });
+      }else if(closing){
+        tile(c,'bridge-closing',bx-13,by-13,26,26,t=>{
+          dot(t,13,13,12,'#201636','#ffffff',1.7);
+          poly(t,[7,6,19,6,19,9,14,13,19,17,19,20,7,20,7,17,12,13,7,9],'#ffda45');
+          path(t,[10,8,16,8],'#ffffff',1.8);
+        });
+      }else if(!a.held&&s.contrast)badge(c,tile,bx,by,'cross',23);
     }
     if(i===Math.round(v)){
       const air=j?Math.sin(j.t*Math.PI)*(j.slide ? .17:1):0;

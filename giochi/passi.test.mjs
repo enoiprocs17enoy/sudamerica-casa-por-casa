@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as game from './passi.js';
+import {seeded} from './arte.js';
+import {step} from './traccia.js';
+
+function setup(phase){
+  const s=game.create(seeded(97));
+  s.reduced=true;
+  const river=s.lanes[1];
+  Object.assign(river,{type:'water',bridge:true,speed:1,offset:8,gap:20});
+  // No log near the centre, so a safe landing must be on the bridge.
+  s.time=phase+4.8-river.i;
+  return s;
+}
+function advance(s,frames){
+  for(let i=0;i<frames&&!s.over;i++)step(game,s,1/60);
+}
+
+test('Passi · la spunta lascia il tempo di atterrare, anche con una scivolata in corso',()=>{
+  let shown=0;
+  for(let f=0;f<288;f++){
+    const phase=f/60;
+    const s=setup(phase);
+    const signal=game.bridgeSignal(s.lanes[1],s.time);
+    assert.equal(game.info(s).includes('✓'),signal==='open');
+    assert.equal(game.info(s).includes('Aspetta'),signal==='closing');
+    if(signal!=='open')continue;
+    shown++;
+    advance(s,12);
+    game.act(s,0,0);advance(s,13);
+    assert.equal(s.lanes[1].held,true);
+    assert.equal(s.over,'');
+    const slide=setup(phase);
+    slide.x=-2;slide.lanes[0].ice=true;
+    game.act(slide,0,0,60,0);
+    assert.ok(slide.jump.slide);
+    game.act(slide,0,0);advance(slide,32);
+    assert.equal(slide.x,0);assert.equal(slide.row,1);
+    assert.equal(slide.lanes[1].held,true);assert.equal(slide.over,'');
+  }
+  assert.ok(shown>=98&&shown<=100);
+});
+
+test('Passi · la clessidra arriva prima del ritiro, il ponte occupato resta fermo',()=>{
+  const s=setup(2.6);
+  assert.equal(game.bridgeSignal(s.lanes[1],s.time),'closing');
+  assert.match(game.info(s),/Aspetta/);
+  game.act(s);advance(s,12);
+  assert.match(s.over,/fiume/);
+  const a=setup(1);
+  game.act(a);advance(a,420);
+  assert.equal(a.over,'');assert.equal(a.lanes[1].held,true);
+  assert.equal(game.bridgeSignal(a.lanes[1],a.time),'open');
+});
+
+test('Passi · il treno in arrivo ha precedenza sul suggerimento del ghiaccio',()=>{
+  const s=game.create(seeded(73));
+  s.row=8;s.lanes[8].ice=true;
+  for(const sign of [-1,1]){
+    s.lanes[9].speed=8.16*sign;s.lanes[9].offset=-12*sign;
+    assert.match(game.info(s),/Treno in arrivo/);
+    s.lanes[9].offset=10*sign;
+    assert.match(game.info(s),/Ghiaccio/);
+  }
+});

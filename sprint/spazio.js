@@ -13,13 +13,21 @@ export function tone(color,f){
 }
 
 export class Mesh {
-  constructor(){this.data=[];}
+  // The two triangles of a face share four vertices. Keep separate faces
+  // split so the lighting of adjacent walls and roofs stays sharp.
+  constructor(){this.data=[];this.indices=[];}
+  point(p,c){
+    this.data.push(p[0],p[1],p[2],c[0],c[1],c[2]);
+  }
   triangle(c,a,b,d){
-    const color=typeof c==='string'?rgb(c):c;
-    this.data.push(...a,...color,...b,...color,...d,...color);
+    const color=typeof c==='string'?rgb(c):c,i=this.data.length/6;
+    this.point(a,color);this.point(b,color);this.point(d,color);
+    this.indices.push(i,i+1,i+2);
   }
   quad(c,a,b,d,e){
-    this.triangle(c,a,b,d);this.triangle(c,a,d,e);
+    const color=typeof c==='string'?rgb(c):c,i=this.data.length/6;
+    this.point(a,color);this.point(b,color);this.point(d,color);this.point(e,color);
+    this.indices.push(i,i+1,i+2,i,i+2,i+3);
   }
   box(c,x,y,z,width,height,depth){
     const a=x-width/2,b=x+width/2,u=y-height/2,v=y+height/2,k=z-depth/2,l=z+depth/2;
@@ -52,8 +60,9 @@ export class Mesh {
           const a=(j+.5)*2*Math.PI/n,k=(j+1)%n;
           const light=(.27*Math.cos(a+.9)+.32*tilt)/Math.sqrt(1+tilt*tilt);
           const shade=tone(c,.86+light);
-          if(previousRadius>.0001)this.triangle(shade,prev[j],prev[k],ring[k]);
-          if(rx>.0001)this.triangle(shade,prev[j],ring[k],ring[j]);
+          if(previousRadius>.0001&&rx>.0001)this.quad(shade,prev[j],prev[k],ring[k],ring[j]);
+          else if(previousRadius>.0001)this.triangle(shade,prev[j],prev[k],ring[k]);
+          else if(rx>.0001)this.triangle(shade,prev[j],ring[k],ring[j]);
         }
       }
       prev=ring;previousRadius=rx;
@@ -68,9 +77,12 @@ export class Mesh {
     this.shape(c,rings,n);
   }
   disc(c,x,y,z,w,d,n=12){
-    for(let i=0;i<n;i++){
-      const a=i*Math.PI*2/n,b=(i+1)*Math.PI*2/n;
-      this.triangle(c,[x,y,z],[x+w*Math.sin(a),y,z+d*Math.cos(a)],[x+w*Math.sin(b),y,z+d*Math.cos(b)]);
+    const center=this.data.length/6,color=typeof c==='string'?rgb(c):c;
+    this.point([x,y,z],color);
+    for(let i=0;i<=n;i++){
+      const a=i*Math.PI*2/n;
+      this.point([x+w*Math.sin(a),y,z+d*Math.cos(a)],color);
+      if(i)this.indices.push(center,center+i,center+i+1);
     }
   }
 }
@@ -159,6 +171,13 @@ export class Stage {
     const gl=this.gl;
     s.buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);
     gl.bufferData(gl.ARRAY_BUFFER,s.data,gl.STATIC_DRAW);
+    // ELEMENT_ARRAY_BUFFER belongs to the current VAO. Never replace
+    // the indices of a previously drawn mesh during a lazy upload.
+    this.vao?.bindVertexArrayOES(null);
+    this.last=null;
+    s.elements=gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,s.elements);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,s.indices,gl.STATIC_DRAW);
     // Cache the vertex layout once per mesh. Context restoration also runs
     // through upload, so no handles survive a WebGL context loss.
     s.layout=this.vao?.createVertexArrayOES();
@@ -167,17 +186,18 @@ export class Stage {
       gl.enableVertexAttribArray(this.position);gl.enableVertexAttribArray(this.color);
       this.bind(s);
       this.vao.bindVertexArrayOES(null);
-      this.last=null;
     }
   }
   bind(shape){
     const gl=this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER,shape.buffer);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,shape.elements);
     gl.vertexAttribPointer(this.position,3,gl.FLOAT,false,24,0);
     gl.vertexAttribPointer(this.color,3,gl.FLOAT,false,24,12);
   }
   add(mesh){
-    const s={data:new Float32Array(mesh.data)};
+    if(mesh.data.length/6>65535)throw new RangeError('WebGL index limit');
+    const s={data:new Float32Array(mesh.data),indices:new Uint16Array(mesh.indices)};
     this.upload(s);this.shapes.add(s);
     return s;
   }
@@ -185,6 +205,7 @@ export class Stage {
     if(!this.shapes.delete(s))return;
     if(s.layout)this.vao.deleteVertexArrayOES(s.layout);
     this.gl.deleteBuffer(s.buffer);
+    this.gl.deleteBuffer(s.elements);
   }
   begin(w,h,f,horizon,eyeX,eyeY,distance,curve,fog,grade=0){
     beginPoses();
@@ -207,7 +228,7 @@ export class Stage {
       this.last=shape;
     }
     gl.uniformMatrix4fv(this.model,false,transform);
-    gl.drawArrays(gl.TRIANGLES,0,shape.data.length/6);
+    gl.drawElements(gl.TRIANGLES,shape.indices.length,gl.UNSIGNED_SHORT,0);
   }
   destroy(){
     for(const s of this.shapes)this.drop(s);

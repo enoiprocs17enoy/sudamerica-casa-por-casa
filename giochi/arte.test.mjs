@@ -127,7 +127,17 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
       g.draw(ctx,s,tile);
       assert.deepEqual([s.score,s.time,s.x,s.y,s.n,s.over],before);
       if(!high){
-        assert.ok(![...marks].some(k=>k.startsWith('badge-')||k.startsWith('bold-gloss')));
+        const warnings=()=>[...marks].filter(k=>k.startsWith('badge-')||k.startsWith('bold-gloss'));
+        // Even at normal contrast the next train must be announced
+        // without relying on colour. The symbol clears with the train.
+        assert.deepEqual(warnings(),id==='passi'?['badge-!']:[],id);
+        if(id==='passi'){
+          marks.clear();
+          s.lanes[1].offset=12;
+          g.draw(ctx,s,tile);
+          assert.deepEqual(warnings(),[]);
+          s.lanes[1].offset=-3;
+        }
         continue;
       }
       if(id==='tetti')assert.ok(marks.has('badge-left')||marks.has('badge-right'));
