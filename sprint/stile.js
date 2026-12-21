@@ -81,6 +81,8 @@ export const styles=`
   display:flex;align-items:center;justify-content:center;gap:12px
 }
 .sprint-run :is(.pr-tip,.pr-start) span{display:inline-flex;animation:prSwipe 1.4s infinite ease-in-out;--dx:0px;--dy:-12px}
+.sprint-run .pr-home .pr-start span{animation-iteration-count:3}
+.mc-battery .sprint-run .pr-home .pr-start span{animation-iteration-count:1}
 .sprint-run .pr-tip[data-cue=left] span{--dx:-14px;--dy:0px}
 .sprint-run .pr-tip[data-cue=down] span{--dy:12px}
 @keyframes prSwipe{

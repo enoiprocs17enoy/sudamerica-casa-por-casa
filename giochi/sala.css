@@ -51,7 +51,11 @@
  box-shadow:inset 0 -3px #eb8d06,0 3px #321059,0 0 15px #ffd94c94
 }
 .arc-head [data-arc=voice] svg{width:34px;height:34px;padding:4px;border-radius:50%;background:#46117f;color:#fff9d8}
-.arc-head [data-audio-status]{display:block;font-size:12px}
+.arc-head [data-audio-status]{display:block;font-size:12px;line-height:1.15;overflow-wrap:anywhere}
+.arc-head [data-arc=voice]>span{min-width:0}
+.cup-page #sim .arc-stage .arc-head button[data-arc=voice]{min-width:124px;max-width:45%;height:auto;gap:6px;padding:5px 8px}
+.arc-head [data-arc=voice] svg{flex:none}
+.arc-stage.teaching .arc-name{min-width:0;overflow-wrap:anywhere}
 .cup-page #sim .arc-stage button[data-arc][data-audio=off]{background:var(--paper)}
 .arc-head [aria-pressed=true] .off,.arc-head [aria-pressed=false] .on,
 .cup-page #sim .arc-stage:not(.teaching) button[data-arc=voice],
@@ -590,3 +594,21 @@ html.mc-still .arc-first{animation:none}
 @keyframes city-stack{0%{transform:translate(5px,-6px)}60%{transform:translate(-3px,-6px)}80%{transform:translateY(-6px)}}
 @keyframes city-roll{0%{transform:translateX(-4px) rotate(-4deg)}65%{transform:translateX(4px) rotate(4deg)}}
 @keyframes city-tilt{25%{transform:rotate(-3deg)}64%{transform:rotate(3deg)}}
+.mc-options .mc-health{margin-top:12px;border-top:1px solid #d6c6ee;color:#371065}
+.mc-options .mc-health summary{font-weight:900;padding:13px 0;cursor:pointer}
+.mc-options .mc-health>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px;padding:10px 12px;background:#f2ecff;border-radius:14px;margin-top:8px}
+.mc-options .mc-health>div strong{color:#44178f}
+.mc-options .mc-health>div small{grid-column:1/-1;text-align:start}
+.arc-stage.arc-await-gesture .arc-caption{background:#fff3bd}
+.arc-stage.arc-await-gesture .arc-hand{z-index:2}
+#sim .arc-stage .arc-caption button{min-width:0;padding:7px 4px;line-height:1.15;overflow-wrap:anywhere}
+#sim .arc-stage .arc-caption button[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.mc-still) .arc-stage.arc-await-gesture .arc-hand{animation:arc-practice 1.65s both infinite}
+}
+@keyframes arc-practice{
+  0%,100%{opacity:0}
+  18%,70%{opacity:1}
+  0%,18%{transform:translate(calc(-36% + var(--shift-x)),calc(-10% + var(--shift-y))) rotate(-20deg)}
+  60%,85%{transform:translate(-36%,-10%) rotate(-18deg) scale(.8)}
+}

@@ -222,3 +222,15 @@ test('Il catalogo dei giochi segue le lingue di MundoCity',()=>{
   const languages=file=>JSON.parse(read(file)).languages.map(l=>l.code);
   assert.deepEqual(languages('locales/giochi/manifest.json'),languages('locales/manifest.json'));
 });
+test('La pratica degli arcade ha istruzioni, gesti e conclusione in ogni lingua',async()=>{
+  const keys=['Riprova','Fai pratica','Tocca a te!','Risparmio batteria','Fluidità sul telefono','Aggiornamento pronto'];
+  for(const name of ['passi','attico','ponteggi','tetti','borghi','prismi','vortice']){
+    const game=await import('./giochi/'+name+'.js');
+    keys.push(game.hint,...game.demo.map(move=>move.text));
+  }
+  for(const {code} of JSON.parse(read('locales/giochi/manifest.json')).languages){
+    if(code==='it')continue;
+    const {messages}=JSON.parse(read('locales/giochi/'+code+'.json'));
+    for(const key of keys)assert.ok(messages[key]?.trim(),code+' · '+key);
+  }
+});

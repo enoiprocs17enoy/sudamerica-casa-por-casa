@@ -1,7 +1,8 @@
+import {FrameBudget} from '../giochi/fluidita.js?v=1';
 import {Run,LEG,reconstruct} from './corsa.js?v=6';
 import {cities} from './citta.js?v=2';
 import {Scene} from './disegno.js?v=6';
-import {styles} from './stile.js?v=6';
+import {styles} from './stile.js?v=7';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -65,7 +66,9 @@ export function mount(root,house){
     node.addEventListener(type,callback);
     cleanup.push(()=>node.removeEventListener(type,callback));
   }
-  let run,seed,city=history.state?.invite?.extra??0,state='home',startSwipe,frame,last=0,clock=0,slow=0,samples=0;
+  let run,seed,city=history.state?.invite?.extra??0,state='home',startSwipe,frame,last=0,clock=0,idle=0,fresh=false;
+  const budget=new FrameBudget([scene.quality,.83,.67,.58].filter((v,i,list)=>v<=scene.quality&&list.indexOf(v)===i),!!window.Salone?.settings.battery);
+  const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   let trace,inputs,tick,learning,acc=0;
   const ghostKey='traccia.'+house.number;
@@ -101,7 +104,7 @@ export function mount(root,house){
         forget();show('home');return;
       }
       ({seed,city,tick,learning,inputs}=savedRun);
-      run=job.run;trace=job.trace;acc=0;
+      run=job.run;trace=job.trace;acc=0;budget.clear();
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset();
       show('play');
     }
@@ -186,22 +189,25 @@ export function mount(root,house){
     const elapsed=last?now-last:0;
     // Cap the idle preview and avoid drawing the full 3D city 120 times a
     // second on high-refresh phones. Physics still uses the entire elapsed time.
-    if(elapsed>0&&elapsed<(state==='home'?40:9)){frame=requestAnimationFrame(animate);return;}
+    if(state==='home'){
+      if(scene.reduced||budget.battery||now-idle>5500)return;
+      if(elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
+    }
     const dt=Math.min(.085,elapsed*.001);
     last=now;clock+=dt;
     if(state==='play'){
-      if(elapsed>24)slow++;
-      if(++samples===32){
-        if(slow>10&&scene.quality>.74){scene.quality*=.81;scene.resize();}
-        slow=samples=0;
+      budget.sample(elapsed);
+      if(budget.scale!==scene.quality){
+        scene.quality=budget.scale;scene.resize();fresh=true;
+        el('weather').hidden=scene.reduced||scene.quality<.92||!hasWeather;
       }
       acc+=dt;
       while(acc>=1/120&&!run.dead){
         run.tick(1/120,signal);tick++;acc-=1/120;
         if(trace.length<180&&run.distance>=trace.length*6)trace.push(Math.round((run.x+1)*12));
       }
-      if(scene.quality<.9&&!el('weather').hidden)el('weather').hidden=true;
-      updateHud();
+      if(!budget.due(now,fresh||run.dead)){frame=requestAnimationFrame(animate);return;}
+      fresh=false;updateHud();budget.painted(now);
     }
     paint();
     if(run.dead){show('end');return;}
@@ -213,7 +219,9 @@ export function mount(root,house){
     if(next==='paused')remember();
     if(next==='end')forget();
     state=next;
-    if(next==='play')slow=samples=0;
+    if(next==='play'){budget.reset();fresh=false;}
+    else if(next==='home')idle=performance.now();
+    else report();
     home.hidden=next!=='home';hud.hidden=next!=='play';panel.hidden=!hud.hidden||!home.hidden;
     if(next!=='play')el('weather').hidden=true;
     if(!panel.hidden){
@@ -257,7 +265,7 @@ export function mount(root,house){
     unlock();forget();
     if(ghost)city=ghost.city;
     seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
-    learning=learn;tick=acc=0;trace=[];inputs=[];
+    learning=learn;tick=acc=0;trace=[];inputs=[];budget.clear();
     run=new Run(learn,MundoPlay.random(seed));previousLeg=-1;lastCue=null;
     const invite=history.state?.invite;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
@@ -270,7 +278,7 @@ export function mount(root,house){
   function move(dir){
     if(state!=='play')return;
     if(inputs){if(inputs.length<8192)inputs.push([tick,dir]);else inputs=null;}
-    run.input(dir);
+    run.input(dir);fresh=true;
   }
   function watch(){
     if(state!=='end'||!inputs)return;
@@ -382,7 +390,7 @@ export function mount(root,house){
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
-    remember();restoring=false;cancelAnimationFrame(frame);
+    remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     if(audio)audio.close().catch(()=>{});
     canvas.width=canvas.height=0;

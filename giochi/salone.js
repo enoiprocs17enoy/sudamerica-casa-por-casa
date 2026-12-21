@@ -2,11 +2,12 @@
 window.Salone=(()=>{
   const read=(key,fallback=null)=>{try{return JSON.parse(localStorage.getItem('mc.sala.'+key))??fallback;}catch{return fallback;}};
   const store=(key,value)=>{try{localStorage.setItem('mc.sala.'+key,JSON.stringify(value));return true;}catch{return false;}};
-  const settings={light:read('light',!!navigator.connection?.saveData),contrast:read('contrast',false),moves:read('moves',true)};
+  const settings={battery:read('battery',false),light:read('light',!!navigator.connection?.saveData),contrast:read('contrast',false),moves:read('moves',true)};
   const savedFavorites=read('favorites');
   const favorites=new Set(Array.isArray(savedFavorites)?savedFavorites:[]);
   const root=document.documentElement;
   function apply(){
+    root.classList.toggle('mc-battery',settings.battery);
     root.classList.toggle('mc-easy',settings.light);
     root.classList.toggle('mc-contrast',settings.contrast);
     root.classList.toggle('mc-still',!settings.moves);
@@ -67,10 +68,18 @@ window.Salone=(()=>{
     document.body.append(d);
     return {d,body:d.querySelector('section'),message:d.querySelector('[role=status]')};
   }
+  // A local, short-lived reading so players can compare settings on their own phone.
+  // Never send samples, device identifiers, player codes or performance data.
+  const results=new Map();
+  function measure(title,stats){
+    if(!stats)return;
+    results.delete(title);results.set(title,stats);
+  }
   function preferences(){
     const {d,body,message}=panel('Impostazioni');
     const choices=[
       ['light','Ultra leggera','Meno effetti e meno pixel per ridurre il lavoro del telefono.'],
+      ['battery','Risparmio batteria','Limita i giochi d’azione a 30 fps. I comandi restano immediati.'],
       ['contrast','Contrasto alto','Bordi più marcati e simboli per riconoscere i pericoli.'],
       ['moves','Animazioni','Disattiva i movimenti decorativi.']
     ];
@@ -86,7 +95,22 @@ window.Salone=(()=>{
       body.append(label);
     }
     const audio=document.createElement('div');audio.innerHTML=MundoPlay.settings();body.append(audio);
-    d.showModal();
+    const details=document.createElement('details');
+    details.className='mc-health';
+    details.innerHTML='<summary>Fluidità sul telefono</summary><small>Qui trovi le ultime partite di almeno 3 secondi. I dati restano in questa scheda.</small>';
+    for(const [game,stat] of Array.from(results).reverse()){
+      const row=document.createElement('div');
+      row.innerHTML='<b></b><strong></strong><small><span></span> · <span>Pause oltre 50 ms</span> <b></b></small>';
+      row.querySelector('b').textContent=game;
+      row.querySelector('strong').textContent=stat.fps+' fps';
+      row.querySelector('small span').textContent=Math.floor(stat.seconds/60)+'′ '+stat.seconds%60+'″';
+      row.querySelector('small b').textContent=stat.gaps;
+      if(stat.battery){
+        const note=document.createElement('small');note.textContent='Risparmio batteria';row.append(note);
+      }
+      details.append(row);
+    }
+    body.append(details);d.showModal();
   }
   // A single short preview on entry, with no imported engine or idle frame loop.
   let previews;
@@ -121,7 +145,7 @@ window.Salone=(()=>{
         const {d,body,message}=panel('Offline');
         d.showModal();message.textContent='Caricamento…';
         try{
-          const mod=await import('./offline.js?v=1');
+          const mod=await import('./offline.js?v=2');
           if(d.open)await mod.open(body,message,games,install);
         }catch{message.textContent='Connessione non disponibile. Riprova tra poco.';}
       }
@@ -129,8 +153,18 @@ window.Salone=(()=>{
   }
   if('serviceWorker' in navigator&&isSecureContext){
     window.addEventListener('load',()=>{
-      navigator.serviceWorker.register('./giochi-offline.js',{scope:'./mondiali.html',updateViaCache:'none'}).catch(()=>{});
+      navigator.serviceWorker.register('./giochi-offline.js',{scope:'./mondiali.html',updateViaCache:'none'}).then(reg=>{
+        function language(){
+          const lang=window.GameI18n?.locale||'it';
+          if(lang==='it'||!reg.active||reg.waiting||reg.installing)return;
+          const channel=new MessageChannel();
+          channel.port1.onmessage=()=>channel.port1.close();
+          reg.active.postMessage({action:'language',lang},[channel.port2]);
+        }
+        window.GameI18n?.onChange(language);
+        if(navigator.serviceWorker.controller)language();
+      }).catch(()=>{});
     },{once:true});
   }
-  return {tools,star,record,covers,recent,remember,bind,settings,favorites,store};
+  return {measure,tools,star,record,covers,recent,remember,bind,settings,favorites,store};
 })();

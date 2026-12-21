@@ -4,7 +4,7 @@ export const rules='Ogni tocco smonta un piano. Guarda i vasi sulla fascia giall
 export const demo=[
  {text:'Il vaso scende a destra. Tocca a sinistra.',x:88,y:419,wait:0,after:.3},
  {text:'Adesso il vaso è a sinistra. Vai a destra!',x:270,y:415,wait:.12,after:.4},
- {text:'Due lati liberi. Tocca dove preferisci per guadagnare tempo.',x:270,y:410,wait:.15,after:.4}
+ {text:'Due lati liberi. Tocca dove preferisci per guadagnare tempo.',eitherSide:true,x:270,y:410,wait:.15,after:.4}
 ];
 export function create(rng){
   return scene({pieces:[1,-1,0,1,1,-1,0,-1,1],side:-1,count:0,enemy:0,battery:1,swing:0,active:false},rng);

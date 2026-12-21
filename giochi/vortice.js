@@ -1,10 +1,11 @@
 import {ramp,scene,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=8';
 export const hint='Trascina sulle stelle. Evita i rossi!';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
+const boostThreshold=88;
 export const demo=[
  {text:'Trascina verso le stelle. Quando cresci puoi prendere oggetti più grandi.',x:124,y:405,dx:65,hold:.86,after:.32},
  {text:'Continua con le stelle. I vortici rossi sono più grandi di te. Evitali.',x:194,y:415,dy:-63,hold:.95,after:.22},
- {text:'Trascina più lontano per scattare. Quando sei più grande, insegui i verdi.',x:203,y:395,dx:-116,hold:.59,after:.25}
+ {text:'Trascina più lontano per scattare. Quando sei più grande, insegui i verdi.',x:203,y:395,dx:-116,minLength:boostThreshold,hold:.59,after:.25}
 ];
 const need=[0,12,48,124,275,540],size=[19,26,34,44,56,71],cost=[1,3,6,9,14,22];
 const types=['Stelle','Alberi','Chioschi','Casette','Palazzi','Torri'];
@@ -41,8 +42,8 @@ export function steer(s,dx,dy){
   s.active=true;
   const length=Math.hypot(dx,dy);
   s.dx=dx/Math.max(46,length);s.dy=dy/Math.max(46,length);
-  if(length>88&&!s.cool&&!s.steering){s.boost=.44;s.cool=3.6;s.tone=5;}
-  if(length>88)s.steering=true;
+  if(length>boostThreshold&&!s.cool&&!s.steering){s.boost=.44;s.cool=3.6;s.tone=5;}
+  if(length>boostThreshold)s.steering=true;
   if(length<60)s.steering=false;
 }
 export function act(s,x,y,dx=0,dy=0){steer(s,dx,dy);}

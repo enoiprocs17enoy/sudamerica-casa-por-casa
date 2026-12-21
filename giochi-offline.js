@@ -1,6 +1,7 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',release=prefix+'10.2';
+const prefix='mundocity-games-',version='12.1',release=prefix+version;
+const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
 const url=file=>new URL(file,prefixURL).href;
@@ -20,9 +21,9 @@ const packs={
   prato:[...logic,'lezione-miccia.js','cantieri.js'],
   quartieri:[...logic,'lezione-quartieri.js','quartieri.js'],
   grattacieli:['prato.js','grattacieli.js','grattacieli-ui.js','lezione-grattacieli.js'],
-  sprint:['lezione-sprint.js',...['gioco','citta','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
+  sprint:['giochi/fluidita.js','lezione-sprint.js',...['gioco','citta','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
 };
-for(const id of arcade)packs[id]=['giochi/arte.js','giochi/sala.js','giochi/traccia.js','giochi/clip.js','giochi/'+id+'.js'];
+for(const id of arcade)packs[id]=['giochi/fluidita.js','giochi/arte.js','giochi/sala.js','giochi/traccia.js','giochi/clip.js','giochi/'+id+'.js'];
 const meta=url('giochi/saved-packs');
 const baseAssets=['owner-access.css','mondiali.css','prato.css','quartieri.css','arcade.css','grattacieli.css','scuola.css',
   'giochi/sala.css','assets/brand/mundocity.css','locale-runtime.js','voce-guida.js','scuola.js','mondiali.js',
@@ -45,8 +46,19 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   // Leave the previous worker active if the replacement download fails.
   const previous=(await caches.keys()).find(k=>k.startsWith(prefix)&&k!==release);
   if(!previous)return;
+  // Never reuse a partially installed cache on retry.
+  await caches.delete(release);
   const state=await selected(await caches.open(previous));
-  if(state.ids.length)await save(await cache(),state);
+  if(!state.ids.length)return;
+  try{
+    const c=await cache();
+    await save(c,state);
+    const html=await (await c.match(url(page))).text();
+    if(!html.includes(marker))throw Error('Release pending');
+  }catch(error){
+    await caches.delete(release);
+    throw error;
+  }
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const name of await caches.keys())if(name.startsWith(prefix)&&name!==release)await caches.delete(name);
@@ -55,11 +67,28 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 let pending=Promise.resolve(),updateAvailable=false;
 self.addEventListener('message',event=>{
   const channel=event.ports[0];
-  if(!channel||!event.source?.url.startsWith(url(page)))return;
+  if(!channel||!event.source?.url)return;
+  const source=new URL(event.source.url);source.search='';source.hash='';
+  if(source.href!==url(page))return;
   pending=pending.then(async()=>{
     const {action,id,lang}=event.data;
+    if(action==='activate'){
+      // An in-progress game in another tab must keep its own assets.
+      const windows=await self.clients.matchAll({includeUncontrolled:true,type:'window'});
+      if(windows.some(w=>w.id!==event.source.id&&new URL(w.url).pathname===source.pathname)){
+        channel.postMessage({busy:true});return;
+      }
+      await self.skipWaiting();
+      channel.postMessage({ready:true});return;
+    }
     const c=await cache(),state=await selected(c);
+    if(action==='language'&&state.ids.length&&languages.includes(lang)&&!state.langs.includes(lang)){
+      state.langs.push(lang);await save(c,state);
+    }
     if(['save','remove'].includes(action)&&Object.hasOwn(packs,id)){
+      if(self.registration.waiting||self.registration.installing){
+        channel.postMessage({update:true});return;
+      }
       state.ids=state.ids.filter(k=>k!==id);
       if(action==='save'){
         state.ids.push(id);
@@ -80,7 +109,7 @@ self.addEventListener('fetch',event=>{
   event.respondWith((async()=>{
     const hit=await caches.match(u.href,{cacheName:release});
     if(!hit)return fetch(r);
-    if(updateAvailable&&r.mode!=='navigate')return fetch(r).catch(()=>hit);
+    if(updateAvailable&&r.mode!=='navigate')return fetch(r).then(res=>res.ok?res:hit).catch(()=>hit);
     // Always check for a new page when online. Versioned scripts must use the
     // network on a new release until the worker has installed the matching pack.
     if(r.mode==='navigate'){
@@ -88,9 +117,10 @@ self.addEventListener('fetch',event=>{
         const response=await fetch(r);
         if(response.ok&&response.headers.get('content-type')?.includes('text/html')){
           const pageText=await response.clone().text();
-          if(pageText.includes('mondiali.js')&&(!pageText.includes('mondiali.js?v=32')||!pageText.includes('giochi/catalogo.js?v=11'))){
-            updateAvailable=true;
-          }
+          // While an update is installing, keep the page and its cached scripts
+          // from one release together, including on an intermittent connection.
+          if(pageText.includes('name="mc-games-release"')&&!pageText.includes(marker))return hit;
+          updateAvailable=pageText.includes('mondiali.js')&&!pageText.includes(marker);
           if(pageText.includes('mondiali.js')&&!pageText.includes('giochi/salone.js')){
             await self.registration.unregister();
             await caches.delete(release);

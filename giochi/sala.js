@@ -1,3 +1,4 @@
+import {FrameBudget} from './fluidita.js?v=1';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=2';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=8';
 
@@ -15,6 +16,21 @@ function read(key){
     if(Number.isSafeInteger(v?.best)&&v.best>=0)return v;
   }catch{}
   return {best:0};
+}
+// The exercise matches a gesture, never the training board's guessed answer.
+// Positions are normalized to the same 360-unit canvas as the real controls.
+export function follows(id,move,x,y,dx=0,dy=0){
+  if(!move||move.skip||![x,y,dx,dy].every(Number.isFinite))return false;
+  const u=move.dx||0,v=move.dy||0;
+  if(u||v){
+    const long=Math.hypot(dx,dy);
+    if(long<16||long<=(move.minLength??0)||(u*dx+v*dy)<.75*long*Math.hypot(u,v))return false;
+    return id!=='borghi'||Math.abs(x-move.x-u)<=49;
+  }
+  if(Math.hypot(dx,dy)>20)return false;
+  if(id==='prismi')return Math.hypot(x-move.x,y-move.y)<=29;
+  if(id==='ponteggi')return move.eitherSide===true||(x<180)===(move.x<180);
+  return true;
 }
 export function advance(game,s,dt){
   step(game,s,dt);
@@ -34,7 +50,7 @@ export function mount(root,g,game,{house,houses,leave}){
       '<div class="arc-title" data-i18n-skip>'+title.join(' ')+' <em>'+accent+'</em></div>'+
       '<div class="arc-tip">'+game.hint+'</div>'+
       '<div class="arc-hand">'+hand+'</div>'+
-    '</div><div class="arc-caption"><div role="status"></div><div>'+btn('replay','↻ Rivedi')+btn('done','Gioca','arc-go')+'</div></div>'+
+    '</div><div class="arc-caption"><div role="status"></div><div>'+btn('replay','↻ Rivedi')+btn('practice','Fai pratica')+btn('done','Gioca','arc-go')+'</div></div>'+
     '<div class="arc-overlay" hidden><div class="arc-sheet"></div></div></div>';
   const $=q=>root.querySelector(q),control=a=>$('[data-arc="'+a+'"]');
   const stage=$('.arc-stage'),view=$('.arc-view'),canvas=$('canvas'),c=canvas.getContext('2d',{alpha:false});
@@ -50,7 +66,7 @@ export function mount(root,g,game,{house,houses,leave}){
   const reduced=window.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
   const slow=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
   let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds;
-  let scale=light ? .84:slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0,slowTime=0;
+  let scale=light ? .84:slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0;
   const localized=text=>window.GameI18n?.t(text)??text;
   let lastDesc,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
   const call=$('.mc-call');
@@ -112,10 +128,11 @@ export function mount(root,g,game,{house,houses,leave}){
     view.append(button);
   }
   let race,events,tick,ghost,split,duel,cupDay;
-  // Detect sustained pressure, including thermal throttling on long runs.
-  // Lower backing pixels only. Simulation, controls and HUD stay full speed.
-  const floorScale=light ? .7:id==='vortice'||id==='passi' ? .78:.86;
-  let frames=0,late=0;
+  const floorScale=id==='vortice'||id==='passi' ? .78:.86;
+  const scales=light?[.84,.7]:[scale,1,.86,floorScale].filter((v,i,items)=>items.indexOf(v)===i);
+  const budget=new FrameBudget(scales,!!window.Salone?.settings.battery);
+  const report=()=>window.Salone?.measure?.(g.title,budget.report());
+  let inputFrame=false;
   const clock=document.createElement('span');
   clock.className='club-clock';clock.hidden=true;view.append(clock);
   const listeners=[];
@@ -148,7 +165,7 @@ export function mount(root,g,game,{house,houses,leave}){
   function panel(end){
     if(guide)return;
     end=!!(end||s.over);
-    paused=true;release();save();
+    paused=true;release();save();report();
     if(end&&!s.endedOn){
       s.endedOn=daily();
       s.mission=Circuito.finish(house.number,id,seed,s.score);
@@ -203,14 +220,14 @@ export function mount(root,g,game,{house,houses,leave}){
       title.focus({preventScroll:true});
     }else box.querySelector('button').focus({preventScroll:true});
   }
-  function resetClock(){last=undefined;acc=0;frames=late=slowTime=0;dirty=true;}
+  function resetClock(){last=undefined;acc=0;budget.reset();dirty=true;}
   function closePanel(){
     modal.hidden=true;view.inert=false;$('.arc-head').inert=false;
     if(!stage.classList.contains('teaching')&&document.activeElement?.matches('button'))canvas.focus({preventScroll:true});
     paused=false;resetClock();schedule();
   }
   function restart(){
-    oldBest=record.best;earned=false;active=false;
+    oldBest=record.best;earned=false;active=false;budget.clear();
     stage.classList.remove('live');
     seed=history.state?.invite?.seed??MundoPlay.seed();
     s=game.create(seeded(seed));
@@ -225,7 +242,7 @@ export function mount(root,g,game,{house,houses,leave}){
     passed=false;call.hidden=true;lastCall=0;
     hint.hidden=false;closePanel();prompt();paint();
   }
-  function resize(){
+  function resize(redraw=true){
     if(!mounted)return;
     gestureBounds=null;
     const w=view.clientWidth,h=canvas.clientHeight;
@@ -238,7 +255,7 @@ export function mount(root,g,game,{house,houses,leave}){
     height=clamp(360*h/w,600,860);
     pad=(height-600)*(game.anchor??.65);
     c.setTransform(canvas.width/360,0,0,canvas.height/height,0,pad*canvas.height/height);
-    c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);prompt();paint();
+    c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);prompt();if(redraw)paint();else dirty=true;
   }
   function paint(){
     if(!tiles)return;
@@ -291,16 +308,9 @@ export function mount(root,g,game,{house,houses,leave}){
     // Slow the final impact only after the outcome is fixed. Never change playable time.
     const impact=!guide&&!reduced&&(s?.fall>0||s?.dead&&s.ending>0);
     last=now;acc+=Math.min(.083,raw)*(impact ? .62:1);
-    if(!guide&&active&&scale>floorScale&&raw>0){
-      if(raw>.023)late++;
-      slowTime+=Math.min(.08,raw);frames++;
-      if(slowTime>.88&&frames>=12){
-        if(late/frames>.24){
-          const next=scale>1?1:scale>.86 ? .86:floorScale;
-          if(next<scale){scale=next;resize();}
-        }
-        frames=late=slowTime=0;
-      }
+    if(active&&!guide){
+      budget.sample(raw*1000);
+      if(scale!==budget.scale){scale=budget.scale;resize(false);}
     }
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
@@ -313,10 +323,13 @@ export function mount(root,g,game,{house,houses,leave}){
         if(tick%60===0&&split&&split.length<180)split.push(s.score);
         if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
       }
-      if(!guide&&s.over)break;
+      if(guide?.waiting||(!guide&&s.over))break;
     }
-    if(dirty)paint();
-    if(guide){if(!guide.done)schedule();return;}
+    if(dirty&&(guide||!active||!budget.half||budget.due(now,inputFrame||!!s.over))){
+      paint();inputFrame=false;
+      if(active&&!guide)budget.painted(now);
+    }
+    if(guide){if(!guide.done&&!guide.waiting)schedule();return;}
     if(s.over){
       panel(true);
       if(game.finalFrame){
@@ -334,7 +347,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(active||game.ambient&&!race)schedule();
   }
   // The hand drives an isolated copy through the real controls and physics.
-  function lesson(){
+  function lesson(manual=false){
     const muted=voice?.muted;
     dirty=true;
     if(guide)voice.close();
@@ -343,22 +356,25 @@ export function mount(root,g,game,{house,houses,leave}){
       stage.classList.add('teaching');
     }
     closePanel();
-    guide={board:game.create(seeded(7123)),index:-1};
+    stage.classList.remove('arc-await-gesture');
+    control('practice').hidden=manual;
+    guide={board:game.create(seeded(7123)),index:-1,manual};
     voice=VoceGuida(window.GameI18n?.locale||'it',control('voice'),message=>{caption.textContent=message;},muted);
     nextStep();resize();
   }
   function nextStep(){
     const a=game.demo[++guide.index];
-    guide.t=0;guide.pressed=false;guide.released=false;
+    guide.t=0;guide.tapX=null;guide.pressed=false;guide.released=false;guide.waiting=false;guide.matched=false;
     finger.hidden=!a;
     if(!a){
+      control('practice').hidden=false;
       guide.done=true;guide.board.ttl=0;guide.board.fx.length=0;
-      caption.textContent='Tocca a te! '+game.hint+'.';
+      caption.textContent=localized('Tocca a te!')+' '+localized(game.hint);
     }else caption.textContent=(guide.index+1)+' / '+game.demo.length+' · '+a.text;
     voice.say(localized(a?.text||game.hint));
   }
   function teach(dt){
-    if(guide.done)return;
+    if(guide.done||guide.waiting)return;
     const a=game.demo[guide.index],b=guide.board;
     const {x=0,y=0,dx=0,dy=0,wait=0,after=.5,hold=0}=a;
     const t=guide.t+=dt;
@@ -371,14 +387,38 @@ export function mount(root,g,game,{house,houses,leave}){
     if(t<hit&&t>=.48)advance(game,b,dt);
     if(slide&&t>hit-slide&&t<hit)game.aim?.(b,u);
     if(t>=hit&&!guide.pressed){
-      guide.pressed=true;if(!a.skip)game.act(b,x+dx,y+dy,dx,dy);
+      if(guide.manual&&!guide.matched&&!a.skip){
+        guide.waiting=true;guide.touch=null;
+        stage.classList.add('arc-await-gesture');
+        finger.style.setProperty('--shift-x',-dx*canvas.clientWidth/360+'px');
+        finger.style.setProperty('--shift-y',-dy*canvas.clientHeight/height+'px');
+        caption.textContent=localized('Tocca a te!')+' '+localized(a.text);
+        return;
+      }
+      guide.pressed=true;if(!a.skip)game.act(b,guide.tapX??x+dx,y+dy,dx,dy);
     }
     if(t>=hit+hold&&!guide.released){guide.released=true;game.steer?.(b,0,0);}
     if(t>=hit&&t<hit+hold+after)advance(game,b,dt);
     if(t>Math.max(2.4,a.text.length*.05,hit+hold+after+.12)&&!voice.busy)nextStep();
   }
+  function attempt(x,y,dx,dy){
+    if(!guide?.waiting)return;
+    const a=game.demo[guide.index];
+    if(!follows(id,a,x,y,dx,dy)){
+      caption.textContent=localized('Riprova')+' · '+localized(a.text);
+      voice.say(localized(a.text));
+      return;
+    }
+    // Continue the same deterministic example. No progress, rewards or replay
+    // events are ever written to the live run by this interaction.
+    stage.classList.remove('arc-await-gesture');
+    caption.textContent='✓ '+localized(a.text);
+    if(a.eitherSide)guide.tapX=x;
+    guide.matched=true;guide.waiting=false;guide.t-=1/60;
+    last=undefined;acc=0;dirty=true;schedule();
+  }
   function finishLesson(){
-    voice.close();guide=null;stage.classList.remove('teaching');
+    voice.close();guide=null;stage.classList.remove('teaching','arc-await-gesture');
     if(!house){leave();return;}
     hint.hidden=active;resize();prompt();
     if(s.over){paint();panel(true);}else closePanel();
@@ -395,7 +435,7 @@ export function mount(root,g,game,{house,houses,leave}){
       }
     }
     const start=!active&&race&&game.ambient;
-    active=true;hint.hidden=true;
+    active=true;hint.hidden=true;inputFrame=!game.steer;
     if(!start){
       if(race&&events.length&&tick-events.at(-1)[0]<2)return;
       const entry=gesture(id,tick,x,y,dx,dy);
@@ -424,7 +464,15 @@ export function mount(root,g,game,{house,houses,leave}){
     return [(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*height/r.height-pad];
   }
   listen(canvas,'pointerdown',e=>{
-    if(!e.isPrimary||e.button!==0||guide||paused||pointer)return;
+    if(!e.isPrimary||e.button!==0||paused||pointer)return;
+    if(guide){
+      if(!guide.waiting||guide.touch)return;
+      e.preventDefault();canvas.setPointerCapture(e.pointerId);
+      gestureBounds=null;
+      const [x,y]=coords(e);
+      guide.touch={x,y,id:e.pointerId};
+      return;
+    }
     e.preventDefault();unlock();canvas.setPointerCapture(e.pointerId);
     gestureBounds=null;
     const [x,y]=coords(e);pointer={id:e.pointerId,x,y};
@@ -444,12 +492,20 @@ export function mount(root,g,game,{house,houses,leave}){
     }
   });
   listen(canvas,'pointerup',e=>{
+    if(guide?.touch?.id===e.pointerId){
+      const [x,y]=coords(e),from=guide.touch;
+      guide.touch=null;gestureBounds=null;
+      attempt(x,y,x-from.x,y-from.y);return;
+    }
     if(!pointer||pointer.id!==e.pointerId)return;
     const [x,y]=coords(e);
     if(game.aim||id==='passi')input(x,y,x-pointer.x,y-pointer.y);
     release();
   });
-  for(const k of ['pointercancel','lostpointercapture'])listen(canvas,k,release);
+  for(const k of ['pointercancel','lostpointercapture'])listen(canvas,k,e=>{
+    if(guide){if(guide.touch?.id===e.pointerId)guide.touch=null;return;}
+    if(pointer?.id===e.pointerId)release();
+  });
   listen(canvas,'contextmenu',e=>e.preventDefault());
   listen(window,'keydown',e=>{
     if(e.target.closest?.('.mc-dialog'))return;
@@ -457,9 +513,21 @@ export function mount(root,g,game,{house,houses,leave}){
     if(e.key==='Escape'){
       if(guide)finishLesson();else if(!paused)panel(false);else if(!s.over)closePanel();return;
     }
-    if(guide||paused||e.target.closest?.('button'))return;
+    if(paused||e.target.closest?.('button'))return;
     const dir={ArrowUp:[0,-60],ArrowDown:[0,60],ArrowLeft:[-60,0],ArrowRight:[60,0],' ':[0,0],Enter:[0,0]}[e.key];
     if(!dir)return;
+    if(guide){
+      if(guide.waiting){
+        const move=game.demo[guide.index];
+        e.preventDefault();
+        if(id==='ponteggi'&&dir[0])attempt(180+dir[0],move.y,0,0);
+        else {
+          const scale=move.minLength?2:1;
+          attempt(move.x+(move.dx||0),move.y+(move.dy||0),dir[0]*scale,dir[1]*scale);
+        }
+      }
+      return;
+    }
     e.preventDefault();unlock();
     const [dx,dy]=dir;
     if(game.aim&&dx){game.aim(s,s.x+dx/3);dirty=true;schedule();return;}
@@ -482,6 +550,7 @@ export function mount(root,g,game,{house,houses,leave}){
     else if(action==='resume')closePanel();
     else if(action==='again'){try{localStorage.removeItem(key);}catch{}restart();}
     else if(action==='help'||action==='replay')lesson();
+    else if(action==='practice')lesson(true);
     else if(action==='done')finishLesson();
     else if(action==='voice')voice.toggle(localized(guide.done?game.hint:game.demo[guide.index].text));
   });
@@ -490,7 +559,7 @@ export function mount(root,g,game,{house,houses,leave}){
       if(guide)voice.stop();else if(!paused&&active)panel(false);
     }else{
       resetClock();if(guide&&!guide.done)voice.say(localized(game.demo[guide.index].text));
-      if(!paused)schedule();
+      if(!paused&&!guide?.waiting)schedule();
     }
   });
   const observer=new ResizeObserver(resize);observer.observe(view);
@@ -498,7 +567,7 @@ export function mount(root,g,game,{house,houses,leave}){
   if(house){restart();offer();}else lesson();
   resize();
   return ()=>{
-    mounted=false;save();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
+    mounted=false;save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
     listeners.forEach(remove=>remove());
   };
 }

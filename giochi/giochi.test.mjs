@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advance} from './sala.js';
+import {advance,follows} from './sala.js';
 import {seeded} from './arte.js?v=8';
 import * as passi from './passi.js';
 import * as attico from './attico.js';
@@ -390,4 +390,22 @@ test('Tetti · i salti automatici lasciano libero il punto di svolta',()=>{
     }
   }
   assert.ok(found>0);
+});
+test('La pratica aspetta la direzione, la mira e la distanza del gesto mostrato',()=>{
+  const move=(id,g,i,x,y,dx,dy)=>follows(id,g.demo[i],x,y,dx,dy);
+  for(const [id,g] of Object.entries({passi,attico,prismi,ponteggi,tetti,borghi,vortice})){
+    for(const a of g.demo){
+      const {x=0,y=0,dx=0,dy=0}=a;
+      assert.equal(follows(id,a,x+dx,y+dy,dx,dy),!a.skip);
+      assert.equal(follows(id,a,NaN,y,dx,dy),false);
+      if(dx||dy)assert.equal(follows(id,a,x+dx,y+dy,-dx,-dy),false);
+      else assert.equal(follows(id,a,x,y,90,0),false);
+    }
+  }
+  assert.equal(move('ponteggi',ponteggi,0,290,315),false);
+  assert.equal(move('ponteggi',ponteggi,2,63,315),true);
+  assert.equal(move('prismi',prismi,0,100,208),false);
+  assert.equal(move('borghi',borghi,0,307,336,88,0),false);
+  assert.equal(move('vortice',vortice,2,110,395,-88,0),false);
+  assert.equal(move('vortice',vortice,2,110,395,-89,0),true);
 });

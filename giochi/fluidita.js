@@ -1,0 +1,75 @@
+// Display pacing only. A simulation must still advance on every elapsed tick.
+// The counters are bounded, stay in memory and exclude menus, pauses and replays.
+export class FrameBudget{
+  constructor(scales,battery=false){
+    this.scales=scales;
+    this.level=0;
+    this.battery=battery;
+    this.half=battery;
+    this.clear();
+  }
+  get scale(){return this.scales[this.level];}
+  clear(){
+    this.total=this.frames=this.gaps=this.longest=0;
+    this.reset();
+  }
+  reset(){
+    this.next=0;this.last=null;
+    this.span=this.samples=this.slow=this.good=this.strain=0;
+  }
+  sample(ms){
+    // Use real animation callbacks, not gaps between intentionally skipped draws.
+    if(!(ms>0)||ms>=1000)return;
+    this.span+=ms;
+    this.samples++;
+    if(ms>23)this.slow++;
+    if(this.span<1000)return;
+    const slow=this.slow/this.samples,rate=this.samples*1000/this.span;
+    this.samples=this.slow=this.span=0;
+    if(slow>.24){
+      this.good=0;
+      if(this.level+1<this.scales.length){
+        this.level++;
+        this.strain=0;
+        return;
+      }
+      // At the minimum resolution, only cap after two poor measurement windows.
+      if(rate<40){
+        if(++this.strain>=2)this.half=true;
+      }else this.strain=0;
+    }else{
+      this.strain=0;
+      if(slow>.05||rate<55){this.good=0;return;}
+      this.good++;
+      if(this.half){
+        if(!this.battery&&this.good>=8){this.half=false;this.next=this.good=0;}
+      }else if(this.level&&this.good>=20){
+        // Recovery is deliberately much slower than downscaling.
+        this.level--;this.good=0;
+      }
+    }
+  }
+  due(now,immediate=false){
+    const interval=1000/(this.half?30:60);
+    if(now+.55<this.next){
+      // A fresh input gets an immediate frame without delaying the next tick.
+      return immediate;
+    }
+    this.next=(this.next&&now-this.next<interval?this.next:now)+interval;
+    return true;
+  }
+  painted(now){
+    if(this.last!==null&&now>this.last){
+      const gap=now-this.last;
+      this.total+=gap;this.frames++;
+      if(gap>50.5)this.gaps++;
+      if(gap>this.longest)this.longest=gap;
+    }
+    this.last=now;
+  }
+  report(){
+    if(this.total<3000)return null;
+    return {seconds:Math.round(this.total/1000),fps:Math.round(this.frames*1000/this.total),
+      gaps:this.gaps,longest:Math.round(this.longest),battery:this.battery};
+  }
+}
