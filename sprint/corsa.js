@@ -29,6 +29,8 @@ export class Run {
     this.ward=false;this.saving=-1;
     this.notes=this.perfect=this.saves=this.nextSong=0;
     this.crystalLeg=-1;
+    this.legNotes=this.crowns=0;
+    this.bumped=this.missedNote=false;
     this.magnet=this.golds=this.stamps=this.pulled=this.bonus=this.pulse=0;
     this.bridges=[];
     this.nextBridge=this.travel||course==='scuola'||course==='portici'?5:Infinity;
@@ -48,6 +50,21 @@ export class Run {
     this.route=0;
     this.cue='';
     this.fill();
+  }
+  get cleanSweep(){
+    return this.music&&this.crystalLeg===this.leg&&this.legNotes===3&&!this.bumped;
+  }
+  get forkHint(){
+    const f=this.firstFork;
+    if(!f||this.distance>=f.z)return '';
+    const seconds=(f.z-this.distance)/this.speed;
+    if(seconds>1.55)return '';
+    // A suggested gesture must still be active when we reach the obstacle.
+    if(seconds<=.69&&this.lane===f.x){
+      if((f.slide?this.duck:this.jump)>0)return '';
+      return f.slide?'down':'up';
+    }
+    return f.safe<f.x?'safeLeft':'safeRight';
   }
   get starValue(){return Math.round(this.speed*10);}
   // One reachable line per wave. A fork offers a more demanding second
@@ -111,9 +128,13 @@ export class Run {
       row.fill(move==='jump'?'pot':'awning');
       if(!guide&&i>1&&rand()<.55)row[adjacent()+1]='';
     }
+    if(this.travel&&alternate>=0&&!this.firstFork){
+      this.firstFork={z:d,x:prev,safe:lane,slide:row[alternate]==='awning'};
+    }
     for(let j=0;j<3;j++){
       const kind=row[j];if(!kind)continue;
       this.items.push({z:d,x:j-1,kind,guide,dir:Math.sign(lane-j+1),
+        crystalLane:this.travel&&j===alternate,
         tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
     }
     const rewardStart=this.items.length,lead=d-8;
@@ -166,9 +187,9 @@ export class Run {
     }
     const dt=(song.at[n]-this.distance)/this.speed;
     if(dt>.075)return;
-    if(dt<-.095){song.step++;return;}
+    if(dt<-.095){song.step++;this.missedNote=true;return;}
     if(Math.abs(this.x-song.lanes[n])>.54)return;
-    song.step++;song.hits++;song.mask|=1<<n;this.notes++;this.stars++;
+    song.step++;song.hits++;song.mask|=1<<n;this.notes++;this.legNotes++;this.stars++;
     this.score+=this.starValue*this.multiplier;
     signal('note',n);
     if(song.hits===3){
@@ -366,7 +387,15 @@ export class Run {
     }
     this.distance+=step+cut;
     if(this.distance>=(this.leg+1)*LEG){
-      if(this.crystalLeg===this.leg){this.golds++;signal('gold',this.leg);}
+      // Count only the section just completed, even when starting abroad.
+      // An unused shield carries over, an impact or a note never does.
+      this.crownedAtExit=this.cleanSweep;
+      if(this.crystalLeg===this.leg){
+        this.golds++;
+        if(this.crownedAtExit)this.crowns++;
+        signal('gold',this.leg);
+      }
+      this.legNotes=0;this.bumped=this.missedNote=false;
       this.leg=Math.floor(this.distance/LEG);
       this.speed=speedForLeg(this.leg);
     }
@@ -420,6 +449,7 @@ export class Run {
         if(Math.abs(this.x-o.x)>.51)continue;
         if(o.kind==='pot'&&this.jump>.055&&this.jump<JUMP-.025)continue;
         if(o.kind==='awning'&&this.duck>0)continue;
+        this.bumped=true;
         if(this.ward){
           // A single row can contain three touching obstacles. It costs
           // only one shield, even halfway between two lanes.

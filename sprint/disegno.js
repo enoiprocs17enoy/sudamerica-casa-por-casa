@@ -1,10 +1,10 @@
 import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=6';
 import {street,LENGTH,LANE} from './strada.js?v=7';
-import {props} from './pezzi.js?v=12';
+import {props} from './pezzi.js?v=13';
 import {monument,token} from './musica.js?v=2';
 import {Athlete} from './atleta.js?v=8';
-import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=10';
+import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=11';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -181,7 +181,9 @@ export class Scene {
     const gateZ=(LEG-progress)*metres;
     if(gateZ<maxDepth&&gateZ>1.3){
       const shape=gatewayStyle(next);
-      g.draw(a.gates[shape],pose(0,0,gateZ));
+      const portal=pose(0,0,gateZ);
+      g.draw(a.gates[shape],portal);
+      if(r.cleanSweep)g.draw(a.crown,portal);
     }
     for(const b of r.bridges){
       const base=(b.z-r.distance)*metres;
@@ -259,8 +261,17 @@ export class Scene {
         const entrance=o.option&&!o.rise&&!o.low;
         if(r.course&&z>detail&&!o.route&&!o.gem&&!entrance)continue;
         if(o.bridge&&z>detail&&!o.gem&&o.z>o.bridge.z+2*o.bridge.size)continue;
+        if(r.travel&&o.gem&&!o.bridge){
+          // This is the actual prize. It stays above its own obstacle,
+          // then descends on the far side instead of showing a second gem.
+          const t=Math.max(0,Math.min(1,(z-.46)/1.82));
+          const u=t*t*(3-2*t);
+          const height=o.low ? .54:1.28;
+          g.draw(a.marker,pose(x,height+(3.05-height)*u,z-1.73*t));
+          continue;
+        }
         const t=clock*3.1+o.z;
-        if((o.shortcut||entrance)&&z<detail&&!o.bridge)g.draw(a.trace,pose(x,0,z));
+        if(!r.travel&&(o.shortcut||entrance)&&z<detail&&!o.bridge)g.draw(a.trace,pose(x,0,z));
         const prize=o.gem&&o.level;
         const level=y+(prize&&o.rise?1.96:o.rise?1.29:o.low ? .53:.9);
         // Keep both paths visible until the choice. Only unclaimed
@@ -289,7 +300,9 @@ export class Scene {
           o.kind==='awning'&&(district===3||district===5)?a.lantern:
           o.festival?(o.kind==='pot'?a.market:a.festival):a[o.kind];
         g.draw(shape,pose(x,y,z));
-        if(o.level&&o.kind==='pot'&&z>.25)g.draw(a.jumpSign,pose(x,y,z));
+        const marked=o.crystalLane&&z>.25&&z<Math.max(14,r.speed*metres*1.12);
+        if(marked)g.draw(a.fork,pose(x,0,z));
+        if((marked||o.level)&&o.kind==='pot'&&z>.25)g.draw(a.jumpSign,pose(x,y,z));
       }
     }
     for(const p of this.particles){

@@ -1,14 +1,18 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=10';
-import {passport,bookButton,boost} from './passaporto.js?v=2';
+import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=11';
+import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=13';
-import {styles} from './stile.js?v=11';
+import {Scene} from './disegno.js?v=14';
+import {styles} from './stile.js?v=12';
 import {pitchFor} from './musica.js?v=2';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
 const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
+const diamond='<svg aria-hidden="true" viewBox="0 0 28 32"><path fill="#88fff9" stroke="#25114c" stroke-width="2" d="M14 1 27 16 14 31 1 16Z"/><path fill="#3ba8ff" d="m3 16 11 13 11-13Z"/><path fill="#fff" d="M3 16 14 3v13Z"/><path fill="#5636dd" d="M25 16 14 29V16Z"/></svg>';
+const option='<b class="pr-prize">'+diamond+'<bdi>Calamita</bdi></b>';
+const safe='<b>'+star+'<bdi>Strada libera</bdi></b>';
+const forks={safeLeft:safe+option,safeRight:option+safe};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
 const reason={tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
@@ -41,7 +45,9 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
-    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
+    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div></div>'+
+    '<div hidden class="pr-mission"><div>'+crownIcon+'<span></span><b dir="ltr"></b></div>'+
+      '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
     '<div class="pr-share"></div><div class="pr-row"><button data-pr="watch">↻ Rivedi</button><button data-pr="ghost">Sfida il record</button></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
   '</div></div></div>';
@@ -79,8 +85,7 @@ export function mount(root,house){
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
   let lastSong,lastStep=-1;
-  const bookKey='passaporto.'+house.number;
-  const book=passport(root,()=>read(bookKey),s=>save(bookKey,s),to=>{
+  const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
     if(state==='home'){city=to;show('home');}
   });
   let trace,inputs,tick,learning,acc=0,lastChain=-1,course='';
@@ -183,8 +188,12 @@ export function mount(root,house){
     if(event==='gold'){
       // An exit belongs to the city we just crossed, not the incoming one.
       const place=(city+at)%cities.length;
-      book.award(place,2,run.clock,scene.backdrop(place));
+      book.award(place,2,run.clock,scene.backdrop(place),run.cleanSweep);
       note(1319,.18,.165);
+      if(run.cleanSweep){
+        note(1568,.17,.27);note(2093,.28,.39);
+        MundoPlay.pulse([12,55,12,55,28]);
+      }
       return;
     }
     if(event==='gem'&&run.travel){
@@ -252,7 +261,8 @@ export function mount(root,house){
       setText(speed,rate(run.starValue));
       lastChain=-1;
       if(run.leg>0){
-        MundoPlay.pulse(22);note(784);note(1046,.15,.08);
+        if(!run.crownedAtExit)MundoPlay.pulse(22);
+        note(784);note(1046,.15,.08);
         message(place.name+' · '+place.country+'\nVelocità '+rate(run.starValue)+'  ·  ★ +'+run.starValue,1.65);
       }
     }
@@ -273,14 +283,14 @@ export function mount(root,house){
     const b=run.bridges[0],approach=b&&(b.z-run.distance)/b.size;
     const hint=b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
-    const fork=run.travel&&run.leg===0&&(course==='viaggio'||course==='ritmo')&&run.distance>23&&run.distance<36
-      ?'Cristallo = calamita e timbro':'';
+    const fork=run.leg===0?run.forkHint:'';
     const saved=run.saves&&run.clock-run.saving<1.12;
     const cue=!song.hidden?'':run.cue||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
+      else if(forks[cue])tip.innerHTML=forks[cue];
       else tip.textContent=cue;
       lastCue=cue;
     }
@@ -330,6 +340,24 @@ export function mount(root,house){
     }
     frame=requestAnimationFrame(animate);
   }
+  function showMission(){
+    const goal=el('mission');
+    goal.hidden=!run.music;
+    const earned=el('earned');
+    earned.hidden=!run.crowns;
+    if(run.crowns)earned.querySelector('b').textContent=run.crowns;
+    if(goal.hidden)return;
+    const title=goal.querySelector('span');
+    title.textContent='Corona · '+cities[(city+run.leg)%cities.length].name;
+    goal.querySelector('b').textContent=run.legNotes+'/3 ♪';
+    const passed=[run.crystalLeg===run.leg,run.legNotes===3,!run.bumped,false];
+    goal.querySelectorAll('i').forEach((icon,i)=>{
+      const missed=i===1&&run.missedNote;
+      const failed=!passed[i]&&(i===2||run.dead||missed);
+      icon.textContent=passed[i]?'✓':failed?'×':'○';
+      icon.className=passed[i]?'ok':failed?'lost':'';
+    });
+  }
   function show(next){
     cancelAnimationFrame(frame);
     waitForGesture(false);
@@ -355,6 +383,7 @@ export function mount(root,house){
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
+      showMission();
       el('info').textContent=reason[run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?'Riprova':'Riprendi';
       el('share').replaceChildren();
@@ -456,7 +485,7 @@ export function mount(root,house){
     const first=Math.max(0,tick-600);
     let time=0,stamp=0,shownLeg=-1,shownChain=-1;
     state='watch';panel.hidden=true;hud.hidden=false;book.reset();
-    tip.hidden=false;tip.textContent='Replay';
+    tip.hidden=false;tip.dataset.cue='';tip.textContent='Replay';
     scene.reset();
     function draw(now){
       if(state!=='watch')return;

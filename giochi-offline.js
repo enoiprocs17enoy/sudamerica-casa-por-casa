@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='26.1',release=prefix+version;
+const prefix='mundocity-games-',version='27.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);

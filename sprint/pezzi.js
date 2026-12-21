@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=6';
-import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=10';
+import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=11';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -145,6 +145,57 @@ function arch(festival,contrast){
     m.box(c,j*.202-.606,2.025,-.28,.202,.19,.133);
   }
   chevron(m,0,1.55,-.28,Math.PI,1.15,contrast);
+  return m;
+}
+// A single static model per fork. The inlaid diamonds belong to the
+// street. Leave the centre of the obstacle clear for the gesture sign.
+function crystalPath(){
+  const m=new Mesh();
+  const strip=(x,w,y,near,far,color)=>m.quad(color,[x-w,y,near],[x+w,y,near],[x+w,y,far],[x-w,y,far]);
+  strip(0,.62,.016,-6.7,0,'#083052');
+  strip(0,.53,.022,-6.7,0,'#04667a');
+  for(const side of [-.56,.56])strip(side,.035,.027,-6.7,0,'#51ffef');
+  for(const z of [-5.8,-3.85,-1.9]){
+    m.quad('#a2fffe',[-.31,.029,z],[0,.029,z+.62],[.31,.029,z],[0,.029,z-.62]);
+    m.quad('#075678',[-.17,.034,z],[0,.034,z+.34],[.17,.034,z],[0,.034,z-.34]);
+  }
+  return m;
+}
+function crystalSign(){
+  const m=new Mesh(),y=0;
+  const top=[0,y+.58,0],bottom=[0,y-.58,0],left=[-.47,y,0],right=[.47,y,0],mid=[0,y,-.06];
+  m.quad(ink,[0,y+.72,.035],[.62,y,.035],[0,y-.72,.035],[-.62,y,.035]);
+  m.triangle('#fffdeb',left,top,mid);
+  m.triangle('#53ffff',top,right,mid);
+  m.triangle('#00c9ff',left,bottom,mid);
+  m.triangle('#5842dc',bottom,right,mid);
+  return m;
+}
+// The last arch changes only after both pickups. Lights stay on its
+// outside edges to keep the lanes and the last hazard unobstructed.
+function crownGate(){
+  const m=new Mesh();
+  // These lights face the runner for the entire approach. Draw one face
+  // per bulb, with a small depth offset from the trim.
+  function light(c,x,y,z,w){
+    m.quad(c,[x-w,y-w,z],[x+w,y-w,z],[x+w,y+w,z],[x-w,y+w,z]);
+  }
+  for(const s of [-1,1]){
+    const x=2.69*s;
+    m.box('#361365',x,2.4,-.625,.4,4.68,.06);
+    for(let i=0;i<8;i++)light(i%2?'#ffcd22':'#fff79d',x,.37+i*.54,-.693,.115);
+  }
+  m.box('#321555',0,4.97,-.72,6.12,.65,.1);
+  m.box('#ffb324',0,4.97,-.786,5.95,.49,.032);
+  for(let i=-5;i<=5;i++)if(Math.abs(i)>1)light('#fffac2',i*.515,4.98,-.833,.105);
+  for(const [w,z,c] of [[1.17,-.87,ink],[1,-.89,'#ffb318'],[.82,-.91,'#ffe85c']]){
+    const p=(x,y)=>[x*w,5+y*w,z];
+    m.quad(c,p(-.77,-.72),p(.77,-.72),p(.91,.18),p(-.91,.18));
+    m.triangle(c,p(-.64,.15),p(.64,.15),p(0,1.05));
+    for(const s of [-1,1])m.triangle(c,p(s*.12,0),p(s*.86,-.25),p(s*1.12,.83));
+  }
+  m.quad('#1c406b',[0,5.52,-.96],[.36,5,-.96],[0,4.48,-.96],[-.36,5,-.96]);
+  m.quad('#52ffed',[0,5.32,-.99],[.22,5,-.99],[0,4.68,-.99],[-.22,5,-.99]);
   return m;
 }
 function trace(){
@@ -326,6 +377,7 @@ export function props(stage,contrast=false){
     trams:[1,-1].map(n=>stage.add(tram(n,contrast))),
     flags:stage.add(bunting()),fans:[0,1].map(n=>stage.add(supporters(n))),
     gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern(contrast)),
+    fork:stage.add(crystalPath()),marker:stage.add(crystalSign()),crown:stage.add(crownGate()),
     halo:stage.add(halo()),gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market(contrast)),
     festival:stage.add(arch(true,contrast)),pot:stage.add(planter(contrast)),awning:stage.add(arch(false,contrast)),
     left:stage.add(barrier(1,contrast)),right:stage.add(barrier(-1,contrast)),

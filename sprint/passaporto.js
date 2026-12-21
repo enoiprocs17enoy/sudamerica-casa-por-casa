@@ -15,6 +15,7 @@ const total=book=>count(book,k=>k!=='0')+' / '+cities.length;
 const badge=['Da conquistare','Timbro','Timbro d’oro'];
 const translate=s=>window.GameI18n?.t(s)??s;
 const group=6;
+export const crownIcon='<svg class="pr-crown" aria-hidden="true" viewBox="0 0 32 28"><path fill="#ffb02c" stroke="#35165d" stroke-width="2" stroke-linejoin="round" d="M5 24 1 6l9 6 6-10 6 10 9-6-4 18Z"/><path fill="#fff090" d="m3 9 8 5 5-9 5 9 8-5-3 9H6Z"/><path fill="#37ffe4" stroke="#341868" stroke-width="1.6" d="m16 10 4 5-4 5-4-5Z"/><path stroke="#38146e" stroke-width="2" d="M5 21h22"/></svg>';
 export const bookIcon='<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="2" width="23" height="28" rx="4" fill="#442389" stroke="#351165" stroke-width="2"/><path d="M8 3v26" stroke="#a498f3" stroke-width="1.5"/><g stroke="#ffdf53" stroke-width="1.5" fill="none"><circle cx="17.5" cy="14" r="6.5"/><ellipse cx="17.5" cy="14" rx="3" ry="6.5"/><path d="M11 14h13M13 24h9"/></g></svg>';
 export const powerIcon='<svg viewBox="0 0 28 28" aria-hidden="true"><g transform="rotate(32 14 14)" fill="none" stroke-width="6"><path stroke="#49f9f2" d="M6 4v10a8 8 0 0 0 16 0V4"/><path stroke="#fff" d="M6 3v5M22 3v5"/></g></svg>';
 export const bookButton='<button data-pr="book" aria-haspopup="dialog">'+bookIcon+'<span>Passaporto</span><b dir="ltr"></b></button>';
@@ -22,28 +23,32 @@ export const boost='<div class="pr-power" hidden>'+powerIcon+'<span>Calamita</sp
   '<div class="pr-seal" hidden role="status"><canvas aria-hidden="true" width="92" height="80"></canvas><div><strong></strong><span></span></div></div>';
 
 export function passport(root,read,save,select){
+  // Separate keys keep stamps readable in tabs opened before the update.
+  const stampsKey='passaporto',crownsKey='corone';
   const button=root.querySelector('[data-pr=book]');
   const seal=root.querySelector('.pr-seal');
   const dialog=document.createElement('dialog');
   dialog.className='pr-album';
   dialog.setAttribute('aria-labelledby','pr-book-title');
   dialog.innerHTML='<header>'+bookIcon+'<h2 id="pr-book-title">Passaporto</h2><button data-book="close" aria-label="Chiudi" autofocus>×</button></header>'+
-    '<div class="pr-count"><b dir="ltr"></b><span>★ <span>Oro</span> <i></i></span></div>'+
-    '<p>Prendi un cristallo per il timbro. Supera l’arco nella stessa corsa per farlo diventare d’oro.</p>'+
+    '<div class="pr-count"><b dir="ltr"></b><span>★ <span>Oro</span> <i></i></span><span class="pr-wins">'+crownIcon+'<span>Corone</span> <i></i></span></div>'+
+    '<p>Prendi un cristallo per il timbro. Supera l’arco nella stessa corsa per farlo diventare d’oro. <strong>Per la corona, prendi anche le 3 note ed evita ogni urto in città.</strong></p>'+
     '<div class="pr-pages"></div><footer><button data-book="prev" aria-label="Indietro">‹</button>'+
     '<b aria-live="polite" dir="ltr"></b><button data-book="next" aria-label="Avanti">›</button></footer>'+
     '<small>Tocca una città per partire da lì.</small>';
   root.querySelector('.sprint-run').append(dialog);
   const pages=dialog.querySelector('.pr-pages');
-  let book=grades(read()),page=0,expires=0;
+  let book=grades(read(stampsKey)),crowns=grades(read(crownsKey)),page=0,expires=0;
   function refresh(){
-    book=collect(book,read());
+    book=collect(book,read(stampsKey));
+    crowns=collect(crowns,read(crownsKey));
     button.querySelector('b').textContent=total(book);
   }
   function draw(){
     refresh();
     dialog.querySelector('.pr-count b').textContent=total(book);
     dialog.querySelector('.pr-count i').textContent=count(book,k=>k==='2');
+    dialog.querySelector('.pr-wins i').textContent=count(crowns,k=>k==='1');
     dialog.querySelector('footer b').textContent=(page+1)+' / '+cities.length/group;
     pages.replaceChildren();
     // Only the six visible miniatures are drawn, and only while paused at home.
@@ -51,8 +56,11 @@ export function passport(root,read,save,select){
       const city=cities[i],grade=+book[i];
       const card=document.createElement('button');
       card.dataset.city=i;card.dataset.grade=grade;
-      card.setAttribute('aria-label',translate(city.name)+' · '+translate(badge[grade]));
+      const crowned=crowns[i]==='1';
+      card.setAttribute('aria-label',translate(city.name)+' · '+translate(badge[grade])+(crowned?' · '+translate('Corona'):''));
+      if(crowned)card.dataset.crowned='';
       card.innerHTML='<span class="pr-postcard"><i aria-hidden="true">'+['◇','✓','★'][grade]+'</i></span><b></b>';
+      if(crowned)card.firstChild.insertAdjacentHTML('beforeend',crownIcon);
       card.querySelector('b').textContent=city.name;
       const art=paintSky(i,186,142);
       art.setAttribute('aria-hidden','true');
@@ -82,17 +90,23 @@ export function passport(root,read,save,select){
     show(city){
       page=Math.floor(city/group);draw();dialog.showModal();dialog.scrollTop=0;
     },
-    award(city,grade,time,sky){
-      const updated=collect(book,read(),city,grade);
+    award(city,grade,time,sky,crowned=false){
+      const updated=collect(book,read(stampsKey),city,grade);
       const earned=updated[city]>book[city];
       book=updated;
-      if(!earned)return;
-      save(book);
-      seal.dataset.grade=grade;
+      if(earned)save(stampsKey,book);
+      if(crowned){
+        const merged=collect(crowns,read(crownsKey),city,1);
+        if(merged[city]>crowns[city])save(crownsKey,merged);
+        crowns=merged;
+      }else if(!earned)return;
+      seal.dataset.grade=crowned?'crown':grade;
       const canvas=seal.querySelector('canvas');
       const side=Math.min(sky.width,sky.height);
       canvas.getContext('2d').drawImage(sky,(sky.width-side)/2,0,side,sky.height,0,0,92,80);
-      seal.querySelector('strong').textContent=(grade===2?'★ ':'✓ ')+badge[grade];
+      const label=seal.querySelector('strong');
+      if(crowned)label.innerHTML=crownIcon+'Corona';
+      else label.textContent=(grade===2?'★ ':'✓ ')+badge[grade];
       seal.querySelector('span').textContent=cities[city].name;
       seal.hidden=false;
       expires=time+2.2;
