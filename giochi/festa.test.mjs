@@ -123,3 +123,15 @@ test('Galleria · la sfida conserva la coppia di vetri e accetta ancora i vecchi
   assert.equal(play.invite(play.link('passi',73,1)),undefined);
   assert.equal(play.invite(play.link('prismi',73,1,'portici')),undefined);
 });
+
+test('Vortice · vecchia piazza e quartieri restano distinti negli inviti',()=>{
+  for(const extra of [0,1]){
+    const path=play.link('vortice',46,extra)+play.splitLink([1,4,8]);
+    const v=play.invite(path);
+    assert.equal(v.extra,extra);
+    assert.equal(v.seed,46);
+    assert.deepEqual([...v.ghost],[1,4,8]);
+  }
+  assert.equal(play.invite(play.link('vortice',46,2)),undefined);
+  assert.equal(play.invite(play.link('vortice',46,1,'portici')),undefined);
+});

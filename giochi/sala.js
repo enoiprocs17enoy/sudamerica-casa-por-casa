@@ -41,7 +41,9 @@ export function mount(root,g,game,{house,houses,leave}){
   // rules. The same module instance is passed on to replay and clip export.
   const standard=game;
   const doubleGlass=id==='prismi'&&game.tandem?{...game,create:game.tandem,demo:[...game.demo,game.pairDemo],rules:[game.rules,game.pairRule,game.reserveRule].join('\n')}:null;
-  const version=extra=>doubleGlass&&extra===1?doubleGlass:standard;
+  const city=id==='vortice'&&game.districts?{...game,create:game.districts,demo:game.districtDemo,sound:game.districtSound,rules:[game.rules,game.districtRules].join('\n')}:null;
+  const version=extra=>extra===1?(doubleGlass||city||standard):standard;
+  const edition=()=>game!==standard?1:0;
   const fromLink=race=>version(race?0:history.state?.invite?.extra??1);
   if(!house)game=fromLink(Circuito.daily(id,history.state?.invite?.seed));
   root.classList.add('running');
@@ -116,7 +118,7 @@ export function mount(root,g,game,{house,houses,leave}){
         // A held joystick must be released on restore, without interrupting play now.
         const held=game.steer&&events.length&&events.at(-1).slice(1).some(Boolean);
         const snapshot=held?[...events,[tick,0,0]]:events;
-        if(snapshot.length<=12000)progress.write(JSON.stringify({seed,tick,events:snapshot,score:s.score,extra:s.paired?1:undefined}));
+        if(snapshot.length<=12000)progress.write(JSON.stringify({seed,tick,events:snapshot,score:s.score,extra:edition()||undefined}));
       }
     }catch{}
   }
@@ -238,7 +240,7 @@ export function mount(root,g,game,{house,houses,leave}){
       MundoPlay.actions($('.mc-results'),{id,title:g.title,team:house.number,rank:!!g.goal,
         mission:s.mission,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score,revision:2}:null,
         value:end?s.score:0,noMedal:!end,date:s.endedOn,result:end?fmt(s.score)+' ★':'',
-        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed,s.paired?1:0)+MundoPlay.splitLink(split||[])});
+        detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed,edition())+MundoPlay.splitLink(split||[])});
     }
     modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
     if(end){
@@ -315,10 +317,9 @@ export function mount(root,g,game,{house,houses,leave}){
     const width=Math.round(w*px),pixels=Math.round(h*px);
     if(tiles&&canvas.width===width&&canvas.height===pixels)return;
     canvas.width=width;canvas.height=pixels;
-    // Fit the action on narrow screens without stretching the circular pieces.
-    // A small phone loses some height to subtitles. In the glass lesson
-    // crop the sky and floor instead of squashing the target into an oval.
-    height=clamp(360*h/w,guide&&id==='prismi'?350:600,860);
+    // Subtitles take height on small phones. In the two centred games
+    // crop the scene instead of flattening the targets and the vortices.
+    height=clamp(360*h/w,guide&&(id==='prismi'||id==='vortice')?350:600,860);
     pad=(height-600)*(game.anchor??.65);
     if(guide?.waiting){
       const move=game.demo[guide.index];
@@ -350,7 +351,7 @@ export function mount(root,g,game,{house,houses,leave}){
       lastScore=a.score;value.textContent='★ '+fmt(lastScore);
     }
     if(!guide&&id==='prismi')lastArch=a.n;
-    if(!call.hidden&&(guide||a.time>=lastCall))call.hidden=true;
+    if(!call.hidden&&(guide||a.alert>0||a.time>=lastCall))call.hidden=true;
     const hideClock=!!guide||!race&&!ghost;
     if(clock.hidden!==hideClock)clock.hidden=hideClock;
     if(!guide){

@@ -25,7 +25,7 @@ window.MundoPlay=(()=>{
     const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa|debutto|festa|scuola|portici))?$/.exec(hash);
     if(!m)return;
     const id=m[1],extra=+m[3];
-    if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:id==='prismi'?extra>1:extra!==0)return;
+    if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:(id==='prismi'||id==='vortice')?extra>1:extra!==0)return;
     const sprint=['debutto','festa','scuola','portici'].includes(m[5]);
     if(m[4]&&(sprint?id!=='sprint':id!=='solo'||extra!==8))return;
     const result={id,seed:parseInt(m[2],16),extra,sweets:m[5]==='dolci'};
