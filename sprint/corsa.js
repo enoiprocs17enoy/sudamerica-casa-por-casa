@@ -3,6 +3,14 @@
 export const LEG=230, JUMP=.84, DUCK=.78;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const cues=['left','up','down'];
+export const ROOF=2.8, CLIMB=10, EDGE=27;
+// The raised street is expressed in tenths of a second of travel. Its mesh
+// stretches along Z as the speed increases. Both paths stay in one city.
+export function rampHeight(t){
+  const u=clamp(t/CLIMB,0,1);
+  return ROOF*u*u*(3-2*u);
+}
+export const courses=['','debutto','festa','scuola','portici'];
 // Only the leg of this run matters, even when starting midway through the route.
 // Strong first steps, then successively smaller increases towards 34 m/s.
 export function speedForLeg(leg){
@@ -12,6 +20,9 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course=''){
     this.course=course;
+    this.bridges=[];
+    this.nextBridge=course==='scuola'||course==='portici'?5:Infinity;
+    this.elevation=this.slope=this.drop=this.roofs=this.bridgeIndex=0;
     this.chain=this.longest=0;this.multiplier=1;
     this.random=random;
     this.learn=learn;
@@ -23,7 +34,7 @@ export class Run {
     this.dead='';
     this.items=(course?[4.5,8,11.5]:[8,15]).map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
-    this.next=course==='festa'?24:29;
+    this.next=course==='festa'||course==='portici'?24:29;
     this.route=0;
     this.cue='';
     this.fill();
@@ -33,7 +44,15 @@ export class Run {
   // line with a crystal AFTER the obstacle. Its lane is always adjacent.
   festivalWave(){
     const i=this.wave++,d=this.next,rand=this.random,prev=this.route;
-    const guide=this.course==='debutto'&&i<3?cues[i]:'';
+    if(i>=this.nextBridge){
+      const size=speedForLeg(Math.floor(d/LEG))/10;
+      if(d%LEG>16&&d%LEG+(EDGE+8)*size<LEG-5){
+        this.addBridge(d,size,prev|| (rand()<.5?-1:1));
+        this.nextBridge=i+8+Math.floor(rand()*5);
+        return;
+      }
+    }
+    const guide=(this.course==='debutto'||this.course==='scuola')&&i<3?cues[i]:'';
     const row=['','',''];
     let lane=prev,alternate=-1;
     const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
@@ -78,6 +97,62 @@ export class Run {
     this.route=lane;
     const leg=Math.floor(d/LEG);
     this.next+=guide?23:speedForLeg(leg)*(1.07+.42*Math.pow(.79,leg)+rand()*.23);
+  }
+  addBridge(z,size,side){
+    const first=this.bridgeIndex++===0;
+    const slide=!first&&this.random()<.5;
+    const prize=!first&&this.random()<.45?side:0;
+    const b={z,size,side,prize,slide,up:null,first};
+    this.bridges.push(b);
+    // One timing per pair. Collecting either side keeps the same chain.
+    const pair=(t,x,extra={},street=0)=>{
+      const at=z+t*size;
+      this.items.push({kind:'star',z:at,x:street,route:true,level:t>0?false:undefined,bridge:b});
+      this.items.push({kind:'star',z:at,x,option:true,level:t>0?true:undefined,bridge:b,...extra});
+    };
+    this.items.push({kind:'barrier',x:-side,z,dir:side,entry:true});
+    pair(-8/size,side);
+    pair(-3/size,side);
+    pair(2,side);
+    pair(6,side);
+    pair(CLIMB,side);
+    // A wide, empty deck on either side of the prize. The player can
+    // always abandon the risky line, even after choosing the upper path.
+    // Below, a short detour keeps the chain alive. The straight road
+    // remains safe for players who ignore the two stars.
+    pair(15,prize,{},-side);
+    pair(18,prize,{rise:!slide,low:slide},-side);
+    this.items.push({z:z+21*size,kind:slide?'awning':'pot',x:prize,festival:true,level:true,bridge:b});
+    pair(23.6,prize,{rise:!slide,low:slide,gem:true,shortcut:true});
+    this.route=0;
+    this.lastMove='bridge';
+    this.next=z+(47+this.random()*2)*size;
+  }
+  bridgeStep(dt,signal){
+    const b=this.bridges[0];
+    if(!b)return;
+    const t=(this.distance-b.z)/b.size;
+    if(t<0)return;
+    if(b.up===null){
+      b.up=this.x*b.side>.48;
+      if(b.up){this.roofs++;signal('ramp',b.side);}
+    }
+    if(b.up){
+      if(t<=EDGE){
+        this.elevation=rampHeight(t);
+        const u=Math.min(1,t/CLIMB);
+        this.slope=6*ROOF*u*(1-u)/(CLIMB*b.size*.78);
+      }else if(this.elevation>0){
+        // Step off the end, fall under constant gravity, absorb the landing.
+        this.drop+=dt;
+        this.elevation=Math.max(0,ROOF-9*this.drop*this.drop);
+        if(!this.elevation){
+          this.drop=0;
+          if(!this.jump)this.landing=1;
+        }
+      }
+    }
+    if(t>EDGE+8)this.bridges.shift();
   }
   fill(){
     // Every row has a route that can be reached from the previous one.
@@ -131,7 +206,7 @@ export class Run {
     if(this.dead)return;
     if(dir==='left'||dir==='right'){
       this.lane=clamp(this.lane+(dir==='left'?-1:1),-1,1);
-    }else if(dir==='up'&&this.jump<=0){
+    }else if(dir==='up'&&this.jump<=0&&!this.drop){
       this.jump=JUMP;this.duck=0;
     }else if(dir==='down'&&this.duck<=0){
       this.settle=this.height;this.duck=DUCK;this.jump=0;
@@ -144,11 +219,19 @@ export class Run {
   tick(dt,signal){
     if(this.dead)return;
     this.clock+=dt;
-    const dx=this.lane-this.x;
+    // During the narrow approach, the kerb separates the levels. Preserve
+    // swipes as a target and release them at the crest, including in replays.
+    const bridge=this.bridges[0];
+    let target=this.lane;
+    if(bridge&&bridge.up!==null&&this.distance<bridge.z+CLIMB*bridge.size){
+      if(bridge.up)target=bridge.side;
+      else if(target===bridge.side)target=0;
+    }
+    const dx=target-this.x;
     this.lean+=(clamp(dx*2,-1,1)-this.lean)*(1-Math.exp(-dt*13));
     // Soften the last third of a lane change without queuing swipes.
     this.x+=clamp(dx*(1-Math.exp(-dt*30)),-dt*7,dt*7);
-    if(Math.abs(this.x-this.lane)<.003)this.x=this.lane;
+    if(Math.abs(this.x-target)<.003)this.x=target;
     this.duck=Math.max(0,this.duck-dt);
     this.landing=this.jump>0&&this.jump<=dt?1:Math.max(0,this.landing-6*dt);
     this.jump=Math.max(0,this.jump-dt);
@@ -185,10 +268,15 @@ export class Run {
     }
     this.stride+=dt*(1.72+(this.speed-10)*.042)*Math.PI*2;
     if(this.distance>77)this.learn=false;
+    if(this.bridges.length)this.bridgeStep(dt,signal);
     for(const o of this.items){
       const gap=o.z-this.distance;
       if(gap>1.3)break;
       if(o.done)continue;
+      if(o.level!==undefined&&o.level!==o.bridge.up){
+        if(gap<=0)o.done=true;
+        continue;
+      }
       if(o.kind==='star'){
         if(gap<-.65){
           if(this.course){o.done=true;this.chain=0;this.multiplier=1;}
@@ -237,7 +325,7 @@ export function reconstruct(record,random){
     previous=entry[0];
   }
   const course=record.course??'';
-  if(!['','debutto','festa'].includes(course))return;
+  if(!courses.includes(course))return;
   const run=new Run(learning,random(seed),course),trace=[];
   let i=0,frame=0;
   function advance(){

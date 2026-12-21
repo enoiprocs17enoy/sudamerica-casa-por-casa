@@ -109,20 +109,23 @@ test('Ai Mondiali contano le altre case, nel torneo personale decide solo il gio
     assert.equal(course.practice().state.pick,undefined);
   }
 });
-test('La corsa di prova supera le quattro barriere con i gesti mostrati',()=>{
-  const run=new Run(false,()=>.2);
+test('La corsa guidata segue le stelle dalla prima strada al cristallo sul portico',()=>{
+  const run=new Run(false,()=>.2,'scuola');
   const guide=guides.get('sprint')(),exam=guide.practice();
   const steps=guide.scenes.flatMap(s=>s.beats).map(b=>b.swipe).filter(Boolean);
   assert.ok(exam.play(['left']).wrong);
-  assert.ok(exam.play(['right']).won);
+  assert.ok(exam.play(['right']).wrong);
+  assert.ok(exam.play(['up']).won);
   assert.equal(steps.shift(),'up'); // Start running
-  const stops=[20.8,47.8,70.8,89.8,105];
-  steps.push('right');
+  const stops=[20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,163];
+  steps.push('up');
+  let gems=0;
   for(const [i,d] of stops.entries()){
-    while(!run.dead&&run.distance<d-.0001)run.tick(1/120,()=>{});
+    while(!run.dead&&run.distance<d-.0001)run.tick(1/120,event=>{if(event==='gem')gems++;});
     assert.equal(run.dead,'');
     if(steps[i])run.input(steps[i]);
   }
+  assert.equal(gems,1);assert.equal(run.roofs,1);assert.equal(run.elevation,0);
 });
 function audioDevice(){
   const local={lang:'it-IT',localService:true};
@@ -247,6 +250,24 @@ test('Le sfide aperte e i nomi dei turni del tabellone sono disponibili in ogni 
       const matches=templates.filter(t=>t.source===source);
       assert.equal(matches.length,1,code+' '+source);
       assert.equal(matches[0].target.split('{id}').length,2);
+    }
+  }
+});
+
+test('Sprint · le dieci lingue includono gli inviti alla rampa e tutti i gesti della guida',()=>{
+  const guide=guides.get('sprint')(),exam=guide.practice();
+  const keys=['Sali sulla rampa per il cristallo','Al centro, poi salta',...guide.tips,
+    ...guide.rules.flat(),guide.win,exam.task,exam.hint().text,exam.play(['down']).wrong];
+  for(const scene of guide.scenes){
+    keys.push(scene.title);
+    for(const beat of scene.beats)keys.push(beat.text,beat.gesture);
+  }
+  for(const {code} of JSON.parse(read('locales/giochi/manifest.json')).languages){
+    const labels=code==='it'?null:JSON.parse(read('locales/giochi/'+code+'.json')).messages;
+    for(const k of keys){
+      const label=labels?labels[k]:k;
+      assert.ok(label?.trim(),code+' '+k);
+      assert.equal(label.split('*').length%2,1,label);
     }
   }
 });

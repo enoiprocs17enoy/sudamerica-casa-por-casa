@@ -101,7 +101,7 @@ window.Impara=(()=>{
     const last=scenes.length;
     progress.max=last;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-    let noticeTimer;
+    let noticeTimer,hintFrame=0;
     const notify=text=>{
       note.textContent=text;note.hidden=false;clearTimeout(noticeTimer);
       noticeTimer=setTimeout(()=>note.hidden=true,3400);
@@ -119,6 +119,7 @@ window.Impara=(()=>{
       '<span class="tutor-count" hidden></span>';
     modal.append(finger);
     const glove=finger.firstElementChild,badge=finger.lastElementChild;
+    badge.dataset.i18nSkip='';
     const find=key=>page.querySelector('[data-key="'+key+'"]');
     const keyOf=el=>/^\d+$/.test(el.dataset.key)?Number(el.dataset.key):el.dataset.key;
     const clamp=n=>Math.min(1,Math.max(0,n));
@@ -138,6 +139,7 @@ window.Impara=(()=>{
       if(!paused)voice.say(text);
     }
     function stop(continueHand=false){
+      if(hintFrame){cancelAnimationFrame(hintFrame);hintFrame=0;}
       voice.stop();cancelAnimationFrame(frame);
       if(!continueHand)finger.hidden=true;
       marked?.classList.remove('tutor-follow');
@@ -160,7 +162,8 @@ window.Impara=(()=>{
       pause.innerHTML=paused?icons.play+'Riprendi':icons.pause+'Pausa';
       nav('back').disabled=pos===0&&!manual;
       nav('replay').hidden=practice;
-      nav('back').setAttribute('aria-label',manual?'Riguarda il passaggio':'Passaggio precedente');
+      if(practice)nav('back').removeAttribute('aria-label');
+      else nav('back').setAttribute('aria-label',manual?'Riguarda il passaggio':'Passaggio precedente');
       attempt.hidden=practice||manual||!s.beats.some(hasAction);
       action.textContent=practice?(won?(inGame?'Torna alla partita':'Vai al gioco'):lost?'Riprova':helping?'Nascondi aiuto':'Mostrami'):
         pos===last-1?'Tocca a te':'Avanti →';
@@ -209,6 +212,7 @@ window.Impara=(()=>{
       }
     }
     function hidePointer(){
+      if(hintFrame){cancelAnimationFrame(hintFrame);hintFrame=0;}
       finger.hidden=true;
       marked?.classList.remove('tutor-follow');marked=null;
     }
@@ -235,7 +239,7 @@ window.Impara=(()=>{
       const a=drag?d:d*d*(3-2*d);
       if(swipe){
         const distance=Math.min(100,width*.33)*(a-.5);
-        if(swipe==='left')x-=distance;
+        if(swipe==='left'||swipe==='right')x+=distance*(swipe==='left'?-1:1);
         else y+=distance*(swipe==='up'?-1:1);
       }else{
         const dx=(from?.x??x+24)-x,dy=(from?.y??y+32)-y;
@@ -259,7 +263,8 @@ window.Impara=(()=>{
       glove.style.transform='rotate('+(angle+press*6)+'deg) scale('+(1-press*.2)+')';
       badge.hidden=!tag;
       if(tag){
-        if(badge.textContent!==tag)badge.textContent=tag;
+        const translated=translate(tag);
+        if(badge.textContent!==translated)badge.textContent=translated;
         badge.style.bottom=(swipe?62:Math.min(height*.53,46)+6)+'px';
         badge.style.left=(Math.max(44,Math.min(x,innerWidth-44))-x)+'px';
       }
@@ -386,7 +391,17 @@ window.Impara=(()=>{
       hidePointer();
       const h=exam.hint();
       finger.style.opacity=1;
-      if(h.key!==undefined)point(targetAt(h.key),undefined,1,0,h.twice?'2 tocchi':'');
+      if(h.swipe){
+        const start=performance.now(),target=targetAt(h.key);
+        const show=now=>{
+          hintFrame=0;
+          if(!helping||!modal.open||pos!==last||!list.hidden)return;
+          const t=reduced.matches?1:clamp((now-start)/580);
+          point(target,undefined,t,0,h.gesture,h.swipe);
+          if(t<1)hintFrame=requestAnimationFrame(show);
+        };
+        show(start);
+      }else if(h.key!==undefined)point(targetAt(h.key),undefined,1,0,h.twice?'2 tocchi':'');
       say(h.text,'task');
     }
     function navigate(command){

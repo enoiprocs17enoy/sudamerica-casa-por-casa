@@ -1,4 +1,5 @@
 import {Mesh} from './spazio.js?v=5';
+import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=8';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -210,11 +211,103 @@ function gateway(style){
   m.quad('#ffad17',[0,5.64,-.52],[.46,5.12,-.52],[0,4.58,-.52],[-.46,5.12,-.52]);
   return m;
 }
+// The three pieces share the simulation's local Z units. The facade and
+// the floor of the upper road leave the camera free under the arches.
+function incline(){
+  const m=new Mesh();
+  const line=(x,t,h=0)=>[x,.026+rampHeight(t)+h,t];
+  for(let i=0;i<CLIMB;i++){
+    const strip=(a,b,h,c)=>m.quad(c,line(a,i,h),line(b,i,h),line(b,i+1,h),line(a,i+1,h));
+    strip(-.69,.69,0,i%2?'#069194':'#087b86');
+    for(const s of [-1,1]){
+      const x=s*.69;
+      m.quad(i%2?'#482464':'#553472',line(x,i),line(x,i+1),[x,0,i+1],[x,0,i]);
+      strip(s*.58,x,.018,i%2?'#ffcd32':'#fff0a5');
+      if(i===1||i===3||i===5||i===7){
+        m.quad('#ffffdb',line(0,i+.38,.038),line(.43*s,i,.038),
+          line(.43*s,i+.39,.038),line(0,i+.82,.038));
+      }
+    }
+  }
+  return m;
+}
+function arcadeTop(style){
+  const m=new Mesh();
+  const n=EDGE-CLIMB,mid=CLIMB+n/2;
+  m.floor('#076473',0,ROOF,mid,4.6,n);
+  for(let j=CLIMB;j<EDGE;j++){
+    const shade=style===1?['#77395d','#903d60']:style===2?['#225694','#2564a7']:['#12908e','#159b96'];
+    m.floor(shade[j%2],0,ROOF+.017,j+.5,4.28,.97);
+    for(const s of [-1,1]){
+      if(j%2)m.floor('#afffe7',s*.71,ROOF+.031,j+.47,.051,.77);
+      m.floor(j%2?'#ffc42d':'#fff0ac',s*2.15,ROOF+.036,j+.5,.18,1);
+    }
+  }
+  for(const s of [-1,1]){
+    m.box('#244365',2.24*s,ROOF+.13,mid,.13,.28,n);
+    m.box('#ffac2d',2.24*s,ROOF+.31,mid,.14,.08,n);
+    for(const t of [CLIMB+.16,mid,EDGE-.16]){
+      m.box(ink,2.24*s,ROOF+.55,t,.14,.75,.22);
+      const x=2.24*s,y=ROOF+.98;
+      if(style===1){
+        // Squat silk lantern with a gilt band on either end.
+        m.box('#ff5349',x,y,t,.32,.4,.32);
+        for(const off of [-.21,.21])m.box('#ffcc42',x,y+off,t,.23,.05,.22);
+        m.box('#ffefad',x,y,t-.17,.048,.29,.02);
+      }else if(style===2){
+        // Faceted blue tile finial.
+        m.shape('#49f6e1',[[y-.21,.065,.09,x,t],[y,.22,.21,x,t],[y+.28,0,0,x,t]],5);
+        m.box('#ffc546',x,y-.22,t,.32,.09,.26);
+      }else{
+        m.box('#fff27b',x,y,t,.186,.31,.25);
+        m.box(ink,x,y+.18,t,.24,.055,.29);
+      }
+    }
+  }
+  return m;
+}
+function arcadeBase(){
+  const m=new Mesh();
+  const body='#ffc879',edge='#ad5360',blue='#362065',mid=(EDGE+CLIMB)/2;
+  m.floor('#484058',0,.024,mid,4.6,EDGE-CLIMB);
+  for(const s of [-1,1]){
+    m.floor('#ffcc6d',s*2,.031,mid,.072,EDGE-CLIMB);
+    for(let i=CLIMB+1;i<EDGE;i+=2)m.floor('#a9a0ba',s*.71,.032,i,.041,1);
+    for(const t of [CLIMB+.25,mid,EDGE-.25]){
+      const x=s*2.22;
+      m.box(body,x,1.34,t,.34,2.68,.54);
+      m.box(edge,x,.29,t,.42,.58,.7);
+      m.box(blue,x,2.17,t,.47,.22,.71);
+      m.box('#fff396',x,1.47,t-.292,.102,1.03,.024);
+      m.quad(body,[x,1.92,t-.26],[x,2.67,t-.26],[s*1.52,2.65,t-.26],[s*1.91,2.39,t-.26]);
+    }
+    m.box('#ffa341',s*2.235,ROOF-.18,mid,.35,.36,EDGE-CLIMB);
+  }
+  return m;
+}
+function cornice(){
+  const m=new Mesh();
+  m.box('#47265e',0,ROOF-.2,0,4.63,.40,.32);
+  m.box('#ffd15c',0,ROOF-.05,-.18,4.65,.105,.065);
+  for(let i=-6;i<=6;i++){
+    const x=i*.34,y=ROOF-.25;
+    m.quad(i%2?'#ff9251':'#fff6b8',[x-.118,y,-.178],[x,y+.11,-.178],[x+.118,y,-.178],[x,y-.11,-.178]);
+  }
+  return m;
+}
 export function props(stage,contrast=false){
-  const shine=new Mesh(),shadow=new Mesh();
+  const shine=new Mesh(),shadow=new Mesh(),cue=new Mesh();
+  // Keep the sight line to the crystal clear between the two markers.
+  for(const s of [-1,1]){
+    const x=s*.48;
+    cue.box('#ffb438',x,.89,0,.066,.52,.064);
+    cue.box(ink,x,1.28,0,.47,.47,.082);
+    chevron(cue,x,1.28,-.049,0,.70,contrast);
+  }
   shine.orb('#fff798',0,0,0,.045,.086,.045,4,3);
   shadow.disc('#4c395e',0,0,0,.49,.35);
   return {
+    jumpSign:stage.add(cue),ramp:stage.add(incline()),upper:[0,1,2].map(n=>stage.add(arcadeTop(n))),lower:stage.add(arcadeBase()),rim:stage.add(cornice()),
     trams:[1,-1].map(n=>stage.add(tram(n,contrast))),
     flags:stage.add(bunting()),fans:[0,1].map(n=>stage.add(supporters(n))),
     gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern(contrast)),

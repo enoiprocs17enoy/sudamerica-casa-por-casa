@@ -1,7 +1,7 @@
 // Run from the repository root with Node 22.7+ via node --test sprint/corsa.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run,LEG,speedForLeg,reconstruct} from './corsa.js';
+import {Run,LEG,CLIMB,EDGE,ROOF,rampHeight,speedForLeg,reconstruct} from './corsa.js';
 import {cities} from './citta.js';
 import {street} from './strada.js';
 import {Athlete} from './atleta.js';
@@ -238,7 +238,7 @@ test('Sprint · la guida resta accessibile e i vecchi salvataggi conservano la c
   }
   advance(guide,100);assert.ok(!guide.learn&&!guide.dead);
   const record={seed:98,tick:210,learning:false,inputs:[[120,'left']]};
-  for(const course of ['','debutto','festa']){
+  for(const course of ['','debutto','festa','scuola','portici']){
     const live=new Run(false,seed19(record.seed),course);
     advance(live,120);live.input('left');advance(live,90);
     const job=reconstruct(course?{...record,course}:record,seed19);
@@ -246,4 +246,99 @@ test('Sprint · la guida resta accessibile e i vecchi salvataggi conservano la c
     assert.deepEqual(JSON.parse(JSON.stringify(job.run)),JSON.parse(JSON.stringify(live)));
   }
   assert.equal(reconstruct({...record,course:'other'},seed19),undefined);
+});
+
+function crossing(side=1,top=true,variant=0,size=1){
+  const run=new Run(false,()=>variant,'portici');
+  run.items=[];run.bridges=[];run.speed=size*10;
+  run.bridgeIndex=variant?1:0;
+  run.addBridge(12,size,side);run.next=Infinity;
+  run.items.sort((a,b)=>a.z-b.z);
+  run.lane=run.x=top?side:0;
+  const bridge=run.bridges[0],events=[];
+  const to=t=>{
+    while(!run.dead&&run.distance<bridge.z+t*size-1e-5)
+      run.tick(1/120,e=>events.push(e));
+  };
+  return {run,bridge,events,to};
+}
+test('Portico · la strada e il tetto hanno premi e collisioni separati',()=>{
+  for(const size of [1,1.8,3.35])for(const side of [-1,1]){
+    for(const variant of [0,.3,.8]){
+      const {run,bridge,to,events}=crossing(side,true,variant,size);
+      to(5);
+      assert.equal(bridge.up,true);
+      assert.ok(Math.abs(run.elevation-rampHeight(5))<.05);
+      assert.ok(run.slope>0);
+      if(bridge.prize===0)run.input(side===1?'left':'right');
+      assert.equal(run.x,side);
+      to(17.5);
+      assert.equal(run.x,bridge.prize);
+      assert.equal(run.elevation,ROOF);assert.equal(run.slope,0);
+      run.input(bridge.slide?'down':'up');
+      to(EDGE+2);
+      assert.equal(run.dead,'');
+      assert.ok(run.elevation>0&&run.elevation<ROOF);
+      assert.equal(events.filter(x=>x==='gem').length,1);
+      assert.equal(run.stars,8);assert.equal(run.chain,8);
+      to(37);assert.equal(run.bridges.length,0);
+      assert.equal(run.elevation,0);assert.equal(run.drop,0);
+      const ground=crossing(side,false,variant,size);
+      ground.to(11);ground.run.input(side===1?'left':'right');
+      ground.to(19);ground.run.input(side===1?'right':'left');
+      ground.to(37);
+      assert.equal(ground.run.dead,'');assert.equal(ground.run.elevation,0);
+      assert.equal(ground.run.stars,8);assert.equal(ground.run.chain,8);
+      assert.equal(ground.events.includes('gem'),false);
+      assert.ok(ground.run.score<run.score);
+    }
+  }
+});
+test('Portico · chi rinuncia al premio può restare di lato, chi urta la cassetta perde',()=>{
+  const straight=crossing(1,false);
+  straight.to(37);
+  assert.equal(straight.run.dead,'');assert.equal(straight.run.stars,6);
+  assert.equal(straight.run.chain,1);
+  const free=crossing();
+  free.to(36);assert.equal(free.run.dead,'');assert.equal(free.run.multiplier,1);
+  const hit=crossing();
+  hit.to(CLIMB);hit.run.input('left');hit.to(25);
+  assert.equal(hit.run.dead,'pot');assert.equal(hit.run.fruit,true);
+  assert.equal(hit.events.at(-1),'hit');
+  const late=crossing(1,false);
+  late.to(1);late.run.input('right');late.to(CLIMB-2);
+  assert.equal(late.run.x,0);assert.equal(late.run.elevation,0);
+  late.to(CLIMB+3);assert.equal(late.run.x,1);assert.equal(late.run.elevation,0);
+});
+test('Portico · la ripresa ricostruisce anche la quota e un cambio corsia in attesa',()=>{
+  const inputs=[],r=new Run(false,()=>.2,'scuola');
+  const script=[[20.8,'left'],[47.8,'up'],[70.8,'down'],[86.8,'right'],
+    [109.2,'up'],[119.5,'left'],[135,'right'],[145.8,'up']];
+  let tick=0;
+  for(const distance of [136,141,148,157,164]){
+    while(r.distance<distance){
+      if(r.dead)assert.fail(r.dead);
+      if(script.length&&r.distance>=script[0][0]){
+        const [,key]=script.shift();
+        inputs.push([tick,key]);r.input(key);
+      }
+      advance(r,1);tick++;
+    }
+    const job=reconstruct({course:'scuola',seed:123,tick,learning:false,inputs},()=>()=>.2);
+    while(!job.advance()){}
+    for(const k of ['elevation','x','lane','slope','drop','roofs','score','chain','distance','speed'])
+      assert.equal(r[k],job.run[k],k);
+    assert.deepEqual(r.bridges,job.run.bridges);
+  }
+  assert.equal(r.roofs,1);assert.equal(r.elevation,0);
+});
+test('Portico · le due nuove varianti inseriscono la prima scelta dopo i gesti guidati, prima di 15 s',()=>{
+  for(const mode of ['scuola','portici'])for(let seed=1;seed<=256;seed++){
+    const r=new Run(false,seed19(seed),mode);
+    r.distance=70;r.fill();
+    const [b]=r.bridges;
+    assert.ok(b.z>90&&b.z<150&&b.first&&!b.slide&&b.prize===0);
+    assert.equal(Math.abs(b.side),1);
+    assert.ok(r.items.every((o,i,items)=>!i||o.z>=items[i-1].z));
+  }
 });

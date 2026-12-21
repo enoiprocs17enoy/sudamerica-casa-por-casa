@@ -101,14 +101,15 @@ export class Athlete {
   draw(run,clock){
     const g=this.stage,phase=run.stride;
     const slide=ease(run.slide);
-    const jump=ease(run.height*2.35);
+    const jump=ease(run.height*2.35+(run.drop?sin(pi*Math.min(1,run.drop/.56)):0));
     const move=ease(run.motion);
     const stride=move*(1-slide)*(1-jump),swing=cos(phase+.37)*stride;
     const breathing=sin(clock*3)*.011;
     const hipHeight=mix(.916+breathing,.867-.056*sin(phase*2+.44),stride);
     const y=run.height+mix(hipHeight,.18,slide),x=run.x*LANE;
     const sway=.022*sin(phase)*stride+.032*cos(clock*1.9)*(1-move);
-    const hips=pose(x+sway,y,0,0,.135*swing+.13*run.lean,0);
+    const rise=run.elevation||0,grade=Math.atan(run.slope||0)*stride;
+    const hips=pose(x+sway,y+rise,0,0,.135*swing+.13*run.lean,0);
     g.draw(this.waist,hips);
     for(const s of [-1,1]){
       const t=(phase/(2*pi)+(s===1?.5:0))%1;
@@ -120,9 +121,9 @@ export class Athlete {
       forward=mix(forward,s===1?.82:.61,slide);
       up=mix(up,s===1?.128:.115,slide);
       // Allow the sole to roll from heel to toe without cutting into the road.
-      const toe=cycle(footAngle,t)*stride+.39*jump-slide*.78;
+      const toe=cycle(footAngle,t)*stride+.39*jump-slide*.78-grade;
       const base=.11*cos(toe)+(toe>0?.219:-.106)*sin(toe);
-      up=Math.max(up,base-run.height);
+      up=Math.max(up,base-run.height)+forward*grade;
       const down=y-run.height-up;
       const bend=Math.acos(Math.min(1,Math.hypot(forward,down)/.84));
       const pitch=bend+Math.atan2(forward,down);
@@ -134,7 +135,7 @@ export class Athlete {
     const absorb=sin(pi*(run.landing||0));
     const bank=-run.lean*.32+.042*sin(phase)*stride+.037*sin(run.distance/29)*move;
     // The shoulders settle after the feet on landing.
-    const chest=pose(x+sway,y,0,.19*move+.095*jump-slide*1.28+.135*absorb+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank);
+    const chest=pose(x+sway,y+rise,0,.21*grade+.19*move+.095*jump-slide*1.28+.135*absorb+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank);
     g.draw(this.body,chest);
     for(const s of [-1,1]){
       const angle=.19+.36*move-.99*s*swing+(.64*s-.4)*jump+.84*slide+breathing*3;

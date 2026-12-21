@@ -1,12 +1,13 @@
 import {cities,paintSky} from './citta.js?v=2';
 import {Stage,pose,rgb} from './spazio.js?v=5';
 import {street,LENGTH,LANE} from './strada.js?v=5';
-import {props} from './pezzi.js?v=8';
-import {Athlete} from './atleta.js?v=5';
-import {LEG} from './corsa.js?v=7';
+import {props} from './pezzi.js?v=9';
+import {Athlete} from './atleta.js?v=6';
+import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=8';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
+const gatewayStyle=index=>index%12===3||index%12===5?1:index%12===1||index%12===6?2:0;
 const maxDepth=54;
 function layer(canvas){
   const sky=document.createElement('canvas');
@@ -16,7 +17,8 @@ function layer(canvas){
 }
 
 export class Scene {
-  constructor(canvas){
+  constructor(canvas,lesson=false){
+    this.lesson=lesson;
     this.canvas=canvas;
     this.stage=new Stage(canvas);
     this.sky=layer(canvas);
@@ -84,7 +86,7 @@ export class Scene {
     if(this.reduced)return;
     for(let i=0;i<8;i+=this.quality<.8?4:this.quality<.9?2:1){
       const p=this.particles[this.cursor++%this.particles.length],a=i*Math.PI*.25;
-      p.x=r.x*LANE;p.y=.88+r.height;
+      p.x=r.x*LANE;p.y=.88+r.height+r.elevation;
       p.dx=Math.sin(a)*1.98;p.dy=Math.cos(a)*2.1+1.5;
       p.start=r.clock;p.life=.37;
     }
@@ -107,17 +109,19 @@ export class Scene {
     }
     if(progress>27&&progress<120)this.warm(next);
     else if(idle)this.warm(index);
-    const pitch=Math.min(.198*w,.109*h),f=h*.682;
+    const pitch=this.lesson?Math.min(.24*w,.134*h):Math.min(.198*w,.109*h);
+    const f=h*(this.lesson ? .54:.682);
     const eyeX=r.follow*LANE*.44;
     const bob=this.reduced?0:Math.sin(r.stride*2)*.012*r.motion;
     // Smooth, bounded bends keep all three lanes visible at the next obstacle.
     const slope=this.reduced?0:Math.sin(r.distance/38+city*.5);
     const bend=(this.reduced ? .001:.0048)*Math.sin(r.distance/29+city*.72);
-    const horizon=.422+.013*slope;
-    const eyeY=h*(.773-horizon)/pitch+bob+r.height*.12;
+    const lift=this.reduced?0:r.elevation*.020;
+    const horizon=(this.lesson ? .342:.422)+.013*slope-lift;
+    const eyeY=h*((this.lesson ? .85:.773)-horizon)/pitch+bob+r.height*.12+r.elevation*1.03;
     g.begin(w,h,f,horizon,eyeX,eyeY,f/pitch,bend,rgb(cities[index].sky[2]),.00138*slope);
     const travel=r.distance*metres;
-    const groundNear=eyeY*f/(h*(1-horizon))-f/pitch;
+    const groundNear=(eyeY-r.elevation*1.03)*f/(h*(1-horizon))-f/pitch;
     const first=Math.floor((travel+groundNear+LENGTH*.5-.25)/LENGTH);
     for(let j=first;j*LENGTH-travel<maxDepth;j++){
       const z=j*LENGTH-travel;
@@ -125,7 +129,7 @@ export class Scene {
       const n=((j%4)+4)%4+(z>(this.quality<.9?14:19)?4:0);
       g.draw(this.block(i,n),pose(0,0,z));
       if(!r.course)continue;
-      if(j%4===2&&z>-.5&&z<32)g.draw(this.assets.flags,pose(0,0,z,0,0,this.reduced?0:Math.sin(clock*1.6+j)*.02));
+      if(j%4===2&&z>-.5&&z<32&&!r.bridges.some(b=>j*LENGTH/metres>b.z-4&&j*LENGTH/metres<b.z+(EDGE+8)*b.size))g.draw(this.assets.flags,pose(0,0,z,0,0,this.reduced?0:Math.sin(clock*1.6+j)*.02));
       // Spectators stay on the pavement and away from tree boxes and lamps.
       if(z> -4&&z<(this.quality<.8?10:17)){
         const sign=j%2===0?1:-1;
@@ -136,16 +140,53 @@ export class Scene {
     const a=this.assets;
     const gateZ=(LEG-progress)*metres;
     if(gateZ<maxDepth&&gateZ>1.3){
-      const shape=[3,5].includes(next%12)?1:[1,6].includes(next%12)?2:0;
+      const shape=gatewayStyle(next);
       g.draw(a.gates[shape],pose(0,0,gateZ));
     }
-    g.draw(a.shadow,pose(r.x*LANE,.013,-.036));
+    for(const b of r.bridges){
+      const base=(b.z-r.distance)*metres;
+      if(base>maxDepth)break;
+      const scale=metres*b.size,entry=base+CLIMB*scale,exit=base+EDGE*scale;
+      const stretch=pose(0,0,base);
+      stretch[10]=scale;
+      if(entry> -5){
+        const ramp=pose(b.side*LANE,0,base);
+        ramp[10]=scale;
+        g.draw(a.ramp,ramp);
+      }
+      g.draw(a.lower,stretch);
+      const upper=a.upper[gatewayStyle(city+Math.floor(b.z/LEG))];
+      let lip=entry;
+      if(b.up!==false)g.draw(upper,stretch);
+      else if(exit>3){
+        // Slide the near cutaway with the camera. The roof stays visible
+        // ahead on the lower path without concealing the avatar.
+        lip=Math.max(entry,3);
+        const length=(exit-lip)/(EDGE-CLIMB);
+        const cover=pose(0,0,lip-CLIMB*length);
+        cover[10]=length;
+        g.draw(upper,cover);
+      }
+      if(lip>-.46&&lip<exit-.28)g.draw(a.rim,pose(0,0,lip));
+      if(exit>-.46)g.draw(a.rim,pose(0,0,exit));
+    }
+    g.draw(a.shadow,pose(r.x*LANE,.057+(r.drop?0:r.elevation),-.036,-Math.atan(r.slope)));
     if(r.ghost){
       for(let j=1;j<=3;j++){
         const i=Math.floor(r.distance/6)+j;
         if(r.ghost[i]===undefined)break;
         const x=(r.ghost[i]/12-1)*LANE,z=(i*6-r.distance)*metres;
-        if(z>1)g.draw(a.trace,pose(x,0,z));
+        if(z<=1)continue;
+        // Ghosts store one lane sample every six metres. The ramp is
+        // longer than that sample interval, so we can recover its level
+        // without changing the links or sending more data to a friend.
+        const b=r.bridges[0],t=b?(i*6-b.z)/b.size:-1;
+        if(t<0||t>EDGE){g.draw(a.trace,pose(x,0,z));continue;}
+        const up=(r.ghost[Math.ceil(b.z/6)]/12-1)*b.side>.48;
+        if(b.up!==null&&b.up!==up)continue;
+        const y=up?rampHeight(t):0;
+        const grade=up?(rampHeight(t+.1)-rampHeight(t-.1))/(.2*b.size*metres):0;
+        g.draw(a.trace,pose(x,y+.046,z,-Math.atan(grade)));
       }
     }
     this.athlete.draw(r,clock);
@@ -155,17 +196,23 @@ export class Scene {
     const detail=Math.max(light?15:this.quality<.9?20:28,r.speed*metres*1.04);
     for(const o of r.items){
       const z=(o.z-r.distance)*metres;
-      if(z>maxDepth-1)break; // Items are ordered by distance.
+      if(z>(this.lesson?21:maxDepth-1))break; // Items are ordered by distance.
       if(z< -2.35||o.done&&o.kind==='star')continue;
       if(o.kind==='awning'&&z<-.45)continue;
       const x=o.x*LANE;
+      if(o.bridge&&o.level!==undefined&&o.bridge.up!==null&&o.bridge.up!==o.level)continue;
+      const y=o.level?rampHeight((o.z-o.bridge.z)/o.bridge.size):0;
       if(o.kind==='star'){
         const entrance=o.option&&!o.rise&&!o.low;
         if(r.course&&z>detail&&!o.route&&!o.gem&&!entrance)continue;
+        if(o.bridge&&z>detail&&!o.gem&&o.z>o.bridge.z+2*o.bridge.size)continue;
         const t=clock*3.1+o.z;
-        if((o.shortcut||entrance)&&z<detail)g.draw(a.trace,pose(x,0,z));
-        const level=o.rise?1.29:o.low ? .53:.9;
-        g.draw(o.gem?a.gem:a.star,pose(x,level+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12));
+        if((o.shortcut||entrance)&&z<detail&&!o.bridge)g.draw(a.trace,pose(x,0,z));
+        const prize=o.gem&&o.level;
+        const level=y+(prize&&o.rise?1.96:o.rise?1.29:o.low ? .53:.9);
+        const item=pose(x,level+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12);
+        if(prize)for(let k=0;k<11;k++)item[k]*=1.27;
+        g.draw(o.gem?a.gem:a.star,item);
         if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(x+.288,level+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
         if(o.tram){
@@ -178,7 +225,8 @@ export class Scene {
         const shape=o.kind==='barrier'?(o.dir>0?a.right:a.left):
           o.kind==='awning'&&(district===3||district===5)?a.lantern:
           o.festival?(o.kind==='pot'?a.market:a.festival):a[o.kind];
-        g.draw(shape,pose(x,0,z));
+        g.draw(shape,pose(x,y,z));
+        if(o.level&&o.kind==='pot'&&z>.25)g.draw(a.jumpSign,pose(x,y,z));
       }
     }
     for(const p of this.particles){

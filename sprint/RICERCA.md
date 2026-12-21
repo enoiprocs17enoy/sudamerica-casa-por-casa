@@ -41,6 +41,14 @@ Nelle nuove corse una fila di stelle alte suggerisce di saltare e una bassa di s
 
 Il punteggio vale soltanto in Mundo Sprint. Nella categoria “Giochi per svago” non si guadagnano EXP o punti in classifica. Alla fine di ogni corsa il browser conserva separatamente la distanza migliore e il punteggio più alto per il codice casa usato.
 
+### Il bivio dei portici · 20.1
+
+Nelle nuove corse il primo portico arriva dopo circa 10–11 secondi, oppure 13 secondi nella prima corsa guidata, escluse le soste. Puoi attraversarlo al centro senza saltare. Per mantenere la serie in strada, segui la deviazione di due stelle sul lato opposto alla rampa e rientra al centro.
+
+Per salire, spostati sulla rampa prima del suo inizio. Le stelle ti portano sul tetto. Se scorri di lato durante la salita, il cambio di corsia avviene sulla sommità. Sul primo portico salta l’ostacolo centrale per prendere il cristallo oppure restagli di fianco. Sui portici successivi possono cambiare lato, ostacolo e gesto. Dal bordo si ricade sulla strada per gravità. I portici hanno lanterne o decorazioni in ceramica in base alla città.
+
+La guida mostra i gesti e il bivio sulla stessa strada e termina con un salto da provare. Le corse aperte prima dell’aggiornamento, i loro replay e i link di sfida mantengono il tracciato precedente.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |
@@ -58,13 +66,13 @@ La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il
 - Il movimento usa il [tempo trascorso fra i fotogrammi](https://github.com/mdn/content/blob/main/files/en-us/web/api/window/requestanimationframe/index.md). La simulazione procede in passi di al massimo 1/120 di secondo. La traiettoria della scarpa determina l'angolo del ginocchio e la caviglia si solleva in base all'inclinazione della suola. Braccia, busto, testa e coda di capelli seguono la falcata. La telecamera segue gradualmente gli spostamenti di lato.
 - Se il browser perde il contesto WebGL, la corsa si ferma. Una volta ripristinata la grafica si può riprendere la stessa partita.
 
-## Prove
+## Prove delle versioni precedenti
 
 In Chromium con emulazione mobile e disegno WebGL via software, ho provato i gesti, la rotazione dello schermo, la pausa, il ripristino del 3D e il recupero dei record precedenti. Il vecchio collegamento rimanda a Mundo Sprint. In una corsa automatica accelerata ho percorso oltre 5.600 metri, attraversato tutte e 24 le città e raggiunto di nuovo Parigi senza richieste di rete dopo il caricamento.
 
 Nei primi 90 metri, con schermo emulato da 360 × 720 e densità 2, l’ultima prova con SwiftShader ha dato in media circa 59 fotogrammi/s. Con la CPU rallentata quattro volte ha dato circa 46 fotogrammi/s. Mancano misure su GPU di telefoni fisici.
 
-Una prova da cache vuota su server locale con gzip, 400 kbit/s e latenza simulata di 160 ms ha richiesto circa 4,7 secondi fino alla schermata di partenza con accesso automatizzato. Circa 187 KB di contenuti complessivi, di cui circa 31 KB per i moduli e la copertina di Mundo Sprint. Per aprire la pagina serve la connessione. Per il 3D occorre WebGL. I tempi osservati in laboratorio non garantiscono le prestazioni di un singolo telefono.
+Una prova da cache vuota su server locale con gzip, 400 kbit/s e latenza simulata di 160 ms ha richiesto circa 4,7 secondi fino alla schermata di partenza con accesso automatizzato. Circa 187 KB di contenuti complessivi, di cui circa 31 KB per i moduli e la copertina di Mundo Sprint. Oggi il primo download richiede la connessione. Una volta scaricato il pacchetto di Mundo Sprint dalla sala si può giocare anche offline sullo stesso dispositivo finché il browser conserva i dati. Per il 3D occorre WebGL. I tempi osservati in laboratorio non garantiscono le prestazioni di un singolo telefono.
 
 Con Node 22.7 o successivo, dalla radice del progetto si possono verificare il percorso, gli edifici, le velocità, le stelle, le collisioni e il movimento delle gambe.
 

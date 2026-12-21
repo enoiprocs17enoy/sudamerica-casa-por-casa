@@ -1,7 +1,7 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,reconstruct} from './corsa.js?v=7';
+import {Run,LEG,reconstruct,courses} from './corsa.js?v=8';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=9';
+import {Scene} from './disegno.js?v=10';
 import {styles} from './stile.js?v=9';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -151,6 +151,10 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event){
+    if(event==='ramp'){
+      note(659,.1);note(988,.11,.08);MundoPlay.pulse(16);
+      return;
+    }
     if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
     if(run.chain===5||run.chain===10){
       message('Combo ×'+run.multiplier,1);MundoPlay.pulse([12,36,18]);
@@ -200,7 +204,10 @@ export function mount(root,house){
       lastCount=run.score;
       setText(count,points(run.score));
     }
-    const cue=run.cue||(run.clock<expires?notice:'');
+    const b=run.bridges[0],approach=b&&(b.z-run.distance)/b.size;
+    const hint=b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
+      b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
+    const cue=run.cue||hint||(run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -314,8 +321,8 @@ export function mount(root,house){
     seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
     const invite=history.state?.invite;
     const mode=ghost||invite;
-    course=mode?(['debutto','festa'].includes(mode.course)?mode.course:''):learn?'debutto':'festa';
-    learning=learn&&course!=='festa';tick=acc=0;trace=[];inputs=[];budget.clear();
+    course=mode?(courses.includes(mode.course)?mode.course:''):learn?'scuola':'portici';
+    learning=learn&&course!=='festa'&&course!=='portici';tick=acc=0;trace=[];inputs=[];budget.clear();
     run=new Run(learning,MundoPlay.random(seed),course);previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
