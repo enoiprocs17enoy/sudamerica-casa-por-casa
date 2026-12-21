@@ -1,8 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,reconstruct,courses} from './corsa.js?v=8';
+import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=9';
+import {passport,bookButton,boost} from './passaporto.js?v=1';
 import {cities} from './citta.js?v=2';
-import {Scene} from './disegno.js?v=10';
-import {styles} from './stile.js?v=9';
+import {Scene} from './disegno.js?v=11';
+import {styles} from './stile.js?v=10';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -24,7 +25,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
   '<canvas aria-label="Corsa nelle strade di MundoCity. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
   '<div class="pr-home"><div class="pr-top"><button data-do="back">Esci</button>'+
     '<div class="pr-best"></div><button data-pr="sound" class="pr-icon"></button></div>'+
-    '<div class="pr-title">Mundo <span>Sprint</span></div>'+
+    '<div class="pr-title">Mundo <span>Sprint</span></div>'+bookButton+
     '<div class="pr-choice"><div class="pr-cities">'+
       '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div aria-live="polite"><div class="pr-city"></div><div class="pr-country"></div></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
@@ -33,7 +34,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
     '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span><i class="pr-chain" aria-hidden="true"></i></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
-    '</div><div class="pr-tip" role="status" hidden></div>'+
+    '</div>'+boost+'<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
     '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-records"></div></div>'+
@@ -71,7 +72,11 @@ export function mount(root,house){
     window.Salone?.trial?.channel('sprint',window.Salone.settings));
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
-  const chain=el('chain');
+  const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
+  const bookKey='passaporto.'+house.number;
+  const book=passport(root,()=>read(bookKey),s=>save(bookKey,s),to=>{
+    if(state==='home'){city=to;show('home');}
+  });
   let trace,inputs,tick,learning,acc=0,lastChain=-1,course='';
   const ghostKey='traccia.'+house.number;
   const progressKey='continua2.'+house.number;
@@ -96,7 +101,7 @@ export function mount(root,house){
       try{savedRun=JSON.parse(progress.value??read(progressKey));}catch{savedRun=null;}
     }
     continueButton.hidden=!savedRun||!Number.isInteger(savedRun.city)||!cities[savedRun.city]||!Number.isInteger(savedRun.distance);
-    if(!continueButton.hidden)continueButton.textContent=(window.GameI18n?.t('Riprendi')??'Riprendi')+' · '+cities[savedRun.city].name+' · '+savedRun.distance+' m';
+    if(!continueButton.hidden)continueButton.textContent=(window.GameI18n?.t('Riprendi')??'Riprendi')+' · '+cities[(savedRun.city+Math.floor(Math.max(0,savedRun.distance)/LEG))%cities.length].name+' · '+savedRun.distance+' m';
   }
   function restore(){
     if(!savedRun||restoring||state!=='home')return;
@@ -150,18 +155,36 @@ export function mount(root,house){
   function message(text,seconds){
     notice=text;expires=run.clock+seconds;
   }
-  function signal(event){
+  function signal(event,at){
+    if(event==='gold'){
+      // An exit belongs to the city we just crossed, not the incoming one.
+      const place=(city+at)%cities.length;
+      book.award(place,2,run.clock,scene.backdrop(place));
+      note(1319,.18,.165);
+      return;
+    }
+    if(event==='gem'&&run.travel){
+      const place=(city+run.leg)%cities.length;
+      book.award(place,1,run.clock,scene.backdrop(place));
+      note(1568,.16,.15);
+      MundoPlay.pulse([12,36,26]);
+    }
     if(event==='ramp'){
       note(659,.1);note(988,.11,.08);MundoPlay.pulse(16);
       return;
     }
     if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
+    if(event==='bonus'){
+      if(highScore&&run.score>highScore&&run.score-run.starValue*run.multiplier<=highScore)message('Nuovo record!',1.1);
+      note(1175,.085);note(1568,.105,.05);scene.burst(run);
+      return;
+    }
     if(run.chain===5||run.chain===10){
       message('Combo ×'+run.multiplier,1);MundoPlay.pulse([12,36,18]);
       note(1047,.13,.06);note(1319,.14,.12);
     }
     if(event==='gem'){message((window.GameI18n?.t('Scorciatoia')??'Scorciatoia')+' · +2 m · ★ +'+run.starValue*run.multiplier*2,1.15);note(1047,.14,.08);}
-    if(run.stars%5===0&&run.chain!==5&&run.chain!==10)MundoPlay.pulse();
+    if(!(event==='gem'&&run.travel)&&run.stars%5===0&&run.chain!==5&&run.chain!==10)MundoPlay.pulse();
     if(run.score>highScore&&highScore&&run.score-run.starValue*run.multiplier*(event==='gem'?2:1)<=highScore)message('Nuovo record!',1.1);
     scene.burst(run);
     note([523,659,784,880,1046][(run.stars-1)%5]);
@@ -172,7 +195,13 @@ export function mount(root,house){
     chain.style.transform='scaleX('+Math.min(1,current.chain/10)+')';
     chain.dataset.multiplier=current.multiplier;
   }
+  function showPower(current){
+    const active=current.magnet>0;
+    if(power.hidden===active)power.hidden=!active;
+    if(active)charge.style.transform='scaleX('+(current.magnet/MAGNET)+')';
+  }
   function updateHud(){
+    book.update(run.clock);showPower(run);
     if(run.leg!==previousLeg){
       const place=cities[(city+run.leg)%cities.length];
       previousLeg=run.leg;
@@ -207,7 +236,9 @@ export function mount(root,house){
     const b=run.bridges[0],approach=b&&(b.z-run.distance)/b.size;
     const hint=b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
-    const cue=run.cue||hint||(run.clock<expires?notice:'');
+    const fork=run.travel&&run.leg===0&&course==='viaggio'&&run.distance>23&&run.distance<36
+      ?'Cristallo = calamita e timbro':'';
+    const cue=run.cue||hint||fork||(run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -232,7 +263,7 @@ export function mount(root,house){
     // Cap the idle preview and avoid drawing the full 3D city 120 times a
     // second on high-refresh phones. Physics still uses the entire elapsed time.
     if(state==='home'){
-      if(scene.reduced||budget.battery||now-idle>5500)return;
+      if(book.open||scene.reduced||budget.battery||now-idle>5500)return;
       if(elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
     }
     const previous=tick;
@@ -303,6 +334,7 @@ export function mount(root,house){
       return;
     }
     if(next==='home'){
+      book.refresh();book.reset();
       run=new Run(false,()=>.29,'debutto');scene.reset();
       offer();
       el('city').textContent=cities[city].name;
@@ -316,13 +348,13 @@ export function mount(root,house){
   }
   function start(ghost){
     if(restoring||scene.stage.gl.isContextLost())return;
-    unlock();forget();
+    unlock();forget();book.reset();
     if(ghost)city=ghost.city;
     seed=ghost?.seed??history.state?.invite?.seed??MundoPlay.seed();
     const invite=history.state?.invite;
     const mode=ghost||invite;
-    course=mode?(courses.includes(mode.course)?mode.course:''):learn?'scuola':'portici';
-    learning=learn&&course!=='festa'&&course!=='portici';tick=acc=0;trace=[];inputs=[];budget.clear();
+    course=mode?(courses.includes(mode.course)?mode.course:''):learn?'passo':'viaggio';
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio';tick=acc=0;trace=[];inputs=[];budget.clear();
     run=new Run(learning,MundoPlay.random(seed),course);previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
@@ -382,7 +414,7 @@ export function mount(root,house){
     const clip=playback(),movie=clip.s;
     const first=Math.max(0,tick-600);
     let time=0,stamp=0,shownLeg=-1,shownChain=-1;
-    state='watch';panel.hidden=true;hud.hidden=false;
+    state='watch';panel.hidden=true;hud.hidden=false;book.reset();
     tip.hidden=false;tip.textContent='Replay';
     scene.reset();
     function draw(now){
@@ -395,7 +427,7 @@ export function mount(root,house){
         if(performance.now()>until)break;
       }
       if(clip.tick>=first){
-        scene.draw(movie,city,movie.clock,false);
+        scene.draw(movie,city,movie.clock,false);showPower(movie);
         if(movie.leg!==shownLeg||movie.chain!==shownChain){
           showChain(movie);
           setText(name,cities[(city+movie.leg)%cities.length].name);
@@ -424,6 +456,7 @@ export function mount(root,house){
     const button=e.target.closest('button');
     if(!button)return;
     switch(button.dataset.pr){
+      case 'book':if(state==='home'&&!restoring)book.show(city);break;
       case 'sound':
         enabled=!enabled;unlock();note(880);save('audio',enabled?'1':'0');showSound();break;
       case 'prev':case 'next':
@@ -439,7 +472,7 @@ export function mount(root,house){
     }
   });
   on(root,'pointerdown',e=>{
-    if((state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
+    if(book.open||(state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
     if(e.target.closest('[data-pr=pause]')){e.preventDefault();pause();return;}
     if(e.target.closest('button'))return;
     startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,threshold:Math.min(21,canvas.clientWidth*.045)};
@@ -461,7 +494,7 @@ export function mount(root,house){
   on(root,'pointermove',swipe);on(root,'pointerup',swipe);
   on(root,'pointercancel',()=>{startSwipe=null;});
   on(window,'keydown',e=>{
-    if(e.target.closest?.('.mc-dialog'))return;
+    if(book.open||e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(state==='play'&&actions[e.key]){
       e.preventDefault();if(!e.repeat)move(actions[e.key]);
@@ -499,7 +532,7 @@ export function mount(root,house){
   showSound();scene.resize();show('home');
   return ()=>{
     exportDialog?.close();
-    autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
+    book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     if(audio)audio.close().catch(()=>{});
     canvas.width=canvas.height=0;

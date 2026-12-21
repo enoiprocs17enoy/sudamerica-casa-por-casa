@@ -10,7 +10,8 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio'];
+export const MAGNET=3.5;
 // Only the leg of this run matters, even when starting midway through the route.
 // Strong first steps, then successively smaller increases towards 34 m/s.
 export function speedForLeg(leg){
@@ -20,8 +21,12 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course=''){
     this.course=course;
+    // Keep the original route identifiers replayable with their own scoring.
+    this.travel=course==='passo'||course==='viaggio';
+    this.crystalLeg=-1;
+    this.magnet=this.golds=this.stamps=this.pulled=this.bonus=this.pulse=0;
     this.bridges=[];
-    this.nextBridge=course==='scuola'||course==='portici'?5:Infinity;
+    this.nextBridge=this.travel||course==='scuola'||course==='portici'?5:Infinity;
     this.elevation=this.slope=this.drop=this.roofs=this.bridgeIndex=0;
     this.chain=this.longest=0;this.multiplier=1;
     this.random=random;
@@ -34,7 +39,7 @@ export class Run {
     this.dead='';
     this.items=(course?[4.5,8,11.5]:[8,15]).map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
-    this.next=course==='festa'||course==='portici'?24:29;
+    this.next=course==='viaggio'||course==='festa'||course==='portici'?24:29;
     this.route=0;
     this.cue='';
     this.fill();
@@ -52,7 +57,7 @@ export class Run {
         return;
       }
     }
-    const guide=(this.course==='debutto'||this.course==='scuola')&&i<3?cues[i]:'';
+    const guide=(this.course==='debutto'||this.course==='scuola'||this.course==='passo')&&i<3?cues[i]:'';
     const row=['','',''];
     let lane=prev,alternate=-1;
     const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
@@ -85,7 +90,7 @@ export class Run {
       this.items.push({z:d,x:j-1,kind,guide,dir:Math.sign(lane-j+1),
         tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
     }
-    const lead=d-8;
+    const rewardStart=this.items.length,lead=d-8;
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
     this.items.push({z:d+2.6,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
@@ -93,6 +98,13 @@ export class Run {
       this.items.push({z:lead,x:prev,kind:'star',option:true});
       this.items.push({z:d-4.3,x:prev,kind:'star',option:true,rise:row[alternate]==='pot',low:row[alternate]==='awning'});
       this.items.push({z:d+2.6,x:prev,kind:'star',gem:true,shortcut:true,rise:row[alternate]==='pot',low:row[alternate]==='awning'});
+    }
+    if(this.travel&&alternate>=0){
+      for(let j=rewardStart;j<this.items.length;j++){
+        const o=this.items[j];
+        o.paired=true;o.partner=o.x===lane?prev:lane;
+        o.partnerGem=o.x===lane&&o.z===d+2.6;
+      }
     }
     this.route=lane;
     const leg=Math.floor(d/LEG);
@@ -107,8 +119,8 @@ export class Run {
     // One timing per pair. Collecting either side keeps the same chain.
     const pair=(t,x,extra={},street=0)=>{
       const at=z+t*size;
-      this.items.push({kind:'star',z:at,x:street,route:true,level:t>0?false:undefined,bridge:b});
-      this.items.push({kind:'star',z:at,x,option:true,level:t>0?true:undefined,bridge:b,...extra});
+      this.items.push({kind:'star',z:at,x:street,route:true,level:t>0?false:undefined,bridge:b,paired:t<0,partner:x});
+      this.items.push({kind:'star',z:at,x,option:true,level:t>0?true:undefined,bridge:b,paired:t<0,partner:street,...extra});
     };
     this.items.push({kind:'barrier',x:-side,z,dir:side,entry:true});
     pair(-8/size,side);
@@ -202,6 +214,14 @@ export class Run {
     }
     this.items.sort((a,b)=>a.z-b.z);
   }
+  // A fork is a single reward. If the runner takes the crystal in person,
+  // the magnet must never take its companion star first, even mid-swipe.
+  pulls(o){
+    if(!this.magnet||o.gem||o.kind!=='star')return false;
+    if(o.level!==undefined&&o.level!==o.bridge.up)return false;
+    if(o.z-this.distance>this.magnet*this.speed+.6)return false;
+    return !o.paired||Math.abs(this.x-o.partner)>.57;
+  }
   input(dir){
     if(this.dead)return;
     if(dir==='left'||dir==='right'){
@@ -261,8 +281,21 @@ export class Run {
     // distance across several ticks so collisions, pickups and replay all agree.
     const cut=Math.min(this.cut||0,step*.42);
     this.cut=(this.cut||0)-cut;
+    if(this.magnet>0){
+      // A bonus star sweeps in from the kerb each second. It never counts
+      // as a missed row or advances the combo. Refreshing cannot duplicate it.
+      this.pulse+=Math.min(dt,this.magnet);
+      this.magnet=this.magnet<=dt+1e-8?0:this.magnet-dt;
+      if(this.pulse>=1-1e-8){
+        this.pulse=0;this.bonus++;this.stars++;
+        this.score+=this.starValue*this.multiplier;
+        signal('bonus',this.x);
+      }
+      if(!this.magnet)this.pulse=0;
+    }
     this.distance+=step+cut;
     if(this.distance>=(this.leg+1)*LEG){
+      if(this.crystalLeg===this.leg){this.golds++;signal('gold',this.leg);}
       this.leg=Math.floor(this.distance/LEG);
       this.speed=speedForLeg(this.leg);
     }
@@ -282,7 +315,17 @@ export class Run {
           if(this.course){o.done=true;this.chain=0;this.multiplier=1;}
           continue;
         }
-        if(gap>.6||Math.abs(this.x-o.x)>.57)continue;
+        if(gap>.6)continue;
+        if(this.travel){
+          // A gem right on the boundary belongs to its actual city.
+          if(o.gem&&Math.floor(o.z/LEG)!==this.leg)continue;
+          if(o.paired&&!o.gem&&Math.abs(this.x-o.partner)<=.57&&
+            (o.partnerGem||Math.abs(this.x-o.x)>Math.abs(this.x-o.partner)))continue;
+        }
+        if(Math.abs(this.x-o.x)>.57){
+          if(!this.pulls(o))continue;
+          this.pulled++;
+        }
         o.done=true;
         if(this.course){
           // Two stars abreast are one choice. Neither the unchosen prize nor
@@ -295,6 +338,10 @@ export class Run {
         this.stars++;
         this.score+=this.starValue*(o.gem?2:1)*this.multiplier;
         if(o.shortcut)this.cut=2;
+        if(this.travel&&o.gem){
+          this.magnet=MAGNET;
+          if(this.crystalLeg!==this.leg){this.stamps++;this.crystalLeg=this.leg;}
+        }
         signal(o.gem?'gem':'star',o.x);
       }else if(gap<=0){
         o.done=true;

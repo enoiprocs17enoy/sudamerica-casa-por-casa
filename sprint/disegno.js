@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=2';
 import {Stage,pose,rgb} from './spazio.js?v=5';
 import {street,LENGTH,LANE} from './strada.js?v=5';
-import {props} from './pezzi.js?v=9';
+import {props} from './pezzi.js?v=10';
 import {Athlete} from './atleta.js?v=6';
-import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=8';
+import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=9';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -171,6 +171,19 @@ export class Scene {
       if(exit>-.46)g.draw(a.rim,pose(0,0,exit));
     }
     g.draw(a.shadow,pose(r.x*LANE,.057+(r.drop?0:r.elevation),-.036,-Math.atan(r.slope)));
+    if(r.magnet>0){
+      const orbit=pose(r.x*LANE,.109+r.elevation+r.height*.66,-.036,-Math.atan(r.slope),this.reduced||r.slope?0:r.clock*2.7);
+      g.draw(a.halo,orbit);
+      if(!this.reduced&&r.magnet+r.pulse>=1-.00001&&r.pulse>.38){
+        const t=(r.pulse-.38)/.62,u=t*t*(3-2*t);
+        const x=(1-u)*(r.bonus%2?-2.29:2.29)+u*r.x*LANE;
+        const y=r.elevation+1.24+r.height*u+.68*Math.sin(t*Math.PI);
+        const bonus=pose(x,y,3.8*(1-t),0,.38*Math.sin(t*Math.PI),t*2.5);
+        const scale=.81*Math.min(1,t*6);
+        for(let i=0;i<11;i++)bonus[i]*=scale;
+        g.draw(a.star,bonus);
+      }
+    }
     if(r.ghost){
       for(let j=1;j<=3;j++){
         const i=Math.floor(r.distance/6)+j;
@@ -210,10 +223,20 @@ export class Scene {
         if((o.shortcut||entrance)&&z<detail&&!o.bridge)g.draw(a.trace,pose(x,0,z));
         const prize=o.gem&&o.level;
         const level=y+(prize&&o.rise?1.96:o.rise?1.29:o.low ? .53:.9);
-        const item=pose(x,level+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12);
-        if(prize)for(let k=0;k<11;k++)item[k]*=1.27;
+        // Keep both paths visible until the choice. Only unclaimed
+        // ordinary stars on the selected level move towards the runner.
+        let u=0;
+        if(!this.reduced&&r.magnet&&z>0&&z<10&&r.pulls(o)){
+          const range=Math.max(3.9,r.speed*.29);
+          u=Math.max(0,Math.min(1,(range-z)/(range-.49)));
+          u=u*u*(3-2*u);
+        }
+        const arc=u*(1-u),lateral=x+(r.x*LANE-x)*u;
+        const high=level+(.95+r.height+r.elevation-level)*u+arc*1.65;
+        const item=pose(lateral,high+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12+u*1.8);
+        if(prize||r.travel&&o.gem)for(let k=0;k<11;k++)item[k]*=1.27;
         g.draw(o.gem?a.gem:a.star,item);
-        if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(x+.288,level+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
+        if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(lateral+.288,high+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
         if(o.tram){
           // Approach slightly faster than the street. At z=0 the front

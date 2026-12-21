@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=5';
-import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=8';
+import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=9';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -157,6 +157,21 @@ function trace(){
   }
   return m;
 }
+// Two banks of light around the runner's feet. One small mesh, no
+// post-processing or transparent particle pass on the phone.
+function halo(){
+  const m=new Mesh();
+  const point=(a,r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
+    if(i%8===7)continue;
+    const r=.68;
+    m.quad('#153a91',point(a,r-.085,0),point(a,r+.06,0),point(b,r+.06,0),point(b,r-.085,0));
+    m.quad(i%8===0?'#fffad1':'#4cfff8',point(a,r-.06,.009),point(a,r+.035,.009),point(b,r+.035,.009),point(b,r-.06,.009));
+    if(i%2!==0)m.quad('#fffef6',point(a,r+.125,.006),point(a,r+.15,.006),point(b,r+.15,.006),point(b,r+.125,.006));
+  }
+  return m;
+}
 function gem(){
   const m=new Mesh();
   const rim=[[0,0,-.35],[.36,0,0],[0,0,.35],[-.36,0,0]];
@@ -311,7 +326,7 @@ export function props(stage,contrast=false){
     trams:[1,-1].map(n=>stage.add(tram(n,contrast))),
     flags:stage.add(bunting()),fans:[0,1].map(n=>stage.add(supporters(n))),
     gates:[0,1,2].map(n=>stage.add(gateway(n))),lantern:stage.add(lantern(contrast)),
-    gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market(contrast)),
+    halo:stage.add(halo()),gem:stage.add(gem()),trace:stage.add(trace()),market:stage.add(market(contrast)),
     festival:stage.add(arch(true,contrast)),pot:stage.add(planter(contrast)),awning:stage.add(arch(false,contrast)),
     left:stage.add(barrier(1,contrast)),right:stage.add(barrier(-1,contrast)),
     star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)

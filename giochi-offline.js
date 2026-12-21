@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='22.1',release=prefix+version;
+const prefix='mundocity-games-',version='23.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
@@ -21,7 +21,7 @@ const packs={
   prato:[...logic,'lezione-miccia.js','cantieri.js'],
   quartieri:[...logic,'lezione-quartieri.js','quartieri.js'],
   grattacieli:['prato.js','grattacieli.js','grattacieli-ui.js','lezione-grattacieli.js'],
-  sprint:['giochi/fluidita.js','giochi/clip.js','lezione-sprint.js',...['gioco','citta','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
+  sprint:['giochi/fluidita.js','giochi/clip.js','lezione-sprint.js',...['gioco','citta','passaporto','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
 };
 for(const id of arcade)packs[id]=['giochi/fluidita.js','giochi/arte.js','giochi/sala.js','giochi/traccia.js','giochi/clip.js','giochi/'+id+'.js'];
 packs.attico.push('giochi/torre.js');
