@@ -73,3 +73,24 @@ export class FrameBudget{
       gaps:this.gaps,longest:Math.round(this.longest),battery:this.battery};
   }
 }
+
+// A suspended tab may be killed before pagehide. Keep the existing pause/exit
+// saves, and occasionally save in idle time instead of writing on every gesture.
+export function idleSave(write,host=globalThis){
+  let next=2,job=null;
+  function reset(){
+    next=2;
+    if(job!==null){
+      if(host.requestIdleCallback)host.cancelIdleCallback?.(job);
+      else host.clearTimeout(job);
+      job=null;
+    }
+  }
+  function tick(seconds){
+    if(seconds<next||job!==null)return;
+    next=seconds+8;
+    const run=()=>{job=null;write();};
+    job=host.requestIdleCallback?host.requestIdleCallback(run,{timeout:1500}):host.setTimeout(run,120);
+  }
+  return {tick,reset};
+}

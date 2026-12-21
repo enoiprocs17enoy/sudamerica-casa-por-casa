@@ -1,4 +1,4 @@
-import {FrameBudget} from './fluidita.js?v=1';
+import {FrameBudget,idleSave} from './fluidita.js?v=2';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=2';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=8';
 
@@ -87,17 +87,26 @@ export function mount(root,g,game,{house,houses,leave}){
     trainer.classList.toggle('drag',!!point.dx);
     trainer.hidden=false;
   }
-  const key=house&&storage(house)+'.continue2';
+  const invited=!!history.state?.invite;
+  const key=house&&!invited&&storage(house)+'.continue2';
+  const autosave=idleSave(()=>{
+    if(mounted&&!paused&&!guide&&active&&!s.over)checkpoint();
+  });
   // Rebuild from gestures instead of accepting an arbitrary score or serialized game.
   function checkpoint(){
-    if(!key||guide||!active||race||history.state?.invite)return;
+    if(!key||guide||!active||race)return;
     try{
       if(!events||s.over||events.length>12000||tick>108000)localStorage.removeItem(key);
-      else localStorage.setItem(key,JSON.stringify({seed,tick,events,score:s.score}));
+      else{
+        // A held joystick must be released on restore, without interrupting play now.
+        const held=game.steer&&events.length&&events.at(-1).slice(1).some(Boolean);
+        const snapshot=held?[...events,[tick,0,0]]:events;
+        if(snapshot.length<=12000)localStorage.setItem(key,JSON.stringify({seed,tick,events:snapshot,score:s.score}));
+      }
     }catch{}
   }
   function offer(){
-    if(!key||history.state?.invite)return;
+    if(!key)return;
     let data;
     try{data=JSON.parse(localStorage.getItem(key));}catch{return;}
     if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>108000||
@@ -165,7 +174,7 @@ export function mount(root,g,game,{house,houses,leave}){
   function panel(end){
     if(guide)return;
     end=!!(end||s.over);
-    paused=true;release();save();report();
+    autosave.reset();paused=true;release();save();report();
     if(end&&!s.endedOn){
       s.endedOn=daily();
       s.mission=Circuito.finish(house.number,id,seed,s.score);
@@ -227,7 +236,7 @@ export function mount(root,g,game,{house,houses,leave}){
     paused=false;resetClock();schedule();
   }
   function restart(){
-    oldBest=record.best;earned=false;active=false;budget.clear();
+    autosave.reset();oldBest=record.best;earned=false;active=false;budget.clear();
     stage.classList.remove('live');
     seed=history.state?.invite?.seed??MundoPlay.seed();
     s=game.create(seeded(seed));
@@ -320,7 +329,10 @@ export function mount(root,g,game,{house,houses,leave}){
       if(guide)teach(1/60);
       else if(active||game.ambient&&!race){
         advance(game,s,1/60);tick++;
-        if(tick%60===0&&split&&split.length<180)split.push(s.score);
+        if(tick%60===0){
+          if(split&&split.length<180)split.push(s.score);
+          if(active&&key&&!race)autosave.tick(tick/60);
+        }
         if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
       }
       if(guide?.waiting||(!guide&&s.over))break;
@@ -548,7 +560,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(action==='exit'){save();leave();}
     else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
-    else if(action==='again'){try{localStorage.removeItem(key);}catch{}restart();}
+    else if(action==='again'){try{if(key&&!race)localStorage.removeItem(key);}catch{}restart();}
     else if(action==='help'||action==='replay')lesson();
     else if(action==='practice')lesson(true);
     else if(action==='done')finishLesson();
@@ -567,7 +579,7 @@ export function mount(root,g,game,{house,houses,leave}){
   if(house){restart();offer();}else lesson();
   resize();
   return ()=>{
-    mounted=false;save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
+    mounted=false;autosave.reset();save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
     listeners.forEach(remove=>remove());
   };
 }

@@ -43,3 +43,26 @@ test('Short pauses do not change quality. Suspended time stays out of the report
   clock.painted(802086);assert.equal(clock.report().gaps,1);
   clock.clear();assert.equal(clock.report(),null);
 });
+
+import {idleSave} from './fluidita.js';
+test('Salvataggi in pausa fra i fotogrammi, senza code o scritture dopo la fine',()=>{
+  for(const idle of [true,false]){
+    let writes=0,job;
+    const schedule=fn=>{assert.equal(job,undefined);job=fn;return 0;};
+    const cancel=id=>{assert.equal(id,0);job=undefined;};
+    const host=idle?{requestIdleCallback:schedule,cancelIdleCallback:cancel}:{setTimeout:schedule,clearTimeout:cancel};
+    const saver=idleSave(()=>writes++,host);
+    saver.tick(1.95);assert.equal(job,undefined);
+    saver.tick(2);saver.tick(3);assert.equal(writes,0);
+    job();job=undefined;
+    saver.tick(9);assert.equal(job,undefined);
+    saver.tick(10);saver.reset();
+    assert.equal(job,undefined);assert.equal(writes,1);
+    // Half an hour at 120 Hz, fewer than one save per eight seconds on average.
+    for(let i=0;i<216000;i++){
+      saver.tick(i/120);
+      if(job){job();job=undefined;}
+    }
+    assert.equal(writes,226);
+  }
+});

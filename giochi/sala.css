@@ -612,3 +612,9 @@ html.mc-still .arc-first{animation:none}
   0%,18%{transform:translate(calc(-36% + var(--shift-x)),calc(-10% + var(--shift-y))) rotate(-20deg)}
   60%,85%{transform:translate(-36%,-10%) rotate(-18deg) scale(.8)}
 }
+.cup-page #sim .club [data-club=retry]{background:#ffdf72;color:#3a1465}
+#sim .club [data-club=retry] span{color:inherit}
+.mc-dialog article .mc-submit{display:grid;gap:8px;padding:10px;background:#fff2c0;border:1px solid #e8ca73;border-radius:16px}
+.mc-dialog article .mc-submit small{line-height:1.28}
+.mc-dialog .mc-submit button{overflow-wrap:anywhere}
+.mc-dialog .mc-submit [data-discard]{font-size:14px;background:#fff9e7}

@@ -50,11 +50,58 @@ globalThis.Circuito=(()=>{
       '<path d="M21 66V47Q28 39 35 47V69Z" fill="currentColor"/><path d="M51 47L65 45V57L51 59Z" fill="#88edff"/></g>'+
       '<path d="M54 12l3 6 7 1-5 5 1 7-6-4-7 4 2-7-5-5 7-1Z" fill="#fff6ad"/></svg>';
   }
+  // One voluntary attempt per demo team. Never send on page load or reconnect.
+  // Read only the daily arcade format. Storage and retries exclude codes and votes.
+  const retryKey=team=>'mc.cup.retry.1.'+team;
+  function receipt(r,d){
+    if(!r||!daily(r.id,r.seed,d)||r.revision!==2||!Number.isSafeInteger(r.score)||r.score<1||
+      !Number.isInteger(r.end)||r.end<0||r.end>ticks||!Array.isArray(r.events)||
+      !r.events.length||r.events.length>2701)return null;
+    let previous=-2;
+    const events=[];
+    for(const entry of r.events){
+      if(!Array.isArray(entry)||entry.length!==3||!entry.every(Number.isFinite))return null;
+      const [t,x,y]=entry;
+      if(!Number.isInteger(t)||t<previous+2||t>r.end||x< -60||x>392||y< -260||y>860)return null;
+      previous=t;
+      events.push([t,x,y]);
+    }
+    const clean={id:r.id,seed:r.seed,events,end:r.end,score:r.score,revision:2};
+    return JSON.stringify(clean).length<65000?clean:null;
+  }
+  function pending(team,d=day()){
+    if(!teams.includes(team))return null;
+    const k=retryKey(team),raw=read(k);
+    if(!raw)return null;
+    try{
+      const data=raw.length<=65536&&JSON.parse(raw);
+      const race=data.day===d&&receipt(data.race,d);
+      if(race)return race;
+    }catch{}
+    try{if(read(k)===raw)localStorage.removeItem(k);}catch{}
+    return null;
+  }
+  function reserve(team,r,d=day()){
+    const race=receipt(r,d);
+    if(!teams.includes(team)||!race)return false;
+    const old=pending(team,d);
+    if(old&&old.score>race.score)return true;
+    return write(retryKey(team),JSON.stringify({day:d,race}));
+  }
+  function clearPending(team,r,d=day()){
+    if(!teams.includes(team)||!r)return false;
+    // A later game in another tab can have a higher result.
+    const queued=pending(team,d);
+    if(!queued||queued.seed!==r.seed||queued.score>r.score)return false;
+    try{localStorage.removeItem(retryKey(team));return true;}catch{return false;}
+  }
   function hub(){
     const p=progress(last()),done=missions(p).filter(Boolean).length;
+    const waiting=teams.filter(n=>pending(n));
     return '<div class="club"><a class="club-day" href="'+link()+'">'+house(p)+
       '<span><small>Sfida del giorno · 90 s</small><strong>'+title()+'</strong></span><b>Gioca</b></a>'+
-      '<button data-club="home">Coppe e missioni <span>★ '+done+'/3　›</span></button></div>';
+      '<button data-club="home">Coppe e missioni <span>★ '+done+'/3　›</span></button>'+
+      (waiting.length?'<button data-club="retry"><b>Invio in sospeso</b><span>'+waiting.length+'　›</span></button>':'')+'</div>';
   }
   let roster=[];
   function setTeams(list){roster=list.map(({number,city,code})=>({number,city,code}));}
@@ -76,9 +123,14 @@ globalThis.Circuito=(()=>{
   async function show(button,team=last(),race=null){
     if(button.disabled)return;
     button.disabled=true;
-    try{const m=await import('./coppe.js?v=2');if(button.isConnected)m.open(team,race,roster);}
+    try{
+      const m=await import('./coppe.js?v=3');
+      const retry=button.dataset.club==='retry';
+      if(retry)team=teams.find(n=>pending(n))??team;
+      if(button.isConnected)m.open(team,race,roster,retry);
+    }
     catch{button.textContent='Riprova con la rete';}
     finally{button.disabled=false;}
   }
-  return {current,day,daily,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
+  return {current,day,daily,pending,reserve,clearPending,receipt,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
 })();

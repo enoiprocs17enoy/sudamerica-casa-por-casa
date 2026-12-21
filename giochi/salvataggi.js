@@ -38,11 +38,14 @@ function snapshot(){
 }
 function mergeGames(a,b){
   const list=a.slice();
+  const identity=e=>JSON.stringify([e.seed,e.layout,e.level,e.version||1]);
+  const positions=new Map(list.map((e,i)=>[identity(e),i]));
+  let next=list.reduce((n,e)=>Math.max(n,e.id),0);
   for(const entry of b){
-    const index=list.findIndex(e=>e.seed===entry.seed&&e.layout===entry.layout&&e.level===entry.level);
-    if(index<0){list.push({...entry,id:list.length+1});continue;}
+    const key=identity(entry),index=positions.get(key);
+    if(index===undefined){positions.set(key,list.length);list.push({...entry,id:++next});continue;}
     const local=list[index];
-    const latest=(local.done&&!entry.done||local.done===entry.done&&(local.updated||0)>=(entry.updated||0))?local:entry;
+    const latest=(local.done&&!entry.done||!!local.done===!!entry.done&&(local.updated||0)>=(entry.updated||0))?local:entry;
     list[index]={...latest,id:local.id,helps:Math.max(entry.helps||0,local.helps||0)};
   }
   return list.sort((a,b)=>(b.updated||0)-(a.updated||0));
@@ -60,6 +63,10 @@ export function merge(local,remote){
     }else if(k.startsWith('mc.club.')){
       const last=a.day>b.day||a.day===b.day&&a.count>=b.count?a:b;
       result[k]={...last,stars:Math.max(a.stars,b.stars),best:Math.max(a.best,b.best),skin:a.skin};
+      // Totals overlap. A higher game count must not hide a daily mission unlocked elsewhere.
+      if(a.day===b.day)for(const field of ['arc','count','run','won']){
+        result[k][field]=Math.max(a[field]||0,b[field]||0);
+      }
     }else if(k.endsWith('-partite'))result[k]=mergeGames(a,b);
     else result[k]={...b,...a};
   }
@@ -74,7 +81,33 @@ async function request(body){
   }catch{throw Error('Sincronizzazione non riuscita. Riprova con la rete.');}
   finally{clearTimeout(timer);}
 }
+function applySnapshot(data,key){
+  const writes=Object.entries(data).map(([k,v])=>[k,JSON.stringify(v)]);
+  writes.push([memory,key]);
+  const undo=[];
+  try{
+    for(const [k,value] of writes){
+      const before=localStorage.getItem(k);
+      if(before===value)continue;
+      localStorage.setItem(k,value);
+      undo.push([k,before,value]);
+    }
+  }catch(error){
+    // Undo successful writes in reverse order when quota runs out mid-import.
+    for(const [k,before,value] of undo.reverse()){
+      if(localStorage.getItem(k)!==value)continue;
+      if(before===null)localStorage.removeItem(k);
+      else localStorage.setItem(k,before);
+    }
+    throw error;
+  }
+}
 export async function sync(key,create){
+  const linked=localStorage.getItem(memory);
+  if(linked&&(key!==linked||create))throw Error('Scollega il dispositivo prima di cambiare chiave.');
+  function unchanged(local){
+    if(localStorage.getItem(memory)!==linked||JSON.stringify(local)!==JSON.stringify(snapshot()))throw Error('Partita cambiata. Sincronizza di nuovo.');
+  }
   const box=await vault(key),params={p_token:box.token};
   const [backup]=create?[]:await request(params);
   if(!create&&!backup)throw Error('Chiave sconosciuta o copia scaduta.');
@@ -83,11 +116,11 @@ export async function sync(key,create){
   // Never send values belonging to a different namespace. Reject markup in imports.
   if(/[<>]|"(__proto__|constructor|prototype)"\s*:/.test(JSON.stringify(data)))throw Error('Copia non valida.');
   const sealed=await box.seal(data);
+  unchanged(local);
   const [ok]=await request({...params,p_expected:backup?.rev||0,p_sealed:sealed});
   if(!ok)throw Error('Un altro dispositivo ha aggiornato la copia. Premi di nuovo Sincronizza.');
-  if(JSON.stringify(local)!==JSON.stringify(snapshot()))throw Error('Partita cambiata. Sincronizza di nuovo.');
-  for(const [k,v] of Object.entries(data))localStorage.setItem(k,JSON.stringify(v));
-  localStorage.setItem(memory,key);
+  unchanged(local);
+  applySnapshot(data,key);
 }
 export function mount(main,message){
   if(!globalThis.crypto?.subtle){main.textContent='Sincronizzazione non disponibile su questo browser.';return;}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './circuito.js';
-import {board} from './coppe.js';
+import {board,scoreResponse} from './coppe.js';
 import {gesture,playback,verify} from './traccia.js?v=2';
 import * as ponteggi from './ponteggi.js';
 import * as attico from './attico.js';
@@ -74,4 +74,47 @@ test('All teams meet once in five weeks and face the same opponent until Monday'
 });
 test('Every division begins at the published season score',()=>{
   assert.deepEqual([0,699,700,1400,2800,4199,4200,8400].map(division),[0,0,1,2,3,3,4,4]);
+});
+test('Solo il miglior invio richiesto per casa sopravvive e scade al cambio di giorno UTC',()=>{
+  const store=new Map();
+  globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  try{
+    const d=20002,{id,seed}=Circuito.current(d);
+    const r={id,seed,score:42,events:[[0,90,0]],end:20,revision:2};
+    assert.equal(Circuito.pending(27,d),null);
+    assert.ok(Circuito.reserve(27,{...r,code:'private',votes:[1,2]},d));
+    assert.deepEqual(Circuito.pending(27,d),r);
+    assert.equal(Circuito.pending(12,d),null);
+    assert.ok(Circuito.reserve(27,{...r,score:99},d));
+    assert.ok(Circuito.reserve(27,r,d));
+    assert.equal(Circuito.clearPending(27,r,d),false);
+    assert.equal(Circuito.pending(27,d).score,99);
+    assert.ok(Circuito.reserve(12,r,d));
+    assert.ok(Circuito.clearPending(12,r,d));
+    assert.equal(Circuito.pending(27,d+1),null);
+    assert.equal(store.size,0);
+    for(const bad of [{id:'guest'},{id:'vortice'},{score:0},{seed:0},{events:[[0,'privato',0]]},{end:5401},{events:Array(2702).fill([0,0,0])}]){
+      assert.equal(Circuito.reserve(27,{...r,...bad},d),false);
+    }
+    assert.equal(Circuito.reserve(28,r,d),false);
+    assert.equal(store.size,0);
+    localStorage.setItem=()=>{throw Error('quota')};
+    assert.equal(Circuito.reserve(27,r,d),false);
+  }finally{delete globalThis.localStorage;}
+});
+test('La conferma della Coppa richiede il punteggio atteso e il record della stessa squadra',()=>{
+  const race={id:'ponteggi',score:1};
+  const ok=(scores,value=4)=>scoreResponse({scores,value},Circuito.teams,27,race);
+  const own={team_id:27,today_best:4};
+  assert.ok(ok([own]));
+  assert.ok(ok([{...own,today_best:300}]));
+  assert.ok(!ok([],4));
+  assert.ok(!ok([{...own,team_id:12}]));
+  assert.ok(!ok([{...own,today_best:3}]));
+  assert.ok(!ok([own],90));
+  assert.ok(!ok([own,own]));
+  assert.ok(!ok([{...own,tier:5}]));
+  assert.ok(!ok([{...own,season:'non valido'}]));
+  assert.ok(!ok([{...own,weekly:2101}]));
+  assert.ok(scoreResponse({scores:[]},Circuito.teams));
 });

@@ -1,6 +1,22 @@
 const endpoint='https://hqcsecqbwaxwmaleapse.supabase.co/functions/v1/mundo-cup';
 const headers={apikey:'sb_publishable_mO8srQB6CO1U8XQkBqK75Q_psYUHrvI','Content-Type':'application/json'};
 const countries={IT:'Italia',JP:'Giappone',AR:'Argentina'};
+export function scoreResponse(data,teams,team,race){
+  if(!Array.isArray(data?.scores)||data.scores.length>teams.length)return false;
+  const seen=new Set(),limits={today_best:300,weekly:2100,monthly:9300,record:300,season:8400,previous:8400,tier:4};
+  for(const row of data.scores){
+    if(!teams.includes(row?.team_id)||seen.has(row.team_id))return false;
+    seen.add(row.team_id);
+    for(const [key,max] of Object.entries(limits)){
+      if(Object.hasOwn(row,key)&&(!Number.isSafeInteger(row[key])||row[key]<0||row[key]>max))return false;
+    }
+  }
+  if(!race)return true;
+  const expected=Math.min(300,Math.max(1,Math.round(race.score*100/Circuito.goals[race.id])));
+  // A concurrent better score is valid. An acknowledgement with no matching
+  // daily result does not clear a queued submission.
+  return data.value===expected&&data.scores.some(r=>r.team_id===team&&r.today_best>=expected);
+}
 export function board(roster,rows,period){
   const values=new Map();
   for(const t of roster){
@@ -39,7 +55,7 @@ function rivalry(box,team,roster,rows){
     divisions.map((name,i)=>'<div><span>'+name+'</span><b>'+thresholds[i]+'</b></div>').join('')+
     '<div><span>Record giornaliero</span><b>'+(row.record||0)+'</b></div></details>';
 }
-export function open(team,race,roster){
+export function open(team,race,roster,recover=false){
   const d=document.createElement('dialog');d.className='mc-dialog';
   d.innerHTML='<header><h2>Coppe e missioni</h2><button aria-label="Chiudi">✕</button></header>'+
     '<section><div class="club-tabs"><button>Missioni</button><button>Coppe</button><button>Salvataggi</button></div>'+
@@ -48,7 +64,7 @@ export function open(team,race,roster){
   const tabs=Array.from(d.querySelectorAll('.club-tabs button'));
   for(const t of roster)pick.add(new Option('Casa '+t.number+' · '+t.city,t.number));
   pick.value=team;pick.disabled=!!race;
-  let index=race?1:0,period='weekly',rows=[],sent=false,controller,received=false;
+  let index=race||recover?1:0,period='weekly',rows=[],sent=false,controller,received=false;
   const close=()=>d.close();
   d.querySelector('header button').onclick=close;
   document.body.append(d);
@@ -72,17 +88,30 @@ export function open(team,race,roster){
     }
     if(index===2){
       main.textContent='Caricamento…';
-      import('./salvataggi.js?v=1').then(m=>{if(index===2&&d.open)m.mount(main,message);})
+      import('./salvataggi.js?v=2').then(m=>{if(index===2&&d.open)m.mount(main,message);})
         .catch(()=>{if(index===2)main.textContent='Riprova con la rete.';});
       return;
     }
+    const queued=Circuito.pending(team),entry=sent?null:race||queued;
+    const resuming=!!entry&&!race;
     main.innerHTML='<p><b>Coppa delle città</b> · Demo</p><p>'+Circuito.title()+' · 90 s</p>'+
-      (race&&!sent?'<p class="cup-note">Per la verifica invii la squadra, il risultato e i gesti di gioco. Il server ricostruisce la partita e conserva solo il miglior punteggio della città.</p><button class="mc-go" data-send>Verifica e invia</button>':'')+
+      (entry?'<div class="mc-submit">'+
+        (resuming?'<strong><span>Invio in sospeso</span> · ★ '+entry.score+'</strong>':'')+
+        '<p>Invii squadra, risultato e gesti. Il server conserva solo il record della città.</p>'+
+        '<small>Se manca la conferma, puoi riprovare dalla sala fino alle 00:00 UTC.</small>'+
+        '<button class="mc-go" data-send>'+(resuming?'Riprova l’invio':'Verifica e invia')+'</button>'+
+        (resuming?'<button data-discard>Rimuovi dal dispositivo</button>':'')+'</div>':'')+
       '<div class="club-tabs"><button>Oggi</button><button>Settimana</button><button>Paesi</button><button>Stagione</button></div><ol></ol><div class="mc-league" hidden></div>'+
       '<small></small><button data-refresh>Aggiorna</button>';
     const dates=main.querySelectorAll('.club-tabs button'),list=main.querySelector('ol');
     const periods=['today_best','weekly','monthly','season'];
     const send=main.querySelector('[data-send]'),retry=main.querySelector('[data-refresh]');
+    const discard=main.querySelector('[data-discard]');
+    if(discard)discard.onclick=()=>{
+      if(!confirm(window.GameI18n?.t('Rimuovere il risultato in sospeso da questo dispositivo?')||'Rimuovere il risultato in sospeso da questo dispositivo?'))return;
+      Circuito.clearPending(team,entry);
+      render();
+    };
     function rank(){
       dates.forEach((b,i)=>b.setAttribute('aria-pressed',periods[i]===period));
       list.replaceChildren();
@@ -103,33 +132,61 @@ export function open(team,race,roster){
       main.querySelector('article > small').textContent=(period==='season'?'Stagione di 28 giorni · Miglior punteggio di ogni giorno.':period==='monthly'?'Campionato mensile · Media delle città del Paese, comprese quelle a zero.':
         'Dal lunedì si somma il miglior risultato di ogni giorno. Orario UTC.')+' Oggi '+Circuito.goals[Circuito.current().id]+' punti valgono 100 in coppa. Massimo 300 al giorno. Nessun premio reale.';
     }
+    let posting=false;
     async function request(post){
-      if(retry.disabled||sent&&post)return;
+      if(post?posting||sent:retry.disabled)return;
+      const submitting=post?Circuito.receipt(entry,Circuito.day()):null;
+      if(post&&!submitting){
+        Circuito.pending(team);
+        main.querySelector('.mc-submit')?.remove();
+        message.textContent='Sfida scaduta. Gioca quella di oggi.';return;
+      }
+      // A slow leaderboard refresh must not delay a tap on Send or Remove.
+      if(post){posting=true;controller?.abort();}
+      const target=team;
+      // Persist before the request so closing this dialog or the app is safe.
+      const saved=post&&Circuito.reserve(target,submitting);
       const task=new AbortController();controller=task;
       const timer=setTimeout(()=>task.abort(),9500);
-      retry.disabled=true;if(send)send.disabled=true;
+      retry.disabled=true;
+      if(send)send.disabled=post;
+      if(discard)discard.disabled=post;
       message.textContent=post?'Verifica in corso…':'Caricamento…';
       try{
         const r=await fetch(endpoint,{headers,method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:task.signal,
-          body:JSON.stringify(post?{action:'enter',team,race}:{action:'board'})});
+          body:JSON.stringify(post?{action:'enter',team:target,race:submitting}:{action:'board'})});
         if(task!==controller||!retry.isConnected)return;
         if(r.status===422){message.textContent='Risultato non confermato. Controlla la data della sfida e riprova.';return;}
         if(!r.ok)throw Error();
         const data=await r.json();
-        if(!Array.isArray(data.scores))throw Error();
+        if(!scoreResponse(data,Circuito.teams,target,submitting))throw Error();
         if(task!==controller||!retry.isConnected)return;
         rows=data.scores;received=true;rank();
-        if(post){sent=true;send.hidden=true;message.textContent='✓ Verificato · '+data.value+' punti coppa';}
+        if(post){
+          Circuito.clearPending(target,submitting);
+          sent=true;main.querySelector('.mc-submit')?.remove();
+          message.textContent='✓ Verificato · '+data.value+' punti coppa';
+        }
         else message.textContent=rows.length?'':'Nessun risultato verificato finora.';
-      }catch{if(task===controller&&retry.isConnected)message.textContent='Connessione non disponibile. Riprova tra poco.';}
-      finally{clearTimeout(timer);retry.disabled=false;if(send)send.disabled=sent;}
+      }catch{
+        if(task===controller&&retry.isConnected)message.textContent=post?
+          (saved?'Invio da confermare. Riprova dalla sala prima delle 00:00 UTC.':'Invio non riuscito. Riprova prima di chiudere la pagina.'):
+          'Connessione non disponibile. Riprova tra poco.';
+      }finally{
+        clearTimeout(timer);
+        if(task===controller){
+          posting=false;retry.disabled=false;
+          if(send)send.disabled=sent;
+          if(discard)discard.disabled=false;
+        }
+      }
     }
     dates.forEach((b,i)=>b.onclick=()=>{period=periods[i];rank();});
     retry.onclick=()=>request(false);
     if(send)send.onclick=()=>request(true);
     rank();if(!received)request(false);
   }
-  pick.onchange=()=>{team=+pick.value;render();};
+  pick.onchange=()=>{team=+pick.value;sent=false;render();};
   tabs.forEach((b,i)=>b.onclick=()=>{index=i;render();});
   d.showModal();render();
 }

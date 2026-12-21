@@ -35,3 +35,49 @@ test('Encrypted saves can be opened on a second device with the matching key onl
   await assert.rejects(vault('demo'));
   await assert.rejects(first.seal('a'.repeat(172001)));
 });
+
+import {sync} from './salvataggi.js';
+
+test('Un risultato della sfida su un altro telefono non si perde e le stelle non si sommano',()=>{
+  const k='mc.club.1.27',a={[k]:{count:4,day:19,stars:10,run:2,best:3,arc:0,skin:1}};
+  const b={[k]:{count:2,day:19,stars:10,run:3,best:3,arc:47,skin:2}};
+  const both=merge(a,b);
+  assert.deepEqual(both[k],{...a[k],arc:47,run:3,won:0});
+  assert.deepEqual(merge(both,b),both);
+  assert.equal(merge(a,{[k]:{...b[k],day:18}})[k].arc,0);
+  assert.deepEqual(merge({'mc.cup.retry.1.27':{events:[]}},{}),{});
+});
+test('Una griglia chiusa e le versioni diverse sopravvivono ai conflitti',()=>{
+  const k='mc-quartieri-v1-27-partite';
+  const base={seed:9,layout:'A',level:0,id:3,updated:1,helps:0};
+  const newBoard={...base,id:1,version:2,updated:2};
+  const complete={...base,id:2,done:true,updated:3};
+  const merged=merge({[k]:[base]},{[k]:[newBoard,complete]});
+  assert.deepEqual(merged[k],[{...complete,id:3},{...newBoard,id:4}]);
+  assert.deepEqual(merge(merged,{[k]:[newBoard,complete]}),merged);
+});
+test('Se manca spazio durante il ripristino vengono ripristinati dati e collegamento precedenti',async()=>{
+  const key=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+  const box=await vault(key),payload=await box.seal({'sprint.record.27':88,'sprint.score.27':11});
+  const old=globalThis.fetch;
+  try{
+    const original=[['sprint.record.27','7'],['other','untouched']];
+    const store=new Map(original);
+    globalThis.localStorage={
+      get length(){return store.size;},key:i=>[...store.keys()][i],getItem:k=>store.get(k)??null,
+      removeItem:k=>store.delete(k),setItem:(k,v)=>{if(k==='mc.vault.key')throw new Error('quota');store.set(k,v);}
+    };
+    globalThis.fetch=async()=>Response.json([{rev:1,payload}]);
+    await assert.rejects(sync(key,false),/quota/);
+    assert.deepEqual([...store],original);
+    // A concurrent game changed a score while the server was responding.
+    globalThis.fetch=async(_,args)=>{
+      if(JSON.parse(args.body).p_sealed)store.set('sprint.record.27','99');
+      return Response.json([{rev:1,payload}]);
+    };
+    await assert.rejects(sync(key,false),/Partita cambiata/);
+    assert.equal(store.get('sprint.record.27'),'99');
+    assert.equal(store.has('sprint.score.27'),false);
+    assert.equal(store.has('mc.vault.key'),false);
+  }finally{globalThis.fetch=old;delete globalThis.localStorage;}
+});

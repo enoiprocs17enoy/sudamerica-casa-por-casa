@@ -1,4 +1,4 @@
-import {FrameBudget} from '../giochi/fluidita.js?v=1';
+import {FrameBudget,idleSave} from '../giochi/fluidita.js?v=2';
 import {Run,LEG,reconstruct} from './corsa.js?v=6';
 import {cities} from './citta.js?v=2';
 import {Scene} from './disegno.js?v=6';
@@ -74,18 +74,21 @@ export function mount(root,house){
   const ghostKey='traccia.'+house.number;
   const progressKey='continua2.'+house.number;
   const continueButton=get('[data-pr=continue]');
+  const invited=!!history.state?.invite;
+  const autosave=idleSave(remember);
   let savedRun,restoring=false;
   function remember(){
-    if(history.state?.invite||!inputs||tick<1||tick>216000||run.dead||!['play','paused'].includes(state))return;
+    if(invited||tick<1||run.dead||!['play','paused'].includes(state))return;
+    if(!inputs||tick>216000){if(savedRun)forget();return;}
     savedRun={seed,city,tick,learning,inputs,distance:Math.floor(run.distance)};
     save(progressKey,JSON.stringify(savedRun));
   }
   function forget(){
-    if(history.state?.invite)return;
+    if(invited)return;
     savedRun=null;save(progressKey,'');
   }
   try{
-    if(!history.state?.invite)savedRun=JSON.parse(read(progressKey));
+    if(!invited)savedRun=JSON.parse(read(progressKey));
   }catch{}
   function restore(){
     if(!savedRun||restoring||state!=='home')return;
@@ -204,6 +207,7 @@ export function mount(root,house){
       acc+=dt;
       while(acc>=1/120&&!run.dead){
         run.tick(1/120,signal);tick++;acc-=1/120;
+        if(tick%120===0&&!invited&&!run.dead)autosave.tick(tick/120);
         if(trace.length<180&&run.distance>=trace.length*6)trace.push(Math.round((run.x+1)*12));
       }
       if(!budget.due(now,fresh||run.dead)){frame=requestAnimationFrame(animate);return;}
@@ -216,6 +220,7 @@ export function mount(root,house){
   function show(next){
     cancelAnimationFrame(frame);
     startSwipe=null;last=0;
+    autosave.reset();
     if(next==='paused')remember();
     if(next==='end')forget();
     state=next;
@@ -390,7 +395,7 @@ export function mount(root,house){
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
-    remember();report();restoring=false;cancelAnimationFrame(frame);
+    autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     if(audio)audio.close().catch(()=>{});
     canvas.width=canvas.height=0;
