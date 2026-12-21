@@ -95,11 +95,60 @@ globalThis.Circuito=(()=>{
     if(!queued||queued.seed!==r.seed||queued.score>r.score)return false;
     try{localStorage.removeItem(retryKey(team));return true;}catch{return false;}
   }
+  // A local, unfinished demo is separate from the voluntary submission queue.
+  // Never deserialize a game state, a team identity, credentials or a ballot.
+  function interrupted(r,d){
+    if(!r||!daily(r.id,r.seed,d)||r.revision!==2||!Number.isSafeInteger(r.score)||r.score<0||
+       !Number.isInteger(r.end)||r.end<0||r.end>=ticks||!Array.isArray(r.events)||
+       r.events.length>2700||(!r.events.length&&r.end===0))return null;
+    if(r.id!=='attico'&&r.events[0]?.[0]!==0)return null;
+    let previous=-2;
+    const events=[];
+    for(const entry of r.events){
+      if(!Array.isArray(entry)||entry.length!==3||!entry.every(Number.isFinite))return null;
+      const [t,x,y]=entry;
+      if(!Number.isInteger(t)||t<previous+2||t>r.end)return null;
+      if(r.id==='passi'){
+        if(Math.abs(x)+Math.abs(y)!==60||x*y!==0)return null;
+      }else if(r.id==='prismi'){
+        if(x< -60||x>392||y< -260||y>860||!Number.isInteger(x*4)||!Number.isInteger(y*4))return null;
+      }else if(r.id==='ponteggi'){
+        if((x!==90&&x!==270)||y!==0)return null;
+      }else if(x!==0||y!==0)return null;
+      events.push([t,x,y]);previous=t;
+    }
+    return {id:r.id,seed:r.seed,events,end:r.end,score:r.score,revision:2};
+  }
+  function session(team,d=day()){
+    if(!teams.includes(team)||d!==day())return null;
+    const k='mc.cup.run.1.'+team;
+    let raw=read(k),saved=null;
+    const current=()=>day()===d&&read(k)===raw;
+    function clear(){
+      // A stale tab must leave a different, more recent snapshot untouched.
+      if(!raw||!current())return false;
+      try{localStorage.removeItem(k);raw=saved=null;return true;}catch{return false;}
+    }
+    if(raw){
+      try{saved=raw.length<=65536&&interrupted(JSON.parse(raw),d);}catch{}
+      if(!saved)clear();
+    }
+    function save(run){
+      const clean=interrupted(run,d);
+      if(!clean)return false;
+      const next=JSON.stringify(clean);
+      if(next.length>65536||!current())return false;
+      if(next!==raw&&!write(k,next))return false;
+      raw=next;saved=clean;return true;
+    }
+    return {get saved(){return saved;},current,clear,save};
+  }
   function hub(){
     const p=progress(last()),done=missions(p).filter(Boolean).length;
     const waiting=teams.filter(n=>pending(n));
+    const resume=teams.some(n=>session(n)?.saved);
     return '<div class="club"><a class="club-day" href="'+link()+'">'+house(p)+
-      '<span><small>Sfida del giorno · 90 s</small><strong>'+title()+'</strong></span><b>Gioca</b></a>'+
+      '<span><small>Sfida del giorno · 90 s</small><strong>'+title()+'</strong></span><b>'+(resume?'Riprendi':'Gioca')+'</b></a>'+
       '<button data-club="home">Coppe e missioni <span>★ '+done+'/3　›</span></button>'+
       (waiting.length?'<button data-club="retry"><b>Invio in sospeso</b><span>'+waiting.length+'　›</span></button>':'')+'</div>';
   }
@@ -132,5 +181,5 @@ globalThis.Circuito=(()=>{
     catch{button.textContent='Riprova con la rete';}
     finally{button.disabled=false;}
   }
-  return {current,day,daily,pending,reserve,clearPending,receipt,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
+  return {current,day,daily,session,pending,reserve,clearPending,receipt,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
 })();

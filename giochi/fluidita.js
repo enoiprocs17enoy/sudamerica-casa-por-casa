@@ -99,9 +99,9 @@ export function idleSave(write,host=globalThis){
       job=null;
     }
   }
-  function tick(seconds){
+  function tick(seconds,period=8){
     if(seconds<next||job!==null)return;
-    next=seconds+8;
+    next=seconds+period;
     const run=()=>{job=null;write();};
     job=host.requestIdleCallback?host.requestIdleCallback(run,{timeout:1500}):host.setTimeout(run,120);
   }

@@ -404,6 +404,7 @@
 @media (max-height:700px){
  .cup-page.playing #sim .cup-body:has(#demoCode)::before{max-height:85px}
  .cup-page.playing #sim .cup-body:has(#demoCode) .arc-intro{margin-bottom:5px}
+ .cup-page.playing #sim .cup-body:has(.cup-saved) .arc-intro{display:none}
  .cup-page.playing #sim .cup-body:has(#demoCode) .learn-link{margin-block:4px}
  .cup-page.playing #sim .cup-body:has(#demoCode) h2{margin-block:7px;font-size:19px}
  .cup-page.playing #sim .cup-body:has(#demoCode) .hint{margin-block:4px;font-size:14px}
@@ -670,3 +671,5 @@ html.mc-still .arc-first{animation:none}
  #sim .mc-try-copy{font-size:14px}
  #sim .mc-try-copy b{font-size:15px}
 }
+
+#sim .demo-houses .cup-saved{display:block;color:#115641;background:#cefae9;padding:2px 6px;border-radius:8px;font:900 12px/1.2 Nunito,sans-serif;overflow-wrap:anywhere;white-space:normal}

@@ -802,12 +802,16 @@ app.addEventListener('click',e=>{
 function houseLogin(){
   const examples=mode==='preview'&&game.house?[game.house]:houses;
   const challenge=history.state?.challenge,invited=history.state?.invite;
-  const samples=list=>'<div class="demo-houses">'+list.map(h=>'<button type="button" class="sample" data-do="sample" aria-pressed="false"><span data-i18n-skip>'+h.city+'</span><b dir="ltr" data-i18n-skip>'+h.key+'</b></button>').join('')+'</div>';
+  const cup=invited&&Circuito.daily(mode,invited.seed);
+  const saved=cup?examples.filter(h=>Circuito.session(h.number)?.saved):[];
+  // Keep the interrupted demo visible even when its city is normally in the second row.
+  const ordered=saved.length?saved.concat(examples.filter(h=>!saved.includes(h))):examples;
+  const samples=list=>'<div class="demo-houses">'+list.map(h=>'<button type="button" class="sample" data-do="sample" aria-pressed="false"><span data-i18n-skip>'+h.city+'</span><b dir="ltr" data-i18n-skip>'+h.key+'</b>'+(saved.includes(h)?'<small class="cup-saved">Riprendi</small>':'')+'</button>').join('')+'</div>';
   const intro=challenge&&puzzles[mode]?
     '<div class="invite">Sfida tra amici · <span data-level>'+(window.Prato?.levels[challenge.level]||'Livello '+(challenge.level+1))+'</span></div>':'';
   return intro+(invited?(Circuito.daily(mode,invited.seed)?'<div class="invite">Sfida di oggi · Fino a 90 secondi. Stessa partenza per tutti.</div>':'<div class="invite">Sfida tra amici · Stessa partenza</div>'):'')+quickStart(mode)+(lessons[mode]?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
     '<p class="hint">Scegli una casa di prova. Il tuo codice reale resta privato.</p>'+
-    samples(examples.slice(0,3))+(examples.length>3?'<details class="other-teams"><summary>Altre città</summary>'+samples(examples.slice(3))+'</details>':'')+
+    samples(ordered.slice(0,3))+(ordered.length>3?'<details class="other-teams"'+(saved.length>3?' open':'')+'><summary>Altre città</summary>'+samples(ordered.slice(3))+'</details>':'')+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
     '<div id="codeError" role="alert"></div>'+button('login',puzzles[mode]?.login||(ArcadeCity.get(mode)?'Gioca ora':mode==='sprint'?'Gioca a Mundo Sprint':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale'),'primary');
@@ -1347,9 +1351,13 @@ app.addEventListener('click',async e=>{
       for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b===target));
       $('demoCode').value=target.querySelector('b').textContent;
       $('codeError').textContent='';
-      app.querySelector('[data-do=login]').focus({preventScroll:true});
-      app.querySelector('[data-do=login]').scrollIntoView({block:'nearest'});
-      return;
+      if(!target.querySelector('.cup-saved')){
+        app.querySelector('[data-do=login]').focus({preventScroll:true});
+        app.querySelector('[data-do=login]').scrollIntoView({block:'nearest'});
+        return;
+      }
+      // A marked demo opens the choice to resume. The clock stays paused.
+      // fall through
     case 'login':{
       const key=$('demoCode').value.trim().toUpperCase();
       const house=houses.find(h=>h.key===key);

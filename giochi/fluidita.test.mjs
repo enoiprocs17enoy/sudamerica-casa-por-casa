@@ -64,6 +64,12 @@ test('Salvataggi in pausa fra i fotogrammi, senza code o scritture dopo la fine'
       if(job){job();job=undefined;}
     }
     assert.equal(writes,226);
+    saver.reset();writes=0;
+    for(let i=1;i<90*60;i++){
+      saver.tick(i/60,2);
+      if(job){job();job=undefined;}
+    }
+    assert.equal(writes,44);
   }
 });
 

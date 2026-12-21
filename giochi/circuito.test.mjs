@@ -118,3 +118,76 @@ test('La conferma della Coppa richiede il punteggio atteso e il record della ste
   assert.ok(!ok([{...own,weekly:2101}]));
   assert.ok(scoreResponse({scores:[]},Circuito.teams));
 });
+
+function localRace(t,d){
+  const store=new Map();
+  globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  t.after(()=>{delete globalThis.localStorage;});
+  let today=d;
+  t.mock.method(Date,'now',()=>today*86400000+1);
+  return {store,tomorrow:()=>today++};
+}
+for(let day=20000;day<20005;day++){
+  const {id,seed}=Circuito.current(day),game=games[id];
+  test(id+' · la ripresa della Coppa conserva tempo e gesti fino al controllo del risultato',t=>{
+    localRace(t,day);
+    const events=id==='ponteggi'?[[0,90,0],[12,270,0],[24,90,0],[36,270,0]]:
+      id==='attico'?[[33,0,0],[45,0,0]]:
+      id==='prismi'?[[0,180,271],[29,180,271],[72,180,271],[114,180,271]]:
+      [gesture(id,0,180,330)];
+    const original=playback(game,id,seed,events);
+    const end=original.play(8);
+    assert.equal(end,8);
+    const data={id,seed,events:events.slice(0,original.index),end,score:original.s.score,revision:2};
+    assert.ok(Circuito.session(27).save({...data,votes:[1,2],code:'private',token:'private'}));
+    const slot=Circuito.session(27),saved=slot.saved;
+    assert.deepEqual(saved,data);
+    const resumed=playback(game,id,seed,saved.events);
+    resumed.s.reduced=true;
+    assert.equal(resumed.play(saved.end),saved.end);
+    assert.equal(resumed.s.score,saved.score);
+    saved.events.push(...events.slice(resumed.index));
+    const final=original.play(Circuito.ticks);
+    assert.equal(resumed.play(Circuito.ticks),final);
+    assert.equal(resumed.s.score,original.s.score);
+    assert.ok(verify(game,{...saved,score:resumed.s.score,end:final},day));
+    assert.ok(slot.clear());assert.equal(Circuito.session(27).saved,null);
+  });
+}
+test('La ripresa è isolata per casa demo, scheda, giorno UTC e coda di invio',t=>{
+  const {store,tomorrow}=localRace(t,20805);
+  const a=Circuito.session(27),b=Circuito.session(27);
+  const run={...Circuito.current(),events:[[0,0,-60]],end:120,score:3,revision:2};
+  assert.equal(Circuito.session('27'),null);
+  assert.equal(Circuito.session(999),null);
+  assert.ok(Circuito.reserve(27,run));
+  const pending=Circuito.pending(27);
+  assert.ok(a.save(run));assert.ok(!b.current());assert.ok(!b.save(run));
+  assert.equal(Circuito.session(12).saved,null);
+  const c=Circuito.session(27);
+  assert.ok(a.save({...run,end:240}));
+  assert.ok(!c.clear());assert.ok(!c.save({...run,end:360}));
+  assert.equal(Circuito.session(27).saved.end,240);
+  assert.deepEqual(Circuito.pending(27),pending);
+  tomorrow();
+  assert.ok(!a.current());assert.ok(!a.save(run));
+  assert.equal(Circuito.session(27,20805),null);
+  assert.equal(Circuito.session(27).saved,null);
+  assert.equal(store.size,1);
+});
+test('Nessuna ripresa con movimenti alterati, scadenze errate o memoria bloccata',t=>{
+  const {store}=localRace(t,20809),slot=Circuito.session(27);
+  const run={...Circuito.current(),events:[[0,28.25,10]],end:33,score:2,revision:2};
+  for(const bad of [{seed:0},{id:'guest'},{revision:1},{score:1.5},{score:-1},{end:5400},{end:-1},
+      {events:[]},{events:[[0,3.55,0]]},{events:[[0,120,NaN]]},{events:[[0,15,12],[1,15,12]]},
+      {events:[[0,15,12],[34,15,12]]},{events:[[2,1,1]]},{events:[[0,393,12]]},{events:Array(2701).fill([0,5,5])}]){
+    assert.equal(slot.save({...run,...bad}),false);
+  }
+  assert.equal(store.size,0);
+  assert.ok(slot.save(run));const key=[...store.keys()][0];
+  for(const data of ['bad JSON','x'.repeat(65537),JSON.stringify({...run,events:[[0,1,2,3]]})]){
+    store.set(key,data);assert.equal(Circuito.session(27).saved,null);assert.equal(store.size,0);
+  }
+  localStorage.getItem=localStorage.setItem=()=>{throw Error('quota');};
+  assert.equal(Circuito.session(27).save(run),false);
+});

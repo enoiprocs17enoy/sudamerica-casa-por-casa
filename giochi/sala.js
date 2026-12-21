@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue} from './fluidita.js?v=3';
+import {FrameBudget,idleSave,stepsDue} from './fluidita.js?v=4';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=3';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=9';
 
@@ -94,7 +94,13 @@ export function mount(root,g,game,{house,houses,leave}){
   });
   // Rebuild from gestures instead of accepting an arbitrary score or serialized game.
   function checkpoint(){
-    if(!key||guide||!active||race)return;
+    if(guide||!active)return;
+    if(session){
+      if(s.over||s.fall||s.dead)session.clear();
+      else session.save({id,seed,events,end:tick,score:s.score,revision:2});
+      return;
+    }
+    if(!key||race)return;
     try{
       if(!events||s.over||events.length>12000||tick>108000)localStorage.removeItem(key);
       else{
@@ -106,37 +112,61 @@ export function mount(root,g,game,{house,houses,leave}){
     }catch{}
   }
   function offer(){
-    if(!key)return;
-    let data;
-    try{data=JSON.parse(localStorage.getItem(key));}catch{return;}
-    if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>108000||
-      !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>12000||
-      !data.events.every(e=>Array.isArray(e)&&e.length===3&&e.every(Number.isFinite)))return;
-    const button=document.createElement('button');
-    button.className='arc-continue';button.textContent=localized('Riprendi')+' · ★ '+fmt(data.score);
+    if(!key&&!session)return;
+    const saved=session?.saved;
+    let data,button;
+    if(session){
+      if(!saved)return;
+      data={...saved,tick:saved.end};
+      paused=true;
+      modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
+      box.innerHTML='<div class="arc-kicker">Sfida del giorno · 90 s</div><h2>'+g.title+'</h2>'+
+        '<div class="arc-count"><span>Tempo rimasto</span> '+Math.ceil((Circuito.ticks-saved.end)/60)+' s</div>'+
+        '<p role="status">Riparti dall’ultimo salvataggio. La sfida cambia a mezzanotte UTC.</p>'+
+        btn('continueCup','Riprendi','arc-go')+'<div class="arc-row">'+btn('again','Nuova partita')+btn('exit','Esci')+'</div>';
+      button=control('continueCup');
+      window.FinePartita(modal,true);
+    }else{
+      try{data=JSON.parse(localStorage.getItem(key));}catch{return;}
+      if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>108000||
+        !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>12000||
+        !data.events.every(e=>Array.isArray(e)&&e.length===3&&e.every(Number.isFinite)))return;
+      button=document.createElement('button');
+      button.className='arc-continue';button.textContent=localized('Riprendi')+' · ★ '+fmt(data.score);
+      view.append(button);
+    }
     button.onclick=()=>{
-      if(active||paused||guide)return;
-      const previous=s;
+      if(active||paused!==!!saved||guide||button.disabled)return;
+      const previous=s,slot=session;
       const run=playback(game,id,data.seed,data.events);
       run.s.reduced=true;
       button.disabled=true;button.textContent=localized('Preparo il replay…');
+      const samples=[];
       function seek(){
-        if(!mounted||s!==previous||active||paused||guide){button.remove();return;}
+        if(!mounted||s!==previous||active||paused!==!!saved||guide){button.remove();return;}
         const start=performance.now();
-        do{run.play(Math.min(data.tick,run.tick+12));}
-        while(run.tick<data.tick&&!run.s.over&&performance.now()-start<4);
+        do{
+          run.play(Math.min(data.tick,run.tick+12));
+          if(run.tick>0&&run.tick%60===0&&samples.length<180)samples.push(run.s.score);
+        }while(run.tick<data.tick&&!run.s.over&&performance.now()-start<4);
         if(run.tick<data.tick&&!run.s.over){requestAnimationFrame(seek);return;}
         button.remove();
-        if(run.s.over||run.index!==data.events.length||run.s.score!==data.score)return;
+        if(run.s.over||run.index!==data.events.length||run.s.score!==data.score||
+           saved&&(!slot.current()||run.s.fall||run.s.dead)){
+          if(saved){
+            slot.clear();
+            box.querySelector('[role=status]').textContent='Questa sfida non è più disponibile.';
+          }
+          return;
+        }
         s=run.s;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
-        active=true;race=false;split=null;hint.hidden=true;stage.classList.add('live');
-        prompt();resetClock();paint();schedule();
+        active=true;race=!!saved;split=samples;hint.hidden=true;stage.classList.add('live');
+        prompt();closePanel();paint();
       }
       requestAnimationFrame(seek);
     };
-    view.append(button);
   }
-  let race,events,tick,ghost,split,duel,cupDay;
+  let race,events,tick,ghost,split,duel,cupDay,session;
   const floorScale=id==='vortice'||id==='passi' ? .78:.86;
   const scales=light?[.84,.7]:[scale,1,.86,floorScale].filter((v,i,items)=>items.indexOf(v)===i);
   const budget=new FrameBudget(scales,!!window.Salone?.settings.battery,
@@ -245,6 +275,7 @@ export function mount(root,g,game,{house,houses,leave}){
     s.comboWindow=Circuito.windows[id];
     tick=0;events=[];split=[];cupDay=Circuito.day();
     race=Circuito.daily(id,seed,cupDay);
+    session=race&&house?Circuito.session(house.number,cupDay):null;
     ghost=history.state?.invite?.ghost;duel=-1;
     clock.hidden=!race&&!ghost;
     hint.textContent=race&&game.ambient?'Tocca per iniziare i 90 secondi':game.hint;
@@ -334,7 +365,7 @@ export function mount(root,g,game,{house,houses,leave}){
         advance(game,s,1/60);tick++;
         if(tick%60===0){
           if(split&&split.length<180)split.push(s.score);
-          if(active&&key&&!race)autosave.tick(tick/60);
+          if(active&&(key||session))autosave.tick(tick/60,session?2:8);
         }
         if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
       }
@@ -526,6 +557,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
     if(e.key==='Escape'){
+      if(paused&&!active&&session&&box.querySelector('[role=status]')){leave();return;}
       if(guide)finishLesson();else if(!paused)panel(false);else if(!s.over)closePanel();return;
     }
     if(paused||e.target.closest?.('button'))return;
@@ -563,7 +595,15 @@ export function mount(root,g,game,{house,houses,leave}){
     if(action==='exit'){save();leave();}
     else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
-    else if(action==='again'){try{if(key&&!race)localStorage.removeItem(key);}catch{}restart();}
+    else if(action==='again'){
+      if(session&&!session.current()){
+        if(cupDay!==Circuito.day()){leave();return;}
+        restart();offer();return;
+      }
+      session?.clear();
+      try{if(key&&!race)localStorage.removeItem(key);}catch{}
+      restart();
+    }
     else if(action==='help'||action==='replay')lesson();
     else if(action==='practice')lesson(true);
     else if(action==='done')finishLesson();
