@@ -190,3 +190,37 @@ test('Tetti · un solo supporto grande anche dopo 500 cambi di tratto',async t=>
   assert.equal(canvases.filter(c=>c.width===370&&c.height>1150).length,1);
   assert.ok(canvases.length<=22);
 });
+
+test('Borgo · le stelle riutilizzano cinque immagini piccole anche nelle catene lunghe',async t=>{
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const game=await import('./borghi.js');
+  const s=game.create(seeded(23));
+  s.drops=3;s.time=s.lastMerge=2;
+  for(let n=2;n<=44;n++){
+    s.combo=n;s.chainPoints=n*5;s.ripple={x:180,y:330,r:23,k:1};
+    if(s.chain.length===0)s.chain.push({n:1,x:146,y:365,bx:145,by:345});
+    if(s.chain.length===5)s.chain.shift();
+    s.chain.push({n,x:180,y:373,bx:50+n%5*60,by:350});
+    game.draw(ctx,s,tile);
+    assert.equal(canvases.filter(c=>c.width===40&&c.height===40).length,Math.min(n,5));
+  }
+});
+
+test('Ponteggi · tre cieli su un solo supporto, nessuna nuova immagine dopo il secondo giro',async t=>{
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const game=await import('./ponteggi.js');
+  const s=game.create(seeded(12));
+  s.pad=100;s.tail=54;
+  let total=0;
+  for(let i=0;i<180;i++){
+    s.pieces[0]=[0,-1,1][i%3];
+    game.act(s,s.pieces[0]===1?70:260);
+    for(let j=0;j<15;j++){
+      step(game,s,1/60);
+      game.draw(ctx,s,tile);
+    }
+    if(i===119)total=canvases.length;
+  }
+  assert.equal(canvases.length,total);
+  assert.equal(canvases.filter(c=>c.width===360&&c.height===693).length,1);
+});

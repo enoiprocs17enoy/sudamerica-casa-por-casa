@@ -1,7 +1,7 @@
 import {ramp,scene,badge,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=10';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
-export const rules='La sagoma mostra dove la bolla toccherà la prima volta. La spunta indica una coppia uguale. Lascia cadere due bolle uguali per costruire un edificio più grande. Più bolle lasci, più cadono veloci. Due cupole liberano spazio. Se una casa resta sopra la linea rossa per due secondi, il borgo è pieno.';
+export const rules='Trascina e rilascia. La sagoma mostra il primo contatto. La spunta indica una coppia uguale. Due case uguali si uniscono, due cupole spariscono. Le stelle numerate collegano le fusioni in cascata. Le bolle cadono sempre più veloci. Se superi la linea per due secondi, il borgo è pieno.';
 export const demo=[
  {text:'Trascina verso il centro e lascia la prima casa.',x:85,y:336,dx:90,wait:0,after:1.4},
  {text:'Fai cadere una casa uguale sulla prima. Ecco un nuovo edificio!',x:270,y:316,dx:-90,wait:0,after:1.65}
@@ -12,7 +12,7 @@ const names=['Casetta','Villa','Palazzo','Torre','Castello','Giardino','Hotel','
 const L=21,R=339,B=575,line=162;
 export function create(rng){
   const pieces=[[1,45],[2,98],[2,262],[1,315],[0,66],[0,294]].map(([k,x],i)=>piece(k,x,B-radius[k]-(i>3?38:0)));
-  return scene({pieces,x:180,current:0,next:0,cool:0,high:0,best:2,drops:0},rng);
+  return scene({pieces,x:180,current:0,next:0,cool:0,high:0,best:2,drops:0,chain:[]},rng);
 }
 export const info=s=>names[s.best]+' · Liv. '+(s.best+1)+'/10';
 export function aim(s,x){s.x=clamp(x,L+radius[s.current],R-radius[s.current]);}
@@ -39,6 +39,32 @@ export function act(s,x){
   s.next=pick(s,s.drops<5?2:s.drops<12?3:s.drops<32?4:5);
   aim(s,s.x);s.tone=1;
 }
+// Every step in a cascade shares the existing 0.72 s clock. Record
+// locations only at a merge, never per frame or as a screenshot.
+function trace(s,x,y,points){
+  if(s.combo===1){
+    s.chain.length=0;
+    s.chainPoints=0;
+  }
+  s.chainPoints+=points;
+  if(s.combo>(s.bestChain?.count||1)){
+    s.bestChain={count:s.combo,tick:Math.round(s.time*60)};
+  }
+  // Separate consecutive stars even when two merges occur at the same
+  // position in one physics step. Keep only the last five visible.
+  if(s.chain.length===5)s.chain.shift();
+  let bx,by;
+  for(let i=0;i<13;i++){
+    const angle=i*2.4,r=22+4*i;
+    bx=clamp(x+r*Math.sin(angle),38,322);
+    by=clamp(y-r*Math.cos(angle),194,556);
+    if(!s.chain.some(p=>(bx-p.bx)**2+(by-p.by)**2<34*34))break;
+  }
+  s.chain.push({x,y,bx,by,n:s.combo});
+}
+export function highlight(s,end){
+  return s.bestChain?Math.min(end,s.bestChain.tick+30):0;
+}
 function merge(s,a,b){
   const k=a.k+1;
   a.gone=b.gone=true;
@@ -52,7 +78,8 @@ function merge(s,a,b){
   }
   s.combo=s.time-s.lastMerge<.72?s.combo+1:1;
   s.lastMerge=s.time;
-  s.ripple={x,y,r:a.r,color:colors[a.k]};
+  s.ripple={x,y,k,r:a.r,color:colors[a.k]};
+  trace(s,x,y,k*k);
   // A powerful fusion nudges nearby houses. The impulse fades with distance.
   if(k>=3){
     for(const p of s.pieces){
@@ -62,8 +89,8 @@ function merge(s,a,b){
       p.vx+=dx/d*energy;p.vy+=dy/d*energy*.65;p.omega+=dx/d*energy*.02;
     }
   }
-  burst(s,x,y,colors[a.k],12);
-  reward(s,k*k,k===10?'Festa in città!':s.combo>1?'Cascata ×'+s.combo+' · '+names[k]:names[k]+' +'+k*k,2+k%4);
+  if(s.combo===1)burst(s,x,y,colors[a.k],9);
+  reward(s,k*k,'',2+k%4);
 }
 function compression(p,speed,nx,ny){
   if(speed<62)return;
@@ -172,22 +199,115 @@ function lens(c){
   oval(c,35,23,9,5,'#fff');dot(c,21,39,3,milk);
   c.beginPath();c.arc(60,60,48,.15,.86);c.lineWidth=3;c.strokeStyle='#fffd';c.stroke();
 }
-function show(c,tile,k,x,y,r,angle=0,contrast=false){
-  const a=Math.max(42,radius[k]);
-  // The lens and badge stay upright together while the building rolls beneath them.
-  c.save();c.translate(x,y);c.scale(r/a,r/a);c.rotate(angle);
-  tile(c,'bubble'+k,-a,-a,a*2,a*2,t=>{t.scale(a/60,a/60);bubble(t,k);});
-  c.rotate(-angle);
-  tile(c,(contrast?'bold-gloss':'gloss')+k,-a,-a,a*2,a*2,t=>{
+// Reuse the painting functions as well as the bitmaps. Small bubbles
+// keep enough resolution for the number, even when they rotate.
+const sprites=radius.map((r,k)=>{
+  const a=Math.max(42,r);
+  const base=t=>{t.scale(a/60,a/60);bubble(t,k);};
+  const glass=t=>{
     t.scale(a/60,a/60);lens(t);
-    if(contrast){
-      const large=k<4;
-      dot(t,60,large?85:91,large?28:20,'#140c2c','#fff',3.5);
-      text(t,60,large?84:90,k+1,large?42:27,'#fff','');
-    }else{
-      dot(t,60,92,16,ink);text(t,60,91,k+1,21,milk,'');
+    dot(t,60,92,16,ink);text(t,60,91,k+1,21,milk,'');
+  };
+  const bold=t=>{
+    t.scale(a/60,a/60);lens(t);
+    const large=k<4;
+    dot(t,60,large?85:91,large?28:20,'#140c2c','#fff',3.5);
+    text(t,60,large?84:90,k+1,large?42:27,'#fff','');
+  };
+  return {a,base,glass,bold,faceKey:'bubble'+k,glassKey:'gloss'+k,boldKey:'bold-gloss'+k};
+});
+function show(c,tile,k,x,y,r,angle=0,contrast=false){
+  const sprite=sprites[k],a=sprite.a;
+  c.save();c.translate(x,y);
+  if(r!==a)c.scale(r/a,r/a);
+  if(angle)c.rotate(angle);
+  tile(c,sprite.faceKey,-a,-a,a*2,a*2,sprite.base);
+  // Only the building rolls. The glass and the number remain upright.
+  if(angle)c.rotate(-angle);
+  tile(c,contrast?sprite.boldKey:sprite.glassKey,-a,-a,a*2,a*2,contrast?sprite.bold:sprite.glass);
+  c.restore();
+}
+function connectors(c,s,tile){
+  if(s.chain.length<2)return;
+  const age=s.time-s.lastMerge;
+  if(age>=.94)return;
+  c.save();
+  if(!s.reduced)c.globalAlpha=Math.min(1,(.94-age)*5);
+  const chain=s.chain;
+  for(let i=0;i<chain.length;i++){
+    const p=chain[i];
+    if(i){
+      const prev=chain[i-1];
+      const link=[prev.bx,prev.by,p.bx,p.by];
+      path(c,link,ink,5);path(c,link,'#ffec6e',2.4);
     }
-  });c.restore();
+    path(c,[p.x,p.y,p.bx,p.by],ink,2);
+    dot(c,p.x,p.y,3,ink,milk,1);
+  }
+  // The number and size change only on a merge. Reuse up to five
+  // small squares instead of allocating one image for each chain.
+  for(let i=0;i<chain.length;i++){
+    const p=chain[i];
+    tile(c,'pin'+i,p.bx-20,p.by-20,40,40,t=>{
+      const large=i===chain.length-1,r=large?20:16;
+      const fill=large?'#ffcd26':'#fffbd9';
+      star(t,20,21,r-2,fill,ink,2.4);
+      dot(t,20,21,r*.56,fill,ink,1.3);
+      text(t,20,21,p.n,large?16:13,'#23103b','');
+    },s.ripple);
+  }
+  c.restore();
+}
+function warning(c,s){
+  if(s.high<.12)return;
+  // Count only continuous overflow, using the same clock as the loss.
+  const left=clamp(1-s.high/2,0,1);
+  rect(c,20,line-5,320,10,'#311431',5,'#fff',1.5);
+  if(left>0)rect(c,22,line-3,316*left,6,s.contrast?'#fff336':'#ff5169',3);
+  // Put the clock above the line, clear of the incoming bubble.
+  const x=s.x>180?51:309;
+  const y=line-29;
+  rect(c,x-27,y-16,54,32,'#8e0b36',16,milk,2);
+  dot(c,x-10,y,9,null,milk,2);
+  path(c,[x-10,y-5,x-10,y,x-6,y+2],milk,2);
+  text(c,x+11,y+1,Math.ceil(2*left),20,milk,'');
+}
+function summary(c,s,tile){
+  if(!s.drops)return;
+  const y=Math.max(86-s.pad,52-s.pad*.56);
+  // On short screens keep both cards away from the draggable bubble.
+  const tight=s.pad<70;
+  const left=!tight||s.x>=180;
+  const x=left?70:290;
+  const next=left?291:69;
+  const recent=s.chain.length>0&&s.time-s.lastMerge<.94;
+  if(tight&&recent){
+    rect(c,x-64,y-18,128,36,'#29104df7',18);
+    star(c,x-46,y,15,gold,ink,1.4);dot(c,x-46,y,9,gold);
+    text(c,x-46,y+1,s.combo,13,ink,'');
+    text(c,x-10,y+1,'+'+s.chainPoints,14,'#ffe16a','');
+    path(c,[x+13,y-5,x+18,y,x+13,y+5],milk,2);
+    show(c,tile,s.next,x+41,y,15,0,s.contrast);
+    return;
+  }
+  const pos=tight?x:next;
+  tile(c,'next',pos-55,y-19,110,38,t=>{
+    rect(t,0,0,110,38,'#29104dcb',19);
+    text(t,38,19,'Dopo',13,milk,'');
+  },globalThis.GameI18n?.locale);
+  show(c,tile,s.next,pos+32,y,18,0,s.contrast);
+  if(!recent)return;
+  rect(c,x-56,y-19,112,38,'#29104df7',19,'#fff3b1',1.6);
+  if(s.combo>1){
+    star(c,x-31,y,16,gold,ink,1.4);
+    dot(c,x-31,y,9,gold);
+    text(c,x-31,y+1,s.combo,13,ink,'');
+    text(c,x+17,y+1,'+'+s.chainPoints,17,'#ffe16a','');
+  }else{
+    if(s.ripple.k===10)star(c,x-30,y,16,gold,milk,1.5);
+    else show(c,tile,s.ripple.k,x-30,y,16,0,s.contrast);
+    text(c,x+15,y+1,'+'+s.chainPoints,17,'#ffe16a','');
+  }
 }
 export function draw(c,s,tile){
   tile(c,'bg',0,-s.pad,360,600+s.pad+s.tail,c=>{
@@ -233,17 +353,17 @@ export function draw(c,s,tile){
     show(c,tile,p.k,p.x,p.y,p.r*(p.age<.2&&!s.reduced?1+.1*Math.sin(p.age*15):1),p.angle,s.contrast);
     if(soft)c.restore();
   }
-  c.globalAlpha=s.cool>0 ? .36:1;
-  show(c,tile,s.current,s.x,107,radius[s.current],0,s.contrast);c.globalAlpha=1;
-  const preview=Math.max(86-s.pad,52-s.pad*.56);
-  if(s.drops){
-    rect(c,242,preview-19,94,38,'#29104dcb',19);
-    text(c,271,preview,'Dopo',13,milk,'');show(c,tile,s.next,315,preview,16,0,s.contrast);
+  // Do not superimpose two building numbers during the release.
+  if(!s.cool||target.y>=107+target.r){
+    if(s.cool)c.globalAlpha=.36;
+    show(c,tile,s.current,s.x,107,target.r,0,s.contrast);c.globalAlpha=1;
   }
+  connectors(c,s,tile);
+  summary(c,s,tile);
   if(!s.drops){
     text(c,180,244,'Uguali si uniscono',18,ink,'');
     for(const [x,k] of [[91,0],[176,0],[267,1]])show(c,tile,k,x,309,k?39:28,0,s.contrast);
     text(c,133,310,'+',22,ink,'');text(c,216,310,'=',22,ink,'');
   }
-  if(s.high)text(c,180,185,'Sotto la linea! '+Math.ceil(2-s.high),15,milk,'#ac183d');
+  warning(c,s);
 }

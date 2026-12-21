@@ -59,7 +59,7 @@ function matchLocale(preference,available){
 }
 
 (function(){'use strict';
- const revision=document.currentScript?.dataset.locales?'games-25-1':'9.36.1-mundocity',review=document.documentElement.dataset.i18nReview==='true',cache=new Map(),listeners=new Set(),auditors=new Set(),missing=new Set();
+ const revision=document.currentScript?.dataset.locales?'games-26-1':'9.36.1-mundocity',review=document.documentElement.dataset.i18nReview==='true',cache=new Map(),listeners=new Set(),auditors=new Set(),missing=new Set();
  // The games use the same saved preference but publish their catalogues independently.
  const separate=document.currentScript?.dataset.locales;
  const catalogueBase=new URL(separate||'locales/',document.currentScript?.src||location.href);

@@ -271,6 +271,13 @@ export function mount(root,g,game,{house,houses,leave}){
         $('.mc-results').append(see);
       }
       if(events&&tick>8){
+        const highlight=game.highlight?.(s,tick);
+        if(highlight){
+          const best=document.createElement('button');best.className='club-watch';
+          best.textContent='↻ Rivedi la cascata migliore';
+          best.onclick=()=>watch(game,id,seed,events,highlight,s,tiles,g.title);
+          $('.mc-results').prepend(best);
+        }
         const replay=document.createElement('button');replay.className='club-watch';
         replay.textContent='↻ Rivedi il finale';
         replay.onclick=()=>watch(game,id,seed,events,tick,s,tiles,g.title);
