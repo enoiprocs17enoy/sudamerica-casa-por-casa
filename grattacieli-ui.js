@@ -285,5 +285,5 @@ window.Viale=(()=>{
     }
     return {play,move,won};
   }
-  return {create,map,keys,rules};
+  return {create,map,keys,rules,home};
 })();

@@ -203,12 +203,18 @@ window.Salone=(()=>{
   if('serviceWorker' in navigator&&isSecureContext){
     window.addEventListener('load',()=>{
       navigator.serviceWorker.register('./giochi-offline.js',{scope:'./mondiali.html',updateViaCache:'none'}).then(reg=>{
+        // A browser can block the worker or retire it during a language change.
+        // Saving an offline language is optional and cannot veto the live UI.
+        if(!reg)return;
         function language(){
           const lang=window.GameI18n?.locale||'it';
-          if(lang==='it'||!reg.active||reg.waiting||reg.installing)return;
-          const channel=new MessageChannel();
-          channel.port1.onmessage=()=>channel.port1.close();
-          reg.active.postMessage({action:'language',lang},[channel.port2]);
+          let channel;
+          try{
+            if(lang==='it'||!reg.active||reg.waiting||reg.installing)return;
+            channel=new MessageChannel();
+            channel.port1.onmessage=()=>channel.port1.close();
+            reg.active.postMessage({action:'language',lang},[channel.port2]);
+          }catch{channel?.port1.close();channel?.port2.close();}
         }
         window.GameI18n?.onChange(language);
         if(navigator.serviceWorker.controller)language();

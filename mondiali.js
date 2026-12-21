@@ -690,7 +690,7 @@ const logic=['sfide-logiche.js?v=2','deduzioni.js?v=4','partite-logiche.js?v=4']
 const engines={
   prato:[...logic,'cantieri.js?v=8'],
   quartieri:[...logic,'quartieri.js?v=6'],
-  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=13']
+  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=14']
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=4',
@@ -699,7 +699,7 @@ const lessons={
 };
 const readyPuzzles=new Set();
 function preparePuzzle(id){
-  return Promise.all(['prato.js?v=28',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
+  return Promise.all(['prato.js?v=29',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
 }
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
@@ -711,13 +711,94 @@ const starters={
   quartieri:['×  ·  ⌂','Un tocco esclude. Due mettono una casa. Parti da un colore con una sola casella libera.'],
   grattacieli:['1 →','Se una freccia dice 1, metti la casa più alta davanti. Ogni altezza si usa una volta per riga e colonna.'],
   sprint:['↑  ↓','Scorri in su per saltare e in giù per scivolare. Scorri di lato per cambiare strada.'],
-  guest:['A  B','Scegli un piatto e conferma il voto. Dal tabellone puoi aprire ogni sfida disponibile.'],
+  guest:['A  B','Nelle qualificazioni confermi. Nei duelli basta un tocco.'],
   solo:['A  B','Tocca il piatto che vuoi far passare. Puoi annullare una scelta.']
 };
+// These five examples live on the sign-in card only. They never receive a
+// board, house, seed, score or ballot. The real game remains directly accessible.
+const samplesSeen=new Set();
+const sampleState=new WeakMap();
+const sampleFinger='<i class="mc-tip-hand" aria-hidden="true"><svg viewBox="0 0 52 62"><path d="M17 51 3 32q-3-7 4-7l7 6V7c0-7 10-7 10 0v15q5-7 10 0 5-4 9 2 7-1 7 7l-4 20Z" fill="#fffdf3" stroke="#351263" stroke-width="3"/><rect x="15" y="48" width="32" height="11" rx="3" fill="#ffbe24" stroke="#351263" stroke-width="3"/></svg></i>';
+const sampleText={
+  prato:['Tocca la casella indicata per segnare una bomba.','Tocca due volte di fila l’altra casella per aprirla.','Il numero 1 indica una bomba vicina, anche in diagonale.'],
+  quartieri:['Tocca la casella indicata per mettere una ×.','Tocca due volte di fila l’altra casella per mettere la casa.','La × esclude la casella. Le case non possono toccarsi.'],
+  grattacieli:['Tocca il terreno indicato.','Tocca il 3 per costruire tre piani.','Tre piani! Ogni altezza va usata una volta per riga e colonna.'],
+  guest:['Scegli un simbolo. Il voto è solo di prova.','Ora conferma la tua scelta.','Nelle qualificazioni confermi. Nei duelli basta un tocco.'],
+  solo:['Tocca il simbolo che vuoi far passare.','', 'Il tuo preferito passa subito. Puoi annullare la scelta.']
+};
+function example(id,step=0,pick){
+  const cup=id==='solo'||id==='guest',tower=id==='grattacieli',done=step===2;
+  const cell=(content,label,action,style='')=>{
+    const open=action!==undefined,tag=open?'button':'span';
+    return '<'+tag+' class="mc-prop '+style+'" '+(open?'type="button" data-try="'+action+'" aria-label="'+label+'"':'aria-hidden="true"')+'>'+
+      content+(open?sampleFinger:'')+'</'+tag+'>';
+  };
+  let tiles;
+  if(cup){
+    const symbols=['★','♥'];
+    if(!step)tiles=cell(symbols[0],'Stella',0,'star')+cell(symbols[1],'Cuore',1,'heart');
+    else if(!done)tiles=cell('<span aria-hidden="true">'+symbols[pick]+'</span><span>Conferma</span>','Conferma',2,'confirm');
+    else tiles=cell(symbols[pick]+' ✓','',undefined,'winner');
+  }else if(tower){
+    const built=window.Viale?.home?.(3,4)||'3';
+    tiles=cell(done?built:step?'+':'','Tocca il terreno indicato.',step?undefined:0,done?'built':'plot')+
+      cell('3','Tocca il 3 per costruire tre piani.',step===1?1:undefined,'height');
+  }else{
+    const bomb=id==='prato';
+    const mark=bomb?'<span class="site-icon" aria-hidden="true"></span>':'×';
+    const result=bomb?'1':'<img alt="" src="quartieri-casa.svg">';
+    tiles=cell(step?mark:'',sampleText[id][0],step?undefined:0,step?'marked':'plot')+
+      cell(done?result:'',sampleText[id][1],step===1?1:undefined,done?'revealed':'plot');
+  }
+  return '<div class="mc-try-tiles" dir="ltr">'+tiles+'</div><div class="mc-try-copy"><b>'+
+    (done?'✓':'')+'<span>'+(done?'Fatto!':'Prova qui')+'</span></b><span>'+sampleText[id][step]+'</span></div>';
+}
 function quickStart(id){
   const cue=starters[id];
+  if(Object.hasOwn(sampleText,id)&&!samplesSeen.has(id))
+    return '<div class="mc-try" data-example="'+id+'" aria-live="polite" aria-atomic="true">'+example(id)+'</div>';
   return cue?'<div class="mc-quick"><b aria-hidden="true">'+cue[0]+'</b><span>'+cue[1]+'</span></div>':'';
 }
+app.addEventListener('click',e=>{
+  const target=e.target.closest('[data-try]');
+  if(!target)return;
+  const root=target.closest('[data-example]'),id=root.dataset.example;
+  const st=sampleState.get(root)||{step:0};
+  const action=Number(target.dataset.try);
+  if(st.step===0){
+    st.step=id==='solo'?2:1;
+    st.pick=action;
+    st.at=e.timeStamp;
+    if(id==='grattacieli'){
+      loadScript(engines.grattacieli[1]).then(()=>{
+        const built=root.querySelector('.built');
+        if(root.isConnected&&built&&window.Viale?.home)built.innerHTML=Viale.home(3,4);
+      }).catch(()=>{});
+    }
+  }else if(st.step===1){
+    if(id==='guest'&&e.detail&&e.timeStamp-st.at<400)return;
+    if((id==='prato'||id==='quartieri')&&e.detail){
+      const time=e.timeStamp;
+      if(st.last===undefined||time-st.last>=400){
+        st.last=time;
+        target.classList.add('once');
+        clearTimeout(st.timer);
+        st.timer=setTimeout(()=>{
+          if(!target.isConnected)return;
+          target.classList.remove('once');
+          root.querySelector('.mc-try-copy>span').textContent='Riprova con due tocchi rapidi sulla stessa casella.';
+        },420);
+        return;
+      }
+    }
+    clearTimeout(st.timer);st.step=2;
+  }else return;
+  if(st.step===2){samplesSeen.add(id);sampleState.delete(root);}
+  else sampleState.set(root,st);
+  root.dataset.step=String(st.step);
+  root.innerHTML=example(id,st.step,st.pick);
+  if(!e.detail)root.querySelector('button')?.focus({preventScroll:true});
+});
 function houseLogin(){
   const examples=mode==='preview'&&game.house?[game.house]:houses;
   const challenge=history.state?.challenge,invited=history.state?.invite;

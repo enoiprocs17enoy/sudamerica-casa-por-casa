@@ -627,3 +627,46 @@ html.mc-still .arc-first{animation:none}
 .mc-health .mc-trial th:first-child{min-width:45px;white-space:nowrap;overflow-wrap:normal}
 .mc-health .mc-trial td:nth-child(2){min-width:54px;width:31%;font-weight:900;background:linear-gradient(to right,#c6f2e7 var(--fps),transparent var(--fps))}
 [dir=rtl] .mc-health .mc-trial td:nth-child(2){background:linear-gradient(to left,#c6f2e7 var(--fps),transparent var(--fps))}
+
+/* Try a gesture without entering a game. The two targets keep their positions. */
+#sim .mc-try{
+ display:grid;grid-template-columns:106px minmax(0,1fr);align-items:center;gap:12px;
+ margin:6px auto 10px;padding:10px 12px;min-height:110px;border:1px solid #d5c2f8;
+ border-radius:18px;background:linear-gradient(112deg,#eee4ff,#f9f5ff);color:#381466;
+ text-align:start;isolation:isolate
+}
+#sim .mc-try[data-step="2"]{background:#e2fcf0;border-color:#95d8bc}
+#sim .mc-try-copy{display:grid;gap:3px;line-height:1.2;font-size:15px;font-weight:780;overflow-wrap:anywhere}
+#sim .mc-try-copy b{display:flex;align-items:center;gap:4px;color:#6418b8;font-size:16px;font-weight:1000}
+#sim .mc-try[data-step="2"] .mc-try-copy b{color:#096746}
+#sim .mc-try-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-block:6px}
+.cup-page.playing #sim .mc-try .mc-prop{
+ display:flex;align-items:center;justify-content:center;position:relative;min-width:0;
+ margin:0;border:2px solid #9465cc;border-radius:12px;width:100%;height:50px;min-height:50px;
+ padding:0;background:#e5d6ff;box-shadow:0 3px #8f6aba;color:#3b156b;font-size:28px;line-height:1;font-weight:1000;
+ touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+.cup-page.playing #sim .mc-try button.mc-prop{border-color:#551397;box-shadow:0 3px #551397;background:#ffda50;cursor:pointer}
+.cup-page.playing #sim .mc-try button.mc-prop:focus-visible{outline:3px solid #0860bd;outline-offset:3px}
+.cup-page.playing #sim .mc-try button.mc-prop:is(.once,:active){transform:translateY(2px);box-shadow:none;background:#fff3b1}
+#sim .mc-prop img,#sim .mc-prop .site-icon{width:88%;height:88%;object-fit:contain;pointer-events:none}
+.cup-page.playing #sim .mc-try .mc-prop.marked{background:#ffdf8c}
+.cup-page.playing #sim .mc-try .mc-prop.revealed,.cup-page.playing #sim .mc-try .mc-prop.built{background:#fffbef}
+#sim .mc-prop.built b{font-size:19px}
+.cup-page.playing #sim .mc-try .mc-prop.heart{color:#a30848}
+.cup-page.playing #sim .mc-try .mc-prop.confirm,.cup-page.playing #sim .mc-try .mc-prop.winner{grid-column:1/-1;gap:4px}
+.cup-page.playing #sim .mc-try .mc-prop.confirm{font-size:14px;overflow-wrap:anywhere;padding:0 2px}
+#sim .mc-tip-hand{display:block;position:absolute;inset:auto 2px -12px auto;width:28px;pointer-events:none;transform-origin:34% 10%;transform:rotate(-21deg);z-index:1}
+#sim .mc-tip-hand svg{display:block;width:100%;height:auto}
+@keyframes mc-sample-tap{0%,42%,100%{transform:rotate(-21deg)}22%{transform:scale(.7) rotate(-17deg)}}
+@keyframes mc-sample-twice{0%,26%,52%,100%{transform:rotate(-21deg)}13%,39%{transform:scale(.7) rotate(-17deg)}}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.mc-still) #sim .mc-tip-hand{animation:mc-sample-tap 1.5s ease-in-out 2}
+ html:not(.mc-still) #sim [data-step="1"]:is([data-example=prato],[data-example=quartieri]) .mc-tip-hand{animation-name:mc-sample-twice}
+ html.mc-battery #sim .mc-try .mc-tip-hand{animation-iteration-count:1}
+}
+@media(max-height:700px),(max-width:360px){
+ #sim .mc-try{gap:9px;padding:7px 8px;min-height:106px}
+ #sim .mc-try-copy{font-size:14px}
+ #sim .mc-try-copy b{font-size:15px}
+}

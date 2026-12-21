@@ -176,20 +176,5 @@
 .cup-page.playing #sim .worksites .mine-guide .deduced:is(.mine-flag,.mine-remove){outline-color:#ae420d;background:#ffdd9c}
 .worksites .hint-active strong{color:#124d42;display:block;font-weight:950}
 .worksites .tap-guide~.meadow-msg.hint-active{background:#fffcf4;line-height:1.17}
-.gesture-demo{position:relative}
-.gesture-demo>.demo-finger{width:clamp(21px,7vw,34px);position:absolute;display:block;z-index:3;pointer-events:none;left:38%;top:52%;transform:rotate(-25deg);transform-origin:36% 10%}
-.tap-guide>.demo-finger{top:12%;left:5%}
-.demo-finger svg{display:block;width:100%}
-@media(prefers-reduced-motion:no-preference){
- html:not(.mc-still) .tap-guide>.demo-finger{animation:gesture-taps 3.8s ease-in-out infinite}
- html:not(.mc-still) .sky-lot>.demo-finger{animation:gesture-build 1.8s ease-in-out infinite}
-}
-@keyframes gesture-taps{
-  0%,100%{opacity:0}
-  6%,26%,51%,68%,84%{opacity:1;transform:rotate(-25deg)}
-  15%,60%,77%{transform:rotate(-20deg) scale(.66)}
-  0%,30%{left:5%}52%,100%{left:55%}
-}
-@keyframes gesture-build{0%,100%{opacity:0}20%,75%{opacity:1}50%{transform:rotate(-18deg) scale(.72)}}
 #sim .districts .show-trial .plot.trial-only .mark{color:#3f315f9c;font-weight:650;font-size:clamp(16px,5vw,36px)}
 #sim .worksites .proof-before:not(.proof-target,.proof-source){outline:2px dotted #7136a0;outline-offset:-4px}

@@ -455,29 +455,6 @@ window.Prato=(()=>{
       }
       advance(0);
     }
-    // Demonstrate taps on the gesture legend, never on a hidden answer.
-    const demoKey='mc.gesto.'+mode;
-    let first=true;
-    try{first=!localStorage.getItem(demoKey);}catch{}
-    function teachGesture(){
-      if(!first||state.done||level||challenge||step)return;
-      const target=sky?root.querySelector('.sky-lot:not(.sky-fixed)'):root.querySelector('.tap-guide');
-      if(!target)return;
-      target.classList.add('gesture-demo');
-      const marker=document.createElement('i');
-      marker.className='demo-finger';marker.setAttribute('aria-hidden','true');
-      marker.innerHTML='<svg viewBox="0 0 52 62"><path d="M17 51 3 32q-3-7 4-7l7 6V7c0-7 10-7 10 0v15q5-7 10 0 5-4 9 2 7-1 7 7l-4 20Z" fill="#fffdf3" stroke="#351263" stroke-width="3"/><rect x="15" y="48" width="32" height="11" rx="3" fill="#ffbe24" stroke="#351263" stroke-width="3"/></svg>';
-      target.append(marker);
-      const dismiss=e=>{
-        if(!e.target.closest('[data-cell],[data-edge]'))return;
-        root.querySelector('.demo-finger')?.remove();first=false;
-        root.removeEventListener('pointerdown',dismiss,true);root.gestureBound=null;
-        try{localStorage.setItem(demoKey,'1');}catch{}
-      };
-      if(root.gestureBound)root.removeEventListener('pointerdown',root.gestureBound,true);
-      root.gestureBound=dismiss;
-      root.addEventListener('pointerdown',dismiss,true);
-    }
     function render(focus){
       if(reviewTimer)stopReview();
       if(sky&&activeGame===state&&!state.done&&screen==='play'&&!temporary){
@@ -520,7 +497,6 @@ window.Prato=(()=>{
           root.scrollTop=0;
         }
       };
-      if(screen==='play')teachGesture();
       if(sky){
         if(focus)root.querySelector(focus)?.focus({preventScroll:true});
         return;
