@@ -10,14 +10,15 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'?'banda':course;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
 export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
+export const BIS_ROWS=10;
 export const FIRST_RING=13.5;
 export const TRAM=26.8, BOLT=21.4, FLASH_BONUS=9;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
@@ -47,7 +48,10 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.lightning=course==='lampo'||course==='lampo-guida';
+    this.bisRoute=course==='bis'||course==='bis-guida';
+    this.bisLeft=this.bisStars=this.bisStarts=this.bisClears=0;
+    this.bisUntil=this.bisEarned=0;
+    this.lightning=this.bisRoute||course==='lampo'||course==='lampo-guida';
     this.flashes=0;
     this.hoops=this.lightning||course==='anelli'||course==='anelli-guida';
     this.pairs=0;
@@ -398,6 +402,10 @@ export class Run {
     const s=this.songs[0];
     if(s&&s.step<3&&s.z-this.distance<this.speed*1.36&&(!s.drum||this.distance>=s.readyAfter))return s;
   }
+  get bisOffer(){
+    const s=this.songs[0];
+    return this.bisRoute&&this.ward&&!!s&&s.step<3&&s.hits===s.step;
+  }
   playMusic(signal){
     const song=this.songs[0],n=song.step;
     if(n===3){
@@ -418,8 +426,15 @@ export class Run {
     if(song.hits===3){
       this.perfect++;
       if(this.ward){
-        this.stars+=5;this.score+=5*this.starValue*this.multiplier;
-        signal('encore',song.city);
+        // The third note still accepts the ordinary ground route. Jumping
+        // trades its guaranteed bonus for a run of consecutive pickups.
+        if(this.bisRoute&&this.jump>0&&this.height>.6){
+          this.bisLeft=BIS_ROWS;this.bisStarts++;
+          signal('bis',song.city);
+        }else{
+          this.stars+=5;this.score+=5*this.starValue*this.multiplier;
+          signal('encore',song.city);
+        }
       }else{
         this.ward=true;signal('shield',song.city);
       }
@@ -594,6 +609,18 @@ export class Run {
       this.settle=this.height;this.duck=DUCK;this.jump=0;
     }
   }
+  finishBis(signal){
+    this.bisEarned=BIS_ROWS-this.bisLeft;
+    this.bisLeft=0;
+    this.bisUntil=this.clock+1.22;
+    if(this.bisEarned===BIS_ROWS)this.bisClears++;
+    signal('bisEnd',this.bisEarned);
+  }
+  get bisEnding(){return !this.bisLeft&&this.clock<this.bisUntil;}
+  breakChain(signal){
+    this.chain=0;this.multiplier=1;
+    if(this.bisLeft)this.finishBis(signal);
+  }
   addToChain(n){
     this.chain+=n;
     this.longest=Math.max(this.longest,this.chain);
@@ -630,7 +657,7 @@ export class Run {
       this.brushSide=side;
       this.grazes++;
       this.bumped=true;
-      this.chain=0;this.multiplier=1;
+      this.breakChain(signal);
       signal('graze',side);
     }
     return true;
@@ -725,7 +752,7 @@ export class Run {
       }
       if(o.kind==='star'){
         if(gap<-.65){
-          if(this.course){o.done=true;this.chain=0;this.multiplier=1;}
+          if(this.course){o.done=true;this.breakChain(signal);}
           continue;
         }
         if(gap>.6)continue;
@@ -748,6 +775,14 @@ export class Run {
         }
         this.stars++;
         this.score+=this.starValue*(o.gem?2:1)*this.multiplier;
+        // Paired pickups already consumed both alternatives above. Only
+        // an actual row earns an extra star. No recursive combo progress
+        // from the magnet pulse, notes, or other skill bonuses.
+        if(this.bisLeft){
+          this.bisLeft--;this.bisStars++;this.stars++;
+          this.score+=this.starValue*this.multiplier;
+          if(!this.bisLeft)this.finishBis(signal);
+        }
         if(o.shortcut)this.cut=2;
         if(this.travel&&o.gem){
           this.magnet=MAGNET;
@@ -813,7 +848,7 @@ export class Run {
         if(this.ward){
           // A single row can contain three touching obstacles. It costs
           // only one shield, even halfway between two lanes.
-          this.ward=false;this.saving=this.clock;this.saves++;this.chain=0;this.multiplier=1;
+          this.ward=false;this.saving=this.clock;this.saves++;this.breakChain(signal);
           for(const row of this.items)if(row.z===o.z&&row.kind!=='star'){
             row.done=true;
             if(Math.abs(this.x-row.x)<=.51)row.broken=true;
@@ -823,6 +858,7 @@ export class Run {
         this.drum=!!o.drum;
         this.tram=!!o.tram;
         this.fruit=!o.ribbon&&o.festival&&o.kind==='pot';
+        if(this.bisLeft)this.breakChain(signal);
         this.dead=o.ribbon?'ribbon':o.kind;
         signal('hit',o.x);
         break;

@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=8';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=20';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=21';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -409,6 +409,20 @@ function star(){
     m.quad('#d96109',tip(i,-.06,.412),tip(j,-.06,.412),tip(j,.06,.412),tip(i,.06,.412));
     m.quad(i%2?'#ffa311':'#fff79c',tip(i,-.06,.412),tip(j,-.06,.412),tip(j,-.112,.32),tip(i,-.112,.32));
     m.triangle(i%2?'#ffbf05':'#ffe329',tip(i,-.112,.32),tip(j,-.112,.32),[0,0,-.196]);
+  }
+  return m;
+}
+// The smaller star stays attached to the collectible. A single mesh
+// keeps the draw count unchanged on low-power WebGL devices.
+export function twinStar(){
+  const m=star(),center=[.27,.23,-.196];
+  const tip=(i,r,z)=>{
+    const a=i*Math.PI/5,k=(i%2?.54:1)*r;
+    return [.27+k*Math.sin(a),.23+k*Math.cos(a),z];
+  };
+  for(let i=0;i<10;i++){
+    m.quad(ink,tip(i,.26,-.151),tip(i+1,.26,-.151),tip(i+1,.196,-.172),tip(i,.196,-.172));
+    m.triangle(i%2?'#59fff2':'#edffff',tip(i,.196,-.172),tip(i+1,.196,-.172),center);
   }
   return m;
 }

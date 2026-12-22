@@ -1,10 +1,10 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=20';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=10';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=21';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=11';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=30';
-import {styles} from './stile.js?v=26';
-import {pitchFor} from './musica.js?v=6';
+import {Scene} from './disegno.js?v=31';
+import {styles} from './stile.js?v=27';
+import {pitchFor} from './musica.js?v=7';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -65,7 +65,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
-    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-duel" data-i18n-skip hidden>'+flag+'<strong></strong><bdi dir="ltr"></bdi></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div></div>'+
+    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-duel" data-i18n-skip hidden>'+flag+'<strong></strong><bdi dir="ltr"></bdi></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div><div hidden class="pr-bis-result" data-i18n-skip></div></div>'+
     '<div hidden class="pr-mission"><div>'+crownIcon+'<span></span><b dir="ltr"></b></div>'+
       '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><div class="pr-restart"><button class="pr-go" data-pr="again"></button>'+
@@ -114,7 +114,7 @@ export function mount(root,house){
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const skill=el('skill'),seal=el('seal');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
-  let lastSong,lastStep=-1,lastLane,lastWarning;
+  let lastSong,lastStep=-1,lastLane,lastWarning,lastOffer,lastBis=-1,lastEnding=false;
   let trace,inputs,tick,learning,acc=0,lastChain=-1,course='';
   const ghostKey='traccia.'+house.number;
   const progressKey='continua2.'+house.number;
@@ -321,6 +321,18 @@ export function mount(root,house){
       note(hz,.24);note(hz*2,.09,.028);
       MundoPlay.pulse(12);scene.burst(run);return;
     }
+    if(event==='bis'){
+      message(translate('Bis · Una stella extra per fila'),1.25);
+      note(1568,.11,.13);note(1976,.15,.21);
+      MundoPlay.pulse([12,36,14]);return;
+    }
+    if(event==='bisEnd'){
+      if(at===BIS_ROWS){
+        note(2093,.13,.09);note(2637,.14,.18);
+        MundoPlay.pulse([12,35,19,46,16]);
+      }
+      message(translate(at===BIS_ROWS?'Bis':'Bis interrotto')+' +'+at+' ★',1.22);return;
+    }
     if(event==='encore'){
       message('Melodia completa · +5 stelle',1.25);
       note(1175,.18,.13);note(1760,.24,.21);MundoPlay.pulse([12,36,12]);return;
@@ -369,9 +381,29 @@ export function mount(root,house){
     if(!(event==='gem'&&run.travel)&&run.stars%5===0&&run.chain!==5&&run.chain!==10)MundoPlay.pulse();
     if(run.score>highScore&&highScore&&run.score-run.starValue*run.multiplier*(event==='gem'?2:1)<=highScore)message('Nuovo record!',1.1);
     scene.burst(run);
-    note([523,659,784,880,1046][(run.stars-1)%5]);
+    note(run.bisLeft?880*Math.pow(2,(BIS_ROWS-run.bisLeft)/12):[523,659,784,880,1046][(run.stars-1)%5]);
   }
   function showChain(current){
+    const remaining=current.bisLeft;
+    // A dodge or slide can take priority over the bottom message.
+    // Keep the outcome visible on the score until the cue has passed.
+    const ending=current.bisEnding,complete=current.bisEarned===BIS_ROWS;
+    const badge=value.parentElement;
+    badge.toggleAttribute('data-bis',!!remaining||ending);
+    badge.toggleAttribute('data-bis-miss',ending&&!complete);
+    if(ending){
+      setText(value,(complete?'✓ ':'× ')+translate('Bis')+' \u2066+'+current.bisEarned+' ★\u2069');
+      chain.style.transform='scaleX('+current.bisEarned/BIS_ROWS+')';
+      chain.dataset.multiplier='bis';
+      return;
+    }
+    if(remaining){
+      const collected=BIS_ROWS-remaining;
+      setText(value,translate('Bis')+' \u2066+'+collected+'/'+BIS_ROWS+' ★\u2069');
+      chain.style.transform='scaleX('+collected/BIS_ROWS+')';
+      chain.dataset.multiplier='bis';
+      return;
+    }
     const bonus=current.multiplier>1;
     setText(value,bonus?'★ +'+current.starValue+' ×'+current.multiplier:'+'+current.starValue+' per stella');
     chain.style.transform='scaleX('+Math.min(1,current.chain/10)+')';
@@ -403,17 +435,27 @@ export function mount(root,house){
     if(visible){
       const drum=s.drum;
       const warning=!!drum&&!drum.done&&current.lane===drum.x;
-      if(lastSong!==s||lastStep!==s.step||lastWarning!==warning){
+      const eta=(s.at[2]-current.distance)/current.speed;
+      const offer=!warning&&current.bisOffer?
+        (s.step===2&&eta<=.66&&eta>=.19&&!current.jump?'jump':'choice'):'';
+      const changed=lastSong!==s||lastStep!==s.step||lastWarning!==warning||offer!==lastOffer;
+      if(changed){
+        lastOffer=offer;
+        song.classList.toggle('pr-bis',!!offer);
         song.classList.toggle('pr-dodge',warning);
         const label=song.querySelector('b');
         if(warning){
           label.dir='auto';
           const alert='Schiva il tamburo';
           label.textContent=window.GameI18n?.t(alert)??alert;
+        }else if(offer){
+          label.dir='auto';
+          label.textContent=translate('Terza nota · +5 ★')+'\n'+
+            (offer==='jump'?'↑ '+translate('Salta per il Bis'):translate('Salto · fino a 10 ★'));
         }else if(s.hits<s.step){
           label.dir='ltr';
           label.textContent='♪ = ★ +'+current.starValue*current.multiplier;
-        }else if(s!==lastSong||lastWarning){
+        }else if(s!==lastSong||lastWarning||s.step===0){
           label.dir='auto';
           const goal=current.ward?'Prendi 3 note per 5 stelle extra':'Prendi 3 note per uno scudo';
           label.textContent=window.GameI18n?.t(goal)??goal;
@@ -424,7 +466,7 @@ export function mount(root,house){
           beats[i].textContent=picked?'✓':i<s.step?'×':'♪';
         }
       }
-      if(lastSong!==s||lastStep!==s.step||lastLane!==current.lane||lastWarning!==warning){
+      if(changed||lastLane!==current.lane){
         // Never send someone across a central drum from the far side.
         // They can rejoin on the next beat without making a double swipe.
         const dir=s.lanes[s.step]-current.lane;
@@ -456,8 +498,8 @@ export function mount(root,house){
       }
     }
     if(learn&&learning&&!run.learn){learn=false;save('imparato','1');}
-    if(lastChain!==run.chain){
-      lastChain=run.chain;
+    if(lastChain!==run.chain||lastBis!==run.bisLeft||lastEnding!==run.bisEnding){
+      lastChain=run.chain;lastBis=run.bisLeft;lastEnding=run.bisEnding;
       showChain(run);
     }
     if(Math.floor(run.distance)!==lastMeter){
@@ -607,11 +649,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'lampo-guida':'lampo';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'bis-guida':'bis';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='lampo'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='bis'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -642,6 +684,9 @@ export function mount(root,house){
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
+      const extra=el('bis-result');
+      extra.hidden=!run.bisStarts;
+      if(!extra.hidden)extra.textContent=translate('Bis')+' +'+points(run.bisStars)+' ★';
       get('.pr-sheet [data-pr=style]').hidden=!ended||!book.newLook;
       const hint=showMission();
       el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||hint||
@@ -804,7 +849,7 @@ export function mount(root,house){
     if(state!=='end'||!inputs)return;
     const clip=playback(),movie=clip.s;
     const first=Math.max(0,tick-600);
-    let time=0,stamp=0,shownLeg=-1,shownChain=-1,shownMetre=-1;
+    let time=0,stamp=0,shownLeg=-1,shownChain=-1,shownBis=-1,shownEnding=false,shownMetre=-1;
     state='watch';panel.hidden=true;hud.hidden=false;book.reset();
     tip.hidden=false;tip.dataset.cue='';tip.textContent='Replay';
     scene.reset();
@@ -819,7 +864,8 @@ export function mount(root,house){
       }
       if(clip.tick>=first){
         scene.draw(movie,city,movie.clock,false);showPower(movie);tip.hidden=!song.hidden;
-        if(movie.leg!==shownLeg||movie.chain!==shownChain){
+        if(movie.leg!==shownLeg||movie.chain!==shownChain||movie.bisLeft!==shownBis||movie.bisEnding!==shownEnding){
+          shownBis=movie.bisLeft;shownEnding=movie.bisEnding;
           showChain(movie);
           setText(name,cities[(city+movie.leg)%cities.length].name);
           setText(speed,rate(movie.starValue));
@@ -834,7 +880,7 @@ export function mount(root,house){
         setText(count,points(movie.score));
       }
       if(movie.dead||clip.tick>=tick){
-        lastMeter=lastCount=-1;updateHud();show('end');return;
+        lastMeter=lastCount=lastChain=-1;updateHud();show('end');return;
       }
       frame=requestAnimationFrame(draw);
     }

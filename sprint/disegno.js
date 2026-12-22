@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=8';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=10';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing} from './pezzi.js?v=25';
-import {monument,token,melodyPath,paradeDrum} from './musica.js?v=6';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar} from './pezzi.js?v=26';
+import {monument,token,melodyPath,paradeDrum} from './musica.js?v=7';
 import {Athlete} from './atleta.js?v=14';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=20';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=21';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -183,7 +183,8 @@ export class Scene {
           lane[8]=x-from;lane[10]=length;
           g.draw(this.path,lane);
         }
-        g.draw(this.token,pose(x,.967,depth));
+        const offer=j===2&&song===r.songs[0]&&r.bisOffer;
+        g.draw(offer?(this.bisToken??=g.add(token(true))):this.token,pose(x,.967,depth));
       }
     }
     const age=r.clock-r.saving;
@@ -406,6 +407,7 @@ export class Scene {
     // intervening stars come into view well before the swipe, even at speed.
     const light=this.quality<.8;
     const detail=Math.max(light?15:this.quality<.9?20:28,r.speed*metres*1.04);
+    let bisRows=r.bisLeft,lastRow=-1;
     for(const o of r.items){
       const z=(o.z-r.distance)*metres;
       if(z>(this.lesson?21:maxDepth-1))break; // Items are ordered by distance.
@@ -415,6 +417,10 @@ export class Scene {
       if(o.bridge&&o.level!==undefined&&o.bridge.up!==null&&o.bridge.up!==o.level)continue;
       const y=o.level?rampHeight((o.z-o.bridge.z)/o.bridge.size):0;
       if(o.kind==='star'){
+        // Two lanes at the same distance are one reward. Limit the
+        // preview to the rows still eligible for consecutive pickups.
+        const twin=bisRows>0||lastRow===o.z;
+        if(twin&&lastRow!==o.z){lastRow=o.z;bisRows--;}
         if(r.hoops&&o.bridge?.up&&(o.ring||o.gem&&o.bridge.hitRing)){
           // Perform no extra draw on the street. Both gates share a mesh
           // and remain at their actual contacts, even with a magnet.
@@ -462,7 +468,7 @@ export class Scene {
         const high=level+(.95+r.height+r.elevation-level)*u+arc*1.65;
         const item=pose(lateral,high+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12+u*1.8);
         if(prize||r.travel&&o.gem)for(let k=0;k<11;k++)item[k]*=1.27;
-        g.draw(o.ticket?(a.ticket??=g.add(ticket())):o.gem?a.gem:a.star,item);
+        g.draw(o.ticket?(a.ticket??=g.add(ticket())):o.gem?a.gem:twin?(a.twin??=g.add(twinStar())):a.star,item);
         if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(lateral+.288,high+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
         if(o.ribbon){

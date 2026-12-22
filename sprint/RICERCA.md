@@ -155,6 +155,14 @@ Le partite salvate e gli inviti precedenti conservano percorso, regole e puntegg
 
 La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto pieno senza scudo termina la partita e la schermata finale spiega come evitare l’ostacolo. Dopo l’apprendimento, la prima schivata può richiedere un cambio di corsia, un salto o una scivolata. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
 
+### Bis · 53.1
+
+Segui le tre note per guadagnare lo scudo. Se lo hai già, guarda la terza nota con due frecce. Puoi prendere cinque stelle extra restando a terra, oppure scorrere in su e raccogliere la nota durante il salto. In questo caso inizia il **Bis**. Tieni lo scudo e guadagni una stella in più per ogni fila che raccogli di seguito, fino a dieci. Due stelle affiancate sono una sola scelta. La calamita può aiutarti. I premi dei gesti speciali e le note non fanno avanzare il contatore.
+
+Se salti una fila, sfiori un ostacolo o subisci un urto, la serie si ferma. Conservi le stelle già guadagnate. La spunta o la croce accanto al punteggio mostra come è finita anche se in basso compare il gesto per evitare un ostacolo. In pausa e a fine partita leggi il totale delle stelle extra dei Bis.
+
+[Percorso di esempio da Parigi](https://mundo.city/mondiali.html#gara-1-sprint-00000049-0-bis). Nella simulazione che raccoglie tutte le note, la scelta arriva a Marrakech dopo circa 27 secondi. Su 480 percorsi fra corsa normale e guidata, restare a terra ha conservato il punteggio della 52.1. Completare il Bis ha richiesto un gesto in più. La versione del percorso negli inviti e nei salvataggi precedenti resta invariata. Le prove con persone dovranno chiarire se l’indicazione si legge in tempo e se il rischio vale la pena.
+
 ### Rifai la mossa · 52.1
 
 Dopo un urto, **Riprova** avvia una nuova corsa o la rivincita prevista dall’invito. **Rifai la mossa** riporta alla stessa strada poco prima dell’errore. Una mano indica uno swipe e la scena aspetta la risposta. Quando è necessario un secondo gesto, il personaggio si ferma di nuovo. Se il movimento sbagliato ha portato il personaggio davanti all’ostacolo, **Guarda** mostra cosa sarebbe successo aspettando.

@@ -165,17 +165,26 @@ export function paradeDrum(contrast=false){
   return m;
 }
 
-export function token(){
+export function token(bis=false){
   const m=new Mesh();
   const circle=(r,i,z)=>[r*Math.cos(i*Math.PI/8),r*Math.sin(i*Math.PI/8),z];
   for(let i=0;i<16;i++){
     const band=(c,r,k,z,t)=>m.quad(c,circle(r,i,z),circle(k,i,t),circle(k,i+1,t),circle(r,i+1,z));
     band(dark,.545,.545,.09,-.07);
-    band(i<8?'#fff5b9':gold,.545,.48,-.07,-.12);
-    band('#3a1568',.48,.395,-.12,-.12);
-    m.triangle('#6027a8',[0,0,-.12],circle(.398,i,-.12),circle(.398,i+1,-.12));
+    band(bis?(i<8?'#fff':'#52ffee'):i<8?'#fff5b9':gold,.545,.48,-.07,-.12);
+    band(bis?'#003c57':'#3a1568',.48,.395,-.12,-.12);
+    m.triangle(bis?'#065662':'#6027a8',[0,0,-.12],circle(.398,i,-.12),circle(.398,i+1,-.12));
   }
   glyph(m,'#fff78b',1.18,0,-.13);
+  // Two gold chevrons distinguish the optional jump by shape as well
+  // as colour. They are part of the third note's existing draw call.
+  if(bis)for(const y of [.51,.91]){
+    for(const side of [-1,1]){
+      const x=side*.51;
+      m.quad(dark,[0,y+.61,-.14],[x,y+.25,-.14],[x,y-.08,-.14],[0,y+.28,-.14]);
+      m.quad(gold,[0,y+.54,-.15],[x*.89,y+.22,-.15],[x*.89,y+.04,-.15],[0,y+.36,-.15]);
+    }
+  }
   m.disc('#452379',0,-.924,0,.58,.64);
   m.disc('#ffc82f',0,-.913,0,.5,.56);
   m.disc('#582694',0,-.90,0,.365,.4);
