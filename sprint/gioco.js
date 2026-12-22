@@ -1,10 +1,10 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=27';
-import {passport,bookButton,boost,powerIcon,crownIcon,cardIcon,cityGoal,stampArt} from './passaporto.js?v=20';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,BELL_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=28';
+import {passport,bookButton,boost,powerIcon,crownIcon,cardIcon,cityGoal,stampArt} from './passaporto.js?v=21';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=39';
+import {Scene} from './disegno.js?v=40';
 import {styles} from './stile.js?v=36';
-import {pitchFor} from './musica.js?v=10';
+import {pitchFor} from './musica.js?v=11';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -344,6 +344,10 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='bell'){
+      note(1046,.24);note(1568,.17,.015);note(2093,.23,.09);
+      MundoPlay.pulse([14,42,10]);scene.burst(run);return;
+    }
     if(event==='ring'){
       note(1175,.12);note(1480,.14,.08);MundoPlay.pulse(12);scene.burst(run);return;
     }
@@ -511,16 +515,17 @@ export function mount(root,house){
     if(ward.hidden===current.ward)ward.hidden=!current.ward;
     const leap=current.leapAt>current.dodgeAt&&current.clock-current.leapAt<1;
     const wing=current.porticoAt!==undefined&&current.clock-current.porticoAt<.85;
-    const showSkill=wing||leap||current.clock-current.dodgeAt<1;
+    const bell=current.clock-current.bellAt<.96&&current.bellAt>=current.dodgeAt;
+    const showSkill=bell||wing||leap||current.clock-current.dodgeAt<1;
     if(skill.hidden===showSkill)skill.hidden=!showSkill;
     if(showSkill){
-      const brushed=!wing&&!leap&&!!current.brushSide;
-      const label=wing?'Stella alata':leap?'Nastro':brushed?'Di striscio!':'All’ultimo!';
+      const brushed=!bell&&!wing&&!leap&&!!current.brushSide;
+      const label=bell?'Campana':wing?'Stella alata':leap?'Nastro':brushed?'Di striscio!':'All’ultimo!';
       if(skill.dataset.event!==label){
         skill.dataset.event=label;
         skill.toggleAttribute('data-contact',brushed);
         setText(skill.firstChild,translate(label));
-        skill.lastChild.firstChild.nodeValue='+'+(wing?WING_BONUS:leap?RIBBON_BONUS:DODGE_BONUS);
+        skill.lastChild.firstChild.nodeValue='+'+(bell?BELL_BONUS:wing?WING_BONUS:leap?RIBBON_BONUS:DODGE_BONUS);
       }
       // A stamp and shield can occupy two rows just after the arch.
       const level=!seal.hidden&&current.ward?'2':active||current.ward||!seal.hidden?'1':'0';
@@ -639,7 +644,7 @@ export function mount(root,house){
     const fork=run.leg===0?run.forkHint:'';
     const market=run.marketHint;
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.launchHint||run.openingHint||run.porticoHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.launchHint||run.openingHint||run.porticoHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||run.bellHint||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -648,7 +653,11 @@ export function mount(root,house){
       const teaching=!!(run.learn&&run.cue===cue&&hints[cue]);
       tip.toggleAttribute('data-teaching',teaching);
       if(hints[cue])tip.innerHTML=teaching?gesture(cue)+'<bdi>'+hints[cue]+'</bdi>':arrows[cue]+hints[cue];
-      else if(cue==='market'){
+      else if(cue==='bell'||cue==='bellUp'){
+        const up=cue==='bellUp';
+        tip.innerHTML=(up?arrows.up:'')+'<bdi data-i18n-skip></bdi><bdi>+'+BELL_BONUS+'</bdi>'+star;
+        tip.querySelector('bdi').textContent=translate(up?'In su · salta':'Campana');
+      }else if(cue==='market'){
         tip.innerHTML=[-1,0,1].map(x=>{
           if(x===market.bypass)return '<b class="pr-open">✓</b>';
           const extra=x===market.x;
@@ -824,11 +833,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'risposta';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'campane';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='risposta'||route==='rilancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='campane'||route==='risposta'||route==='rilancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

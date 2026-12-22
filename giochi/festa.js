@@ -32,11 +32,11 @@ window.MundoPlay=(()=>{
     const parts=hash.split('~');
     if(parts.length>2)return;
     hash=parts[0];
-    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa|debutto|festa|scuola|portici|passo|viaggio|musica|ritmo|guida|binari|incroci|banda|sfilata|ali|ali-guida|ponti|ponti-guida|scatto|scatto-guida|nastri|nastri-guida|anelli|anelli-guida|lampo|lampo-guida|bis|bis-guida|mercati|mercati-guida|accordi|accordi-guida|slancio|portale|rilancio|risposta))?$/.exec(hash);
+    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa|debutto|festa|scuola|portici|passo|viaggio|musica|ritmo|guida|binari|incroci|banda|sfilata|ali|ali-guida|ponti|ponti-guida|scatto|scatto-guida|nastri|nastri-guida|anelli|anelli-guida|lampo|lampo-guida|bis|bis-guida|mercati|mercati-guida|accordi|accordi-guida|slancio|portale|rilancio|risposta|campane))?$/.exec(hash);
     if(!m)return;
     const id=m[1],extra=+m[3];
     if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:(id==='prismi'||id==='vortice'||id==='attico'||id==='passi')?extra>1:extra!==0)return;
-    const sprint=['debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta'].includes(m[5]);
+    const sprint=['debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta','campane'].includes(m[5]);
     if(m[4]&&(sprint?id!=='sprint':id!=='solo'||extra!==8))return;
     const result={id,seed:parseInt(m[2],16),extra,sweets:m[5]==='dolci'};
     if(sprint)result.course=m[5];

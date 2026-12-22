@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=9';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=11';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=33';
-import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=10';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall,streetBell} from './pezzi.js?v=34';
+import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=11';
 import {Athlete} from './atleta.js?v=15';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=27';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=28';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -427,6 +427,21 @@ export class Scene {
         const m=pose(r.x*LANE+spread,y,-.55-.9*t,0,0,t*3.2);
         for(let i=0;i<11;i++)m[i]*=scale;
         g.draw(a.star,m);
+      }
+    }
+    if(r.bells){
+      const bell=r.bells[0],elapsed=r.clock-r.bellAt;
+      const struck=!this.reduced&&elapsed>=0&&elapsed<.32;
+      // Only the nearest bell can be reached. A hit makes it swing up
+      // and fade in size behind the runner. The next lane stays visible.
+      if(struck||bell&&(bell.z-r.distance)/r.speed<1.46){
+        const t=struck?elapsed/.32:0;
+        const x=struck?r.bellLane:bell.x,z=struck?-elapsed*3:(bell.z-r.distance)*metres;
+        const swing=this.reduced?0:struck?.64*Math.sin(t*7):.065*Math.sin(clock*4.5);
+        const m=pose(x*LANE,3.62+.9*(1-(1-t)**3),z,0,0,swing);
+        const scale=.86*(1-t);
+        for(let k=0;k<11;k++)m[k]*=scale;
+        g.draw(a.bell??=g.add(streetBell(!!globalThis.Salone?.settings.contrast)),m);
       }
     }
     if(r.ghost){

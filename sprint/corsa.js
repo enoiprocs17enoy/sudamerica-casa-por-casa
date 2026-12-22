@@ -10,16 +10,16 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta','campane'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'||course==='rilancio'||course==='risposta'?'sfilata':
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'||course==='rilancio'||course==='risposta'||course==='campane'?'sfilata':
   course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'||course==='accordi-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
 export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
 export const BIS_ROWS=10, MARKET_BONUS=3, CHORD_BONUS=6;
-export const FIRST_RING=13.5;
+export const FIRST_RING=13.5, BELL_BONUS=5;
 const PORTICO_STAR=6;
 export const TRAM=26.8, BOLT=21.4, FLASH_BONUS=9;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
@@ -49,7 +49,11 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.relay=course==='rilancio'||course==='risposta';
+    this.reply=course==='risposta'||course==='campane';
+    this.relay=course==='rilancio'||this.reply;
+    if(course==='campane'){
+      this.bells=[];this.bellsRung=0;
+    }
     this.portico=this.relay||course==='portale';
     this.nextChordLeg=this.portico||course==='accordi'||course==='accordi-guida'||course==='slancio'?1:Infinity;
     this.chords=0;
@@ -281,6 +285,15 @@ export class Run {
     // the runner can start now, even while the other one is finishing.
     return this.jump?'ribbonOnlyDown':this.duck?'ribbonOnlyUp':'ribbonNow';
   }
+  get bellHint(){
+    const b=this.bells?.[0];
+    // Never suggest a jump while a lateral dodge is still needed. Leave
+    // a margin for the star shortcut and for the last frames of a swipe.
+    if(!b||this.lane!==b.x||Math.abs(this.x-b.x)>.42||this.jump||this.drop)return '';
+    const eta=(b.z-this.distance)/this.speed;
+    if(eta>1.1||eta<.17)return '';
+    return eta>.64?'bell':'bellUp';
+  }
   get starValue(){return Math.round(this.speed*10);}
   scheduleBridge(i,leg){
     const roll=this.random();
@@ -412,6 +425,12 @@ export class Run {
         crystalLane:this.travel&&j===alternate,
         tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
     }
+    // A bell hangs over the one clear lane of a turn. In particular
+    // this gives the crystal path something to do when it runs straight
+    // through the next row. No extra obstacle, random draw or star row.
+    if(this.bells&&i>1&&move==='turn'&&Math.min(d%LEG,LEG-d%LEG)>.65*speedForLeg(leg)){
+      this.bells.push({z:d,x:lane});
+    }
     const rewardStart=this.items.length,lead=d-8;
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
@@ -460,7 +479,7 @@ export class Run {
     const x=prev?0:(this.lastMove==='fork'?this.forkLane:side);
     // On the return trip the second city answers the first. Keep the
     // drum and entrance, then change the turn at the centre of the road.
-    const reply=this.course==='risposta'&&city>=12;
+    const reply=this.reply&&city>=12;
     const turnSign=reply?-1:1;
     const middle=x?0:turnSign*(city%3===0?prev:-prev);
     const end=middle?0:turnSign*(city%3===1?x:-x);
@@ -1008,6 +1027,17 @@ export class Run {
         this.dead=o.ribbon?'ribbon':o.kind;
         signal('hit',o.x);
         break;
+      }
+    }
+    if(this.bells?.length&&this.distance>=this.bells[0].z){
+      const bell=this.bells.shift();
+      // Judge contact only after resolving this row. A glancing impact,
+      // shield save, slide or magnet can never ring a bell remotely.
+      if(!this.dead&&this.jump>0&&this.height>=.62&&Math.abs(this.x-bell.x)<.45){
+        this.bellAt=this.clock;this.bellLane=bell.x;this.bellsRung++;
+        this.stars+=BELL_BONUS;
+        this.score+=BELL_BONUS*this.starValue*this.multiplier;
+        signal('bell',bell.x);
       }
     }
     while(this.items.length&&this.items[0].z<this.distance-9)this.items.shift();

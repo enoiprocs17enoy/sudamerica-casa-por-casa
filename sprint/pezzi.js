@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=9';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=27';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=28';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -246,6 +246,31 @@ export function wingStar(up,contrast=false){
     }
   }
   chevron(m,0,up?-.79:.79,-.08,up?0:Math.PI,1.05,contrast);
+  return m;
+}
+
+// A hanging street bell. The clapper just clears the head on a normal
+// stride. Bake the enamel and the double rim into a single small mesh.
+export function streetBell(contrast=false){
+  const m=new Mesh(),rim=contrast?'#0c0622':ink;
+  const gold=contrast?'#ffeb35':'#ffb00e',shine='#fff3a2';
+  // Pivot at the top so the body swings away on contact.
+  m.shape(rim,[[-1.05,0],[-1.05,.14],[-.92,.17],[-.83,.11]],8);
+  m.shape('#ff6243',[[-1.03,.095],[-.95,.148],[-.89,.129]],8);
+  m.shape(rim,[[-.91,0],[-.91,.54],[-.78,.57],[-.74,.50]],12);
+  m.shape(gold,[[-.88,.56],[-.81,.57],[-.76,.49],[-.62,.415],[-.36,.38],[-.19,.297],[-.115,.15]],12);
+  m.shape(shine,[[-.83,.577],[-.785,.55]],12);
+  m.shape(rim,[[-.69,.46],[-.66,.443]],12);
+  m.shape(shine,[[-.19,.30],[-.13,.248],[-.10,.14]],12);
+  m.shape(rim,[[-.105,.18],[-.05,.18],[-.05,.075],[.024,.075]],8);
+  m.orb('#15d2c8',0,.024,0,.123,.12,.1,8,4);
+  // A star instead of a barrier chevron. Passing underneath is safe.
+  m.orb(rim,0,-.441,-.375,.265,.265,.068,10,3);
+  const point=i=>{
+    const angle=Math.PI*i/5,r=i%2?.1:.22;
+    return [Math.sin(angle)*r,-.441+Math.cos(angle)*r,-.454];
+  };
+  for(let i=0;i<10;i++)m.triangle('#fff674',[0,-.441,-.454],point(i),point(i+1));
   return m;
 }
 
