@@ -1,14 +1,15 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=18';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=8';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=19';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=9';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=27';
-import {styles} from './stile.js?v=23';
+import {Scene} from './disegno.js?v=28';
+import {styles} from './stile.js?v=24';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
 const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
+const ring=icon('<circle cx="12" cy="12" r="9" stroke="#ffdc44" stroke-width="4"/><path stroke="#fff" d="M6 6l2-1"/>');
 const diamond='<svg aria-hidden="true" viewBox="0 0 28 32"><path fill="#88fff9" stroke="#25114c" stroke-width="2" d="M14 1 27 16 14 31 1 16Z"/><path fill="#3ba8ff" d="m3 16 11 13 11-13Z"/><path fill="#fff" d="M3 16 14 3v13Z"/><path fill="#5636dd" d="M25 16 14 29V16Z"/></svg>';
 const arch=icon('<path fill="#fcb338" stroke="#351253" stroke-width="2" d="M2 21V4h20v17h-4v-8a6 6 0 0 0-12 0v8Z"/><path stroke="#fff9ce" stroke-width="1.5" d="M5 6h14"/>');
 const closed='<b class="pr-closed" aria-hidden="true">'+icon('<path stroke="white" stroke-width="4" d="M5 5l14 14M19 5 5 19"/>')+'</b>';
@@ -262,6 +263,14 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='ring'){
+      note(1175,.12);note(1480,.14,.08);MundoPlay.pulse(12);scene.burst(run);return;
+    }
+    if(event==='rings'){
+      message('ringPair',1.25);
+      note(1976,.15,.23);note(2349,.17,.31);
+      MundoPlay.pulse([12,36,26,48,15]);return;
+    }
     if(event==='leap'||event==='glide'){
       const high=event==='leap';
       note(high?1175:880,.1);note(high?1568:659,.17,.078);
@@ -471,10 +480,15 @@ export function mount(root,house){
         const label=ready?[up&&translate('In su · salta')+' +'+RIBBON_BONUS+' ★',
           down&&translate('In giù · scivola')+' · '+translate('Calamita')].filter(Boolean).join(' / '):translate('Nastro');
         tip.setAttribute('aria-label',label);
+      }else if(cue.startsWith('ring')){
+        const pair=cue==='ringPair';
+        const dir=cue==='ringLeft'?arrows.left:cue==='ringRight'?arrows.right:'';
+        tip.innerHTML=dir+ring+(pair?ring:'')+'<bdi data-i18n-skip></bdi>';
+        tip.lastChild.textContent=pair?translate('Due anelli · +6 stelle'):translate('Segui gli anelli');
       }else if(cue.startsWith('roof')){
         const direction=cue.slice(4).toLowerCase();
         const text=direction==='up'?'In su · salta':direction==='down'?'In giù · scivola':'Cristallo';
-        tip.innerHTML=arrows[direction]+'<bdi data-i18n-skip></bdi>'+diamond;
+        tip.innerHTML=(b?.hitRing?ring:'')+arrows[direction]+'<bdi data-i18n-skip></bdi>'+diamond;
         tip.querySelector('bdi').textContent=translate(text);
       }else if(cue==='wingUp'||cue==='wingDown'){
         const up=cue==='wingUp';
@@ -568,11 +582,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'nastri-guida':'nastri';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'anelli-guida':'anelli';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='nastri'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='anelli'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

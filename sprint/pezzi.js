@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=7';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=18';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=19';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -132,6 +132,27 @@ export function ticket(){
 // A ribbon floats at waist height between two pavement bollards. The
 // yellow top chevron and blue bottom chevron remain distinct in monochrome.
 // Bake both choices into one draw, repeated only in the occupied lanes.
+// One hollow, bevelled gold hoop for both gates. The open centre
+// keeps the next gesture and the skyline visible on a small display.
+export function roofRing(contrast=false){
+  const m=new Mesh(),n=20;
+  const point=(i,r,z)=>[.66*r*Math.cos(2*Math.PI*i/n),r*Math.sin(2*Math.PI*i/n),z];
+  for(let i=0;i<n;i++){
+    const band=(outer,front,inner,back,color)=>m.quad(color,
+      point(i,outer,front),point(i+1,outer,front),point(i+1,inner,back),point(i,inner,back));
+    const edge=contrast?'#090620':'#54235b';
+    band(1,.05,.956,-.018,edge);
+    band(.956,-.018,.86,-.05,contrast?'#ffeb18':i%5===1?'#fffbd1':i<10?'#ffdf40':'#ff9b0a');
+    band(.86,-.05,.816,-.025,'#ffffe4');
+    band(.816,-.025,.816,.05,edge);
+  }
+  for(const s of [-1,1]){
+    const x=s*.587;
+    m.quad(ink,[x-.115,0,-.06],[x,.20,-.06],[x+.115,0,-.06],[x,-.20,-.06]);
+    m.quad('#69fff8',[x-.075,0,-.07],[x,.135,-.07],[x+.075,0,-.07],[x,-.135,-.07]);
+  }
+  return m;
+}
 export function ribbonPanel(contrast=false){
   const m=new Mesh(),rim=contrast?'#0c0622':ink;
   const panel=(color,x,y,w,h,z)=>m.quad(color,[x-w,y-h,z],[x+w,y-h,z],[x+w,y+h,z],[x-w,y+h,z]);

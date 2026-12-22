@@ -128,6 +128,15 @@ Tocca la maglia accanto al passaporto. Puoi provare tutti e quattro i completi. 
 
 Contano anche i timbri e le corone già presenti nel passaporto. Quando ottieni un nuovo completo puoi provarlo dal risultato. La scelta resta nel browser per la casa selezionata. Il completo cambia l’aspetto della protagonista e lascia invariati i comandi e i risultati. Gli inviti continuano a descrivere il percorso e il traguardo della sfida.
 
+### Due anelli sul tetto · 47.1
+
+Nella 46.1 la prima salita di ogni città portava al centro e richiedeva un salto. Adesso ci sono sei combinazioni. Sali sulla rampa e cerca la stella con l’anello dorato. Quando la attraversi, il secondo anello compare sul cristallo della corsia accanto. Salta la fioriera oppure scivola sotto la tenda per prenderlo. Ricevi altre sei stelle al valore attuale della serie. La calamita può raccogliere le stelle normali. Gli anelli richiedono il passaggio di persona e lo scudo non sostituisce il gesto.
+
+- [Parigi](https://mundo.city/mondiali.html#gara-1-sprint-00000049-0-anelli) · Rampa a destra, resta a destra, poi vai al centro e salta.
+- [Marrakech](https://mundo.city/mondiali.html#gara-1-sprint-00000049-1-anelli) · Rampa a destra, passa al centro, poi vai a sinistra e scivola.
+
+Si può anche puntare subito al cristallo o rimanere in strada e prendere i due biglietti del tram. Nei primi 30 secondi di 480 corse simulate in strada ho verificato che gli stessi gesti della versione precedente danno lo stesso punteggio. I salvataggi e gli inviti precedenti conservano i loro percorsi.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |

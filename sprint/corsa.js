@@ -10,14 +10,15 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'?'banda':course;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
-export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4;
+export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
+export const FIRST_RING=13.5;
 export const TRAM=26.8;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
 export function isMusical(course){
@@ -46,7 +47,9 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    if(course==='nastri'||course==='nastri-guida'){
+    this.hoops=course==='anelli'||course==='anelli-guida';
+    this.pairs=0;
+    if(this.hoops||course==='nastri'||course==='nastri-guida'){
       this.bands=[];this.nextBandLeg=this.leaps=this.slides=0;
     }
     this.precision=!!this.bands||course==='scatto'||course==='scatto-guida';
@@ -134,6 +137,18 @@ export class Run {
       return b.side===1?'rampRight':'rampLeft';
     }
     if(!b.up||t<5)return '';
+    if(this.hoops){
+      if(!b.hitRing&&t<FIRST_RING){
+        if(this.lane===b.enter)return 'ringReady';
+        // Never send the runner across two lanes at the crest.
+        if(t>11.5||Math.abs(this.lane-b.enter)>1)return '';
+        return this.lane<b.enter?'ringRight':'ringLeft';
+      }
+      if(this.lane!==b.prize){
+        if(t>16.2||Math.abs(this.lane-b.prize)>1)return '';
+        return this.lane<b.prize?'roofRight':'roofLeft';
+      }
+    }
     // A lateral swipe during the climb is held until the crest. Stop
     // suggesting it before the jump/slide window or if already queued.
     if(this.lane!==b.prize){
@@ -406,6 +421,15 @@ export class Run {
     const slide=!first&&this.random()<.5;
     const prize=!first&&this.random()<.45?side:0;
     const b={z,size,side,prize,slide,up:null,first,tickets:0};
+    if(this.hoops){
+      // Six approaches. A new city's roof changes the actual gestures.
+      // Reuse the two old draws on later bridges, never the street RNG.
+      const city=(this.startCity+Math.floor(z/LEG))%24;
+      const pattern=(city+Math.floor(city/6)+(slide?1:0)+(prize?2:0))%6;
+      b.enter=pattern%3===0?side:0;
+      b.prize=pattern%3===0?0:pattern%3===1?-side:side;
+      b.slide=!!(pattern%2);
+    }
     if(this.viaducts){
       b.readyAfter=0;
       for(let j=this.items.length-1;j>=0;j--){
@@ -429,10 +453,18 @@ export class Run {
     // always abandon the risky line, even after choosing the upper path.
     // Below, a short detour keeps the chain alive. The straight road
     // remains safe for players who ignore the two stars.
-    pair(15,prize,{},-side);
-    pair(18,prize,{rise:!slide,low:slide},-side);
-    this.items.push({z:z+21*size,kind:slide?'awning':'pot',x:prize,festival:true,level:true,bridge:b});
-    pair(23.6,prize,{rise:!slide,low:slide,gem:true,shortcut:true});
+    if(this.hoops){
+      // Both lines on the roof keep the chain. The first hoop, unlike
+      // an ordinary star, can only be collected in person. Its twin
+      // is a direct line to the gem for runners skipping the challenge.
+      const at=z+FIRST_RING*size;
+      this.items.push({kind:'star',z:at,x:b.enter,level:true,bridge:b,paired:true,partner:b.prize,ring:true});
+      this.items.push({kind:'star',z:at,x:b.prize,level:true,bridge:b,paired:true,partner:b.enter});
+      this.items.push({kind:'star',z:z+15*size,x:-side,route:true,ticket:true,level:false,bridge:b});
+    }else pair(15,prize,{},-side);
+    pair(18,b.prize,{rise:!b.slide,low:b.slide},-side);
+    this.items.push({z:z+21*size,kind:b.slide?'awning':'pot',x:b.prize,festival:true,level:true,bridge:b});
+    pair(23.6,b.prize,{rise:!b.slide,low:b.slide,gem:true,shortcut:true});
     if(this.rails){
       // A streetcar in the outside lane only. At all speeds the player
       // has 0.88 s from the second ticket to the collision line.
@@ -519,7 +551,7 @@ export class Run {
   // A fork is a single reward. If the runner takes the crystal in person,
   // the magnet must never take its companion star first, even mid-swipe.
   pulls(o){
-    if(!this.magnet||o.gem||o.ticket||o.kind!=='star')return false;
+    if(!this.magnet||o.gem||o.ticket||o.ring||o.kind!=='star')return false;
     if(o.level!==undefined&&o.level!==o.bridge.up)return false;
     if(o.z-this.distance>this.magnet*this.speed+.6)return false;
     return !o.paired||Math.abs(this.x-o.partner)>.57;
@@ -702,7 +734,16 @@ export class Run {
           if(this.crystalLeg!==this.leg){this.stamps++;this.crystalLeg=this.leg;}
         }
         if(o.ticket)o.bridge.tickets++;
-        signal(o.gem?'gem':o.ticket?'ticket':'star',o.x);
+        if(o.ring){
+          o.bridge.hitRing=true;
+          signal('ring',o.x);
+        }else signal(o.gem?'gem':o.ticket?'ticket':'star',o.x);
+        if(o.gem&&o.bridge?.cleared&&o.bridge.hitRing){
+          this.pairs++;
+          this.stars+=RING_BONUS;
+          this.score+=RING_BONUS*this.starValue*this.multiplier;
+          signal('rings',o.x);
+        }
         if(o.wing&&Math.abs(this.x-o.x)<.45&&
            (o.wing==='up'?this.jump>0&&this.height>.70:this.duck>.1&&this.slide>.6)){
           this.wings++;this.wingAt=this.clock;
@@ -740,7 +781,12 @@ export class Run {
             }
             continue;
           }
-        }else if(o.kind==='pot'?jumping:o.kind==='awning'&&this.duck>0)continue;
+        }else if(o.kind==='pot'?jumping:o.kind==='awning'&&this.duck>0){
+          // A shield or a late side entry can save the run or collect
+          // the gem, but neither counts as clearing the second hoop.
+          if(this.hoops&&o.level)o.bridge.cleared=true;
+          continue;
+        }
         this.bumped=true;
         if(this.ward){
           // A single row can contain three touching obstacles. It costs

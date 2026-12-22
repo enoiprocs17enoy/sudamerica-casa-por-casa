@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
-import {props,express,track,ticket,finishLine,wingStar,ribbonPanel} from './pezzi.js?v=22';
+import {props,express,track,ticket,finishLine,wingStar,ribbonPanel,roofRing} from './pezzi.js?v=23';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
 import {Athlete} from './atleta.js?v=13';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=18';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=19';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -386,6 +386,14 @@ export class Scene {
       if(o.bridge&&o.level!==undefined&&o.bridge.up!==null&&o.bridge.up!==o.level)continue;
       const y=o.level?rampHeight((o.z-o.bridge.z)/o.bridge.size):0;
       if(o.kind==='star'){
+        if(r.hoops&&o.bridge?.up&&(o.ring||o.gem&&o.bridge.hitRing)){
+          // Perform no extra draw on the street. Both gates share a mesh
+          // and remain at their actual contacts, even with a magnet.
+          const h=o.low ? .52:1;
+          const ring=pose(x,y+(o.rise?1.96:h+.035),z);
+          ring[5]=h;
+          g.draw(a.hoop??=g.add(roofRing(!!globalThis.Salone?.settings.contrast)),ring);
+        }
         const entrance=o.option&&!o.rise&&!o.low;
         if(r.course&&z>detail&&!o.route&&!o.gem&&!entrance)continue;
         if(o.bridge&&z>detail&&!o.gem&&o.z>o.bridge.z+2*o.bridge.size)continue;

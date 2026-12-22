@@ -110,14 +110,14 @@ test('Ai Mondiali contano le altre case, nel torneo personale decide solo il gio
   }
 });
 test('La corsa guidata segue le stelle fino al cristallo sul portico e allo scudo',()=>{
-  const run=new Run(false,()=>.2,'scatto-guida');
+  const run=new Run(false,()=>.2,'anelli-guida');
   const guide=guides.get('sprint')(),exam=guide.practice();
   const steps=guide.scenes.flatMap(s=>s.beats).map(b=>b.swipe).filter(Boolean);
   for(const dir of ['up','right','down'])assert.ok(exam.play([dir]).wrong);
   assert.equal(exam.hint().swipe,'left');
   assert.ok(exam.play(['left']).won);
   assert.equal(steps.shift(),'up'); // Start running
-  const stops=[20.8,47.8,70.8,95.8,109.2,119.5,138.9,145.8,166,179,187,198];
+  const stops=[20.8,47.8,70.8,95.8,109.2,119.5,142.5,145.8,166,179,187,198];
   steps.push('left');
   assert.equal(steps.length,stops.length-1);
   let gems=0;
@@ -129,7 +129,11 @@ test('La corsa guidata segue le stelle fino al cristallo sul portico e allo scud
       assert.equal(run.dodges,1);assert.equal(run.grazes,0);
       assert.ok(run.clock-run.dodgeAt<1.2);
     }
-    if(d===166)assert.equal(run.promptedSong.drum.dir,1);
+    if(d===142.5)assert.equal(run.bridges[0].hitRing,true);
+    if(d===166){
+      assert.equal(run.promptedSong.drum.dir,1);
+      assert.equal(run.pairs,1);assert.equal(run.leaps,1);
+    }
     if(d===187){
       assert.equal(run.notes,2);assert.equal(run.ward,false);
     }
@@ -267,7 +271,7 @@ test('Le sfide aperte e i nomi dei turni del tabellone sono disponibili in ogni 
 
 test('Sprint · le dieci lingue includono gli inviti alla rampa e tutti i gesti della guida',()=>{
   const guide=guides.get('sprint')(),exam=guide.practice();
-  const keys=['Di striscio!','Sali sulla rampa per il cristallo','Al centro, poi salta',...guide.tips,
+  const keys=['Due anelli · +6 stelle','Di striscio!','Sali sulla rampa per il cristallo','Al centro, poi salta',...guide.tips,
     ...guide.rules.flat(),guide.win,exam.task,exam.hint().text,exam.play(['down']).wrong];
   for(const scene of guide.scenes){
     keys.push(scene.title);

@@ -324,6 +324,11 @@ export const styles=`
 }
 .sprint-run .pr-tip[data-cue^=ramp] b{height:100%;justify-content:center;padding:8px 2px;gap:3px}
 .sprint-run .pr-tip[data-cue^=ramp] .pr-closed{background:repeating-linear-gradient(130deg,#782440 0 9px,#9c2a43 9px 18px)}
+.sprint-run .pr-tip[data-cue^=ring]{
+  direction:ltr;gap:5px;background:#491974;color:white;border-color:#ffdd52;
+  font-size:clamp(14px,4vw,17px);padding:7px 12px
+}
+.sprint-run .pr-tip[data-cue^=ring] svg,.sprint-run .pr-tip[data-cue^=roof] svg{flex-shrink:0}
 .sprint-run .pr-tip[data-cue^=roof]{
   direction:ltr;background:#084c67;color:white;border-color:#85fbff;gap:8px;padding:7px 13px
 }
