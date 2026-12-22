@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Mesh,beginPoses} from './spazio.js';
+import {Mesh,beginPoses,Stage,vertices as encodeVertices} from './spazio.js';
 import {street} from './strada.js';
 import {monument,token} from './musica.js';
 import {props,finishLine} from './pezzi.js';
@@ -78,4 +78,52 @@ test('Il traguardo lascia libere tutte e tre le corsie',()=>{
   const strip=finishLine(true);
   for(let i=0;i<strip.data.length;i+=6)assert.ok(Math.abs(strip.data[i])<.69);
   assert.ok(strip.indices.length/3<=10);
+});
+
+test('Un vertice occupa sedici byte e i colori di base restano esatti anche alle estremità',()=>{
+  const data=[];
+  for(let n=0;n<256;n++)data.push(n/1000,-.00001,n-.8,n/255,(255-n)/255,.2);
+  const bytes=encodeVertices(data);
+  assert.equal(bytes.byteLength,256*16);
+  for(let n=0;n<256;n++){
+    assert.deepEqual([...bytes.slice(n*16+12,n*16+16)],[n,255-n,51,0]);
+  }
+});
+
+test('Le coordinate rimangono identiche e i riflessi non vengono tagliati in nessuna città',()=>{
+  let original=0,compact=0,bright=0;
+  const stage={add(m){
+    const bytes=encodeVertices(m.data),positions=new Float32Array(bytes.buffer);
+    original+=m.data.length*4+m.indices.length*2;
+    compact+=bytes.byteLength+m.indices.length*2;
+    for(let i=0,k=0;i<m.data.length;i+=6,k+=16){
+      const range=1+bytes[k+15]/255;
+      if(range===2)bright++;
+      for(let j=0;j<3;j++){
+        assert.equal(positions[k/4+j],Math.fround(m.data[i+j]));
+        const expected=m.data[i+j+3],actual=range*bytes[k+12+j]/255;
+        assert.ok(expected>=0&&expected<=2);
+        assert.ok(Math.abs(expected-actual)<=range/510+1e-10);
+      }
+    }
+    return m;
+  }};
+  for(const city of cities.keys()){
+    stage.add(monument(city));
+    for(let n=0;n<8;n++)stage.add(street(city,n%4,n>=4));
+  }
+  for(const light of [false,true]){
+    props(stage,light);
+    for(let i=0;i<4;i++)new Athlete(stage,light,i);
+  }
+  assert.ok(bright>0&&compact<original*.72);
+});
+
+test('Il formato WebGL compatto usa i colori normalizzati anche senza VAO',()=>{
+  const calls=[];
+  const gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,FLOAT:3,UNSIGNED_BYTE:4,
+    bindBuffer(){},vertexAttribPointer(...args){calls.push(args);}};
+  const s=Object.assign(Object.create(Stage.prototype),{gl,position:5,color:6});
+  s.bind({});
+  assert.deepEqual(calls,[[5,3,gl.FLOAT,false,16,0],[6,4,gl.UNSIGNED_BYTE,true,16,12]]);
 });

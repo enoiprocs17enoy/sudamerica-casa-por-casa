@@ -78,3 +78,39 @@ test('La ricostruzione delle facce conserva orientamento, luce, tinte e indici',
     assert.deepEqual(actual.indices,expected.indices);
   }
 });
+
+test('Partenza a 30 Hz senza animazione del menu. Gli edifici vicini sono finiti prima di entrare in campo',()=>{
+  for(let city=0;city<24;city++){
+    const {scene,loaded}=preview();
+    const d=scene.district(city);
+    scene.block(city,0);scene.block(city,1);
+    scene.reset();
+    let steps=0;
+    for(let frame=1;frame<=60;frame++){
+      const metres=frame/3;
+      if(metres>=scene.startAfter){
+        const prev=loaded.size;
+        scene.prepareOpening(city,true);
+        scene.startAfter=metres+.65;
+        steps++;
+        assert.ok(loaded.size-prev<=1);
+        if(steps<=6)assert.equal(!!d.blocks[steps<=3?2:3],steps%3===0);
+      }
+      if(18-metres*.78<=14)assert.ok(d.blocks[2]);
+      if(27-metres*.78<=14)assert.ok(d.blocks[3]);
+    }
+    assert.ok(d.gate&&scene.path&&scene.token);
+    assert.ok(!d.sky&&!d.paris);
+    assert.equal(d.blocks.filter(Boolean).length,4);
+    assert.ok(!d.streetTasks.some(Boolean));
+  }
+});
+
+test('Una corsa precedente alla musica non prepara archi o note e riutilizza le facciate già pronte',()=>{
+  const {scene,loaded}=preview(),i=scene.visibleCity;
+  const road=scene.district(i),first=road.blocks[0];
+  for(let t=0;t<25;t++)scene.prepareOpening(i,false);
+  assert.equal(road.blocks[0],first);
+  assert.equal(loaded.size,4);
+  assert.ok(!road.gate&&!scene.token&&!scene.path);
+});

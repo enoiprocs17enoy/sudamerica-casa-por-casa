@@ -1,9 +1,9 @@
 import {cities,skyLayers} from './citta.js?v=4';
-import {Stage,pose,rgb} from './spazio.js?v=7';
-import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing} from './pezzi.js?v=24';
-import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
-import {Athlete} from './atleta.js?v=13';
+import {Stage,pose,rgb} from './spazio.js?v=8';
+import {streetLayers,LENGTH,LANE} from './strada.js?v=10';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing} from './pezzi.js?v=25';
+import {monument,token,melodyPath,paradeDrum} from './musica.js?v=6';
+import {Athlete} from './atleta.js?v=14';
 import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=20';
 
 const wrap=i=>(i+cities.length)%cities.length;
@@ -49,6 +49,7 @@ export class Scene {
   }
   reset(distance=0){
     this.warmAfter=distance+6;
+    this.startAfter=distance+.65;
     this.cursor=0;
     for(const p of this.particles)p.life=0;
   }
@@ -120,6 +121,20 @@ export class Scene {
       if(!d.blocks[n]){this.block(i,n,split);return;}
     }
     if(music&&!d.gate)d.gate=this.stage.add(monument(i));
+  }
+  // The preview uses simplified façades beyond the nearest blocks. A
+  // battery-saving or reduced-motion preview may never get another frame.
+  // Complete the missing near blocks in travel order during the first
+  // metres. Avoid building a second, unused skyline for the current city.
+  prepareOpening(i,music){
+    const d=this.district(i);
+    for(let n=0;n<4;n++){
+      if(!d.blocks[n]){this.block(i,n,true);return;}
+    }
+    if(!music)return;
+    if(!d.gate){d.gate=this.stage.add(monument(i));return;}
+    if(!this.token){this.token=this.stage.add(token());return;}
+    if(!this.path)this.path=this.stage.add(melodyPath());
   }
   // Spread the visible part of a saved street across spare preview
   // frames. One resource per call. This never advances or trusts a
@@ -227,7 +242,10 @@ export class Scene {
     if(!idle&&progress>27&&r.distance>=this.warmAfter){
       this.warm(next,r.music,true);
       this.warmAfter=r.distance+3;
-    }else if(idle&&this.lastWarmCity===index)this.warm(index,r.music);
+    }else if(idle?this.lastWarmCity===index:r.distance<27&&r.distance>=this.startAfter){
+      this.prepareOpening(index,r.music);
+      this.startAfter=r.distance+.65;
+    }
     this.lastWarmCity=index;
     const pitch=this.lesson?Math.min(.24*w,.134*h):Math.min(.198*w,.109*h);
     const f=h*(this.lesson ? .54:.682);

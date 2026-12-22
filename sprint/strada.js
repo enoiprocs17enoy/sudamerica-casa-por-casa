@@ -1,4 +1,4 @@
-import {Mesh,tone} from './spazio.js?v=7';
+import {Mesh,tone} from './spazio.js?v=8';
 import {cities} from './citta.js?v=4';
 
 export const LENGTH=9, LANE=1.42, ROAD=2.33;

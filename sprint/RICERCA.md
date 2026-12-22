@@ -163,6 +163,14 @@ La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il
 - Su dispositivi con poche risorse e in modalità leggera le curve più piccole del modello usano meno triangoli. La posizione di ogni articolazione rimane identica.
 - Se il browser perde il contesto WebGL, la corsa si ferma. Una volta ripristinata la grafica si può riprendere la stessa partita.
 
+### Gli edifici alla partenza · 51.1
+
+In modalità leggera, quando l’anteprima è ferma, i primi due isolati dettagliati mancanti venivano costruiti per intero appena entravano in vista. Ora il gioco prepara prima un lato della strada, poi l’altro e infine invia il modello a WebGL. Usa i fotogrammi già previsti nel menu e nei primi metri di corsa. Se il modello serve subito lo completa prima di mostrarlo.
+
+Ogni vertice occupa 16 byte. Le tre coordinate conservano la precisione precedente. Tre byte descrivono il colore e il quarto consente di rappresentare anche i riflessi più luminosi. In un confronto di 384 coppie di immagini WebGL delle 24 città, il contorno è rimasto uguale e la differenza massima per canale è stata di 2 su 255. Dopo una perdita simulata del contesto WebGL, la scena ricostruita a 320 × 568 è tornata identica, con e senza l’estensione per gli array di vertici.
+
+Nelle quattro corse di prova sul percorso di Parigi con seme 73, dopo 30 secondi i vertici e gli indici dei 75 modelli residenti sono passati da 1.516.716 a 1.065.708 byte. Il singolo passaggio più lungo per i due isolati ha richiesto 4,0 e 2,7 ms nella 50.1, 2,1 e 1,9 ms nella 51.1. Ogni corsa ha registrato un intervallo sopra i 50,5 ms, dopo i primi 27 metri. Prova in Chromium con grafica software, CPU rallentata quattro volte e limite a 30 fps. Il risparmio riguarda solo la geometria. Restano da misurare fluidità, consumi e temperatura su dispositivi fisici.
+
 ### Preparare la città successiva · 39.1
 
 Il gioco costruisce in anticipo il cielo in cinque passaggi, poi gli edifici lontani, i due lati delle strade più vicine e l’arco. Se serve subito un elemento in seguito a una rotazione o alla ripresa della partita, ne completa la costruzione prima del disegno. Rispetto alla 38.1 coincidono tutti i pixel di 100 panorami e i dati di 192 tratti di strada.

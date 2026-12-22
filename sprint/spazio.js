@@ -137,7 +137,7 @@ export function pose(x,y,z,pitch=0,yaw=0,roll=0,parent){
 // no texture sampling, shadow maps or per-frame mesh uploads.
 const vertex=`
 attribute vec3 position;
-attribute vec3 color;
+attribute vec4 color;
 uniform mat4 model;
 uniform vec4 camera;
 uniform vec4 projection;
@@ -155,12 +155,31 @@ void main(){
   gl_Position=vec4(clip.x,clip.y+z*projection.z,1.004*z-.4,z);
   float veil=smoothstep(8.,74.,p.z);
   float light=clamp(.95+.019*p.y+.009*p.x,.91,1.06);
-  lit=mix(color*(light*projection.w),fog,veil);
+  lit=mix(color.rgb*((1.+color.a)*light*projection.w),fog,veil);
 }`;
 const fragment=`
 precision mediump float;
 varying lowp vec3 lit;
 void main(){ gl_FragColor=vec4(lit,1.); }`;
+
+// Three floats keep positions identical across neighbouring chunks. Store
+// RGB plus a range flag in the fourth word. Ordinary 8-bit colours round
+// trip exactly. Sunlit faces can exceed 1 before fog and shading, so a
+// second range prevents clipping white highlights during the upload.
+export function vertices(data){
+  const bytes=new Uint8Array(data.length/6*16);
+  const position=new Float32Array(bytes.buffer);
+  for(let i=0,j=0;i<data.length;i+=6,j+=4){
+    position[j]=data[i];position[j+1]=data[i+1];position[j+2]=data[i+2];
+    const r=data[i+3],g=data[i+4],b=data[i+5];
+    const bright=r>1||g>1||b>1,scale=bright?127.5:255,k=j*4+12;
+    bytes[k]=Math.round(r*scale);
+    bytes[k+1]=Math.round(g*scale);
+    bytes[k+2]=Math.round(b*scale);
+    bytes[k+3]=bright?255:0;
+  }
+  return bytes;
+}
 
 export class Stage {
   constructor(canvas){
@@ -215,12 +234,12 @@ export class Stage {
     const gl=this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER,shape.buffer);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,shape.elements);
-    gl.vertexAttribPointer(this.position,3,gl.FLOAT,false,24,0);
-    gl.vertexAttribPointer(this.color,3,gl.FLOAT,false,24,12);
+    gl.vertexAttribPointer(this.position,3,gl.FLOAT,false,16,0);
+    gl.vertexAttribPointer(this.color,4,gl.UNSIGNED_BYTE,true,16,12);
   }
   add(mesh){
     if(mesh.data.length/6>65535)throw new RangeError('WebGL index limit');
-    const s={data:new Float32Array(mesh.data),indices:new Uint16Array(mesh.indices)};
+    const s={data:vertices(mesh.data),indices:new Uint16Array(mesh.indices)};
     this.upload(s);this.shapes.add(s);
     return s;
   }

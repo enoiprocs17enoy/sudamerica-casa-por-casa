@@ -1,4 +1,4 @@
-import {colours} from './atleta.js?v=13';
+import {colours} from './atleta.js?v=14';
 
 // Loaded on the first request. The model stays on the running canvas.
 // A drag only changes the display angle, never the pose saved by the game.
