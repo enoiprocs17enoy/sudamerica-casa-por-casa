@@ -42,7 +42,8 @@ export function mount(root,g,game,{house,houses,leave}){
   const standard=game;
   const doubleGlass=id==='prismi'&&game.tandem?{...game,create:game.tandem,demo:[...game.demo,game.pairDemo],rules:[game.rules,game.pairRule,game.reserveRule].join('\n')}:null;
   const city=id==='vortice'&&game.districts?{...game,create:game.districts,demo:game.districtDemo,sound:game.districtSound,rules:[game.rules,game.districtRules].join('\n')}:null;
-  const version=extra=>extra===1?(doubleGlass||city||standard):standard;
+  const tower=id==='attico'&&game.precision?{...game,create:game.precision}:null;
+  const version=extra=>extra===1?(doubleGlass||city||tower||standard):standard;
   const edition=()=>game!==standard?1:0;
   const fromLink=race=>version(race?0:history.state?.invite?.extra??1);
   if(!house)game=fromLink(Circuito.daily(id,history.state?.invite?.seed));
@@ -272,9 +273,9 @@ export function mount(root,g,game,{house,houses,leave}){
           d.onclose=()=>{window.removeEventListener('popstate',close);d.remove();};
           d.querySelector('button').onclick=close;
           document.body.append(d);d.showModal();
-          if(s.n>1&&game.cutaway){
+          if((s.n>1||s.largest)&&game.cutaway){
             // The complete still remains usable on a slow or interrupted download.
-            import('./torre.js?v=1').then(module=>{
+            import('./torre.js?v=2').then(module=>{
               if(d.open&&mounted)module.explore(d,game,final,gallery,context);
             },()=>{});
           }
@@ -351,7 +352,7 @@ export function mount(root,g,game,{house,houses,leave}){
     const a=guide?.board??s;
     if(!a)return;
     if(id==='attico'&&first&&!active&&!guide&&!race){
-      const on=Math.abs(s.offset)<14;
+      const on=game.landing(s)==='center';
       if(on!==trainer.classList.contains('aligned'))trainer.classList.toggle('aligned',on);
     }
     a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;a.contrast=contrast;

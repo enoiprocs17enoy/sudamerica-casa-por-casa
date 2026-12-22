@@ -18,8 +18,18 @@ export function explore(dialog,game,final,tiles,context){
     '</div>');
   const [whole,detail]=dialog.querySelectorAll('.tower-views button');
   const [down,up]=dialog.querySelectorAll('.tower-range button');
+  let cut;
+  if(final.largest){
+    cut=document.createElement('button');
+    cut.type='button';cut.className='tower-cut';
+    cut.textContent='Taglio maggiore';
+    cut.onclick=()=>show(final.largest.level);
+    $('.tower-panel').append(cut);
+    dialog.classList.add('with-cut');
+  }
   const position=$('b'),range=$('input');
   range.max=n;
+  if(n===1)$('.tower-range').hidden=true;
   canvas.setAttribute('role','img');
   const label=$('label');
   label.htmlFor=range.id='mc-tower-level';
@@ -32,6 +42,7 @@ export function explore(dialog,game,final,tiles,context){
     detail.setAttribute('aria-pressed',String(closeup));
     down.disabled=here===1;
     up.disabled=here===n;
+    if(cut)cut.setAttribute('aria-pressed',String(closeup&&level===final.largest.level));
     range.value=here;
     position.textContent=here+' / '+n;
     canvas.setAttribute('aria-label',closeup?here+(here===1?' piano':' piani'):game.info(final));

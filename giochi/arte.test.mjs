@@ -51,6 +51,23 @@ test('Even after 300 floors, the tower keeps 15 detailed floors, one moving laye
   assert.ok(canvases.at(-1).width<=770);
 });
 
+test('Falling pieces reuse at most six surfaces for a long series of cuts',t=>{
+  const {ctx,canvases}=setup(t),tile=sheet(1);
+  const s=tower.precision(seeded(73));
+  s.reduced=true;
+  const place=v=>{
+    s.offset=v;tower.act(s);tower.draw(ctx,s,tile);
+    assert.equal(new Set(s.drop.map(p=>p.slot)).size,s.drop.length);
+    for(let i=0;i<10;i++)tower.update(s,1/60);
+  };
+  for(let i=0;i<12;i++)place(7);
+  for(let i=0;i<300;i++){
+    place(0);place(0);place(0);place(-10);
+  }
+  assert.equal(s.n,1212);
+  assert.ok(canvases.filter(c=>c.width===212&&c.height===130).length<=15+1+6);
+});
+
 test('Galleria · la spunta segue anche il secondo colpo e il foro viene ridisegnato sullo stesso supporto',t=>{
   const {ctx,canvases}=setup(t),tile=sheet(1);
   const s=glass.create(seeded(5));
@@ -128,9 +145,18 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
       assert.deepEqual([s.score,s.time,s.x,s.y,s.n,s.over],before);
       if(!high){
         const warnings=()=>[...marks].filter(k=>k.startsWith('badge-')||k.startsWith('bold-gloss'));
-        // Even at normal contrast the next train must be announced
-        // without relying on colour. The symbol clears with the train.
-        assert.deepEqual(warnings(),id==='passi'?['badge-!']:[],id);
+        // The approaching train and a centred floor need a visible symbol
+        // even at normal contrast. Clear it when conditions change.
+        const cues={passi:['badge-!'],attico:['badge-check']};
+        assert.deepEqual(warnings(),cues[id]||[],id);
+        if(id==='attico'){
+          for(const [offset,expected] of [[6,[]],[112,['badge-cross']]]){
+            marks.clear();s.offset=offset;g.draw(ctx,s,tile);
+            assert.deepEqual(warnings(),expected);
+            assert.equal(marks.has('stripes'),offset===6);
+          }
+          s.offset=0;
+        }
         if(id==='passi'){
           marks.clear();
           s.lanes[1].offset=12;

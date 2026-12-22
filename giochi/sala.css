@@ -355,6 +355,7 @@
 #sim .arc-sheet [data-arc=help]{width:100%;margin:0}
 #sim .arc-sheet .mc-local{margin-top:10px}
 #sim .mc-local summary{padding:12px;font-size:14px;cursor:pointer}
+[data-game=attico] .mc-call{top:auto;bottom:max(7%,env(safe-area-inset-bottom))}
 .mc-call{position:absolute;pointer-events:none;top:17%;align-self:center;left:0;right:0;width:max-content;max-width:94%;margin:auto;border-radius:25px;padding:6px 12px;background:#381066f2;color:#ffdd53;font-size:17px;font-weight:1000;border:2px solid #ffdc61}
 .cup-page.playing #sim .worksites :is(.clue,.quota)[role=button]{cursor:pointer;touch-action:manipulation}
 #sim .worksites .meadow-board .mc-counted{outline:3px solid #0b79da;outline-offset:-3px}
@@ -733,10 +734,19 @@ html.mc-still .arc-first{animation:none}
  margin:auto;touch-action:none;user-select:none;cursor:grab;
 }
 .arc-tower canvas:active{cursor:grabbing}
+.cup-page .arc-tower.with-cut canvas{
+ max-height:calc(96vh - 274px);max-height:calc(96dvh - 274px)
+}
+.cup-page .arc-tower .tower-cut{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.tower-cut::before{
+ content:"";height:16px;width:26px;flex-shrink:0;border-radius:4px;
+ background:repeating-linear-gradient(45deg,#a82637 0 5px,#ffeeb7 5px 9px);border:2px solid #401436
+}
 .tower-panel{display:grid;gap:7px;margin:10px 0 0}
 .tower-panel label{font-size:15px;font-weight:800;line-height:1.35}
 .tower-panel b{display:inline-block;color:#49108e;font-size:17px;font-weight:950;font-variant-numeric:tabular-nums}
 .tower-views,.tower-range{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tower-range[hidden]{display:none}
 .tower-range{grid-template-columns:46px minmax(0,1fr) 46px;align-items:center}
 .cup-page .arc-tower .tower-range button{font-size:26px;line-height:1;padding:2px}
 .cup-page .arc-tower input[type=range]{
@@ -751,6 +761,6 @@ html.mc-still .arc-first{animation:none}
   width:min(96vw,592px);
  }
  .cup-page .mc-dialog.arc-tower header{grid-column:1/-1}
- .cup-page .arc-tower canvas{max-height:calc(96vh - 82px);max-height:calc(96dvh - 82px)}
+ .cup-page .arc-tower canvas,.cup-page .arc-tower.with-cut canvas{max-height:calc(96vh - 82px);max-height:calc(96dvh - 82px)}
  .tower-panel{margin:0}
 }

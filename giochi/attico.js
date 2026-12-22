@@ -1,6 +1,6 @@
 import {ramp,scene,badge,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=10';
 export const hint='Tocca quando i piani combaciano';
-export const rules='L’ombra indica dove atterrerà il piano giallo. La parte che sporge cade. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo. Se manchi del tutto la base, la torre si ferma.';
+export const rules='Tocca quando vedi la spunta ✓. La parte a righe cade. Se tocchi con la ✕, la partita finisce. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo fino alla larghezza massima.';
 export const demo=[
  {text:'Guarda l’ombra. Tocca quando copre tutta la terrazza.',x:181,y:322,wait:.56,after:.3},
  {text:'Qui tocchiamo prima. La parte fuori dal bordo cade.',x:133,y:300,wait:.44,after:.7},
@@ -17,6 +17,19 @@ export function create(rng){
   const floors=[];
   for(let i=-11;i<=0;i++)floors.push({x:0,z:0,w:112,d:112,i});
   return scene({floors,tower:[floors.at(-1)],archive:[],stride:1,style:Math.floor(rng()*5),axis:0,offset:-76,dir:1,streak:0,drop:[],rise:0,lock:0,n:0},rng);
+}
+// The original daily verifier and older challenges require physical overlap
+// before applying the six-unit tolerance. New casual towers apply the same
+// tolerance to thin floors, where a single step could skip the entire base.
+export function precision(rng){
+  const s=create(rng);
+  s.precision=true;
+  return s;
+}
+export function landing(s){
+  const size=s.floors.at(-1)[s.axis?'d':'w'],drift=Math.abs(s.offset);
+  if(drift<6&&(s.precision||drift<size))return 'center';
+  return drift<size?'cut':'miss';
 }
 export function update(s,d){
   if(s.lock<.07)s.rise*=Math.exp(-17*d);s.lock-=d;
@@ -51,16 +64,24 @@ export function floorAt(s,i){
   const n=Math.floor(i/s.stride),block=s.archive[Math.floor(n/page)],j=n%page*4;
   return {i,x:block[j],z:block[j+1],w:block[j+2],d:block[j+3],style:i?s.style:0};
 }
+function drop(s,piece){
+  // At least .16 s between cuts and at most .84 s on screen. Reuse up to
+  // six textures, usually just one, instead of allocating one per cut.
+  piece.slot=s.drop.length?(s.drop.at(-1).slot+1)%6:0;
+  s.drop.push(piece);
+}
 export function act(s){
   if(s.lock>0)return;
   const prev=s.floors.at(-1),a=s.axis?'z':'x',b=s.axis?'d':'w';
   const n={...prev,i:prev.i+1,style:s.style},drift=Math.abs(s.offset),sign=Math.sign(s.offset);
-  if(drift>=prev[b]){s.drop.push({...n,[a]:prev[a]+s.offset,t:0,sign:s.axis?-sign:sign});s.over='Il piano è caduto fuori dalla base. Aspetta che si sovrappongano.';return;}
-  if(drift<6){
+  const target=landing(s);
+  if(target!=='center'){s.ttl=0;s.tip='';}
+  if(target==='miss'){drop(s,{...n,[a]:prev[a]+s.offset,t:0,sign:s.axis?-sign:sign});s.over='Il piano è caduto fuori dalla base. Aspetta che si sovrappongano.';return;}
+  if(target==='center'){
     s.streak++;
     if(s.streak%3===0){
       n.w=Math.min(125,n.w+13);n.d=Math.min(125,n.d+13);
-      reward(s,5,'Terrazzo più largo!',5);
+      reward(s,5,n.w>prev.w||n.d>prev.d?'Terrazzo più largo!':'Tre centri!',5);
     }else reward(s,3,'In centro! +3',3);
     burst(s,180,295);s.centered=s.time;
   }else{
@@ -68,7 +89,13 @@ export function act(s){
     n[a]+=s.offset/2;n[b]-=drift;
     const piece={...n,t:0,sign:s.axis?-sign:sign};
     piece[b]=drift;piece[a]=prev[a]+sign*(prev[b]+drift)/2;
-    s.drop.push(piece);reward(s,1);
+    const area=piece.w*piece.d;
+    if(!s.largest||area>s.largest.area){
+      // Just one exact cross-section, even when old floors are sampled.
+      const {x,z,w,d}=piece;
+      s.largest={area,level:n.i,top:n,removed:{x,z,w,d}};
+    }
+    drop(s,piece);reward(s,1);
   }
   s.tower.push(n);if(s.tower.length>256)archive(s,s.tower.shift());
   s.floors.push(n);if(s.floors.length>15)s.floors.shift();
@@ -78,7 +105,7 @@ export function act(s){
   s.dir=s.n%4<2?1:-1;s.offset=-136*s.dir;
 }
 export const info=s=>s.n+(s.n===1?' piano':' piani')+(s.streak?' · '+s.streak+(s.streak===1?' centro':' centri di fila'):'');
-function floor(c,x,y,f,live=false){
+function floor(c,x,y,f,live=false,terrace=false){
   const [cap,left,right]=colors[live?0:1+((Math.floor(f.i/3)+60+(f.style||0))%5)];
   const w=f.w*.83,h=f.d*.83;
   c.save();c.translate(x+(h-w)*.5,y-(w+h)*.225);
@@ -103,6 +130,7 @@ function floor(c,x,y,f,live=false){
       rect(c,j,6,9,13,ink,1);rect(c,j+1,7,7,9,(j+f.i)%4===0||f.i>=10&&(j+f.i)%3||f.i>=24?'#fff095':'#87d9fa');
       rect(c,j,17,10,2,milk);
     }
+    if(terrace)garden(c,length);
     path(c,[0,0,0,26,length,26,length,0],ink,1.3);c.restore();
   }
   poly(c,pts,cap,ink,1.6);
@@ -116,6 +144,38 @@ const lift=22;
 function projection(f,x,y){
   const w=f.w*.415,d=f.d*.415;
   return [x+d-w,y-(d+w)*.45,x+d+w,y+(w-d)*.45,x+w-d,y+(d+w)*.45,x-w-d,y+(d-w)*.45];
+}
+// Cap of the piece that will be cut away, in the same isometric plane
+// as its future position in the finished tower.
+function stripes(c,tile,points){
+  c.save();
+  poly(c,points,'#be3d3bd6');
+  c.clip();
+  const x=(points[0]+points[4])/2,y=(points[1]+points[5])/2;
+  tile(c,'stripes',x-106,y-50,212,100,b=>{
+    for(let i=-100;i<212;i+=16)path(b,[i,100,i+100,0],'#fff4c4a8',5);
+  });
+  c.restore();
+  poly(c,points,null,'#631637',2.5);
+  c.setLineDash([6,4]);poly(c,points,null,'#fff4c4',1.6);c.setLineDash([]);
+}
+function cutCap(c,tile,s,f,u,v){
+  const along=s.axis?'d':'w',amount=Math.abs(s.offset);
+  const shift=Math.sign(s.offset)*(f[along]-amount)*.5;
+  const cut={w:f.w,d:f.d};
+  cut[along]=amount;
+  stripes(c,tile,projection(cut,u+shift*(s.axis?-.83:.83),v+shift*.3735));
+}
+function garden(c,length){
+  const mid=length*.5;
+  if(length<29)return;
+  rect(c,mid-13,11,26,10,'#482956',1);
+  rect(c,mid-12,12,24,7,'#ffb346');
+  for(let i=-1;i<=1;i++){
+    rect(c,mid+i*7-2,9-Math.abs(i),5,7,'#066855',2);
+    rect(c,mid+i*7-1.6,7-Math.abs(i),4,5,'#87f687',2);
+  }
+  rect(c,mid-13,15,26,2,'#fff3b7');rect(c,mid-14,19,28,2,'#ffed91');
 }
 function shadow(c,base,x,y,u,v,aligned){
   const corners=projection(base,u,v);
@@ -184,7 +244,9 @@ export function cutaway(s,level){
   if(!Number.isInteger(level)||level<1||level>s.n)return null;
   const floors=[];
   for(let i=Math.max(0,level-21);i<=level;i++)floors.push(floorAt(s,i));
-  return {...s,n:level,floors,closeup:true,drop:[],rise:0,lock:0,pad:0,tail:0,endingView:1,reduced:true,over:true};
+  const showCut=s.largest?.level===level;
+  if(showCut)floors[floors.length-1]=s.largest.top;
+  return {...s,n:level,floors,showCut,closeup:true,drop:[],rise:0,lock:0,pad:0,tail:0,endingView:1,reduced:true,over:true};
 }
 export function draw(c,s,tile){
   const period=s.n<10?'day':s.n<24?'dusk':'night';
@@ -195,8 +257,10 @@ export function draw(c,s,tile){
   tile(c,'balloon',bx-21,by-26,42,59,t=>balloon(t,21,26,1));
   if(s.n&&!s.endingView){
     const filled=s.streak%3||(s.streak&&s.ttl>0?3:0);
-    rect(c,131,82-s.pad,98,32,'#22134bba',16);
-    for(let i=0;i<3;i++)star(c,152+i*28,98-s.pad,11,i<filled?'#ffcd32':'#6d648c',i<filled?'#fff4c2':'#c6bfe6',1.4);
+    // Short screens leave no room above the score message.
+    const starsY=s.pad<36?148:98-s.pad;
+    rect(c,131,starsY-16,98,32,'#22134bba',16);
+    for(let i=0;i<3;i++)star(c,152+i*28,starsY,11,i<filled?'#ffcd32':'#6d648c',i<filled?'#fff4c2':'#c6bfe6',1.4);
   }
   const end=s.endingView||0;
   if(!s.reduced&&!s.low){
@@ -206,7 +270,7 @@ export function draw(c,s,tile){
   const base=s.floors.at(-1),y=336-s.rise*26;
   const spacing=end&&!s.closeup&&s.n>114?100/(s.n-14):1;
   const height=(s.n>14?15+(s.n-14)*spacing:s.n+1)*26;
-  const zoom=s.closeup?1:1-(1-Math.min(1,(390+s.tail)/(height+90)))*end;
+  let zoom=s.closeup?1:1-(1-Math.min(1,(390+s.tail)/(height+90)))*end;
   c.save();
   const sway=s.reduced?0:Math.min(3,s.n*.13)*Math.sin(s.time*1.25);
   const first=end?floorAt(s,0):base;
@@ -214,12 +278,23 @@ export function draw(c,s,tile){
   const rz=end?delta(first,base,s.floors[0],spacing,'z'):0;
   const ground=height+(rx+rz)*.3735;
   const pan=s.closeup?clamp((590-ground)/150,0,1):1;
-  const cx=180+sway-end*pan*zoom*(rx-rz)*.83;
-  const top=s.closeup?Math.max(180,474-ground):y+end*(474+s.tail*.55-zoom*ground-y);
+  let cx=180+sway-end*pan*zoom*(rx-rz)*.83;
+  if(s.showCut){
+    // Magnify the cut, keeping both pieces and the supporting roof visible.
+    let left=Infinity,right=-Infinity;
+    for(const f of [base,s.largest.removed,s.floors.at(-2)]){
+      const offset=(f.x-base.x-f.z+base.z)*.83,half=(f.w+f.d)*.415;
+      left=Math.min(left,offset-half);right=Math.max(right,offset+half);
+    }
+    zoom=Math.min(2.4,330/(right-left));
+    cx=180-zoom*(left+right)*.5;
+  }
+  const top=s.showCut?clamp(470-zoom*ground,175,275):
+    s.closeup?Math.max(180,474-ground):y+end*(474+s.tail*.55-zoom*ground-y);
   if(end&&top+zoom*ground<675+s.tail){
     c.save();c.globalAlpha=end;
     const px=cx+zoom*(rx-rz)*.83,py=top+zoom*ground;
-    rect(c,-2,py-32,364,300+s.tail,'#398f89');
+    rect(c,-2,py-32,364,632+s.tail-py,'#398f89');
     rect(c,-2,py-32,364,6,'#7dc98c');
     rect(c,-2,py+45,364,130+s.tail,'#34305e');
     rect(c,-2,py+49,364,5,'#ffb847');
@@ -239,28 +314,39 @@ export function draw(c,s,tile){
   }
   c.translate(cx,top);c.scale(zoom,zoom);c.translate(-180,-y);
   const falling=clamp((s.lock-.065)/.095,0,1);
+  const target=landing(s);
   function show(f,live=false){
     const dx=f.x-base.x,dz=f.z-base.z;
     const elevation=live?lift:f===base||'t' in f?lift*falling*falling:0;
     const u=180+(dx-dz)*.83,v=y+(dx+dz)*.3735+(base.i-f.i)*26-elevation;
     if(!end&&v>657+s.tail)return;
     const fragment='t' in f;
-    const key=live?'moving-floor':fragment?f:'floor'+(s.closeup?f.i%22:(f.i%15+15)%15);
+    const key=live?'moving-floor':fragment?'piece'+f.slot:'floor'+(s.closeup?f.i%22:(f.i%15+15)%15);
     if(live){
-      const aligned=Math.abs(s.offset)<6;
+      const aligned=target==='center'&&s.lock<=0;
       shadow(c,base,180,y,u,v+26+lift,aligned);
       if(aligned)poly(c,projection(f,u,v+26),'#61ffde88','#94ffed',3);
     }
-    tile(c,key,u-106,v-52,212,130,t=>floor(t,106,52,f,live),live?base:s.closeup?f.i:f);
+    tile(c,key,u-106,v-52,212,130,t=>{
+      const prev=!live&&!fragment&&f.i>0&&floorAt(s,f.i-1);
+      floor(t,106,52,f,live,prev&&(f.w>prev.w+.01||f.d>prev.d+.01));
+    },live?base:s.closeup?f.i:f);
+    if(live&&target==='cut')cutCap(c,tile,s,f,u,v);
     if(live&&s.contrast){
       const shape=projection(f,u,v);
       poly(c,shape,null,'#140c2c',5);
       poly(c,shape,null,'#fff',2);
-      if(Math.abs(s.offset)<6&&s.lock<=0)badge(c,tile,u,v,'check',30);
+    }
+    if(live&&s.lock<=0&&target!=='cut'){
+      badge(c,tile,u,v,target==='center'?'check':'cross',target==='center'?30:24);
     }
   }
   if(end&&!s.closeup&&s.n>=15)overview(c,s,tile,base,y,spacing);
   for(const f of s.floors)if(!end||f.i>=first.i)show(f);
+  if(s.showCut){
+    const removed=s.largest.removed,dx=removed.x-base.x,dz=removed.z-base.z;
+    stripes(c,tile,projection(removed,180+(dx-dz)*.83,y+(dx+dz)*.3735));
+  }
   if(s.centered!==undefined&&s.time-s.centered<.4&&!s.reduced){
     const t=(s.time-s.centered)*2.5;
     c.save();c.globalAlpha=1-t;
@@ -277,7 +363,8 @@ export function draw(c,s,tile){
   }
   if(!s.over&&!falling){
     const moving={...base,i:base.i+1};
-    moving[s.axis?'z':'x']+=s.offset;
+    const tiny=base[s.axis?'d':'w']<6;
+    if(!tiny||target!=='center')moving[s.axis?'z':'x']+=s.offset;
     show(moving,true);
   }
   c.restore();

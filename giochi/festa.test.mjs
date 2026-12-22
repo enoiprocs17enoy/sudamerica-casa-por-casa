@@ -21,7 +21,8 @@ test('challenge links reproduce the initial state and reject extra data',()=>{
       assert.equal(play.invite(path+'-DEMO-4821'),undefined);
     }
   }
-  for(const args of [['solo',0,4],['solo',0,16,true],['sprint',1,cities.length],
+  assert.deepEqual({...play.invite(play.link('attico',73,1))},{id:'attico',seed:73,extra:1,sweets:false});
+  for(const args of [['attico',0,2],['solo',0,4],['solo',0,16,true],['sprint',1,cities.length],
     ['guest',0,0,true],['passi',0,3],['dev',1]]){
     assert.equal(play.invite(play.link(...args)),undefined);
   }
