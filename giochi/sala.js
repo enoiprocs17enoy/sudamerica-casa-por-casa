@@ -226,6 +226,7 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   function offer(){
     if(!key&&!session)return;
+    box.classList.remove('arc-panel');
     const saved=session?.saved;
     let data,button;
     if(session){
@@ -409,15 +410,17 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     call.hidden=true;
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
-    box.innerHTML='<div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
+    box.classList.add('arc-panel');
+    const primary=end?icon('M4 10a8 8 0 1 1 1 7M4 4v6h6')+'Rigioca':icon('M6 4v16l13-8Z')+'Riprendi';
+    box.innerHTML='<div class="arc-scroll"><div class="arc-summary"><div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
       (end?'':saveNotice(status))+
-      '<p>'+(end?s.over:game.rules+(s.comboWindow?'\nFai punti in rapida successione. Dal quarto bonus i punti raddoppiano, dall’ottavo triplicano.':''))+'</p><div class="result-menu"><div>'+
-      btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
+      '<p>'+(end?s.over:game.rules+(s.comboWindow?'\nFai punti in rapida successione. Dal quarto bonus i punti raddoppiano, dall’ottavo triplicano.':''))+'</p></div><div class="result-menu"><div>'+
       (prize?'<p class="arc-prize">'+prize+'</p>':'')+
       '<div class="mc-results"></div>'+MundoPlay.settings()+
-      btn('help','Come si gioca')+
-      '<div class="arc-row">'+(end?'':btn('again','Nuova partita'))+btn('exit','Esci')+'</div>'+leaderboard()+'</div></div>';
+      '<div class="arc-row">'+btn('help','Come si gioca')+(end?'':btn('again','Nuova partita'))+'</div>'+leaderboard()+'</div></div></div>'+
+      '<div class="arc-primary finish-actions">'+btn(end?'again':'resume',primary,'arc-go')+
+      btn('exit',icon('M10 3H4v18h6M10 12h11m-5-5 5 5-5 5')+'Esci')+'</div>';
     const resultArt=end&&game.resultArt?.(s);
     if(resultArt){
       const picture=document.createElement('canvas');
@@ -484,7 +487,7 @@ export function mount(root,g,game,{house,houses,leave}){
       const title=box.querySelector('h2');
       title.tabIndex=-1;
       title.focus({preventScroll:true});
-    }else box.querySelector('button').focus({preventScroll:true});
+    }else control('resume').focus({preventScroll:true});
   }
   function resetClock(){last=undefined;acc=0;budget.reset();dirty=true;}
   function closePanel(){

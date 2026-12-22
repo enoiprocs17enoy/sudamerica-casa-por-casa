@@ -396,6 +396,37 @@
 #sim .arc-sheet .mc-settings>button,#sim .arc-sheet .mc-links>button{padding-inline:6px}
 #sim .arc-sheet [data-arc=help]{width:100%;margin:0}
 #sim .arc-sheet .mc-local{margin-top:10px}
+
+/* Only the details scroll. Keep the two ways out of pause/results within thumb reach. */
+.arc-sheet.arc-panel{display:flex;flex-direction:column;max-height:100%;min-height:0;overflow:hidden;padding:0}
+.arc-overlay:not([data-result-lock=score]) .arc-panel{margin-bottom:0}
+.arc-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:15px 14px 12px}
+.arc-summary,.arc-scroll .result-menu,.arc-scroll .result-menu>div{min-width:0}
+.arc-summary p{margin-bottom:0}
+.arc-summary .arc-count{flex-wrap:wrap;overflow-wrap:anywhere}
+#sim .arc-primary{
+ display:grid;flex:none;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+ gap:10px;padding:12px 14px 16px;border-top:1px solid #dfccef;background:#f7efff
+}
+.cup-page #sim .arc-primary button{
+ display:flex;align-items:center;justify-content:center;gap:6px;min-height:50px;min-width:0;
+ margin:0;padding:8px 5px;overflow-wrap:anywhere
+}
+.arc-primary svg{flex:none;width:19px;height:19px;stroke-width:2.7}
+[dir=rtl] .arc-primary [data-arc=exit] svg{transform:scaleX(-1)}
+#sim [data-result-lock=score] .arc-primary{display:none}
+@media (orientation:landscape) and (max-height:560px) and (min-width:500px){
+ .arc-stage:not(.teaching) .arc-overlay{
+  padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))
+ }
+ .arc-sheet.arc-panel{width:min(700px,100%)}
+ .arc-scroll{padding:10px 12px}
+ .arc-overlay:not([data-result-lock=score]) .arc-scroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+ .arc-summary{display:flex;flex-direction:column}
+ .arc-summary .arc-result-art{order:1}
+ .arc-scroll .arc-prize{margin-top:0}
+ #sim .arc-primary{padding:8px 12px 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 #sim .mc-local summary{padding:12px;font-size:14px;cursor:pointer}
 [data-game=attico] .mc-call{top:auto;bottom:max(7%,env(safe-area-inset-bottom))}
 .mc-call{position:absolute;pointer-events:none;top:17%;align-self:center;left:0;right:0;width:max-content;max-width:94%;margin:auto;border-radius:25px;padding:6px 12px;background:#381066f2;color:#ffdd53;font-size:17px;font-weight:1000;border:2px solid #ffdc61}
