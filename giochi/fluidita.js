@@ -9,6 +9,25 @@ export function stepsDue(accumulated,elapsed,hz){
   return Math.max(0,Math.floor(due+.0003*hz));
 }
 
+// An arcade demo can stand still while the caption finishes. In that case
+// do not request frames. Only check a long narration after its reading time.
+export function captionWait(speaking,next,host=globalThis){
+  let timer=null;
+  function check(){
+    timer=null;
+    if(speaking())start(120);
+    else next();
+  }
+  function start(ms){
+    if(timer===null)timer=host.setTimeout(check,Math.max(0,ms));
+  }
+  function cancel(){
+    if(timer!==null)host.clearTimeout(timer);
+    timer=null;
+  }
+  return {start,cancel,get pending(){return timer!==null;}};
+}
+
 // Display pacing only. A simulation must still advance on every elapsed tick.
 // The counters are bounded, stay in memory and exclude menus, pauses and replays.
 export class FrameBudget{

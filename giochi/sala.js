@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick} from './fluidita.js?v=7';
+import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=8';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=6';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
@@ -93,6 +93,7 @@ export function mount(root,g,game,{house,houses,leave}){
       '<div class="mc-call" hidden></div>'+
       '<div class="arc-title" data-i18n-skip>'+title.join(' ')+' <em>'+accent+'</em></div>'+
       '<div class="arc-tip">'+game.hint+'</div>'+
+      '<i class="arc-trace" hidden aria-hidden="true"></i>'+
       '<div class="arc-hand">'+hand+'</div>'+
     '</div><div class="arc-caption"><div role="status"></div><div>'+btn('replay','↻ Rivedi')+btn('practice','Fai pratica')+btn('done','Gioca','arc-go')+'</div></div>'+
     '<div class="arc-overlay" hidden><div class="arc-sheet"></div></div></div>';
@@ -133,7 +134,26 @@ export function mount(root,g,game,{house,houses,leave}){
   const trainer=document.createElement('div');
   trainer.className='arc-first';trainer.setAttribute('aria-hidden','true');
   trainer.innerHTML=hand;trainer.hidden=true;view.append(trainer);
+  const trace=$('.arc-trace');
+  // Positions, the swipe arrow and the hand share the same 360-unit field.
+  // Compute CSS pixels only when the target or the viewport changes.
+  function showTrace(move,el){
+    const dx=(move.dx||0)*canvas.clientWidth/360,dy=(move.dy||0)*canvas.clientHeight/height;
+    if(!dx&&!dy){
+      trace.hidden=true;
+      el.style.removeProperty('--shift-x');el.style.removeProperty('--shift-y');
+      return;
+    }
+    trace.style.left=move.x/3.6+'%';trace.style.top=(pad+move.y)*100/height+'%';
+    trace.style.width=Math.hypot(dx,dy)+'px';
+    trace.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
+    el.style.setProperty('--shift-x',(el===trainer?dx:-dx)+'px');
+    el.style.setProperty('--shift-y',(el===trainer?dy:-dy)+'px');
+    trace.hidden=false;
+  }
   function prompt(){
+    trace.hidden=true;
+    if(guide?.waiting)showTrace(game.demo[guide.index],finger);
     if(!first||active||guide||race||!s){
       if(!trainer.hidden)trainer.hidden=true;
       return;
@@ -141,7 +161,8 @@ export function mount(root,g,game,{house,houses,leave}){
     const point=id==='ponteggi'?{x:83,y:351}:id==='prismi'?game.target(s.gates[0].panes[0],1-s.z):game.demo[0];
     trainer.style.left=point.x/3.6+'%';
     trainer.style.top=(pad+point.y)*100/height+'%';
-    trainer.classList.toggle('drag',!!point.dx);
+    trainer.classList.toggle('drag',!!(point.dx||point.dy));
+    if(point.dx||point.dy)showTrace(point,trainer);
     trainer.hidden=false;
   }
   const invited=!!history.state?.invite;
@@ -516,6 +537,11 @@ export function mount(root,g,game,{house,houses,leave}){
       a.tone=0;
     }
   }
+  const reading=captionWait(()=>voice.busy,()=>{
+    if(!guide||!mounted||document.hidden)return;
+    nextStep();last=undefined;acc=0;
+    if(guide.done)paint();else schedule();
+  });
   function schedule(){if(!frame&&mounted&&!document.hidden)frame=requestAnimationFrame(loop);}
   // Stop repainting a waiting demo after a few sweeps. The first actual
   // tap still goes through the normal simulation and the saved input log.
@@ -539,10 +565,10 @@ export function mount(root,g,game,{house,houses,leave}){
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
     for(let n=stepsDue(acc,paired?acc:elapsed,60);n>0&&(guide||!s.over);n--){
-      dirty=true;
       acc-=1/60;
       if(guide)teach(1/60);
       else if(active||game.ambient&&!race&&!resting()){
+        dirty=true;
         advance(game,s,1/60);tick++;
         if(tick%60===0){
           if(split&&split.length<180)split.push(s.score);
@@ -550,13 +576,13 @@ export function mount(root,g,game,{house,houses,leave}){
         }
         if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
       }
-      if(guide?.waiting||(!guide&&s.over))break;
+      if(guide?(guide.waiting||reading.pending):s.over)break;
     }
     if(dirty&&(guide||!active||paired||!budget.half||budget.due(now,inputFrame||!!s.over))){
       paint();inputFrame=false;
       if(active&&!guide)budget.painted(now);
     }
-    if(guide){if(!guide.done&&!guide.waiting)schedule();return;}
+    if(guide){if(!guide.done&&!guide.waiting&&!reading.pending)schedule();return;}
     if(s.over){
       panel(true);
       if(game.finalFrame){
@@ -576,6 +602,7 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   // The hand drives an isolated copy through the real controls and physics.
   function lesson(manual=false){
+    reading.cancel();trace.hidden=true;
     const muted=voice?.muted;
     dirty=true;
     if(guide)voice.close();
@@ -612,22 +639,26 @@ export function mount(root,g,game,{house,houses,leave}){
     finger.style.left=u/3.6+'%';finger.style.top=(v+pad)*100/height+'%';
     finger.style.opacity=a.skip?0:clamp((t-.05)*5,0,1)*clamp((hit+hold+.53-t)*4,0,1);
     finger.classList.toggle('press',t>hit-.1&&t<hit+hold+.14);
-    if(t<hit&&t>=.48)advance(game,b,dt);
-    if(slide&&t>hit-slide&&t<hit)game.aim?.(b,u);
+    if(t<hit&&t>=.48){advance(game,b,dt);dirty=true;}
+    if(slide&&t>hit-slide&&t<hit&&game.aim){game.aim(b,u);dirty=true;}
     if(t>=hit&&!guide.pressed){
       if(guide.manual&&!guide.matched&&!a.skip){
         guide.waiting=true;guide.touch=null;
         stage.classList.add('arc-await-gesture');
-        finger.style.setProperty('--shift-x',-dx*canvas.clientWidth/360+'px');
-        finger.style.setProperty('--shift-y',-dy*canvas.clientHeight/height+'px');
+        showTrace(a,finger);
         caption.textContent=localized('Tocca a te!')+' '+localized(a.text);
         return;
       }
-      guide.pressed=true;if(!a.skip)game.act(b,guide.tapX??x+dx,y+dy,dx,dy);
+      guide.pressed=true;
+      if(!a.skip){game.act(b,guide.tapX??x+dx,y+dy,dx,dy);dirty=true;}
     }
-    if(t>=hit+hold&&!guide.released){guide.released=true;game.steer?.(b,0,0);}
-    if(t>=hit&&t<hit+hold+after)advance(game,b,dt);
-    if(t>Math.max(2.4,a.text.length*.05,hit+hold+after+.12)&&!voice.busy)nextStep();
+    if(t>=hit+hold&&!guide.released){guide.released=true;game.steer?.(b,0,0);dirty=true;}
+    if(t>=hit&&t<hit+hold+after){advance(game,b,dt);dirty=true;}
+    // Wait until both the real game motion and the finger fade are over.
+    if(t>=hit+hold+Math.max(after,.53)){
+      const until=Math.max(2.4,a.text.length*.05,hit+hold+after+.12);
+      reading.start((until-t)*1000);
+    }
   }
   function attempt(x,y,dx,dy){
     if(!guide?.waiting)return;
@@ -640,12 +671,14 @@ export function mount(root,g,game,{house,houses,leave}){
     // Continue the same deterministic example. No progress, rewards or replay
     // events are ever written to the live run by this interaction.
     stage.classList.remove('arc-await-gesture');
+    trace.hidden=true;
     caption.textContent='✓ '+localized(a.text);
     if(a.eitherSide)guide.tapX=x;
     guide.matched=true;guide.waiting=false;guide.t-=1/60;
     last=undefined;acc=0;dirty=true;schedule();
   }
   function finishLesson(){
+    reading.cancel();trace.hidden=true;
     voice.close();guide=null;stage.classList.remove('teaching','arc-await-gesture');
     if(!house){leave();return;}
     hint.hidden=active;resize();prompt();
@@ -658,7 +691,7 @@ export function mount(root,g,game,{house,houses,leave}){
       stage.classList.add('live');
       $('.arc-continue')?.remove();
       if(first&&!race){
-        first=false;trainer.hidden=true;
+        first=false;trainer.hidden=true;trace.hidden=true;
         try{localStorage.setItem(firstKey,'1');}catch{}
       }
     }
@@ -807,7 +840,9 @@ export function mount(root,g,game,{house,houses,leave}){
   listen(document,'visibilitychange',()=>{
     if(document.hidden){
       cancelRecovery?.();
-      if(guide)voice.stop();else if(!paused&&active)panel(false);
+      if(guide){
+        reading.cancel();voice.stop();guide.touch=null;
+      }else if(!paused&&active)panel(false);
     }else{
       resetClock();if(guide&&!guide.done)voice.say(localized(game.demo[guide.index].text));
       if(!paused&&!guide?.waiting)schedule();
@@ -827,7 +862,7 @@ export function mount(root,g,game,{house,houses,leave}){
   if(house){restart();offer();}else lesson();
   resize();
   return ()=>{
-    mounted=false;cancelRecovery?.();autosave.reset();save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
+    mounted=false;reading.cancel();cancelRecovery?.();autosave.reset();save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
     listeners.forEach(remove=>remove());
   };
 }

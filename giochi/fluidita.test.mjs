@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FrameBudget,progressSlot} from './fluidita.js';
+import {FrameBudget,progressSlot,captionWait} from './fluidita.js';
 function sample(clock,ms,n){
   for(let i=0;i<n;i++)clock.sample(ms);
 }
@@ -171,4 +171,49 @@ test('Le schede inattive lasciano intatto il salvataggio più recente',t=>{
   Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('bloccato');}});
   assert.equal(progressSlot('partita').state(),'unavailable');
   assert.equal(progressSlot('partita').write(null),false);
+});
+
+function narration(){
+  const queue=new Map(),delays=[];
+  let current=0,speaking=false,steps=0;
+  const wait=captionWait(()=>speaking,()=>steps++,{
+    setTimeout(fn,ms){delays.push(ms);queue.set(current,fn);return current++;},
+    clearTimeout(id){queue.delete(id);}
+  });
+  return {wait,delays,get steps(){return steps;},speak(value){speaking=value;},tick(){
+    assert.equal(queue.size,1);
+    const [[id,fn]]=queue;
+    queue.delete(id);fn();
+  }};
+}
+
+test('Guide · una scena ferma si risveglia una sola volta dopo il tempo di lettura',()=>{
+  const t=narration();
+  t.wait.start(1500);t.wait.start(250);
+  assert.equal(t.wait.pending,true);
+  assert.equal(t.steps,0);
+  assert.deepEqual(t.delays,[1500]);
+  t.tick();
+  assert.equal(t.steps,1);
+  assert.equal(t.wait.pending,false);
+});
+
+test('Guide · la voce può finire dopo le immagini, anche se il primo timer vale zero',()=>{
+  const t=narration();
+  t.speak(true);t.wait.start(-10);t.tick();t.tick();
+  assert.equal(t.steps,0);
+  assert.deepEqual(t.delays,[0,120,120]);
+  t.speak(false);t.tick();
+  assert.equal(t.steps,1);
+  assert.equal(t.wait.pending,false);
+});
+
+test('Guide · rivedere, uscire o cambiare scheda annulla sia la lettura sia il controllo della voce',()=>{
+  const t=narration();
+  t.wait.start(600);t.wait.cancel();
+  assert.equal(t.wait.pending,false);
+  t.speak(true);t.wait.start(600);t.tick();t.wait.cancel();t.wait.cancel();
+  assert.equal(t.wait.pending,false);
+  t.speak(false);t.wait.start(300);t.tick();
+  assert.equal(t.steps,1);
 });

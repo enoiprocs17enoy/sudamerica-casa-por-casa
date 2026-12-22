@@ -621,11 +621,11 @@ html:not([lang=it]) :is(.game-info,.game-tile,.portal,.tutor-message,.arc-sheet,
 .arc-stage:is(.live,.teaching) :is(.arc-first,.arc-continue),.arc-first[hidden]{display:none}
 #sim .arc-view .arc-continue{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);background:#fff8e6;color:#491494;border-radius:26px;white-space:nowrap;min-height:44px;padding:8px 20px}
 @media(prefers-reduced-motion:no-preference){
- .arc-first{animation:first-tap 1.65s both infinite}
+ .arc-first{animation:first-tap 1.65s backwards 3}
  .arc-first.drag{animation-name:first-drag}
 }
 @keyframes first-tap{0%,100%{opacity:0}20%,62%{opacity:1}38%,52%{transform:translate(-36%,-10%) rotate(-17deg) scale(.74)}}
-@keyframes first-drag{0%,100%{opacity:0}16%,78%{opacity:1}68%,100%{transform:translate(120%,-10%) rotate(-18deg) scale(.8)}}
+@keyframes first-drag{0%,100%{opacity:0}16%,78%{opacity:1}68%,100%{transform:translate(calc(-36% + var(--shift-x)),calc(-10% + var(--shift-y))) rotate(-18deg) scale(.8)}}
 html.mc-still .arc-first{animation:none}
 .mc-dialog.club-replay a.mc-go{display:block;color:#37145a;padding:14px 6px;font-weight:900;text-align:center;border-radius:20px;text-decoration:none}
 .mc-dialog.club-replay :is(button.mc-go,a.mc-go){margin-top:8px}
@@ -653,16 +653,29 @@ html.mc-still .arc-first{animation:none}
 .mc-options .mc-health>div strong{color:#44178f}
 .mc-options .mc-health>div small{grid-column:1/-1;text-align:start}
 .arc-stage.arc-await-gesture .arc-caption{background:#fff3bd}
-.arc-stage.arc-await-gesture .arc-hand{z-index:2}
+.arc-trace{
+ position:absolute;height:8px;margin-top:-4px;transform-origin:0 50%;pointer-events:none;
+ background:#ffdf41;border:2px solid #351056;border-radius:6px;box-shadow:0 0 0 1px #fff
+}
+.arc-trace::before,.arc-trace::after{
+ content:'';position:absolute;top:50%;background:#ffdf41;border:2px solid #351056;box-shadow:0 0 0 1px #fff
+}
+.arc-trace::before{left:-7px;width:13px;height:13px;border-radius:50%;transform:translateY(-50%)}
+.arc-trace::after{right:1px;width:16px;height:16px;transform:translateY(-50%) rotate(45deg);border-radius:1px 5px 1px 5px;clip-path:polygon(0 -10%,110% -10%,110% 100%)}
+.arc-stage.live:not(.teaching) .arc-trace{display:none}
+.arc-stage.arc-await-gesture .arc-hand{
+ z-index:2;transform:translate(calc(-36% + var(--shift-x,0px)),calc(-10% + var(--shift-y,0px))) rotate(-20deg)
+}
 #sim .arc-stage .arc-caption button{min-width:0;padding:7px 4px;line-height:1.15;overflow-wrap:anywhere}
 #sim .arc-stage .arc-caption button[hidden]{display:none}
 @media(prefers-reduced-motion:no-preference){
- html:not(.mc-still) .arc-stage.arc-await-gesture .arc-hand{animation:arc-practice 1.65s both infinite}
+ html:not(.mc-still) .arc-stage.arc-await-gesture .arc-hand{animation:arc-practice 1.65s backwards 3}
 }
+html.mc-battery .arc-first,html.mc-battery:not(.mc-still) .arc-stage.arc-await-gesture .arc-hand{animation-iteration-count:1}
 @keyframes arc-practice{
   0%,100%{opacity:0}
   18%,70%{opacity:1}
-  0%,18%{transform:translate(calc(-36% + var(--shift-x)),calc(-10% + var(--shift-y))) rotate(-20deg)}
+  0%,18%{transform:translate(calc(-36% + var(--shift-x,0px)),calc(-10% + var(--shift-y,0px))) rotate(-20deg)}
   60%,85%{transform:translate(-36%,-10%) rotate(-18deg) scale(.8)}
 }
 .cup-page #sim .club [data-club=retry]{background:#ffdf72;color:#3a1465}
