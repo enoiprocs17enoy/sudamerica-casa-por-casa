@@ -466,7 +466,15 @@ function montmartre(g,c){
   oval(g,roof,0,706,21);
   for(const x of [-70,0,70])oval(g,c.ink,x,833,25,76);
 }
+// The passport needs its postcard immediately. A city still beyond the
+// horizon can paint the same layers on separate frames, in the same order.
 export function paintSky(city,w,h,near=false){
+  const job=skyLayers(city,w,h,near);
+  let frame=job.next();
+  while(!frame.done)frame=job.next();
+  return frame.value;
+}
+export function* skyLayers(city,w,h,near=false){
   const canvas=surface(w,h),g=canvas.getContext('2d',{alpha:false}),c=cities[city];
   const r=random(city+19),scale=h/1000,half=w/scale/2;
   g.translate(w/2,0);g.scale(scale,scale);
@@ -475,6 +483,7 @@ export function paintSky(city,w,h,near=false){
   const glow=g.createRadialGradient(x,y,50,x,y,350);
   glow.addColorStop(0,c.sun+'ab');glow.addColorStop(1,c.sun+'00');
   oval(g,glow,x,y,350);oval(g,c.sun,x,y,c.night?79:98);
+  yield;
   if(c.night){
     for(let i=0;i<88;i++)oval(g,'#fffbe6',half*(r()*2-1),r()*665,1+r()*2);
   }
@@ -483,6 +492,7 @@ export function paintSky(city,w,h,near=false){
     poly(g,'#ffd3ec',-193,516,-30,398,33,398,189,506,75,470,98,506,6,467,-37,495,-51,470);
   }
   for(let i=0;i<17;i++)cloud(g,(r()*2-1)*half,210+r()*560,85+r()*197,c.night?'#ffabd636':'#fffbe89c');
+  yield;
   for(let k=0;k<2;k++){
     const color=k?c.far:c.mist;
     for(let i=-half;i<half;){
@@ -492,7 +502,9 @@ export function paintSky(city,w,h,near=false){
       i+=a-1;
     }
   }
+  yield;
   g.save();g.translate(Math.min(half*.135,110),62);g.scale(.84,.9);(near&&city===0?montmartre:c.landmark)(g,c);g.restore();
+  yield;
   for(let i=-half;i<half;){
     const a=36+r()*89,b=66+r()*96+Math.min(100,Math.abs(i)*.12),top=1000-b;
     rect(g,c.mid,i,top,a,b+1);rect(g,'#ffffff38',i,top,a*.42,b+1);

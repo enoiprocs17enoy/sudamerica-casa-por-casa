@@ -1,15 +1,22 @@
-import {cities,paintSky} from './citta.js?v=3';
+import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=7';
-import {street,LENGTH,LANE} from './strada.js?v=8';
+import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
 import {props,express,track,ticket,finishLine,wingStar} from './pezzi.js?v=19';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
-import {Athlete} from './atleta.js?v=10';
+import {Athlete} from './atleta.js?v=11';
 import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=15';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
 const gatewayStyle=index=>index%12===3||index%12===5?1:index%12===1||index%12===6?2:0;
 const maxDepth=54;
+// Only complete models become drawable. If a resize or restore brings a
+// partly prepared resource into view, finish it synchronously before use.
+function advance(job,split){
+  let part=job.next();
+  while(!split&&!part.done)part=job.next();
+  return part.value;
+}
 function blockType(j,z,quality){
   return ((j%4)+4)%4+(z>(quality<.9?14:19)?4:0);
 }
@@ -54,7 +61,9 @@ export class Scene {
     this.sky.width=w;this.sky.height=Math.ceil(h*.55);
     this.sky.style.height='55%';
     this.lastSky=-1;
-    for(const entry of this.cache.values())entry.sky=entry.paris=null;
+    for(const entry of this.cache.values()){
+      entry.sky=entry.paris=entry.skyTask=entry.parisTask=null;
+    }
   }
   district(index){
     if(!this.cache.has(index)){
@@ -72,23 +81,35 @@ export class Scene {
     }
     return this.cache.get(index);
   }
-  block(i,n){
-    const group=this.district(i);
-    return group.blocks[n]||(group.blocks[n]=this.stage.add(street(i,n%4,n>=4)));
-  }
-  backdrop(i,near=false){
+  block(i,n,split=false){
     const d=this.district(i);
-    if(near&&i===0)return d.paris||(d.paris=paintSky(i,this.w,Math.ceil(this.h*.49),true));
-    return d.sky||(d.sky=paintSky(i,this.w,Math.ceil(this.h*.49)));
+    if(d.blocks[n])return d.blocks[n];
+    const tasks=d.streetTasks??=[];
+    const job=tasks[n]??=streetLayers(i,n%4,n>=4);
+    const mesh=advance(job,split);
+    if(!mesh)return;
+    tasks[n]=null;
+    return d.blocks[n]=this.stage.add(mesh);
   }
-  // Prepare one model every few metres. Even at full speed the next
-  // district is ready well before its first buildings enter the frame.
-  warm(i,music=false){
+  backdrop(i,near=false,split=false){
+    const d=this.district(i),paris=near&&i===0;
+    const key=paris?'paris':'sky',task=paris?'parisTask':'skyTask';
+    if(d[key])return d[key];
+    const job=d[task]??=skyLayers(i,this.w,Math.ceil(this.h*.49),paris);
+    const sky=advance(job,split);
+    if(!sky)return;
+    d[task]=null;
+    return d[key]=sky;
+  }
+  // At most 27 small steps, including the two Paris skylines. Start with
+  // distant buildings, which the camera reaches before the detailed set.
+  warm(i,music=false,split=false){
     const d=this.district(i);
-    if(music&&i===0&&!d.paris){this.backdrop(i,true);return;}
-    if(!d.sky){this.backdrop(i);return;}
-    for(let n=0;n<8;n++){
-      if(!d.blocks[n]){this.block(i,n);return;}
+    if(music&&i===0&&!d.paris){this.backdrop(i,true,split);return;}
+    if(!d.sky){this.backdrop(i,false,split);return;}
+    for(let j=0;j<8;j++){
+      const n=(j+4)%8;
+      if(!d.blocks[n]){this.block(i,n,split);return;}
     }
     if(music&&!d.gate)d.gate=this.stage.add(monument(i));
   }
@@ -183,8 +204,8 @@ export class Scene {
       this.lastSky=sky;this.faded=fade>0;
     }
     if(!idle&&progress>27&&r.distance>=this.warmAfter){
-      this.warm(next,r.music);
-      this.warmAfter=r.distance+6;
+      this.warm(next,r.music,true);
+      this.warmAfter=r.distance+3;
     }else if(idle&&this.lastWarmCity===index)this.warm(index,r.music);
     this.lastWarmCity=index;
     const pitch=this.lesson?Math.min(.24*w,.134*h):Math.min(.198*w,.109*h);

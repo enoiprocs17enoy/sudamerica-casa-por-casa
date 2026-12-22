@@ -75,6 +75,14 @@ Puoi seguire le stelle senza fare altro. Se vuoi cinque stelle in più, entra ne
 
 Le cinque stelle valgono quanto le altre della città, inclusa la combo. Il bivio assegna un solo premio. Per avere il timbro nella stessa tappa occorre prendere un cristallo a un altro bivio o sul portico. Gli inviti e i salvataggi precedenti conservano la corsa originale.
 
+### L’obiettivo in pausa · 39.1
+
+Il [resoconto delle schermate di due giochi di corsa](https://github.com/simaklaw/Sandbox-dumpling67/blob/9a5e5bbf03b083fe0b39695d058ffbf801b27b6d/replicas/replica%202/recon.md) descrive nella scheda SS07 le missioni visibili durante la pausa del gioco classico. È una fonte indiretta. Le regole della corona, del timbro e del portico sono di MundoCity.
+
+In pausa il consiglio segue la partita. Con tre note, un cristallo e zero urti resta da attraversare l’arco per la corona. Dopo un urto assorbito dallo scudo o una nota persa, chi ha il cristallo può ancora ottenere il timbro d’oro. Quando il tratto fino all’arco è stato generato e tutti i cristalli sono sfumati, appare una croce accanto al cristallo. Contano anche i due livelli del portico. Chi sta sotto non può prendere un premio sul tetto.
+
+Il controllo avviene solo all’apertura del pannello, usando gli oggetti già generati. Non anticipa la sequenza casuale e non modifica i punti.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |
@@ -92,6 +100,14 @@ La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il
 - Il movimento usa il [tempo trascorso fra i fotogrammi](https://github.com/mdn/content/blob/main/files/en-us/web/api/window/requestanimationframe/index.md). La simulazione procede in passi di al massimo 1/120 di secondo. La traiettoria della scarpa determina l'angolo del ginocchio e la caviglia si solleva in base all'inclinazione della suola. Braccia, busto, testa e coda di capelli seguono la falcata. La telecamera segue gradualmente gli spostamenti di lato.
 - Su dispositivi con poche risorse e in modalità leggera le curve più piccole del modello usano meno triangoli. La posizione di ogni articolazione rimane identica.
 - Se il browser perde il contesto WebGL, la corsa si ferma. Una volta ripristinata la grafica si può riprendere la stessa partita.
+
+### Preparare la città successiva · 39.1
+
+Il gioco costruisce in anticipo il cielo in cinque passaggi, poi gli edifici lontani, i due lati delle strade più vicine e l’arco. Se serve subito un elemento in seguito a una rotazione o alla ripresa della partita, ne completa la costruzione prima del disegno. Rispetto alla 38.1 coincidono tutti i pixel di 100 panorami e i dati di 192 tratti di strada.
+
+In 96 confronti su Chromium, con CPU rallentata quattro volte e WebGL software, la mediana del passaggio più lungo per città è scesa da 5,4 a 3,5 ms. Il tempo mediano totale di preparazione è salito da 16,8 a 19,25 ms. Il lavoro viene distribuito in più fotogrammi. Serve una misura sul dispositivo per valutarne il costo energetico.
+
+In una corsa automatica da 15 minuti con la nuova grafica attiva, vista da 375 × 812, modalità ultraleggera e risparmio energetico, ho misurato 29,95 fotogrammi al secondo, con 33 intervalli sopra 50,5 ms e un massimo di 133,4 ms. La ripresa ha conservato i 25.299 metri e 1.897.200 punti. La prova in browser simulato non misura il consumo o il calore di un telefono.
 
 ## Prove delle versioni precedenti
 

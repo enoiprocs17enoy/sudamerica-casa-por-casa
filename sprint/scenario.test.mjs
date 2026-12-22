@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cities,paintSky} from './citta.js';
+import {street} from './strada.js';
+import {Scene} from './disegno.js';
+
+// Record painting commands without depending on a graphics driver.
+function sceneFor(t){
+  if(!globalThis.Path2D){
+    globalThis.Path2D=class {
+      moveTo(){} lineTo(){} bezierCurveTo(){} quadraticCurveTo(){} closePath(){}
+    };
+    t.after(()=>delete globalThis.Path2D);
+  }
+  const original=globalThis.document;
+  t.after(()=>{
+    if(original===undefined)delete globalThis.document;
+    else globalThis.document=original;
+  });
+  globalThis.document={createElement(){
+    const calls=[];
+    const context=new Proxy({},{
+      get(_,name){return (...args)=>{
+        calls.push([name,...args]);
+        if(name.startsWith('create'))return {addColorStop(...stop){calls.push(stop);}};
+      };},
+      set(_,name,value){calls.push([name,typeof value==='object'?'gradient':value]);return true;}
+    });
+    return {calls,getContext:()=>context};
+  }};
+  const loaded=new Set();
+  const scene=Object.assign(Object.create(Scene.prototype),{
+    cache:new Map(),canvas:{},sky:{style:{}},loaded,
+    stage:{
+      add(mesh){assert.ok(!loaded.has(mesh));loaded.add(mesh);return mesh;},
+      drop(mesh){assert.ok(loaded.delete(mesh));}
+    }
+  });
+  scene.size(375,812);
+  return scene;
+}
+
+test('la prossima città si prepara a tappe, senza esporre risorse parziali',t=>{
+  const scene=sceneFor(t);
+  for(let i=0;i<cities.length;i++){
+    scene.visibleCity=(i+cities.length-1)%cities.length;
+    const d=scene.district(i);
+    const skies=i===0?10:5,steps=skies+4+12+1;
+    for(let step=1;step<=steps;step++){
+      scene.warm(i,true,true);
+      assert.equal(!!d.paris,i===0&&step>=5);
+      assert.equal(!!d.sky,step>=skies);
+      const built=Math.max(0,step-skies);
+      const distant=Math.min(4,built);
+      const near=Math.max(0,Math.floor((built-4)/3));
+      assert.equal(d.blocks.slice(4).filter(Boolean).length,distant);
+      assert.equal(d.blocks.slice(0,4).filter(Boolean).length,near);
+      assert.equal(!!d.gate,step===steps);
+    }
+    assert.ok(!d.skyTask&&!d.parisTask&&!d.streetTasks.some(Boolean));
+    assert.equal(scene.loaded.size,9*Math.min(3,i+1));
+    assert.ok(scene.cache.size<=3);
+    if(i>0)assert.ok(scene.cache.has(i-1));
+  }
+});
+
+test('la ripresa completa subito qualsiasi strato del cielo già in preparazione',t=>{
+  for(const near of [false,true])for(let n=1;n<5;n++){
+    const scene=sceneFor(t);
+    for(let j=0;j<n;j++)assert.equal(scene.backdrop(0,near,true),undefined);
+    const canvas=scene.backdrop(0,near);
+    assert.deepEqual(canvas.calls,paintSky(0,375,398,near).calls);
+    assert.equal(scene.backdrop(0,near),canvas);
+  }
+});
+
+test('una rotazione annulla i cieli incompleti e aggiorna quelli già pronti',t=>{
+  const scene=sceneFor(t);
+  const old=scene.backdrop(1);
+  scene.backdrop(0,true,true);
+  scene.backdrop(0,false,true);
+  const d=scene.district(0);
+  assert.ok(d.parisTask&&d.skyTask);
+  scene.size(812,375);
+  assert.ok(!d.parisTask&&!d.skyTask);
+  assert.notEqual(scene.backdrop(1),old);
+  for(const near of [false,true]){
+    const sky=scene.backdrop(0,near);
+    assert.equal(sky.width,812);
+    assert.equal(sky.height,184);
+    assert.deepEqual(sky.calls,paintSky(0,812,184,near).calls);
+  }
+});
+
+test('la strada richiesta durante la preparazione viene caricata completa una volta sola',t=>{
+  const scene=sceneFor(t);
+  for(let n=0;n<4;n++){
+    for(let pass=0;pass<=n%2;pass++)assert.equal(scene.block(3,n,true),undefined);
+    assert.equal(scene.loaded.size,n);
+    const mesh=scene.block(3,n);
+    const expected=street(3,n,false);
+    assert.deepEqual(mesh.data,expected.data);
+    assert.deepEqual(mesh.indices,expected.indices);
+    assert.equal(scene.block(3,n,true),mesh);
+    assert.equal(scene.loaded.size,n+1);
+  }
+});
+
+test('espellere una città incompleta libera solo le risorse caricate e conserva quella visibile',t=>{
+  const scene=sceneFor(t);
+  scene.visibleCity=0;
+  const home=scene.block(0,2);
+  const distant=scene.block(1,7,true);
+  scene.block(1,2,true);
+  scene.backdrop(1,false,true);
+  scene.warm(2);
+  scene.warm(3);
+  assert.equal(scene.cache.has(1),false);
+  assert.ok(!scene.loaded.has(distant));
+  assert.equal(scene.block(0,2),home);
+  assert.equal(scene.loaded.size,1);
+  assert.equal(scene.district(1).streetTasks,undefined);
+});

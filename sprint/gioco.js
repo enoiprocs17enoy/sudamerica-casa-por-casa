@@ -1,8 +1,8 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
 import {Run,LEG,MAGNET,WING_BONUS,reconstruct,courses,nextStart} from './corsa.js?v=15';
-import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
-import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=21';
+import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=4';
+import {cities} from './citta.js?v=4';
+import {Scene} from './disegno.js?v=22';
 import {styles} from './stile.js?v=19';
 import {pitchFor} from './musica.js?v=5';
 
@@ -497,17 +497,19 @@ export function mount(root,house){
     const earned=el('earned');
     earned.hidden=!run.crowns;
     if(run.crowns)earned.querySelector('b').textContent=run.crowns;
-    if(goal.hidden)return;
+    if(goal.hidden)return '';
+    const {missedGem,hint}=cityGoal(run);
     const title=goal.querySelector('span');
     title.textContent='Corona · '+cities[(city+run.leg)%cities.length].name;
     goal.querySelector('b').textContent=run.legNotes+'/3 ♪';
     const passed=[run.crystalLeg===run.leg,run.legNotes===3,!run.bumped,false];
     goal.querySelectorAll('i').forEach((icon,i)=>{
-      const missed=i===1&&run.missedNote;
+      const missed=i===0&&missedGem||i===1&&run.missedNote;
       const failed=!passed[i]&&(i===2||run.dead||missed);
       icon.textContent=passed[i]?'✓':failed?'×':'○';
       icon.className=passed[i]?'ok':failed?'lost':'';
     });
+    return hint;
   }
   function courseFor(mode){
     return mode?(courses.includes(mode.course)?mode.course:''):learn?'ali-guida':'ali';
@@ -543,9 +545,9 @@ export function mount(root,house){
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
-      showMission();
-      el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
-      if(!ended&&run.rails)el('info').textContent+='\nSotto il portico puoi restare al centro. Se prendi le due stelle sui binari e torni al centro prima del tram, guadagni 3 stelle extra.';
+      const hint=showMission();
+      el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||hint||
+        'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?(run.friend?'Rivincita':'Riprova'):'Riprendi';
       el('share').replaceChildren();
       if(ended){

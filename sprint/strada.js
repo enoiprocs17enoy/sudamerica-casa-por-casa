@@ -1,5 +1,5 @@
 import {Mesh,tone} from './spazio.js?v=7';
-import {cities} from './citta.js?v=3';
+import {cities} from './citta.js?v=4';
 
 export const LENGTH=9, LANE=1.42, ROAD=2.33;
 const cream='#fff0ce',ink='#333050';
@@ -159,6 +159,14 @@ function house(m,c,s,id,simple){
 }
 
 export function street(city,variant,simple){
+  const job=streetLayers(city,variant,simple);
+  let frame=job.next();
+  while(!frame.done)frame=job.next();
+  return frame.value;
+}
+// Keep each detailed side and the upload in separate slices. The simpler
+// distant buildings are small enough to finish in a single pass.
+export function* streetLayers(city,variant,simple){
   const m=new Mesh();m.street=true;
   const c=cities[city],asphalt=c.road,line=c.night?'#fb93de':'#fff1c8';
   m.floor(asphalt,0,0,0,9,LENGTH+.01);
@@ -169,6 +177,7 @@ export function street(city,variant,simple){
     const id=s===1?variant:(variant+1)%4;
     house(m,c,s,id,simple);
     footway(m,c,s,id,simple);
+    if(!simple)yield;
   }
   // Sunlight from the left. Long shadows reach into the road at an angle.
   m.quad(tone(asphalt,.87),[-2.1,.003,-4.5],[-.96,.003,-4.5],[-1.81,.003,.43],[-2.1,.003,.43]);

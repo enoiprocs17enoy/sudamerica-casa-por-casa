@@ -1,4 +1,38 @@
-import {cities,paintSky} from './citta.js?v=3';
+import {cities,paintSky} from './citta.js?v=4';
+import {LEG,TRAM} from './corsa.js?v=15';
+
+// Evaluate only when the panel opens. Looking ahead never fills the
+// generator, consumes a random number or changes a replay.
+export function cityGoal(run){
+  const end=(run.leg+1)*LEG;
+  const stamped=run.crystalLeg===run.leg;
+  const gem=run.items.find(o=>o.gem&&!o.done&&o.z<end&&o.z>=end-LEG&&
+    !(o.level===true&&o.bridge.up===false));
+  // Outside the generated horizon a new fork may still appear.
+  const missedGem=!stamped&&!gem&&run.next>=end;
+  const bridge=run.bridges[0];
+  const song=run.songs.find(s=>s.step<3&&s.z<end);
+  let hint='';
+  if(!run.dead&&run.music){
+    if(run.leg===0&&(run.distance<24||run.learn)){
+      hint='Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
+    }else if(run.rails&&bridge?.up===false&&run.distance<bridge.z+TRAM*bridge.size){
+      hint=run.distance>=bridge.z+15*bridge.size?'Al centro sei al sicuro dal tram.':
+        'Sotto il portico puoi restare al centro. Se prendi le due stelle sui binari e torni al centro prima del tram, guadagni 3 stelle extra.';
+    }else if(run.cleanSweep){
+      hint='Supera l’arco senza urti per la corona.';
+    }else if(stamped&&(run.missedNote||run.bumped)){
+      hint='Supera l’arco per il timbro d’oro.';
+    }else if(missedGem){
+      hint='Dopo l’arco puoi tentare la corona della prossima città.';
+    }else if(!run.missedNote&&!run.bumped&&(stamped||song&&(!gem||song.at[song.step]<gem.z))){
+      hint='Segui le note viola e prendile tutte per la corona.';
+    }else if(gem){
+      hint='Prendi il cristallo azzurro per il timbro.';
+    }
+  }
+  return {missedGem,hint};
+}
 
 // Only a grade per city. No route, date, house code or real-world location.
 export function grades(raw){
