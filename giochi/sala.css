@@ -470,6 +470,20 @@
 .cup-page .mc-dialog .team-pick{font:inherit;margin:1px 0;padding:9px;width:100%;border:2px solid #d6befc;border-radius:13px;background:white;color:#410e80}
 .club-clock{position:absolute;top:66px;left:8px;font-size:13px;color:white;font-weight:950;border-radius:14px;padding:5px 8px;background:#371260ef;font-variant-numeric:tabular-nums;pointer-events:none}
 .club-clock[hidden]{display:none}
+/* Keep the glass clearance signal visible during a race and a record. */
+.arc-stage.glass.live .club-clock{top:auto;bottom:max(7px,env(safe-area-inset-bottom))}
+.arc-stage.glass.live .mc-call{top:auto;bottom:max(7%,calc(40px + env(safe-area-inset-bottom)))}
+@media(orientation:landscape) and (max-height:590px){
+ /* On a short display, use the spare space beside the portrait field. */
+ .arc-stage.glass.live:not(.teaching) .arc-hud{
+  position:fixed;inset:12px auto auto 0;width:calc(50vw - 30vh);padding:0 6px;
+  flex-direction:column;gap:7px;font-size:13px
+ }
+ .arc-stage.glass.live:not(.teaching) .arc-hud span{max-width:100%;overflow-wrap:anywhere}
+ .arc-stage.glass.live:not(.teaching) .arc-head{position:fixed;right:max(12px,env(safe-area-inset-right))}
+ .arc-stage.glass.live .club-clock{position:fixed;left:max(8px,env(safe-area-inset-left))}
+ .arc-stage.glass.live .mc-call{font-size:13px;padding:4px 8px;bottom:max(6px,env(safe-area-inset-bottom))}
+}
 .mc-dialog.club-replay canvas{max-height:68vh;width:auto;max-width:100%;margin:auto}
 .mc-dialog.club-replay{width:max-content}
 .cup-page .mc-dialog .cup-note{padding:9px;border-radius:14px;background:#fff0b0;font-size:15px}

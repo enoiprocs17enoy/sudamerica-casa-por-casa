@@ -17,6 +17,8 @@ export const pace=s=>tempo(s)/.38;
 const zoom=depth=>.64/(.08+.92*depth);
 const distance=(s,g)=>g.n-s.n+1-s.z;
 const flight=depth=>.05+.14*depth;
+const sightRadius=depth=>clamp(20*zoom(depth),15,32);
+const spreadTime=.55;
 
 // The entire queue uses one distance axis. A preview becomes the actual
 // obstacle, with the same rotation, holes and prizes when it reaches us.
@@ -150,6 +152,16 @@ export function act(s,x,y){
   // through the next two panes at their actual times of impact.
   const depth=1-s.z;
   const ball={dx:x-180,dy:y-horizon,next:s.n,depth,age:0,first:flight(depth),end:flight(depth+2)};
+  // The target can move between launch and impact. Remember what was
+  // under the finger only for shots that cannot open a full-sized hole.
+  const gate=s.gates[0],pane=gate.panes[0];
+  if(pane.passage&&depth<tempo(s)*(ball.first+spreadTime)){
+    const aim=target(pane,depth);
+    if(Math.hypot(x-aim.x,y-aim.y)<=sightRadius(depth)){
+      if(depth<tempo(s)*ball.first)gate.inFlight=true;
+      else ball.aimedAt=gate.n;
+    }
+  }
   const link=s.paired&&alignment(s);
   if(link?.ready&&Math.hypot(x-link.aim.x,y-link.aim.y)<=16)ball.pair=s.n;
   s.shots.push(ball);
@@ -193,7 +205,7 @@ function impact(s,b,g,depth){
     // Shards need time to clear the path. Close-range shots only have time
     // to open a smaller breach before the camera reaches the glass.
     const remaining=depth/tempo(s);
-    const radius=39*clamp(remaining/.55,.08,1);
+    const radius=39*clamp(remaining/spreadTime,.08,1);
     const bonus=p.prize&&Math.hypot(x-p.mark.x,y-p.mark.y)<=Math.min(18,radius-10);
     if(bonus){
       s.lights+=3;
@@ -210,10 +222,13 @@ function impact(s,b,g,depth){
     // shot at the remaining glass instead of the empty centre of a hole.
     const chip=p.passage&&obstruction(p);
     if(chip)p.mark=chip;
-    const narrow=chip&&g===s.gates[0];
-    if(!narrow&&g===s.gates[0])s.ttl=0;
-    if(narrow&&remaining<.55)s.late=true;
-    reward(s,g.touched?0:1,narrow&&s.n<3&&!s.late?'Segui il bersaglio!':'',bonus?5:3);
+    if(chip&&radius<39&&b.aimedAt===g.n){
+      // A full fracture covers at least 31 units around impact. Only
+      // blame timing for an aimed shot well inside that margin (20+10).
+      const center=local(p,0,0,0);
+      if(Math.hypot(x-center.x,y-center.y)<=20)p.tight=true;
+    }
+    reward(s,g.touched?0:1,'',bonus?5:3);
     const clean=!g.touched;
     g.touched=true;
     if(g.pair&&clean&&b.pair!==undefined&&!chip){
@@ -231,15 +246,20 @@ function impact(s,b,g,depth){
 function cross(s){
   const p=blocked(s);
   if(p){
+    // Read the obstruction before adding the fracture from the crash.
+    s.hit=s.gates[0].inFlight?'flight':p.tight?'small':p.holes.length?'partial':'miss';
     fracture(s,p,0,p.mark.x,p.mark.y,49);
     s.chain=0;s.crash=.86;s.loss=Math.min(s.lights,3);
     s.lights-=s.loss;s.tone=6;
-    if(s.late){s.tip='Tira prima!';s.ttl=.86;}
-    if(!s.lights)s.ending=s.late?'Hai tirato troppo tardi. Le schegge hanno bisogno di tempo per lasciare libero il passaggio.':'Hai urtato il vetro. Segui il bersaglio arancione. Il foro deve arrivare davanti a te quando passi.';
+    if(!s.lights){
+      if(s.hit==='flight')s.ending='Hai urtato il vetro mentre la sfera era ancora in volo. Tira prima!';
+      else if(s.hit==='small')s.ending='Hai tirato troppo tardi. Le schegge hanno bisogno di tempo per lasciare libero il passaggio.';
+      else s.ending='Hai urtato il vetro. Segui il bersaglio arancione. Il foro deve arrivare davanti a te quando passi.';
+    }
   }else{
     s.chain++;reward(s,2+Math.min(4,Math.floor(s.chain/3)),'',4);
   }
-  s.late=false;s.n++;s.z-=1;s.gates.shift();s.gates.push(gate(s,s.n+3));
+  s.n++;s.z-=1;s.gates.shift();s.gates.push(gate(s,s.n+3));
 }
 export function update(s,d){
   if(!s.active)return;
@@ -370,7 +390,7 @@ function beacon(c,s,p,depth,marks,link){
     }
     return;
   }
-  const r=link?21:clamp(20*k,15,32);
+  const r=link?21:sightRadius(depth);
   if(!s.reduced&&!link){
     for(let i=1;i<=5;i++){
       const d=depth+i*.045;
@@ -457,7 +477,7 @@ function pane(c,s,p,depth,tile,first,closed,slot,link){
     path(c,[sx-9,3-p.h/2,sx+11,3-p.h/2],'#fff',1.4);
   }
   c.restore();
-  if(p.prize||closed===p)beacon(c,s,p,depth,first,link);
+  if((p.prize||closed===p)&&!(closed===p&&damaged))beacon(c,s,p,depth,first,link);
 }
 function doubleMark(c,s,link){
   const {x,y}=link.rear,ready=link.ready;
@@ -494,6 +514,28 @@ function clearPath(c,s){
   rect(c,124,y-15,112,30,s.contrast?'#140c2c':'#073e4ddd',15,s.contrast?'#fff':'#96ffde',1.3);
   path(c,[136,y,141,y+5,150,y-5],'#62ffc8',3);
   text(c,190,y,'Via libera',14,'#dcfff3','');
+}
+// Keep both states in the same part of the HUD, away from the tap
+// target. A clock and a cracked pane also work without colour or sound.
+function warning(c,s,crash){
+  const y=96-s.pad*.82;
+  const late=crash&&(s.hit==='flight'||s.hit==='small');
+  const d=1-s.z;
+  const retry=!crash&&s.lights&&d>tempo(s)*(flight(d)+spreadTime)&&!s.shots.some(b=>b.next===s.n);
+  const title=crash&&s.hit==='flight'?'Sfera ancora in volo':late?'Foro troppo piccolo':
+    crash&&s.hit==='miss'?'Vetro intatto':'Resta del vetro';
+  const action=crash?(late?'Tira prima!':'Segui il bersaglio!'):retry?'Tocca di nuovo il cerchio':'';
+  const h=action?54:38,accent=s.contrast?'#fff46b':'#ffdd83';
+  rect(c,42,y-h/2,276,h,s.contrast?'#140c2c':'#0a2343fa',16,accent,1.8);
+  if(late){
+    dot(c,67,y,12,null,accent,2.4);
+    path(c,[67,y-7,67,y,73,y+3],accent,2.5);
+  }else{
+    rect(c,56,y-11,22,22,'#a4eeff',4,'#fff',1.8);
+    path(c,[69,y-11,63,y,70,y,65,y+11],'#102b46',3.3);
+  }
+  text(c,197,y-(action?10:0),title,15,'#fff','');
+  if(action)text(c,197,y+10,action,15,accent,'');
 }
 function sphere(c){
   const g=c.createRadialGradient(25,18,1,34,32,34);
@@ -612,10 +654,15 @@ export function draw(c,s,tile){
       ball(c,tile,x,y,(32-24*t)/(1+Math.max(0,shot.age-shot.first)*6));
     }
   }
-  debris(c,s);c.restore();
-  if(s.crash)impactView(c,s,tile);
+  debris(c,s);
+  // A glancing hit scatters shards right over the next tap. Paint the
+  // existing sight once, above those shards, until the gap is clear.
+  if(closed?.holes.length)beacon(c,s,closed,1-s.z,true,link);
+  c.restore();
+  if(s.crash){impactView(c,s,tile);warning(c,s,true);}
   else{
     if(!closed)clearPath(c,s);
+    else if(closed.holes.length)warning(c,s,false);
     if(link||s.echo>0)pairCall(c,s,link);
     if(s.flash){
       const y=s.pad<0?370+s.tail*.35:158;

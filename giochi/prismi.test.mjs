@@ -133,3 +133,56 @@ test('Galleria · la partita guidata conserva i primi tre passaggi e mostra entr
   }
   assert.equal(s.doubles,1);assert.equal(s.chain,5);assert.equal(s.lights,15);
 });
+
+function secondShot(i,center=false,low=false,stock=11){
+  const s=glass.tandem(seeded(7123));
+  s.low=low;
+  launch(s,glass.demo[0]);
+  while(!s.n&&!s.over)play(s,1);
+  assert.equal(s.lights,11);
+  s.lights=stock;
+  play(s,i);
+  launch(s,center?{x:180,y:271}:glass.target(s.gates[0].panes[0],1-s.z));
+  while(s.n===1&&!s.over)play(s,1);
+  return s;
+}
+
+test('Galleria · il consiglio sul tempo richiede un tiro sul bersaglio, anche in modalità leggera',()=>{
+  for(const low of [false,true]){
+    const missed=secondShot(134,true,low),tight=secondShot(134,false,low);
+    assert.equal(missed.hit,'partial');
+    assert.equal(tight.hit,'small');
+    assert.equal(tight.loss,3);
+    assert.equal(missed.lights,tight.lights);
+    assert.equal(secondShot(146,false,low).hit,'flight');
+    const clear=secondShot(101,false,low);
+    assert.equal(clear.crash,0);
+    assert.equal(clear.lights,13);
+    assert.equal(clear.hit,undefined);
+  }
+});
+
+test('Galleria · il riepilogo distingue volo, foro piccolo, mira e vetro mai toccato',()=>{
+  for(const [i,center,word] of [[148,false,/in volo/],[134,false,/troppo tardi/],[134,true,/bersaglio/]]){
+    const s=secondShot(i,center,false,4);
+    play(s,60);
+    assert.match(s.over,word);
+    assert.equal(s.lights,0);
+  }
+  const s=glass.create(seeded(5));
+  s.active=true;
+  play(s,80);
+  assert.equal(s.hit,'miss');
+  assert.equal(s.loss,3);
+});
+
+test('Galleria · i consigli di un urto non si trasferiscono alla lastra seguente',()=>{
+  const s=glass.tandem(seeded(4));
+  s.z=.94;
+  launch(s,glass.target(s.gates[0].panes[0],1-s.z));
+  play(s,10);
+  assert.equal(s.hit,'small');
+  while(s.n<2&&!s.over)play(s,1);
+  assert.equal(s.hit,'miss');
+  assert.equal(s.lights,5);
+});

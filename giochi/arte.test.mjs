@@ -161,6 +161,35 @@ test('Galleria · la spunta segue anche il secondo colpo e il foro viene ridiseg
   assert.equal(canvases.length,count);
   assert.equal(s.gates[0].panes[0].holes.length,2);
 });
+test('Galleria · invito a correggere solo finché c’è tempo e nessun tiro è in volo',t=>{
+  const {ctx}=setup(t),tile=sheet(1);
+  const s=glass.tandem(seeded(5)),words=new Set();
+  s.contrast=true;s.reduced=true;s.low=true;
+  ctx.fillText=word=>words.add(word);
+  const paint=n=>{
+    for(let i=0;i<n;i++)step(glass,s,1/60);
+    words.clear();
+    glass.draw(ctx,s,tile);
+    assert.equal(words.has('Via libera'),!s.crash&&!glass.blocked(s));
+    return words.has('Tocca di nuovo il cerchio');
+  };
+  glass.act(s,185,231);
+  assert.equal(paint(13),true);
+  assert.ok(words.has('Resta del vetro'));
+  const pt=glass.target(s.gates[0].panes[0],1-s.z);
+  glass.act(s,pt.x,pt.y);
+  assert.equal(paint(1),false);
+  assert.equal(paint(13),false);
+  assert.ok(words.has('Via libera')&&!words.has('Resta del vetro'));
+  while(s.n<1&&!s.over)step(glass,s,1/60);
+  glass.act(s,180,271);
+  assert.equal(paint(16),true);
+  assert.equal(paint(115),false);
+  assert.ok(words.has('Resta del vetro'));
+  assert.equal(paint(20),false);
+  assert.ok(words.has('Segui il bersaglio!')&&!words.has('Tira prima!'));
+});
+
 test('Galleria · le superfici restano limitate dopo 300 arcate, anche cambiando qualità',t=>{
   const {ctx,canvases}=setup(t),tile=sheet(1);
   const s=glass.create(seeded(73));
