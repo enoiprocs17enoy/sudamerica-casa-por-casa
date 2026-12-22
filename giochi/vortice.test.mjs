@@ -146,3 +146,89 @@ test('Vortice · la guida continua fino al taxi e al mercato sulla stessa mappa'
   assert.ok(s.x<6*104&&s.x>2*104&&s.y>6*104&&s.y<10*104);
   assert.ok(!s.over&&!s.dead);
 });
+
+function obstacle(s,k){
+  const a={x:s.x,y:s.y,k};
+  s.bins[8*16+8].push(a);
+  return a;
+}
+
+test('Vortice · un passaggio breve non mostra il lucchetto, la sosta sì',()=>{
+  const {s}=isolate();
+  const a=obstacle(s,2);
+  advance(s,10);
+  assert.equal(s.lock,null);
+  s.x+=40;advance(s);s.x-=40;
+  advance(s,10);
+  assert.equal(s.lock,null);
+  advance(s);
+  assert.equal(s.lock,a);
+  assert.equal(s.score,0);
+  assert.equal(s.total,0);
+  s.x+=40;
+  advance(s,48);assert.equal(s.lock,a);
+  advance(s,5);assert.equal(s.lock,null);
+});
+
+test('Vortice · la stella che sblocca un oggetto toglie subito il lucchetto',()=>{
+  const {s}=isolate();
+  s.score=11;
+  const a=obstacle(s,1);
+  advance(s,18);
+  assert.equal(s.lock,a);
+  obstacle(s,0);
+  advance(s);
+  assert.equal(s.lock,null);
+  assert.equal(s.score,12);
+  advance(s);
+  assert.equal(s.score,15);
+  assert.equal(a.owner,s);
+});
+
+test('Vortice · la raccolta del rivale interrompe il segnale nello stesso istante',()=>{
+  for(const ride of [false,true]){
+    const {s,b}=isolate();
+    const a=ride?s.cars.find(o=>o.k===1&&o.vx):obstacle(s,1);
+    a.x=s.x;a.y=s.y;
+    advance(s,12);
+    assert.equal(s.lock,a);
+    b.x=s.x;b.y=s.y;
+    advance(s);
+    assert.equal(s.lock,null);
+    assert.equal(s.holding,null);
+    assert.equal(b.score,ride?31:27);
+    assert.equal(s.rides,0);
+    assert.equal(s.score,0);
+  }
+});
+
+test('Vortice · il lucchetto distingue taxi e barca anche con grafica leggera',()=>{
+  for(const k of [1,2]){
+    const {s}=isolate();
+    s.low=s.reduced=true;
+    const a=s.cars.find(o=>o.k===k&&o.vx);
+    a.x=s.x;a.y=s.y;
+    advance(s,12);
+    assert.equal(s.lock,a);
+    assert.equal(s.rides,0);
+    s.score=k===1?12:48;s.rank=k;
+    advance(s);
+    assert.equal(s.lock,null);
+    assert.equal(s.rides,1);
+  }
+});
+
+test('Vortice · il giro di ritorno resta libero, fermarsi ripete il segnale',()=>{
+  const {s}=isolate();
+  const a=obstacle(s,2);
+  advance(s,12);
+  assert.equal(s.lock,a);
+  s.x+=40;advance(s,60);
+  s.x-=40;advance(s,20);
+  assert.equal(s.lock,null);
+  advance(s,16);
+  assert.equal(s.lock,a);
+  s.x+=40;advance(s,375);
+  s.x-=40;advance(s,12);
+  assert.equal(s.lock,a);
+});

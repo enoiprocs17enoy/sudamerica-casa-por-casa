@@ -27,7 +27,7 @@ const shore=j=>j===4||j===11;
 const market=(i,j)=>j>=6&&j<10&&(i>=2&&i<6||i>=10&&i<14);
 const shield=5;
 export const districts=rng=>create(rng,true);
-export const districtRules='Hai 5 secondi di scudo. Cerca le stelle al mercato. Dal livello 2 prendi i taxi, dal 3 anche le barche. Se compaiono le frecce davanti a un rivale, spostati di lato prima dello scatto.';
+export const districtRules='Hai 5 secondi di scudo. Cerca le stelle al mercato. Dal livello 2 prendi i taxi, dal 3 anche le barche. Se compaiono le frecce davanti a un rivale, spostati di lato prima dello scatto.\nSe vedi un lucchetto, torna quando hai raggiunto il numero di stelle a destra.';
 // The rising pickup notes and the falling double warning work offline.
 const pitches=[0,196,247,294,392,523,147,587];
 export function districtSound(ctx,n){
@@ -52,6 +52,7 @@ export function create(rng,zoned=false){
     ([x,y,p],i)=>({...vortex(x*edge,y*edge,p),id:i}));
   if(zoned){
     s.zoned=true;s.guard=shield;s.cars=[];s.rides=0;
+    s.contact=null;s.lock=null;s.lockAfter=new Float64Array(8);
     for(const bot of s.bots){
       bot.wind=bot.dash=0;bot.cool=4.8+bot.id*.73;
     }
@@ -135,7 +136,11 @@ function traffic(s,dt){
 }
 function takeVehicle(s,p){
   for(const a of s.cars){
-    if(a.wait||a.k>p.rank||Math.abs(a.x-p.x)>p.r||dist2(a,p)>p.r*p.r)continue;
+    if(a.wait||Math.abs(a.x-p.x)>p.r||dist2(a,p)>p.r*p.r)continue;
+    if(a.k>p.rank){
+      if(p===s)notice(s,a);
+      continue;
+    }
     s.falling.push({...a,ride:true,owner:p,fall:1});
     a.wait=9;
     if(a.vx)a.x=a.vx>0?0:edge;
@@ -145,15 +150,43 @@ function takeVehicle(s,p){
     if(p===s){s.rides++;s.tone=4;}
   }
 }
+// Track the nearest inaccessible object in the existing pickup pass. This
+// is presentation only. Never change what falls, its value or its owner.
+function notice(s,a){
+  if(!s.contact||dist2(a,s)<dist2(s.contact,s))s.contact=a;
+}
+function trackLock(s){
+  const a=s.contact;
+  if(s.lock&&(s.lock.k<=s.rank||s.lock.gone||s.lock.fall||s.lock.wait||s.time>s.lockUntil))s.lock=null;
+  if(!a||a.k<=s.rank||a.gone||a.fall||a.wait){s.holding=null;return;}
+  if(s.holding!==a){s.holding=a;s.since=s.time;return;}
+  if(s.time-s.since<.16)return;
+  if(s.lock!==a){
+    // A lap by the same kind of object should not give the same reminder
+    // every second. If the player stops over it, answer even on a revisit.
+    const kind=a.k+(a.vx||a.vy?5:0);
+    if(s.time<s.lockAfter[kind]&&s.time-s.since<.55){s.lock=null;return;}
+    s.lockAfter[kind]=s.time+6;
+    s.lock=a;
+    s.lockSide=s.vy< -20?1:-1;
+  }
+  s.lockUntil=s.time+.85;
+}
 function collect(s,p){
+  const player=s.zoned&&p===s;
+  if(player)s.contact=null;
   nearby(s,p,p.r,a=>{
-    if(a.k>p.rank||dist2(a,p)>p.r*p.r)return;
+    if(a.k>p.rank){
+      if(player&&dist2(a,p)<=p.r*p.r)notice(s,a);
+      return;
+    }
+    if(dist2(a,p)>p.r*p.r)return;
     a.fall=1;a.owner=p;s.falling.push(a);p.total++;
     if(s.map)invalidate(s.map,a);
     if(p===s&&a.k>=3&&!s.low)burst(s,180,290,'#ffd680',7,94);
     power(s,p,cost[a.k]);
   });
-  if(s.zoned&&p.rank)takeVehicle(s,p);
+  if(s.zoned&&(p.rank||player))takeVehicle(s,p);
 }
 // Only the live simulation clock advances. Give new players time to steer.
 export const pace=s=>1+.66*ramp(Math.max(0,s.time-3)+s.knockouts*5+s.rank*1.6,32);
@@ -337,6 +370,7 @@ export function update(s,d){
       duel(s,b,other);
     }
   }
+  if(s.zoned)trackLock(s);
   if(!s.bots.some(b=>!b.dead)){
     s.won=true;s.over='La piazza è tua! Hai assorbito '+s.knockouts+' rivali e raccolto '+s.total+' oggetti.';
   }
@@ -641,6 +675,37 @@ function zone(s){
   if(market(Math.floor(s.x/unit),Math.floor(s.y/unit)))return 'Mercato';
   return 'Viali';
 }
+// Leave the path ahead, dash warnings, other scores and the thumb clear.
+function pickupLock(c,s,tile,scale){
+  const a=s.lock;
+  if(!a||s.alert||s.over||s.ending||s.boost)return;
+  const dy=s.lockSide*(s.r*scale+47),y=312+dy;
+  if(s.stick&&(Math.abs(s.stick.x-180)<119&&Math.abs(s.stick.y-y)<65||
+    Math.abs(s.stick.x+s.stick.dx-180)<119&&Math.abs(s.stick.y+s.stick.dy-y)<65))return;
+  for(const b of s.bots){
+    if(b.dead)continue;
+    const r=b.r*scale;
+    if(b.wind||b.dash||Math.abs(b.x-s.x)*scale<84+r&&Math.abs((b.y-s.y)*scale-dy)<49+r)return;
+  }
+  const k=a.k,limit=need[k];
+  rect(c,102,y-18,156,36,'#1b153a',18,milk,2);
+  dot(c,125,y,15,'#fff2cd');
+  if(a.vx||a.vy){
+    const boat=k===2;
+    c.save();c.translate(110,y-9.5);c.scale(.5,.5);
+    tile(c,boat?'ferry':'cab',0,0,60,38,boat?ferry:taxi);
+    c.restore();
+  }else{
+    const {sheet,ratio}=s.sprites;
+    const h=k<3?48:k===3?60:k===4?76:98,w=Math.min(h,84),width=w*26/h;
+    c.drawImage(sheet,(k*84+42-w/2)*ratio,(100-h)*ratio,w*ratio,h*ratio,125-width/2,y-13,width,26);
+  }
+  rect(c,150,y-8,8,12,null,4,gold,2.4);
+  rect(c,147,y-2,14,10,gold,2);
+  dot(c,154,y+2,1.6,ink);
+  text(c,201,y+1,s.score+' / '+limit,14,milk,'');
+  star(c,243,y,8,gold,ink,1);
+}
 function streetPanel(c,s,tile){
   const y=600+s.tail-52;
   const dim=s.stick&&s.stick.y>y-78;
@@ -780,7 +845,10 @@ export function draw(c,s,tile){
   if(danger)signs.push(danger.arrow);
   if(s.active)for(const sign of signs)pointer(c,tile,...sign);
   const next=need[s.rank+1];
-  if(s.zoned&&s.active&&!s.dead)streetPanel(c,s,tile);
+  if(s.zoned&&s.active&&!s.dead){
+    pickupLock(c,s,tile,scale);
+    streetPanel(c,s,tile);
+  }
   else if(s.active&&!s.dead){
     const y=561+s.tail-10;
     rect(c,70,y-16,220,43,'#151337e8',18);
