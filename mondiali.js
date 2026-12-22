@@ -173,7 +173,7 @@ function bracketMatch(round,slot){
 }
 // Lay out both halves from the outside in. Each parent sits midway
 // between its two feeders, including the two semifinals at centre height.
-function fullBracket(sheet,source=game){
+function fullBracket(sheet,source=game,spot){
   const first=source.first||1, columns=13-2*first;
   const stride=320, pitch=160, width=columns*stride, height=Math.max(1060,2**(5-first)*pitch+90);
   const centre={x:width/2,y:(height+90)/2};
@@ -207,7 +207,8 @@ function fullBracket(sheet,source=game){
       };
       const title=rounds[r]+(r===6?'':' · '+(i+1));
       const action=source===game&&votable(r,m)?' data-ballot="'+i+'" role="button" tabindex="-1"':'';
-      nodes+='<div class="tree-node'+(r===6?' tree-final':'')+'"'+action+' style="left:'+x+'px;top:'+y+'px">'+
+      const selected=spot?.round===r-1&&spot.slot===i;
+      nodes+='<div class="tree-node'+(selected?' tree-spot':'')+(r===6?' tree-final':'')+'"'+action+' style="left:'+x+'px;top:'+y+'px">'+
         '<div class="tree-caption">'+title+(action?' · Vota':'')+'</div>'+side(0)+side(1)+'</div>';
     }
   }
@@ -222,7 +223,7 @@ function fullBracket(sheet,source=game){
   for(const arrow of sheet.closest('.tree-dialog').querySelectorAll('.tree-step'))arrow.hidden=!firstOpen;
 }
 
-function openTree(source=game){
+function openTree(source=game,spot){
   const dialog=document.createElement('dialog');
   dialog.className='tree-dialog';
   dialog.setAttribute('aria-label','Tabellone completo dei Mondiali');
@@ -236,10 +237,10 @@ function openTree(source=game){
   document.body.append(dialog);
   dialog.showModal();
   const view=dialog.querySelector('.tree-view'),sheet=view.firstElementChild;
-  fullBracket(sheet,source);
+  fullBracket(sheet,source,spot);
   const w=sheet.offsetWidth,h=sheet.offsetHeight;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-  let scale=1,fit=1,x=0,y=0;
+  let scale=1,fit=1,x=0,y=0,focused=null;
   function paint(){
     const dx=Math.max(0,(w*scale-view.clientWidth)/2+12);
     const dy=Math.max(0,(h*scale-view.clientHeight)/2+12);
@@ -249,13 +250,15 @@ function openTree(source=game){
     dialog.querySelector('[data-view=less]').disabled=scale<=fit;
     dialog.querySelector('[data-view=more]').disabled=scale>=2.5;
   }
+  const fitScale=()=>Math.max(.01,Math.min((view.clientWidth-24)/w,(view.clientHeight-24)/h));
   function reset(){
-    fit=Math.max(.01,Math.min((view.clientWidth-24)/w,(view.clientHeight-24)/h));
+    focused=null;fit=fitScale();
     scale=fit;x=y=0;paint();
   }
   // Coordinates use the viewport centre as the origin. Preserve the point
   // under the fingers while translating and zooming in one gesture.
   function zoom(next,from={x:0,y:0},to=from){
+    focused=null;
     const value=clamp(next,fit,2.5);
     x=to.x-(from.x-x)*value/scale;
     y=to.y-(from.y-y)*value/scale;
@@ -264,7 +267,8 @@ function openTree(source=game){
     paint();
   }
   function focusMatch(node){
-    scale=Math.min(1.6,(view.clientWidth-36)/node.offsetWidth,(view.clientHeight-30)/node.offsetHeight);
+    focused=node;
+    scale=clamp(Math.min((view.clientWidth-36)/node.offsetWidth,(view.clientHeight-30)/node.offsetHeight),fit,1.6);
     x=(w/2-node.offsetLeft)*scale;
     y=(h/2-node.offsetTop)*scale;
     paint();
@@ -362,10 +366,24 @@ function openTree(source=game){
       case 'Home':reset();break;
       default:return;
     }
-    e.preventDefault();paint();
+    focused=null;e.preventDefault();paint();
   };
   reset();
-  const observer=new ResizeObserver(reset);
+  const selected=sheet.querySelector('.tree-spot');
+  if(selected)focusMatch(selected);
+  // Ignore the initial ResizeObserver delivery so it cannot undo the
+  // requested close-up or a pinch immediately after opening the sheet.
+  let width=view.clientWidth,height=view.clientHeight;
+  const observer=new ResizeObserver(()=>{
+    if(width===view.clientWidth&&height===view.clientHeight)return;
+    width=view.clientWidth;height=view.clientHeight;
+    if(scale===fit){reset();return;}
+    fit=fitScale();
+    // Portrait to landscape: refit a selected match. After a manual pan
+    // or pinch keep the point in the middle instead of jumping to the final.
+    if(focused?.isConnected)focusMatch(focused);
+    else zoom(scale);
+  });
   observer.observe(view);
   dialog.onclose=()=>{observer.disconnect();dialog.remove();};
 }
@@ -542,31 +560,6 @@ function personal(){
 }
 // Store only the public draw and scores. Never serialize the running game.
 const archiveKey='mc-cup-results-v1';
-function editions(){
-  try{
-    return JSON.parse(localStorage.getItem(archiveKey)||'[]').map(entry=>{
-      const dishes=entry.dishes.map(([name,code])=>{
-        if(typeof name!=='string'||!/^\p{L}[\p{L}\p{M}\p{N} ’'()-]{1,47}$/u.test(name)||!regions.includes(code))throw Error();
-        return catalog.find(d=>d.name===name&&d.code===code)||{name,code,state:'approved'};
-      });
-      if(dishes.length!==64||entry.games.length!==63||!Number.isSafeInteger(entry.date))throw Error();
-      const history=[];
-      let pool=dishes,i=0;
-      while(pool.length>1){
-        const row=[];
-        for(let j=0;j<pool.length;j+=2){
-          const [left,right,first]=entry.games[i++];
-          if(![left,right].every(Number.isSafeInteger))throw Error();
-          const a=pool[j],b=pool[j+1];
-          row.push({a,b,left,right,winner:first?a:b});
-        }
-        history.push(row);
-        pool=row.map(m=>m.winner);
-      }
-      return {history,round:7,matches:[],date:entry.date};
-    });
-  }catch{return [];}
-}
 function saveCup(){
   if(game.round!==7||game.saved)return;
   try{
@@ -577,24 +570,41 @@ function saveCup(){
     game.saved=true;
   }catch{alert(translateGame('Spazio locale non disponibile. Edizione non salvata.'));}
 }
-function archive(){
-  const list=editions();
-  const medals=new Map();
-  for(const edition of list){
-    const champion=edition.history[5][0].winner;
-    medals.set(champion.name,(medals.get(champion.name)||0)+1);
+let book;
+async function showCupResults(box,finished){
+  try{
+    if(!book){
+      box.textContent=translateGame('Caricamento…');
+      book=await import('./giochi/albo.js?v=1');
+      if(!box.isConnected)return;
+    }
+    const tools={catalog,regions,rounds,dishLabel,photo,origin,openTree};
+    if(finished)book.journey(box,finished,tools);
+    else{
+      let rows;
+      try{rows=JSON.parse(localStorage.getItem(archiveKey)||'[]');}catch{}
+      if(!Array.isArray(rows)){
+        box.textContent=translateGame('Alcune edizioni sono illeggibili. I salvataggi originali sono rimasti intatti.');
+        return;
+      }
+      book.mount(box,rows,tools);
+    }
+  }catch{
+    if(!box.isConnected)return;
+    box.innerHTML='<button>Riprova con la rete.</button>';
+    box.firstElementChild.onclick=()=>showCupResults(box,finished);
   }
-  const leaders=[...medals].sort((a,b)=>b[1]-a[1]).slice(0,3);
-  const best=list.flatMap(e=>e.history.flat()).sort((a,b)=>b.left+b.right-a.left-a.right)[0];
-  return '<h2>Albo d’oro</h2><p>Simulazioni salvate in questo browser. I voti personali e le foto caricate restano fuori dallo storico.</p>'+
-    (leaders.length?'<h3>Titoli vinti</h3><div class="mc-stats">'+leaders.map(([name,total])=>'<span><b>'+total+'</b>'+name+'</span>').join('')+'</div>':'')+
-    (best?'<p>Record di voti · '+best.a.name+' '+best.left+' – '+best.right+' '+best.b.name+'</p>':'<p>Salva la prima edizione dal podio.</p>')+
-    list.map((e,i)=>{
-      const m=e.history[5][0];
-      return '<div class="panel">'+new Date(e.date).toLocaleDateString('it-IT')+' · Edizione '+(list.length-i)+
-        '<div class="recap">'+dishLabel(m.winner)+'</div>'+result(m)+'<button data-do="past" data-index="'+i+'">Apri tabellone</button></div>';
-    }).join('')+button('home','← Home');
 }
+function archive(){
+  return '<h2>Albo d’oro</h2><p class="note">Simulazioni salvate in questo browser. I voti personali e le foto caricate restano fuori dallo storico.</p>'+
+    '<div class="cup-book"></div>'+button('home','← Home');
+}
+app.addEventListener('toggle',event=>{
+  const details=event.target;
+  if(details.id==='podiumPath'&&details.open&&!details.lastElementChild.hasChildNodes()){
+    showCupResults(details.lastElementChild,game);
+  }
+},true);
 
 function voting(){
   if(!game.round){
@@ -1153,6 +1163,7 @@ function guestHub(done,count){
     (signedIn?'<div class="house-id">Casa '+game.house.number+' · '+game.house.city+' · '+country.of(game.home)+'</div>'+stats+
     '<div class="tabs">'+tabs+'</div>':'')+'<div class="cup-body" aria-live="polite">'+content+'</div>'+
     '</div>';
+  if(tab==='archive'&&signedIn)showCupResults(app.querySelector('.cup-book'));
   if(mode==='guest'&&signedIn&&done&&app.querySelector('.celebrate')){
     MundoPlay.actions(app.querySelector('.celebrate'),{title:'Mondiali dei sapori',id:'guest',rank:true,team:game.house.number,
       mission:game.mission,date:game.finishedOn,value:game.publicXp,result:game.history[5][0].winner.name,detail:'Campione del mondo · Demo',
@@ -1172,6 +1183,7 @@ function podium(){
   const votes=matches.reduce((v,m)=>v+(m.left||0)+(m.right||0),0);
   const close=matches.filter(m=>Math.abs(m.left-m.right)<=1).length;
   html+='<div class="mc-stats"><span><b>'+countries.size+'</b>Paesi</span><span><b>'+votes.toLocaleString('it-IT')+'</b>Voti simulati</span><span><b>'+close+'</b>Sfide decise per un voto o al pareggio</span></div>';
+  html+='<details class="cup-path" id="podiumPath"><summary>Percorso del campione</summary><div></div></details>';
   if(mode!=='dev')html+='<p>Il tuo premio totale · '+game.xp+' EXP · '+game.xp/2+' crediti</p>';
   html+=(game.saved?'<p>✓ Salvato nell’albo d’oro locale</p>':button('save','Salva risultati nell’albo d’oro','wide')+
     '<p class="note">In questo browser resteranno nomi e Paesi dei piatti e punteggi, senza foto o voti personali.</p>');
@@ -1388,7 +1400,6 @@ app.addEventListener('click',async e=>{
     $('selection').querySelector('button').focus();
     return;
   }
-  if(action==='past'){const past=editions()[target.dataset.index];if(past)openTree(past);return;}
   if(action==='save'){saveCup();draw();return;}
   if(action==='tree'){openTree();return;}
   if(mode==='solo'&&signedIn&&soloAction(action,target))return;

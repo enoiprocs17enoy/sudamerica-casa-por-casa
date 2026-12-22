@@ -537,3 +537,69 @@ body:has(.tree-dialog[open]){overflow:hidden}
  #sim .solo .together .wide:last-child{margin-bottom:0}
 }
 .solo .together .dish-country,.solo .dish-card .vote-action{max-width:100%;overflow-wrap:anywhere}
+
+/* Saved editions and the six stops on the champion's route */
+.cup-book,.cup-path{overflow-wrap:anywhere;line-height:1.28;text-align:start}
+.cup-book{margin:8px 0 16px}
+.cup-edition,.cup-leaders,#podiumPath{
+ background:#fff;border:1.5px solid var(--rule);border-radius:18px;box-shadow:0 3px #e6d9fc;
+ padding:0 12px 12px;margin:12px auto;max-width:580px
+}
+.cup-leaders:not([open]),#podiumPath:not([open]){padding-bottom:0}
+.cup-leaders h3{margin:3px 0;color:var(--night);font-size:1rem}
+.cup-book summary,.cup-path summary{min-height:46px;font-weight:950;cursor:pointer}
+.cup-path summary:focus-visible,.cup-book summary:focus-visible,.cup-edition:focus-visible{
+ outline:3px solid var(--purple);outline-offset:2px;border-radius:10px
+}
+.cup-date,.cup-lead,.cup-final,.cup-pages{display:flex;align-items:center;gap:10px}
+.cup-date{
+ justify-content:space-between;padding:9px 13px;background:var(--night);color:white;
+ margin:0 -12px;border-radius:16px 16px 0 0;font-weight:800;font-size:.86rem
+}
+.cup-date strong{color:#ffdc64;font-size:1rem}
+.cup-lead{padding:10px 0;gap:12px}
+.cup-lead .dish-photo{width:clamp(46px,15vw,66px);border:1px solid #e6d9fc}
+.cup-lead .dish-label{align-items:flex-start;gap:4px;min-width:0;flex:1}
+.cup-lead .dish-country{font-size:.87rem;justify-content:start}
+.cup-lead .dish-country img{width:22px;height:16px}
+.cup-lead>span:last-child:not(.dish-label){font-size:1.45rem}
+.cup-lead>b{color:var(--night);background:#ffedab;border-radius:12px;padding:5px 9px}
+.cup-final{padding:8px 10px;background:#fff2c7;color:var(--night);border-radius:12px;font-weight:850;font-size:.93rem}
+.cup-final small{color:var(--night);font-weight:900}
+.cup-final b,.cup-best b,.cup-leg b{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:1000}
+.cup-page #sim .cup-best,.cup-page #sim .past-tree{width:100%;margin-top:5px}
+.cup-page #sim .cup-best{color:var(--night);background:#ffedab;border-color:#ffc22a}
+.cup-best b{margin:0 6px}
+.cup-path[open] summary{border-bottom:1px solid #e4d7f0}
+.cup-path .note{font-size:.9rem;margin:0 0 7px}
+.cup-page #sim .cup-leg{
+ position:relative;display:grid;grid-template-columns:26px 36px minmax(0,1fr) auto 12px;
+ align-items:center;text-align:start;width:100%;gap:8px;min-height:58px;
+ border:0;background:#f6f1ff;color:var(--night);padding:8px;font-size:1rem;
+ line-height:1.16;margin-bottom:5px;touch-action:manipulation
+}
+.cup-opponent{position:relative}
+.cup-opponent .dish-photo{width:36px;border-radius:9px}
+.cup-opponent .dish-country{position:absolute;inset:auto -3px -4px auto;font-size:0;gap:0}
+.cup-opponent .dish-country img{width:18px;height:13px;border:1px solid white}
+.cup-leg>span:nth-child(4){max-width:76px;text-align:end}
+.cup-final small{margin:0}
+@media(max-width:365px){
+ .cup-page #sim .cup-leg{gap:6px;padding-inline:8px 4px;font-size:.92rem}
+}
+.cup-leg small,.cup-best small{display:block;font-size:.78rem;color:#664092;margin:0 0 2px;font-weight:850}
+.cup-leg>span:last-child{font-size:1.5rem;text-align:center}
+.cup-leg:dir(rtl)>span:last-child{transform:rotate(180deg)}
+.cup-stop{
+ position:relative;background:var(--grape);color:white;border-radius:50%;
+ text-align:center;line-height:26px;font-size:.85rem;font-weight:950
+}
+.cup-leg:not(:last-child)::before{
+ content:"";position:absolute;inset-inline-start:20px;top:50%;height:calc(100% + 5px);
+ width:3px;background:#b49cdc
+}
+.cup-page #sim .cup-leg:last-child{background:#ffedab}
+.cup-pages button{flex:1}
+.tree-node.tree-spot{outline:5px solid #ffbd00;outline-offset:4px;box-shadow:0 0 0 12px var(--night)}
+.tree-node.tree-spot .tree-caption{color:#ffde72}
+.mc-contrast .cup-page #sim .cup-leg{outline:2px solid #321259;outline-offset:-2px}
