@@ -67,6 +67,14 @@ Il gioco può iniziare a caricare il codice di Sprint quando selezioni una casa 
 
 Il pulsante di ingresso prepara l’audio della sala se i suoni sono attivi. La prima scivolata del dito può così avviare subito il movimento. L’uscita scollega gli effetti della corsa, lasciando disponibile il canale audio della sala per gli altri giochi.
 
+### La stella alata · 38.1
+
+Dopo le tre note si vedono due premi, anche se hai mancato qualche nota. Il cristallo si trova sopra l’ostacolo. Per prenderlo devi superare l’ostacolo con il gesto indicato. Nell’altra corsia c’è una stella con due ali bianche.
+
+Puoi seguire le stelle senza fare altro. Se vuoi cinque stelle in più, entra nella corsia libera e guarda la freccia. Scorri in su per la stella alta oppure in giù per quella bassa. Se manchi il tempo, prendi comunque la stella normale passando nella sua corsia. La calamita può raccogliere il valore ordinario. Le cinque stelle extra richiedono il passaggio diretto durante il salto o la scivolata.
+
+Le cinque stelle valgono quanto le altre della città, inclusa la combo. Il bivio assegna un solo premio. Per avere il timbro nella stessa tappa occorre prendere un cristallo a un altro bivio o sul portico. Gli inviti e i salvataggi precedenti conservano la corsa originale.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |
@@ -96,5 +104,5 @@ Una prova da cache vuota su server locale con gzip, 400 kbit/s e latenza simulat
 Con Node 22.7 o successivo, dalla radice del progetto si possono verificare il percorso, gli edifici, le velocità, le stelle, le collisioni e il movimento delle gambe.
 
 ```sh
-node --test sprint/corsa.test.mjs
+node --test sprint/*.test.mjs
 ```

@@ -1,10 +1,10 @@
 import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {street,LENGTH,LANE} from './strada.js?v=8';
-import {props,express,track,ticket,finishLine} from './pezzi.js?v=18';
+import {props,express,track,ticket,finishLine,wingStar} from './pezzi.js?v=19';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
 import {Athlete} from './atleta.js?v=10';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=14';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=15';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -300,6 +300,18 @@ export class Scene {
         g.draw(a.star,bonus);
       }
     }
+    const age=r.clock-r.wingAt;
+    if(!this.reduced&&age>=0&&age<.52){
+      // Five small stars fan out and shrink. Never cover the lane ahead.
+      const t=age/.52,scale=.51*(1-t*t);
+      for(let j=-2;j<=2;j++){
+        const spread=j*(.16+t*.57);
+        const y=.42+r.height+t*(2.25-Math.abs(j)*.42)-t*t*1.6;
+        const m=pose(r.x*LANE+spread,y,-.55-.9*t,0,0,t*3.2);
+        for(let i=0;i<11;i++)m[i]*=scale;
+        g.draw(a.star,m);
+      }
+    }
     if(r.ghost){
       for(let j=1;j<=3;j++){
         const i=Math.floor(r.distance/6)+j;
@@ -342,6 +354,17 @@ export class Scene {
           const u=t*t*(3-2*t);
           const height=o.low ? .54:1.28;
           g.draw(a.marker,pose(x,height+(3.05-height)*u,z-1.73*t));
+          continue;
+        }
+        if(o.wing){
+          const up=o.wing==='up',key=up?'highStar':'lowStar';
+          const motion=this.reduced?0:Math.sin(clock*5.2);
+          // Hold the low prize above the runner's silhouette until the
+          // swipe window, then settle to the slide at the pickup line.
+          const t=Math.max(0,Math.min(1,((o.z-.6-r.distance)/r.speed-.05)/.43));
+          const y=(up?2.12:.535)+(up ? .24:.93)*t*t*(3-2*t);
+          const prize=pose(x,y+motion*.045,z,0,0,motion*.055);
+          g.draw(a[key]??=g.add(wingStar(up,!!globalThis.Salone?.settings.contrast)),prize);
           continue;
         }
         const t=clock*3.1+o.z;

@@ -270,7 +270,7 @@ export const styles=`
   .sprint-run .pr-song b{max-width:none}
   .sprint-run .pr-song i{width:24px;height:24px;font-size:16px}
 }
-.sprint-run .pr-tip:is([data-cue=safeLeft],[data-cue=safeRight],[data-cue=sideLeft],[data-cue=sideRight],[data-cue=exitLeft],[data-cue=exitRight]){
+.sprint-run .pr-tip:is([data-cue=wingLeft],[data-cue=wingRight],[data-cue=safeLeft],[data-cue=safeRight],[data-cue=sideLeft],[data-cue=sideRight],[data-cue=exitLeft],[data-cue=exitRight]){
   direction:ltr;gap:0;pointer-events:none;padding:0;overflow:hidden;font-size:clamp(14px,4vw,17px)
 }
 .sprint-run .pr-tip[data-cue^=rail]{
@@ -283,6 +283,11 @@ export const styles=`
 .sprint-run .pr-tip[data-cue^=rail] svg{flex-shrink:0;color:#ffef57}
 .sprint-run .pr-tip:is([data-cue=railLeft],[data-cue=railRight]){background:#8c1f3b}
 .sprint-run .pr-tip b{display:flex;align-items:center;gap:5px;padding:8px 11px;font-weight:900}
+.sprint-run .pr-tip:is([data-cue=wingUp],[data-cue=wingDown]){
+  direction:ltr;padding:3px 4px 3px 10px;line-height:1.1;font-size:clamp(14px,4vw,17px)
+}
+.sprint-run .pr-tip b.pr-wings{background:#571589;color:#fff4af;gap:3px}
+.sprint-run .pr-tip>bdi+.pr-wings{border-radius:15px}
 .sprint-run .pr-tip b.pr-prize{background:#084c67;color:white}
 .sprint-run .pr-tip b svg{width:24px;height:24px;flex-shrink:0}
 .sprint-run .pr-tip bdi{line-height:1.1}

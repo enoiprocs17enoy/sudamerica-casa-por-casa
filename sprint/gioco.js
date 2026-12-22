@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,reconstruct,courses,nextStart} from './corsa.js?v=14';
+import {Run,LEG,MAGNET,WING_BONUS,reconstruct,courses,nextStart} from './corsa.js?v=15';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=20';
-import {styles} from './stile.js?v=18';
+import {Scene} from './disegno.js?v=21';
+import {styles} from './stile.js?v=19';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -14,7 +14,8 @@ const option='<b class="pr-prize">'+diamond+'<bdi>Calamita</bdi></b>';
 const safe='<b>'+star+'<bdi>Strada libera</bdi></b>';
 const bypass=side=>'<b>'+arrows[side]+'<bdi>Strada libera</bdi></b>';
 const trio='<b class="pr-prize">'+star.repeat(3)+'</b>';
-const forks={safeLeft:safe+option,safeRight:option+safe,
+const wings='<b class="pr-wings">'+star+'+'+WING_BONUS+'</b>';
+const forks={wingLeft:wings+option,wingRight:option+wings,safeLeft:safe+option,safeRight:option+safe,
   exitLeft:bypass('left'),exitRight:bypass('right'),
   sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
@@ -162,7 +163,7 @@ export function mount(root,house){
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
       const savedGhost=savedRun.match&&bestGhost();
       setTarget(savedGhost&&savedGhost.seed===seed&&savedGhost.city===city&&(savedGhost.course||'')===course?savedGhost:null);
-      previousOpening=run.opening||(course==='guida'||course==='banda'?'left':null);
+      previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'?'left':null);
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
     }
@@ -251,6 +252,11 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='wing'){
+      message('★ +'+WING_BONUS+'   ·   '+translate('Punti')+' +'+points(WING_BONUS*run.starValue*run.multiplier),1.1);
+      note(1319,.12);note(1661,.12,.064);note(1976,.18,.128);
+      MundoPlay.pulse([11,28,11,28,18]);return;
+    }
     if(event==='drum'){
       note(at?196:147,.14);note(at?392:294,.075,.012);
       return;
@@ -409,12 +415,16 @@ export function mount(root,house){
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
     const fork=run.leg===0?run.forkHint:'';
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||run.wingHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
-      else if(cue==='railOffer'||cue==='railLeft'||cue==='railRight'){
+      else if(cue==='wingUp'||cue==='wingDown'){
+        const up=cue==='wingUp';
+        tip.innerHTML=arrows[up?'up':'down']+'<bdi data-i18n-skip></bdi>'+wings;
+        tip.querySelector('bdi').textContent=translate(up?'In su · salta':'In giù · scivola');
+      }else if(cue==='railOffer'||cue==='railLeft'||cue==='railRight'){
         const text=cue==='railOffer'?'Due stelle sui binari, poi al centro':'Torna al centro!';
         const symbol=cue==='railOffer'?'<strong dir="ltr">+3'+star+'</strong>':cue==='railLeft'?arrows.left:arrows.right;
         tip.innerHTML=symbol+'<bdi data-i18n-skip></bdi>';
@@ -500,11 +510,11 @@ export function mount(root,house){
     });
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'banda':'sfilata';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'ali-guida':'ali';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='sfilata'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='ali'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -588,14 +598,14 @@ export function mount(root,house){
     const invite=history.state?.invite;
     const mode=ghost||invite;
     course=courseFor(mode);
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci'&&course!=='sfilata';tick=acc=0;trace=[];inputs=[];budget.clear();
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci'&&course!=='sfilata'&&course!=='ali';tick=acc=0;trace=[];inputs=[];budget.clear();
     if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
       run.learn=learning;
     }else{
       seed=mode?.seed??localSeed(course);
       run=new Run(learning,MundoPlay.random(seed),course,city);
     }
-    if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'?'left':null);
+    if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'?'left':null);
     previousLeg=-1;lastCue=null;lastChain=-1;
     setTarget(ghost,invite);
     scene.reset();

@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=7';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=14';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=15';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -126,6 +126,28 @@ export function ticket(){
     m.quad(i%2?'#73f9ef':'#fffbc8',point(i,.438,.066),point(i,.51,.066),
       point(i+1,.51,.066),point(i+1,.438,.066));
   }
+  return m;
+}
+
+// A single indexed mesh per direction, shared by all 24 cities. The
+// feathers and the arrow stay readable with colour and motion disabled.
+export function wingStar(up,contrast=false){
+  const m=star(),rim=contrast?'#110629':'#441058';
+  for(let i=0;i<16;i++){
+    const p=(n,r,z)=>[Math.cos(n*Math.PI/8)*r,Math.sin(n*Math.PI/8)*r,z];
+    m.triangle(rim,[0,0,.092],p(i,.46,.092),p(i+1,.46,.092));
+    m.quad(i%2?'#ff8b37':'#fff895',p(i,.403,.081),p(i,.441,.081),p(i+1,.441,.081),p(i+1,.403,.081));
+  }
+  for(const s of [-1,1]){
+    for(let i=0;i<3;i++){
+      const y=.18-i*.148,x=.68-i*.061,z=.12+i*.018;
+      const p=(u,v,d=0)=>[s*u,y+v,z-d];
+      m.quad(rim,p(.28,.067),p(x,.237),p(x-.093,-.012),p(.28,-.152));
+      m.quad(i%2?'#8ff5ff':'#fffdeb',p(.3,.03,.01),p(x-.057,.17,.01),
+        p(x-.117,.019,.01),p(.30,-.108,.01));
+    }
+  }
+  chevron(m,0,up?-.79:.79,-.08,up?0:Math.PI,1.05,contrast);
   return m;
 }
 

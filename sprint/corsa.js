@@ -10,9 +10,14 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida'];
+// The same seeds still build exactly the same street. Only new courses
+// offer the optional precision bonus on the clear side of a musical fork.
+const layout=course=>course==='ali'?'sfilata':course==='ali-guida'?'banda':course;
+export const WING_BONUS=5;
 export const TRAM=26.8;
 export function isMusical(course){
+  course=layout(course);
   return course==='musica'||course==='ritmo'||course==='guida'||course==='binari'||course==='incroci'||course==='banda'||course==='sfilata';
 }
 const FIRST_ROW=24;
@@ -37,6 +42,9 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
+    course=layout(course);
+    this.layout=course;
+    this.wings=0;this.wingAt=-1;
     // Keep the original route identifiers replayable with their own scoring.
     this.music=isMusical(course);
     this.rails=course==='guida'||course==='binari'||course==='incroci'||course==='banda'||course==='sfilata';
@@ -113,6 +121,25 @@ export class Run {
     }
     return b.first&&(t<13||this.lane===-b.side||b.tickets)?'railOffer':'';
   }
+  get wingHint(){
+    const w=this.wingStar;
+    if(!w||w.done||this.distance>=w.z-.6)return '';
+    // A precise command is safe only AFTER choosing the unobstructed
+    // side. The two prizes are shown in their actual left/right order.
+    const eta=(w.z-.6-this.distance)/this.speed;
+    if(eta>1.38||this.lane!==w.x&&this.lane!==w.partner)return '';
+    if(this.lane===w.x&&eta<=.64){
+      if(this.jump||this.duck||eta<.19)return '';
+      return w.wing==='up'?'wingUp':'wingDown';
+    }
+    const obstacle=(w.z-2.6-this.distance)/this.speed;
+    if(this.lane===w.partner&&obstacle<=.65){
+      if(this.jump||this.duck||obstacle<.12)return '';
+      return w.wing==='up'?'down':'up';
+    }
+    if(obstacle<.2)return '';
+    return w.x<w.partner?'wingLeft':'wingRight';
+  }
   get starValue(){return Math.round(this.speed*10);}
   // One reachable line per wave. A fork offers a more demanding second
   // line with a crystal AFTER the obstacle. Its lane is always adjacent.
@@ -131,7 +158,7 @@ export class Run {
         this.nextBridge=i+8+Math.floor(rand()*5);
         return;
       }
-      const ready=this.nextSong===0?i>=((this.course==='musica'||this.course==='guida'||this.course==='banda')?6:2):d%LEG>=35;
+      const ready=this.nextSong===0?i>=((this.layout==='musica'||this.layout==='guida'||this.layout==='banda')?6:2):d%LEG>=35;
       if(ready){
         this.addMusic(d,prev);return;
       }
@@ -147,12 +174,12 @@ export class Run {
         return;
       }
     }
-    const guide=(this.course==='debutto'||this.course==='scuola'||this.course==='passo'||this.course==='musica'||this.course==='guida'||this.course==='banda')&&i<3?cues[i]:'';
+    const guide=(this.layout==='debutto'||this.layout==='scuola'||this.layout==='passo'||this.layout==='musica'||this.layout==='guida'||this.layout==='banda')&&i<3?cues[i]:'';
     const row=['','',''];
     let lane=prev,alternate=-1;
     const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
     let move;
-    if(!i&&(this.course==='incroci'||this.course==='sfilata')){
+    if(!i&&(this.layout==='incroci'||this.layout==='sfilata')){
       this.opening=firstGesture(rand);
       move=this.opening==='up'?'jump':this.opening==='down'?'slide':'turn';
     }
@@ -198,6 +225,14 @@ export class Run {
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
     this.items.push({z:d+2.6,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
+    if(encore&&alternate>=0&&(this.course==='ali'||this.course==='ali-guida')){
+      // The clear lane is still playable without a gesture. Its last star
+      // is paired with the crystal, so the two prizes cannot stack.
+      this.wingStar=this.items.at(-1);
+      const up=row[alternate]==='awning';
+      this.wingStar.wing=up?'up':'down';
+      this.items.at(-2).low=!up;
+    }
     if(alternate>=0){
       this.items.push({z:lead,x:prev,kind:'star',option:true});
       this.items.push({z:d-4.3,x:prev,kind:'star',option:true,rise:row[alternate]==='pot',low:row[alternate]==='awning'});
@@ -530,6 +565,13 @@ export class Run {
         }
         if(o.ticket)o.bridge.tickets++;
         signal(o.gem?'gem':o.ticket?'ticket':'star',o.x);
+        if(o.wing&&Math.abs(this.x-o.x)<.45&&
+           (o.wing==='up'?this.jump>0&&this.height>.70:this.duck>.1&&this.slide>.6)){
+          this.wings++;this.wingAt=this.clock;
+          this.stars+=WING_BONUS;
+          this.score+=WING_BONUS*this.starValue*this.multiplier;
+          signal('wing',o.x);
+        }
       }else if(gap<=0){
         o.done=true;
         if(o.underpass&&o.bridge.tickets===2&&Math.abs(this.x)<.49){
