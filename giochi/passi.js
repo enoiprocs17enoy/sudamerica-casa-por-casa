@@ -160,7 +160,13 @@ export function update(s,d){
       if(at?.bridge&&Math.abs(j.x)<.45&&bridge(at,s.time)===1)at.held=true;
       if(s.row>s.top){
         s.top=s.row;reward(s,1,'',0);
-        s.lanes.push(lane(s,s.lanes.at(-1).i+1));if(s.lanes[0].i<s.top-8)s.lanes.shift();
+        s.lanes.push(lane(s,s.lanes.at(-1).i+1));
+        if(s.lanes[0].i<s.top-8){
+          // Keep the landscape below the playable rows through a backstep.
+          // Retired terrain never participates in traffic or collisions.
+          const row=s.lanes.shift();
+          (s.behind??=[])[row.i%16]={i:row.i,type:row.type,ice:row.ice};
+        }
         accelerate(s);
       }
     }
@@ -582,7 +588,7 @@ function scenery(c,tile,a,i,x,y,width,top,bottom){
   for(let b=min;b<=max;b++){
     if(a&&Math.abs(b)<=3)continue;
     const ey=y+dy*tilt*b;
-    if(ey<top-36||ey>bottom+72||x+dx*b< -47||x+dx*b>width+47)continue;
+    if(ey<top-37||ey>bottom+109||x+dx*b< -48||x+dx*b>width+48)continue;
     if(!a&&i===-1&&Math.abs(b)<3)continue;
     const k=mod(i*13+b*7,11);
     const quarter=district(i);
@@ -598,36 +604,92 @@ function scenery(c,tile,a,i,x,y,width,top,bottom){
     sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,ey,false,width);
   }
 }
+// The camera translates in the projected city. Recycle a bounded grid of
+// images in that same space, retaining all streets still in view. An extra
+// pixel all round prevents seams at a fractional pixel ratio.
+// The largest viewport is 360 × 860. Include the advance margin and
+// one partial cell on either axis. Visible cells never share a slot.
+const W=196,H=177,margin=24;
+const cols=Math.ceil((360+margin)/W)+1,rows=Math.ceil((860+margin)/H)+1;
+const grade=dy*tilt/dx,rowPitch=size*size*tilt/dx;
+function paintGround(t,s,tile,x,y){
+  const w=W+2,h=H+2;
+  const lane=i=>{
+    const a=s.lanes[i-s.lanes[0].i]??s.behind?.[i%16];
+    return a?.i===i?a:null;
+  };
+  // At screen coordinate x the centre of lane i is x*grade-i*rowPitch.
+  // Project just the lanes that intersect the tile, including the kerb.
+  const low=Math.ceil((x*grade-y-h-24)/rowPitch);
+  const high=Math.floor(((x+w)*grade-y+24)/rowPitch);
+  rect(t,0,0,w,h,'#deeffd');
+  t.save();t.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,-x,-y);
+  // Inverse projection at the furthest pan keeps the viewport between
+  // -11 and +10 squares. Crop the outer repeats, preserving the centre.
+  const width=21*size;
+  for(let i=high;i>=low;i--){
+    const a=lane(i);
+    const kind=a?.ice?'ice':a?.type??'village';
+    tile(t,'ground'+kind,-11*size,-(i+.5)*size,width,size+1,b=>{
+      b.translate(-size,0);ground(b,kind);
+    });
+  }
+  t.restore();
+  // Include neighbouring rows whose eaves or shadows overlap this image.
+  for(let i=high+1;i>=low-3;i--){
+    const a=lane(i);
+    if(!a||a.type==='park')scenery(t,tile,a,i,screenX(0,i)-x,screenY(0,i)-y,w,0,h);
+  }
+}
+function drawGround(c,s,tile,ox,oy){
+  const grid=s.ground??={slots:[]},slots=grid.slots;
+  if(s.low){ox=Math.round(ox);oy=Math.round(oy);}
+  const left=-ox,top=-oy-s.pad,right=left+360,bottom=600+s.tail-oy;
+  const last=s.lanes.at(-1).i;
+  // Look ahead only in the direction of motion. At rest there is no
+  // speculative painting. A fast jump or a replay seek fills all gaps.
+  const lookX=Math.sign(left-grid.left),lookY=Math.sign(top-grid.top);
+  grid.left=left;grid.top=top;
+  let warm=null,nearest=Infinity,changed=false;
+  function show(slot,x,y,destination=c){
+    tile(destination,slot,ox+x-1,oy+y-1,W+2,H+2,t=>paintGround(t,s,tile,x-1,y-1),slot.version);
+  }
+  for(let j=Math.floor((top-(lookY<0?margin:0))/H);j*H<bottom+(lookY>0?margin:0);j++){
+    const y=j*H,line=mod(j,rows)*cols;
+    for(let i=Math.floor((left-(lookX<0?margin:0))/W);i*W<right+(lookX>0?margin:0);i++){
+      const x=i*W,index=line+mod(i,cols);
+      const slot=slots[index]??={};
+      const missing=slot.x!==x||slot.y!==y||slot.pending<=last;
+      const outside=Math.max(x-right,left-x-W,y-bottom,top-y-H);
+      if(outside>=0){
+        if(missing&&outside<nearest){nearest=outside;warm={slot,x,y};}
+        continue;
+      }
+      if(missing){position(slot,x,y,last);changed=true;}
+      show(slot,x,y);
+    }
+  }
+  if(warm&&!changed){
+    const {slot,x,y}=warm;
+    position(slot,x,y,last);
+    show(slot,x,y,null);
+  }
+}
+function position(slot,x,y,last){
+  slot.x=x;slot.y=y;slot.version={};
+  // An edge can initially extend past the last generated lane. Only
+  // these tiles need to be reconsidered as the course grows.
+  const far=Math.floor(((x+W+1)*grade-y+25)/rowPitch)+1;
+  slot.pending=far>last?last+1:Infinity;
+}
+
 export function draw(c,s,tile){
   const ox=originX(s),oy=originY(s);
   const j=s.jump,u=j?mix(j.from,j.x,j.t):s.x,v=j?mix(j.start,j.row,j.t):s.row;
   const px=ox+screenX(u,v),py=oy+screenY(u,v);
   const hi=Math.ceil(s.cam)+19,lo=Math.floor(s.cam)-11;
   const laneAt=i=>s.lanes[i-s.lanes[0].i];
-  // The projected streets slide as one surface. Refresh only at the
-  // edge of the overscan, keeping one small patch per active board.
-  let patch=s.ground;
-  if(!patch||Math.abs(ox-patch.x)>112||Math.abs(oy-patch.y)>104||patch.pad!==s.pad||patch.low!==s.low){
-    patch=s.ground={layer:patch?.layer||{},x:ox,y:oy,center:Math.round(s.cam),pad:s.pad,low:s.low};
-  }
-  // The ground is opaque. Align the cached patch on low-end screens only;
-  // the penguin, trains and moving obstacles retain subpixel motion.
-  const gx=ox-patch.x-114,gy=oy-patch.y-106-s.pad;
-  tile(c,patch.layer,s.low?Math.round(gx):gx,s.low?Math.round(gy):gy,588,812+s.pad+s.tail,t=>{
-    t.save();t.transform(dx/size,dy*tilt/size,-dy/size,dx*tilt/size,patch.x+114,patch.y+106+s.pad);
-    const width=24*size;
-    for(let i=patch.center+22;i>=patch.center-17;i--){
-      const kind=laneAt(i)?.ice?'ice':laneAt(i)?.type??'village';
-      tile(t,'ground'+kind,-width/2,-(i+.5)*size,width,size+1,b=>ground(b,kind));
-    }
-    t.restore();
-    // In low mode bake the scenery outside the lanes into the same opaque patch.
-    // Vehicles, tracks, stars, the penguin and moving hazards remain independent.
-    if(s.low)for(let i=patch.center+22;i>=patch.center-17;i--){
-      const a=laneAt(i);
-      if(!a||a.type==='park')scenery(t,tile,a,i,patch.x+114+screenX(0,i),patch.y+106+s.pad+screenY(0,i),588,0,812+s.pad+s.tail);
-    }
-  },patch);
+  drawGround(c,s,tile,ox,oy);
   for(const p of s.tracks){
     if(!laneAt(p.row))continue;
     const tx=ox+screenX(p.x,p.row),ty=oy+screenY(p.x,p.row);
@@ -641,7 +703,6 @@ export function draw(c,s,tile){
     // Reject whole rows outside the view, allowing for the projected slope and roofs.
     if(middle< -125-s.pad||middle>795+s.tail)continue;
     if(!a||a.type==='park'){
-      if(!s.low)scenery(c,tile,a,i,x,y,360,-s.pad,600+s.tail);
       if(a?.broken)for(const col of a.broken){
         const bx=x+dx*col,by=y+dy*tilt*col;
         tile(c,'cracked',bx-26,by-19,52,38,t=>{

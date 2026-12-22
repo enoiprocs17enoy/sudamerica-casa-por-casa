@@ -326,3 +326,97 @@ test('Ponteggi · tre cieli su un solo supporto, nessuna nuova immagine dopo il 
   assert.equal(canvases.length,total);
   assert.equal(canvases.filter(c=>c.width===360&&c.height===693).length,1);
 });
+
+test('Passi · la strada copre tutto il telefono anche su ghiaccio, al ritorno e ai bordi',async t=>{
+  const {ctx}=setup(t),game=await import('./passi.js');
+  const s=game.create(seeded(73)),atlas=sheet(1);
+  const keys=new Set(),tiles=[];
+  const draw=(c,k,x,y,w,h,fn,rev)=>{
+    if(typeof k==='object'){
+      keys.add(k);
+      if(c)tiles.push({x,y,w,h,k});
+      assert.ok(w*h<45000,'a tile must not be a full-screen patch');
+    }
+    atlas(c,k,x,y,w,h,fn,rev);
+  };
+  for(const height of [600,779.52,860]){
+    s.pad=(height-600)*.65;s.tail=height-600-s.pad;
+    for(let i=0;i<120;i++){
+      s.cam=8+Math.sin(i*.07)*7.5;s.pan=2.41*Math.cos(i*.43);
+      s.low=i%2===0;tiles.length=0;atlas.frame(1);game.draw(ctx,s,draw);
+      assert.equal(tiles.length,new Set(tiles.map(v=>v.k)).size);
+      // Horizontal strips must overlap from one edge to the other.
+      const ys=Array.from(new Set(tiles.map(v=>v.y))).sort((a,b)=>a-b);
+      let end=-s.pad;
+      for(const y of ys){
+        const line=tiles.filter(v=>v.y===y).sort((a,b)=>a.x-b.x);
+        if(y+line[0].h<=-s.pad||y>=600+s.tail)continue;
+        assert.ok(y<=end);
+        let x=0;
+        for(const v of line){
+          if(v.x+v.w<=0||v.x>=360)continue;
+          assert.ok(v.x<=x);x=v.x+v.w;
+        }
+        assert.ok(x>=360);
+        end=y+line[0].h;
+      }
+      assert.ok(end>=600+s.tail);
+    }
+  }
+  assert.ok(keys.size<=18);
+});
+
+test('Passi · nessuna ricostruzione completa nel cambio di qualità e nessun lavoro extra da fermo',async t=>{
+  const {ctx}=setup(t),game=await import('./passi.js');
+  const s=game.create(seeded(37)),atlas=sheet(1);
+  s.pad=106;s.tail=66;
+  let count;
+  function paint(scale){
+    count=0;s.low=scale<=1.12;atlas.frame(scale);
+    game.draw(ctx,s,(c,k,x,y,w,h,fn,rev)=>atlas(c,k,x,y,w,h,p=>{
+      if(typeof k==='object')count++;
+      fn(p);
+    },rev));
+    return count;
+  }
+  const visible=paint(1);assert.ok(visible>1);
+  for(let n=0;n<40;n++)assert.equal(paint(1),0);
+  for(const scale of [.86,.78,1,1.56,1]){
+    assert.equal(paint(scale),0);
+    let sum=0;
+    for(let n=0;n<80;n++){
+      const changed=paint(scale);assert.ok(changed<=1);sum+=changed;
+    }
+    assert.equal(sum,visible);
+  }
+});
+
+test('Passi · il riciclo mantiene il terreno già superato fuori dalla simulazione',async t=>{
+  const {ctx}=setup(t),game=await import('./passi.js');
+  const s=game.create(seeded(146)),tile=sheet(1);
+  s.pad=169;s.tail=91;s.low=true;
+  const keys=new Set();
+  for(let i=0;i<180;i++){
+    s.lanes.find(a=>a.i===s.row+1).type='park';
+    game.act(s);
+    for(let j=0;j<12;j++)step(game,s,1/60);
+    tile.frame(1);
+    game.draw(ctx,s,(c,k,...args)=>{
+      if(typeof k==='object')keys.add(k);
+      tile(c,k,...args);
+    });
+    assert.ok(s.lanes.length<=28);
+    assert.ok(keys.size<=18);
+  }
+  assert.equal(s.top,180);
+  assert.equal(s.behind.length,16);
+  for(const a of s.behind){
+    assert.ok(a.i<s.lanes[0].i);
+    assert.deepEqual(Object.keys(a),['i','type','ice']);
+  }
+  for(let n=0;n<4;n++){
+    game.act(s,0,0,0,40);
+    for(let j=0;j<12;j++)step(game,s,1/60);
+  }
+  assert.equal(s.row,177);assert.equal(s.over,'');
+});
