@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
 import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=27';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=19';
+import {passport,bookButton,boost,powerIcon,crownIcon,cardIcon,cityGoal,stampArt} from './passaporto.js?v=20';
 import {cities} from './citta.js?v=4';
 import {Scene} from './disegno.js?v=39';
-import {styles} from './stile.js?v=35';
+import {styles} from './stile.js?v=36';
 import {pitchFor} from './musica.js?v=10';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -114,6 +114,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-info"></div><div class="result-menu"><div><div class="pr-restart">'+
     '<button data-pr="rematch" class="pr-go" hidden><span>Stessa strada</span><strong dir="ltr">'+flag+'<bdi data-i18n-skip></bdi></strong></button>'+
     '<button class="pr-go" data-pr="again"></button>'+
+    '<button data-pr="reward" aria-haspopup="dialog" hidden>'+cardIcon+'<span>Apri la cartolina</span><bdi></bdi></button>'+
     '<button class="pr-trip" data-pr="trip" data-i18n-skip hidden>'+
       '<span class="pr-scene" aria-hidden="true"></span>'+
       '<span class="pr-ticket"><span><i aria-hidden="true"></i><b></b> <bdi dir="ltr"></bdi></span><strong></strong><span></span></span>'+
@@ -783,14 +784,14 @@ export function mount(root,house){
     el('complete').hidden=plan?.goal!=='complete';
     trip.hidden=destination===undefined;
     if(trip.hidden)return;
-    const gold=plan.goal==='gold',crown=plan.goal==='crown';
+    const pair=plan.goal==='pair',gold=pair||plan.goal==='gold',crown=plan.goal==='crown';
     const details=el('ticket'),picture=el('scene');
     trip.dataset.goal=plan.goal;
-    details.querySelector('i').innerHTML=crown?crownIcon:gold?arch:diamond;
-    details.querySelector('b').textContent=translate(crown?'Corone':gold?'Timbri d’oro':'Timbri');
-    details.querySelector('bdi').textContent=points(plan.done)+' / '+points(cities.length);
+    details.querySelector('i').innerHTML=pair?cardIcon:crown?crownIcon:gold?arch:diamond;
+    details.querySelector('b').textContent=translate(pair?'Cartolina':crown?'Corone':gold?'Timbri d’oro':'Timbri');
+    details.querySelector('bdi').textContent=points(plan.done)+' / '+points(pair?2:cities.length);
     details.querySelector('strong').textContent=translate('Parti da {city}').replace('{city}',translate(cities[destination].name));
-    details.lastElementChild.textContent=translate(crown?'Prendi il cristallo e 3 note. Supera l’arco senza urti.':
+    details.lastElementChild.textContent=translate(pair?'Prendi il cristallo e supera l’arco per la cartolina.':crown?'Prendi il cristallo e 3 note. Supera l’arco senza urti.':
       gold?'Prendi il cristallo e supera l’arco.':'Prendi il cristallo azzurro per il timbro.');
     // Prepare the small postcard while the result buttons are locked.
     // Keep its space fixed even on a slow phone.
@@ -875,6 +876,9 @@ export function mount(root,house){
       chords.hidden=!run.chords;
       if(!chords.hidden)chords.textContent='♫ '+translate('Nota doppia')+' \u2066+'+points(run.chords*CHORD_BONUS)+' ★\u2069';
       const touring=!!rival&&run.music;
+      const reward=get('[data-pr=reward]');
+      reward.hidden=!ended||book.reward===undefined;
+      if(!reward.hidden)reward.querySelector('bdi').textContent=cities[book.reward].country;
       showTrip(touring);
       const hint=showMission(touring);
       el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.stallHit?'stall':run.fruit?'market':run.dead]||hint||
@@ -1058,7 +1062,7 @@ export function mount(root,house){
     const clip=playback(),movie=clip.s;
     const first=Math.max(0,tick-600);
     let time=0,stamp=0,shownLeg=-1,shownChain=-1,shownBis=-1,shownEnding=false,shownMetre=-1;
-    state='watch';panel.hidden=true;hud.hidden=false;book.reset();
+    state='watch';panel.hidden=true;hud.hidden=false;book.reset(true);
     tip.hidden=false;tip.dataset.cue='';tip.removeAttribute('data-teaching');tip.textContent='Replay';
     scene.reset();
     function draw(now){
@@ -1158,6 +1162,9 @@ export function mount(root,house){
       case 'home':show('home');break;
       case 'continue':restore();break;
       case 'rematch':retryStreet();break;
+      case 'reward':
+        if(state==='end'&&!button.inert&&!button.hidden)book.openCard(book.reward);
+        break;
       case 'trip':
         if(state==='end'&&!invited&&!trip.inert&&!trip.hidden&&cities[destination])start(null,null,destination);
         break;
