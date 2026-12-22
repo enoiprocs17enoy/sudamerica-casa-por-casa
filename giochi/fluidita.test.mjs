@@ -123,6 +123,44 @@ test('Timestamps rounded by mobile browsers do not create alternating missed and
     }
   }
 });
+test('Trenta minuti a circa 30 Hz senza saltare un aggiornamento per pochi millisecondi',()=>{
+  for(const [hz,noise] of [[29.97,1.2],[29.97,2.4],[30,-1.2],[30.2,0]]){
+    const b=new FrameBudget([.84,.7],true);
+    let last=0,acc=0,ticks=0;
+    for(let i=0;i<=Math.floor(1800*hz);i++){
+      const now=i*1000/hz+(i%2?noise:0);
+      const ms=now-last;last=now;
+      acc+=ms/1000;b.sample(ms);
+      assert.ok(b.due(now));
+      const n=stepsDue(acc,acc,60,b.half);
+      if(hz===30&&i)assert.equal(n,2);
+      ticks+=n;acc-=n/60;
+      assert.ok(acc>=-.003501&&acc<1/60+.000851);
+      b.painted(now);
+    }
+    assert.equal(ticks,108000);
+    assert.equal(b.gaps,0);
+    assert.equal(b.level,0);
+  }
+});
+test('Con gesti ravvicinati il limite a 30 fps resta attivo anche dopo una pausa',()=>{
+  const b=new FrameBudget([1],false);
+  sample(b,50,40);assert.ok(b.half);
+  assert.ok(b.due(500));
+  assert.equal(b.due(516),false);
+  assert.ok(b.due(517,true));
+  assert.equal(b.due(530),false);
+  assert.ok(b.due(533.3));
+  b.reset();
+  assert.ok(b.due(10000));
+  assert.equal(b.due(10016),false);
+  assert.ok(b.due(10033.3));
+  const uncapped=new FrameBudget([1]);
+  assert.ok(uncapped.due(0));assert.equal(uncapped.due(14),false);
+  assert.equal(stepsDue(.032,.032,60),1);
+  assert.equal(stepsDue(.032,.032,60,true),2);
+  assert.equal(stepsDue(.025,.025,60,true),1);
+});
 test('Simulation time tracks elapsed time at variable refresh rates, including missed callbacks',()=>{
   for(const hz of [60,120]){
     let last=0,ticks=0,acc=0,now=0;

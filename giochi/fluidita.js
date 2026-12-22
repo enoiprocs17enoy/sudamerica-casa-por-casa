@@ -1,10 +1,12 @@
-// Browser timestamps around 60 Hz alternate between 16.6 and 16.7 ms.
-// Near an integral number of ticks keep the same cadence. The caller retains
-// the full remainder (including any time borrowed) so rounding cannot accumulate.
-export function stepsDue(accumulated,elapsed,hz){
+// Timestamps at 60 Hz alternate between 16.6 and 16.7 ms. Near 30 Hz
+// allow more variation so two ticks don't alternate with one and three.
+// The caller retains the full remainder, including any borrowed time.
+const halfJitterMs=3.5;
+export function stepsDue(accumulated,elapsed,hz,half=false){
   if(elapsed<=0)return 0;
   const span=elapsed*hz,nearest=Math.round(span);
-  const due=accumulated*hz,slack=.00085*hz;
+  const due=accumulated*hz;
+  const slack=(half&&hz===60&&nearest===2?halfJitterMs:.85)*hz/1000;
   if(nearest>0&&Math.abs(span-nearest)<=slack&&due>=nearest-slack&&due<nearest+1+slack)return nearest;
   return Math.max(0,Math.floor(due+.0003*hz));
 }
@@ -46,7 +48,7 @@ export class FrameBudget{
     this.reset();
   }
   reset(){
-    this.next=0;this.last=null;
+    this.next=0;this.last=null;this.checked=null;
     this.span=this.samples=this.slow=this.good=this.strain=0;
     this.streak=this.pressure=this.cooldown=0;
   }
@@ -102,10 +104,18 @@ export class FrameBudget{
   }
   due(now,immediate=false){
     const interval=1000/(this.half?30:60);
-    if(now+.55<this.next){
+    // If callbacks already arrive at about 30 Hz, a small timestamp
+    // wobble must not discard a whole refresh. Keep the original deadline
+    // on faster displays and after an extra callback for a gesture.
+    const nearCap=this.half&&this.checked!==null&&now-this.checked>=30;
+    this.checked=now;
+    if(now+(nearCap?halfJitterMs:.55)<this.next){
       // A fresh input gets an immediate frame without delaying the next tick.
       return immediate;
     }
+    // Track a slightly faster source without accumulating enough drift
+    // to skip a full refresh. At most 0.25 ms of correction per frame.
+    if(nearCap&&now+.55<this.next)this.next-=.25;
     this.next=(this.next&&now-this.next<interval?this.next:now)+interval;
     return true;
   }

@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=9';
+import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=10';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=7';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
@@ -634,7 +634,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(paired&&!budget.due(now,dirty||!guide&&(inputFrame||!!s.over))){schedule();return;}
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
-    for(let n=stepsDue(acc,paired?acc:elapsed,60);n>0&&(guide||!s.over);n--){
+    for(let n=stepsDue(acc,paired?acc:elapsed,60,budget.half);n>0&&(guide||!s.over);n--){
       acc-=1/60;
       if(guide)teach(1/60,n===1);
       else if(active||game.ambient&&!race&&!resting()){
