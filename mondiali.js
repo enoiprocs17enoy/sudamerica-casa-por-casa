@@ -429,7 +429,6 @@ app.addEventListener('input',e=>{
     $('codeError').textContent='';
     const key=e.target.value.trim().toUpperCase();
     for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b.querySelector('b').textContent===key));
-    if(mode==='sprint'&&houses.some(h=>h.key===key))prepareSprint();
   }
   if(e.target.id==='searchDish'){game.dish=undefined;filterDishes();app.querySelector('.cup-body').scrollTop=0;}
   if(e.target.form?.id==='proposal')$('proposalError').textContent='';
@@ -733,7 +732,7 @@ const engines={
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=5',
-  grattacieli:'lezione-grattacieli.js?v=8',sprint:'lezione-sprint.js?v=37',
+  grattacieli:'lezione-grattacieli.js?v=8',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
 const readyPuzzles=new Set();
@@ -749,7 +748,6 @@ const starters={
   prato:['×  ·  2','Un tocco segna una bomba. Due aprono. Il 2 conta due bombe intorno, anche in diagonale.'],
   quartieri:['×  ·  ⌂','Un tocco esclude. Due mettono una casa. Parti da un colore con una sola casella libera.'],
   grattacieli:['1 →','Se una freccia dice 1, metti la casa più alta davanti. Ogni altezza si usa una volta per riga e colonna.'],
-  sprint:['↑  ↓','Scorri in su per saltare e in giù per scivolare. Scorri di lato per cambiare strada.'],
   guest:['A  B','Nelle qualificazioni confermi. Nei duelli basta un tocco.'],
   solo:['A  B','Tocca il piatto che vuoi far passare. Puoi annullare una scelta.']
 };
@@ -853,7 +851,7 @@ function houseLogin(){
     samples(ordered.slice(0,3))+(ordered.length>3?'<details class="other-teams"'+(saved.length>3?' open':'')+'><summary>Altre città</summary>'+samples(ordered.slice(3))+'</details>':'')+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
-    '<div id="codeError" role="alert"></div>'+button('login',puzzles[mode]?.login||(ArcadeCity.get(mode)?'Gioca ora':mode==='sprint'?'Gioca a Mundo Sprint':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale'),'primary');
+    '<div id="codeError" role="alert"></div>'+button('login',puzzles[mode]?.login||(ArcadeCity.get(mode)?'Gioca ora':mode==='solo'?'Entra nel torneo':'Entra nel Mondiale'),'primary');
 }
 // Solo tournaments live in this tab, independently of competitive house data.
 const soloGames=new Map();
@@ -1190,14 +1188,11 @@ const categories=[
       {action:'prato',title:puzzles.prato.title,description:'Scopri tutte le caselle sicure. Se trovi una bomba, perdi la partita.'},
       {action:'grattacieli',title:puzzles.grattacieli.title,description:'Quante case vedi dal fondo della strada? Scegli i piani e costruisci la città senza ripetere le altezze.'}]},
   {id:'svago',name:'Giochi per svago',icon:'🎮',description:'Gioca al tuo ritmo, senza EXP o classifiche.',
-    games:[{action:'sprint',title:'Mundo Sprint',description:'Corri in 24 città di 12 Paesi. A ogni tappa vai più veloce e le stelle valgono di più!'},
-      {action:'solo',title:'Il mio torneo dei sapori',cup:true,description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
+    games:[{action:'solo',title:'Il mio torneo dei sapori',cup:true,description:'Scegli da 8 a 64 piatti e decidi tu chi passa ogni sfida. Puoi aggiungere anche i tuoi piatti.'}]}
 ];
 for(const category of categories)category.games.push(...ArcadeCity.games.filter(g=>g.category===category.id));
-const sprintArt='<img src="sprint/sprint.svg" alt="" width="216" height="138" style="max-width:100%;height:auto">';
 function gameArt(g){
   if(ArcadeCity.get(g.action))return ArcadeCity.art(g);
-  if(g.action==='sprint')return sprintArt;
   if(g.cup)return '<span class="cup-cover '+g.action+'" aria-hidden="true">'+
     (g.action==='solo'?'<img alt="" src="assets/mondiali/coperto.svg" width="90" height="90">':trophy)+'</span>';
   const puzzle=puzzles[g.action];
@@ -1208,7 +1203,7 @@ const library=categories.flatMap(c=>c.games);
 Salone.bind(app,library,draw);
 document.querySelector('header p').textContent=library.length+' giochi da scoprire';
 const gestures={
-  guest:'Vota il tuo piatto',solo:'Decidi chi vince',sprint:'Scorri per schivare',
+  guest:'Vota il tuo piatto',solo:'Decidi chi vince',
   quartieri:'Posiziona le case',grattacieli:'Scegli i piani',prato:'Evita le bombe',
   passi:'Salta e attraversa',attico:'Allinea i piani',prismi:'Mira e colpisci',
   ponteggi:'Scegli il lato',tetti:'Tocca per girare',borghi:'Unisci le bolle',vortice:'Trascina per crescere'
@@ -1227,7 +1222,7 @@ function gameMenu(){
     const recent=games.length?'<h2>Continua a giocare</h2><div class="mc-recent">'+games.map(g=>button(g.action,
       '<span class="last-art">'+gameArt(g)+'</span><span>'+g.title+'</span>','last-game')).join('')+'</div>':'';
     return Salone.tools()+recent+Circuito.hub()+'<h2>Scegli una categoria</h2><div class="game-categories">'+categories.map((c,i)=>{
-      const art=i?['vortice','sprint']:['prismi','passi'];
+      const art=i?['vortice','borghi']:['prismi','passi'];
       return '<a class="portal" href="#'+c.id+'"><span class="portal-art" aria-hidden="true">'+
         art.map(id=>gameArt(library.find(g=>g.action===id))).join('')+'</span>'+
         '<strong>'+c.name+'</strong><span>'+c.description+'</span><b>Vedi i '+c.games.length+' giochi →</b></a>';
@@ -1268,43 +1263,14 @@ function arcadeScreen(g){
     if(root.isConnected)root.innerHTML='<div class="cup-body">Gioco non disponibile. '+button('arcRetry','Riprova')+button('back','Esci')+'</div>';
   });
 }
-let stopSprint,sprintModule;
-function loadSprint(){
-  return sprintModule??=import('./sprint/gioco.js?v=51').catch(()=>{sprintModule=null;return null;});
-}
-// Picking a valid demo house signals intent. Never mount the renderer or
-// start audio here, and keep loading on demand for constrained networks.
-function prepareSprint(){
-  const connection=navigator.connection;
-  if(connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
-  loadSprint();
-}
-function sprintScreen(){
-  const login='<div class="cup-head"><div><small>GIOCHI PER SVAGO</small><strong>Mundo Sprint</strong></div>'+
-    button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
-  app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
-  const root=app.firstElementChild;
-  if(!signedIn)return;
-  const ready=loadSprint();
-  // The login tap can unlock audio while the city module is loading.
-  // Leave the first swipe free to start the simulation.
-  if(MundoPlay.sprintEnabled())MundoPlay.unlock();
-  ready.then(module=>{
-    if(!root.isConnected)return;
-    if(module){stopSprint=module.mount(root,game.house);return;}
-    root.innerHTML='<div class="cup-body">Connessione interrotta. '+button('retrySprint','Riprova')+button('back','Esci')+'</div>';
-  });
-}
 function draw(){
   if(stopArcade){stopArcade();stopArcade=null;}
   const arcade=ArcadeCity.get(mode);
   if(!arcade)showArcadeGuide=false;
-  if(stopSprint){stopSprint();stopSprint=null;}
   document.querySelector('.tree-dialog[open]')?.close();
   const puzzle=puzzles[mode];
-  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||mode==='sprint'||!!puzzle||!!arcade);
+  document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||!!puzzle||!!arcade);
   if(arcade)return arcadeScreen(arcade);
-  if(mode==='sprint')return sprintScreen();
   if(puzzle){
     app.innerHTML='<div class="cup-window meadow '+puzzle.theme+'"><div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+puzzle.icon+'"></span></span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+puzzle.title+'</strong></div>'+
       button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
@@ -1464,10 +1430,6 @@ app.addEventListener('click',async e=>{
       if(history.state?.gameEntry){history.back();return;}
       showMenu();return;
     case 'retryPuzzle':if(puzzles[mode])draw();return;
-    case 'retrySprint':if(mode==='sprint')draw();return;
-    case 'sprint':
-      history.pushState({gameEntry:action},'','#sprint');
-      mode=action;game=create();signedIn=false;break;
     case 'grattacieli':case 'quartieri':case 'prato':case 'solo':case 'guest':
       history.pushState({gameEntry:action},'',location.href);
       mode=action;game=create();signedIn=false;break;
@@ -1476,7 +1438,6 @@ app.addEventListener('click',async e=>{
     case 'sample':
       for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b===target));
       $('demoCode').value=target.querySelector('b').textContent;
-      if(mode==='sprint')prepareSprint();
       $('codeError').textContent='';
       if(!target.querySelector('.cup-saved')){
         app.querySelector('[data-do=login]').focus({preventScroll:true});
@@ -1493,7 +1454,7 @@ app.addEventListener('click',async e=>{
         $('demoCode').select();
         return;
       }
-      if(mode!=='sprint')MundoPlay.unlock();
+      MundoPlay.unlock();
       const invite=history.state?.invite;
       if(mode==='solo'&&invite)game={...newSolo(house),size:invite.extra,sweets:invite.sweets,theme:invite.theme};
       else if(mode==='guest'&&invite)game=create(invite.seed);
@@ -1556,11 +1517,17 @@ app.addEventListener('click',async e=>{
 });
 $('rules').onclick=e=>{e.preventDefault();$('guida').open=true;$('guida').scrollIntoView();};
 function directEntry(){
+  // Old bookmarks, shared races and tutorials now return to the leisure
+  // catalogue. Replace the stale entry so Back can leave the page.
+  if(/^#(?:sprint|volaposta|tutorial-sprint|gara-1-sprint-.*)$/.test(location.hash)){
+    history.replaceState(null,'','#svago');
+    signedIn=false;showMenu();return true;
+  }
   const invite=MundoPlay.invite(location.hash);
   if(invite){
     const category=categories.find(c=>c.games.some(g=>g.action===invite.id));
     history.replaceState(null,'','#'+category.id);
-    history.pushState({gameEntry:invite.id,invite},'',MundoPlay.link(invite.id,invite.seed,invite.extra,invite.course||invite.theme||invite.sweets)+(invite.winner==null?MundoPlay.splitLink(invite.ghost||[],invite.metres):'~c'+invite.winner));
+    history.pushState({gameEntry:invite.id,invite},'',MundoPlay.link(invite.id,invite.seed,invite.extra,invite.theme||invite.sweets)+(invite.winner==null?MundoPlay.splitLink(invite.ghost||[]):'~c'+invite.winner));
     mode=invite.id;signedIn=showArcadeGuide=false;game=create();draw();return true;
   }
   const arcade=ArcadeCity.get(location.hash.slice(1));
@@ -1568,12 +1535,6 @@ function directEntry(){
     history.replaceState(null,'','#'+arcade.category);
     history.pushState({gameEntry:arcade.action},'','#'+arcade.action);
     signedIn=showArcadeGuide=false;mode=arcade.action;game=create();draw();return true;
-  }
-  if(location.hash==='#sprint'||location.hash==='#volaposta'){
-    history.replaceState(null,'','#svago');
-    history.pushState({gameEntry:'sprint'},'','#sprint');
-    signedIn=false;mode='sprint';game=create();draw();
-    return true;
   }
   if(!['#grattacieli','#quartieri','#prato','#guest','#solo'].includes(location.hash))return false;
   const entry=location.hash.slice(1);
@@ -1633,12 +1594,12 @@ function showLesson(){
   });
 }
 function openLessonLink(){
-  const link=/^#tutorial-(miccia|quartieri|grattacieli|mondiali|solo|sprint)$/.exec(location.hash);
+  const link=/^#tutorial-(miccia|quartieri|grattacieli|mondiali|solo)$/.exec(location.hash);
   if(!link)return false;
   mode=link[1]==='miccia'?'prato':link[1]==='mondiali'?'guest':link[1];
-  const category=mode==='sprint'||mode==='solo'?'#svago':'#competitivi';
+  const category=mode==='solo'?'#svago':'#competitivi';
   history.replaceState(null,'',category);
-  history.pushState({gameEntry:mode},'',mode==='sprint'?'#sprint':category);
+  history.pushState({gameEntry:mode},'',category);
   signedIn=false;game=create();draw();startLesson();
   return true;
 }
@@ -1650,7 +1611,7 @@ window.addEventListener('popstate',()=>{
   if(history.state?.lesson&&history.state.gameEntry===mode){showLesson();return;}
   if(openLessonLink())return;
   if(location.hash==='#guida')return;
-  if(history.state?.gameEntry&&(ArcadeCity.get(history.state.gameEntry)||['guest','solo','sprint',...Object.keys(puzzles)].includes(history.state.gameEntry))){
+  if(history.state?.gameEntry&&(ArcadeCity.get(history.state.gameEntry)||['guest','solo',...Object.keys(puzzles)].includes(history.state.gameEntry))){
     signedIn=false;mode=history.state.gameEntry;game=create();draw();
   }else if(!directEntry()&&!openChallenge())showMenu();
 });

@@ -14,56 +14,34 @@ window.MundoPlay=(()=>{
   function link(id,n,extra=0,sweets=false){
     return '#gara-1-'+id+'-'+n.toString(16).padStart(8,'0')+'-'+extra+(sweets?'-'+(typeof sweets==='string'?sweets:'dolci'):'');
   }
-  // A Sprint mark is a local challenge, never proof of a result. The
-  // footprint list ends at 1,074 m even when the runner kept going.
-  function validMark(path,metres){
-    return Number.isInteger(metres)&&metres>0&&metres<10000000&&
-      path.length===Math.min(180,1+Math.floor(metres/6))&&
-      path.every(v=>Number.isInteger(v)&&v>=0&&v<=24);
-  }
-  function splitLink(values,metres){
+  function splitLink(values){
     if(values.length<3)return '';
-    const path=values.slice(0,180);
-    const mark=validMark(path,metres)?'-m'+metres:'';
-    return '~'+path.map(n=>n.toString(36)).join('.')+mark;
+    return '~'+values.slice(0,180).map(n=>n.toString(36)).join('.');
   }
   function invite(hash){
     if(hash.length>1500)return;
     const parts=hash.split('~');
     if(parts.length>2)return;
     hash=parts[0];
-    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|sprint|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa|debutto|festa|scuola|portici|passo|viaggio|musica|ritmo|guida|binari|incroci|banda|sfilata|ali|ali-guida|ponti|ponti-guida|scatto|scatto-guida|nastri|nastri-guida|anelli|anelli-guida|lampo|lampo-guida|bis|bis-guida|mercati|mercati-guida|accordi|accordi-guida|slancio|portale|rilancio|risposta|campane))?$/.exec(hash);
+    const m=/^#gara-1-(passi|attico|prismi|ponteggi|tetti|borghi|vortice|guest|solo)-([0-9a-f]{8})-(\d{1,2})(-(dolci|asia|strada|europa))?$/.exec(hash);
     if(!m)return;
     const id=m[1],extra=+m[3];
-    if(id==='solo'?![8,16,32,64].includes(extra):id==='sprint'?extra>=24:(id==='prismi'||id==='vortice'||id==='attico'||id==='passi')?extra>1:extra!==0)return;
-    const sprint=['debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta','campane'].includes(m[5]);
-    if(m[4]&&(sprint?id!=='sprint':id!=='solo'||extra!==8))return;
+    if(id==='solo'?![8,16,32,64].includes(extra):(id==='prismi'||id==='vortice'||id==='attico'||id==='passi')?extra>1:extra!==0)return;
+    if(m[4]&&(id!=='solo'||extra!==8))return;
     const result={id,seed:parseInt(m[2],16),extra,sweets:m[5]==='dolci'};
-    if(sprint)result.course=m[5];
-    else if(m[5]&&!result.sweets)result.theme=m[5];
+    if(m[5]&&!result.sweets)result.theme=m[5];
     if(id==='solo'&&parts.length===2&&/^c[0-9]{1,2}$/.test(parts[1])){
       result.winner=Number(parts[1].slice(1));return result;
     }
     if(parts.length>1){
       if(id==='guest'||id==='solo')return;
-      const mark=id==='sprint'&&/-m([1-9][0-9]{0,6})$/.exec(parts[1]);
-      const path=mark?parts[1].slice(0,mark.index):parts[1];
+      const path=parts[1];
       if(!/^([0-9a-z]{1,5}\.){2,179}[0-9a-z]{1,5}$/.test(path))return;
       result.ghost=path.split('.').map(k=>parseInt(k,36));
-      if(mark){
-        const metres=Number(mark[1]);
-        if(!validMark(result.ghost,metres))return;
-        result.metres=metres;
-      }
     }
     return result;
   }
-  const pitch={guest:440,solo:523,quartieri:494,prato:262,grattacieli:392,passi:659,attico:330,prismi:784,ponteggi:196,tetti:415,borghi:294,vortice:147,sprint:587};
-  function sprintEnabled(){
-    if(!sound)return false;
-    try{return (localStorage.getItem('sprint.audio')??localStorage.getItem('posta.audio'))!=='0';}
-    catch{return true;}
-  }
+  const pitch={guest:440,solo:523,quartieri:494,prato:262,grattacieli:392,passi:659,attico:330,prismi:784,ponteggi:196,tetti:415,borghi:294,vortice:147};
   function effects(){
     try{
       if(!ctx||ctx.state==='closed'){
@@ -127,10 +105,10 @@ window.MundoPlay=(()=>{
     if(ctx?.state==='suspended')unlock();
   },{passive:true});
   const targets={passi:[10,20,50,100],attico:[5,15,45,90],prismi:[15,40,100,200],tetti:[10,25,60,120],
-    ponteggi:[10,25,50,100],vortice:[48,124,275,540],borghi:[10,50,150,500],sprint:[100,230,690,2300],
+    ponteggi:[10,25,50,100],vortice:[48,124,275,540],borghi:[10,50,150,500],
     prato:[100,200,300,500],quartieri:[100,200,300,500],grattacieli:[100,200,300,500],guest:[42,126,252,420]};
   function milestone(id,value){
-    const goals=targets[id],unit=id==='sprint'?' m':id==='guest'?' EXP':'';
+    const goals=targets[id],unit=id==='guest'?' EXP':'';
     if(!goals)return '';
     const n=goals.filter(v=>value>=v).length;
     // Keep the medal and the next target independently translatable.
@@ -171,7 +149,7 @@ window.MundoPlay=(()=>{
     if(active)add('Classifiche','ranks');
     root.append(row);
   }
-  return {seed,random,link,invite,splitLink,settings:options,unlock,sprintEnabled,effects,pulse,cue,music,actions,milestone,
+  return {seed,random,link,invite,splitLink,settings:options,unlock,effects,pulse,cue,music,actions,milestone,
     get enabled(){return sound;},get reduced(){return reduced||window.Salone?.settings.moves===false;},
     setTeams(houses){teams=houses.map(({number,city,code})=>({number,city,code}));}};
 })();

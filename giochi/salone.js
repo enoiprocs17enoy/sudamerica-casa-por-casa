@@ -48,8 +48,7 @@ window.Salone=(()=>{
     try{
       const data=k=>JSON.parse(localStorage.getItem(k));
       let number,unit=' ★',label='Record';
-      if(id==='sprint'){number=data('sprint.record.'+n);unit=' m';}
-      else if(['prato','quartieri','grattacieli'].includes(id)){
+      if(['prato','quartieri','grattacieli'].includes(id)){
         number=Object.values(data('mc-'+id+'-v1-'+n)||{}).reduce((a,v)=>a+(v.done?1:0),0);
         label='Completati';unit='';
       }else if(ArcadeCity.get(id))number=data('mondo.arcade.'+id+'.'+n)?.best;
@@ -92,12 +91,12 @@ window.Salone=(()=>{
       info.setAttribute('role','status');
       box.append(info);
       if(!trial){
-        info.textContent='Prova fino a 30 minuti. Gioca più partite dello stesso arcade o di Sprint. Le pause non contano. Se ricarichi la pagina, la prova si cancella.';
+        info.textContent='Prova fino a 30 minuti. Gioca più partite dello stesso arcade. Le pause non contano. Se ricarichi la pagina, la prova si cancella.';
         button('Avvia la prova',async e=>{
           const el=e.currentTarget;
           el.disabled=true;
           try{
-            const {Trial}=await import('./prova.js?v=1');
+            const {Trial}=await import('./prova.js?v=2');
             if(!box.isConnected)return;
             trial=new Trial();render(true);
           }catch{
@@ -106,7 +105,7 @@ window.Salone=(()=>{
           }
         },true);
       }else{
-        info.textContent=trial.done?'Prova terminata':trial.game?'Prova in corso':'Chiudi le impostazioni e gioca a Sprint o a un arcade. Torna qui per i risultati.';
+        info.textContent=trial.done?'Prova terminata':trial.game?'Prova in corso':'Chiudi le impostazioni e gioca a un arcade. Torna qui per i risultati.';
         const table=trial.view(box);
         if(!trial.done)button('Termina la prova',()=>{
           trial.done=true;

@@ -100,7 +100,7 @@ export function watch(game,id,seed,events,end,view,tile,title){
     make.onclick=async()=>{
       make.disabled=true;make.textContent='Creo la clip…';
       try{
-        const {clip}=await import('./clip.js?v=3');
+        const {clip}=await import('./clip.js?v=4');
         if(!dialog.open)return;
         cancelAnimationFrame(frame);
         clip(dialog,make,game,id,seed,events,end,view,tile,title,playback);

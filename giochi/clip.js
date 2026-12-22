@@ -12,29 +12,13 @@ export function clip(dialog,make,game,id,seed,events,end,view,tile,title,playbac
   });
 }
 
-// Render directly from Sprint's existing 3D context at export size. The two
-// canvas layers are read in the very same frame, before WebGL swaps buffers.
-export function sprintClip(dialog,make,scene,city,run,end,restore){
-  const movie=run.s;
-  scene.reset();
-  record(dialog,make,'sprint',120,end,run,c=>{
-    if(scene.stage.gl.isContextLost())throw Error();
-    scene.size(360,534);
-    scene.draw(movie,city,movie.clock,false);
-    c.drawImage(scene.sky,0,48);
-    c.drawImage(scene.canvas,0,48);
-    return 'Mundo Sprint   '+Math.floor(movie.distance)+' m   ★ '+movie.score;
-  },restore);
-}
-
-function record(dialog,make,id,hz,end,run,draw,restore){
+function record(dialog,make,id,hz,end,run,draw){
   let stream,recorder,frame,link,finished=false;
   const release=()=>{
     cancelAnimationFrame(frame);
     if(recorder?.state==='recording')recorder.stop();
     stream?.getTracks().forEach(t=>t.stop());
     document.removeEventListener('visibilitychange',hide);
-    const reset=restore;restore=null;reset?.();
   };
   const cancel=()=>{
     finished=true;

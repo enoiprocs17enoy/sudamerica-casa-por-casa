@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {Run} from './sprint/corsa.js';
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 const sandbox={};
@@ -12,12 +11,12 @@ for(const file of ['scuola','partite-logiche','cantieri','grattacieli','voce-gui
   runInNewContext(read(file+'.js'),sandbox);
 const guides=new Map();
 sandbox.Impara.register=(name,create)=>guides.set(name,create);
-for(const file of ['quartieri','miccia','grattacieli','sapori','sprint'])
+for(const file of ['quartieri','miccia','grattacieli','sapori'])
   runInNewContext(read('lezione-'+file+'.js'),sandbox);
 sandbox.GuidaSapori([],()=>{});
 
-test('Le sei guide mostrano una sola partita e nessuna mossa altera le scene precedenti',()=>{
-  assert.equal(guides.size,6);
+test('Le cinque guide mostrano una sola partita e nessuna mossa altera le scene precedenti',()=>{
+  assert.equal(guides.size,5);
   for(const create of guides.values()){
     const course=create();
     const beats=course.scenes.flatMap(s=>s.beats);
@@ -108,39 +107,6 @@ test('Ai Mondiali contano le altre case, nel torneo personale decide solo il gio
     assert.equal(exam.state.winner,'a');
     assert.equal(course.practice().state.pick,undefined);
   }
-});
-test('La corsa guidata segue le stelle fino al cristallo sul portico e allo scudo',()=>{
-  const run=new Run(false,()=>.2,'anelli-guida');
-  const guide=guides.get('sprint')(),exam=guide.practice();
-  const steps=guide.scenes.flatMap(s=>s.beats).map(b=>b.swipe).filter(Boolean);
-  for(const dir of ['up','right','down'])assert.ok(exam.play([dir]).wrong);
-  assert.equal(exam.hint().swipe,'left');
-  assert.ok(exam.play(['left']).won);
-  assert.equal(steps.shift(),'up'); // Start running
-  const stops=[20.8,47.8,70.8,95.8,109.2,119.5,142.5,145.8,166,179,187,198];
-  steps.push('left');
-  assert.equal(steps.length,stops.length-1);
-  let gems=0;
-  for(const [i,d] of stops.entries()){
-    while(!run.dead&&run.distance<d-.0001)run.tick(Math.min(1/120,(d-run.distance)/run.speed),event=>{if(event==='gem')gems++;});
-    assert.equal(run.dead,'');
-    if(d===95.8)assert.equal(run.dodges,0);
-    if(d===109.2){
-      assert.equal(run.dodges,1);assert.equal(run.grazes,0);
-      assert.ok(run.clock-run.dodgeAt<1.2);
-    }
-    if(d===142.5)assert.equal(run.bridges[0].hitRing,true);
-    if(d===166){
-      assert.equal(run.promptedSong.drum.dir,1);
-      assert.equal(run.pairs,1);assert.equal(run.leaps,1);
-    }
-    if(d===187){
-      assert.equal(run.notes,2);assert.equal(run.ward,false);
-    }
-    if(steps[i])run.input(steps[i]);
-  }
-  assert.equal(gems,1);assert.equal(run.roofs,1);assert.equal(run.elevation,0);
-  assert.equal(run.notes,3);assert.equal(run.ward,true);
 });
 function audioDevice(){
   const local={lang:'it-IT',localService:true};
@@ -265,24 +231,6 @@ test('Le sfide aperte e i nomi dei turni del tabellone sono disponibili in ogni 
       const matches=templates.filter(t=>t.source===source);
       assert.equal(matches.length,1,code+' '+source);
       assert.equal(matches[0].target.split('{id}').length,2);
-    }
-  }
-});
-
-test('Sprint · le dieci lingue includono gli inviti alla rampa e tutti i gesti della guida',()=>{
-  const guide=guides.get('sprint')(),exam=guide.practice();
-  const keys=['Due anelli · +6 stelle','Di striscio!','Sali sulla rampa per il cristallo','Al centro, poi salta',...guide.tips,
-    ...guide.rules.flat(),guide.win,exam.task,exam.hint().text,exam.play(['down']).wrong];
-  for(const scene of guide.scenes){
-    keys.push(scene.title);
-    for(const beat of scene.beats)keys.push(beat.text,beat.gesture);
-  }
-  for(const {code} of JSON.parse(read('locales/giochi/manifest.json')).languages){
-    const labels=code==='it'?null:JSON.parse(read('locales/giochi/'+code+'.json')).messages;
-    for(const k of keys){
-      const label=labels?labels[k]:k;
-      assert.ok(label?.trim(),code+' '+k);
-      assert.equal(label.split('*').length%2,1,label);
     }
   }
 });

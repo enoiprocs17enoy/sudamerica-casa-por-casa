@@ -52,7 +52,7 @@ export class Trial{
   view(container){
     if(!this.game)return;
     const heading=document.createElement('b');
-    heading.textContent=this.game==='sprint'?'Mundo Sprint':window.ArcadeCity.get(this.game).title;
+    heading.textContent=window.ArcadeCity.get(this.game).title;
     const time=document.createElement('span'),seconds=Math.floor((this.ms+.0001)/1000);
     time.dir='ltr';
     time.textContent=Math.floor(seconds/60)+'′ '+seconds%60+'″ / 30′';

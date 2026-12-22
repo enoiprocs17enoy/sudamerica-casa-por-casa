@@ -37,7 +37,7 @@ test('Only competitive results complete missions. Repeat games give no duplicate
   const store=new Map();
   globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
   const {id,seed}=Circuito.current();
-  Circuito.finish(27,'sprint',seed,900);
+  Circuito.finish(27,'vortice',seed,900);
   Circuito.finish(27,'solo',seed,20);
   Circuito.finish(27,id,seed,0);
   assert.equal(Circuito.progress(27).stars,0);

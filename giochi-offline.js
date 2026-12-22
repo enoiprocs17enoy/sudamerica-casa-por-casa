@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='74.1',release=prefix+version;
+const prefix='mundocity-games-',version='75.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
@@ -11,7 +11,7 @@ const languages=['ar','de','en','fr','id','es','ja','pt-BR','zh-Hans'];
 const shell=[page,'giochi/prova.js','minigiochi.webmanifest','giochi/salone.svg','giochi/offline.js','giochi/premi.js','giochi/coppe.js',
   'assets/brand/mundocity-logo-v18.png','assets/brand/mundocity-icon-v18.png','assets/brand/nunito-latin.woff2',
   'assets/brand/nunito-latin-ext.woff2','locales/giochi/manifest.json','assets/brand/city.svg','assets/mondiali/coperto.svg',
-  'sprint/sprint.svg','quartieri-casa.svg','grattacieli.svg','miccia-corta.svg','arcade-city.svg',
+  'quartieri-casa.svg','grattacieli.svg','miccia-corta.svg','arcade-city.svg',
   ...arcade.map(id=>'giochi/'+id+'.webp')];
 const logic=['prato.js','sfide-logiche.js','deduzioni.js','partite-logiche.js'];
 const cups=['lezione-sapori.js',...[1,2,3].map(i=>'assets/mondiali/piatti-'+i+'.webp'),
@@ -21,7 +21,6 @@ const packs={
   prato:[...logic,'lezione-miccia.js','cantieri.js'],
   quartieri:[...logic,'lezione-quartieri.js','quartieri.js'],
   grattacieli:['prato.js','grattacieli.js','grattacieli-ui.js','lezione-grattacieli.js'],
-  sprint:['giochi/fluidita.js','giochi/clip.js','lezione-sprint.js',...['gioco','citta','passaporto','cartolina','guardaroba','allenamento','musica','stile','corsa','disegno','spazio','pezzi','strada','atleta'].map(id=>'sprint/'+id+'.js')]
 };
 for(const id of arcade)packs[id]=['giochi/fluidita.js','giochi/arte.js','giochi/sala.js','giochi/traccia.js','giochi/clip.js','giochi/'+id+'.js'];
 packs.attico.push('giochi/torre.js');
@@ -50,6 +49,9 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   // Never reuse a partially installed cache on retry.
   await caches.delete(release);
   const state=await selected(await caches.open(previous));
+  // A retired game may still be listed in a previous download.
+  // Never request removed files or lose the other saved games on upgrade.
+  state.ids=state.ids.filter(id=>Object.hasOwn(packs,id));
   if(!state.ids.length)return;
   try{
     const c=await cache();

@@ -4,8 +4,6 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {scene,reward,seeded} from './arte.js?v=8';
 import {places} from './premi.js';
-import {Run} from '../sprint/corsa.js';
-import {cities} from '../sprint/citta.js';
 
 const window={};
 runInNewContext(readFileSync(new URL('./festa.js',import.meta.url),'utf8'),{
@@ -15,13 +13,13 @@ const play=window.MundoPlay;
 test('le medaglie e il prossimo obiettivo sono segmenti traducibili separatamente',()=>{
   assert.equal(play.milestone('ponteggi',0),'Prossima medaglia a 10');
   assert.equal(play.milestone('ponteggi',10),'★ Bronzo · Prossima medaglia a 25');
-  assert.equal(play.milestone('sprint',690),'★ Oro · Prossima medaglia a 2300 m');
+  assert.equal(play.milestone('guest',252),'★ Oro · Prossima medaglia a 420 EXP');
   assert.equal(play.milestone('ponteggi',100),'★ Diamante · Tutte le medaglie!');
 });
 
 test('challenge links reproduce the initial state and reject extra data',()=>{
-  for(const id of ['passi','attico','prismi','ponteggi','tetti','borghi','vortice','guest','sprint','solo']){
-    const extra=id==='solo'?8:id==='sprint'?cities.length-1:0;
+  for(const id of ['passi','attico','prismi','ponteggi','tetti','borghi','vortice','guest','solo']){
+    const extra=id==='solo'?8:0;
     for(const seed of [0,123,0xffffffff]){
       const path=play.link(id,seed,extra,id==='solo');
       assert.deepEqual({...play.invite(path)},{id,seed,extra,sweets:id==='solo'});
@@ -29,22 +27,19 @@ test('challenge links reproduce the initial state and reject extra data',()=>{
     }
   }
   assert.deepEqual({...play.invite(play.link('attico',73,1))},{id:'attico',seed:73,extra:1,sweets:false});
-  for(const args of [['attico',0,2],['solo',0,4],['solo',0,16,true],['sprint',1,cities.length],
+  for(const args of [['attico',0,2],['solo',0,4],['solo',0,16,true],['sprint',1,0],
     ['guest',0,0,true],['passi',0,3],['dev',1]]){
     assert.equal(play.invite(play.link(...args)),undefined);
   }
 });
-test('Mundo Sprint uses the same obstacles and stars over several cities',()=>{
-  function items(seed){
-    const run=new Run(false,play.random(seed));
-    run.distance=1570;
-    run.fill();
-    return run.items;
+test('Gli inviti del gioco ritirato non riaprono una corsa e non si applicano agli altri arcade',()=>{
+  for(const hash of ['#gara-1-sprint-576bdef6-10-campane','#gara-1-sprint-00000001-0~0.c.o-m15',
+    '#gara-1-passi-00000001-0-campane','#gara-1-passi-00000001-0~0.c.o-m15']){
+    assert.equal(play.invite(hash),undefined);
   }
-  const link=play.link('sprint',77,5);
-  assert.deepEqual(items(play.invite(link).seed),items(77));
-  assert.notDeepEqual(items(77),items(78));
+  assert.equal(play.milestone('sprint',690),'');
 });
+
 test('only rapid consecutive rewards multiply and a long gap breaks the sequence',()=>{
   const s=scene({comboWindow:.75},seeded(77));
   for(let n=0;n<8;n++){s.time+=.45;reward(s,1);}
@@ -95,6 +90,9 @@ test('Every games catalogue has valid translated labels and preserves variable s
     if(code==='it')continue;
     const {locale,messages,templates}=file(code);
     assert.equal(locale,code);
+    assert.ok(messages['Vedi i 3 giochi →']);
+    assert.ok(!Object.keys(messages).some(text=>/\bSprint\b/.test(text)));
+    assert.ok(!Object.values(messages).some(text=>/Mundo Sprint/i.test(text)));
     for(const key of ['Gioca','Esci','Coppe e missioni','Impara a giocare','Scegli una categoria','Sfida del giorno','Pausa','Riprendi','Sincronizza','Classifiche']){
       assert.ok(messages[key]?.trim(),code+' '+key);
     }
@@ -104,19 +102,6 @@ test('Every games catalogue has valid translated labels and preserves variable s
     }
     for(const message of Object.values(messages))assert.doesNotMatch(message,/7340[1234]|[<>]/);
   }
-});
-
-test('Sprint · gli inviti distinguono la prima corsa, le nuove strade e i percorsi salvati',()=>{
-  for(const course of ['debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta','campane']){
-    const code=play.link('sprint',901,23,course)+play.splitLink([0,12,24]);
-    const v=play.invite(code);
-    assert.equal(v.course,course);
-    assert.deepEqual([...v.ghost],[0,12,24]);
-    assert.equal(v.extra,23);
-    for(const id of ['attico','passi','guest','solo'])assert.equal(play.invite(play.link(id,901,id==='solo'?8:0,course)),undefined);
-  }
-  assert.equal(play.invite(play.link('sprint',405,4)).course,undefined);
-  assert.equal(play.invite(play.link('sprint',405,4,'europa')),undefined);
 });
 
 test('Galleria · la sfida conserva la coppia di vetri e accetta ancora i vecchi inviti',()=>{
@@ -155,33 +140,6 @@ test('Vortice · vecchia piazza e quartieri restano distinti negli inviti',()=>{
   assert.equal(play.invite(play.link('vortice',46,1,'portici')),undefined);
 });
 
-test('Sprint · traguardo esatto anche dopo la fine delle 180 impronte',()=>{
-  const base=play.link('sprint',73,0,'sfilata');
-  for(const n of [24,29,30,1073,1074,1079,1080,25301,9999999]){
-    const path=Array.from({length:Math.min(180,Math.floor(n/6)+1)},(_,i)=>i%25);
-    const text=base+play.splitLink(path,n);
-    const match=play.invite(text);
-    assert.equal(match.metres,n);
-    assert.deepEqual([...match.ghost],path);
-    assert.equal(match.seed,73);
-    assert.equal(match.course,'sfilata');
-    assert.equal(base+play.splitLink(match.ghost,match.metres),text);
-    assert.ok(text.length<420);
-    assert.equal(play.invite(base+play.splitLink(path)).metres,undefined);
-  }
-});
-
-test('Sprint · ignora traguardi non plausibili e rifiuta suffissi estranei',()=>{
-  const base=play.link('sprint',413,9,'banda');
-  const route=base+'~0.c.o.c.0';
-  for(const tail of ['-m0','-m023','-m23','-m30','-m99999999','-m24-m24','-m24?casa','~m24','-m-24']){
-    assert.equal(play.invite(route+tail),undefined);
-  }
-  assert.equal(play.invite(base+'~0.p.o.c.0-m24'),undefined);
-  assert.equal(play.invite(play.link('passi',413)+'~0.c.o.c.0-m24'),undefined);
-  for(const n of [undefined,0,24.5,NaN,'24',10000000])assert.equal(play.splitLink([0,12,24,12,0],n),'~0.c.o.c.0');
-});
-
 function audioRoom(settings={},failFirst=false){
   const events={},contexts=[];
   let attempts=0;
@@ -204,19 +162,7 @@ function audioRoom(settings={},failFirst=false){
   return {room:win.MundoPlay,contexts,document,events};
 }
 
-test('Sprint · rispetta audio locale, impostazione precedente e silenzioso della sala',()=>{
-  for(const [settings,active] of [[{},true],[{'mc.suoni':'0'},false],[{'sprint.audio':'0'},false],
-    [{'posta.audio':'0'},false],[{'posta.audio':'0','sprint.audio':'1'},true],
-    [{'sprint.audio':'1','mc.suoni':'0'},false]]){
-    const {room,contexts}=audioRoom(settings);
-    assert.equal(room.sprintEnabled(),active);
-    assert.equal(contexts.length,0);
-    if(room.sprintEnabled())room.unlock();
-    assert.equal(contexts.length,Number(active));
-  }
-});
-
-test('Sprint · i suoni usano il contesto della sala e ripartono dopo una sospensione',()=>{
+test('Sala · i suoni usano il contesto della sala e ripartono dopo una sospensione',()=>{
   const {room,contexts,events,document}=audioRoom();
   const context=room.unlock();
   assert.equal(context.state,'running');
@@ -234,7 +180,7 @@ test('Sprint · i suoni usano il contesto della sala e ripartono dopo una sospen
   assert.equal(contexts.length,2);
 });
 
-test('Sprint · se il primo avvio audio fallisce il gesto successivo riprova',()=>{
+test('Sala · se il primo avvio audio fallisce il gesto successivo riprova',()=>{
   const {room,contexts}=audioRoom({},true);
   assert.equal(room.unlock(),undefined);
   assert.equal(room.effects().state,'running');

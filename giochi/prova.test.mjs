@@ -12,7 +12,7 @@ test('A trial starts with actual play, excludes pauses and other games, continue
   assert.equal(trial.game,null);
   budget.painted(218);
   unused(2000,0,false);
-  assert.equal(trial.channel('sprint',{}),undefined);
+  assert.equal(trial.channel('borghi',{}),undefined);
   assert.equal(trial.game,'passi');
   budget.reset();budget.painted(2000000);budget.painted(2000062);
   budget.clear();budget.painted(3000000);budget.painted(3000020);
@@ -25,9 +25,9 @@ test('A trial starts with actual play, excludes pauses and other games, continue
 
 test('Thirty simulated minutes stay bounded, including changes in resolution and power saving',()=>{
   const t=new Trial();
-  const first=t.channel('sprint',{});
+  const first=t.channel('borghi',{});
   for(let i=0;i<60*60;i++)first(1000/60,0,false);
-  const next=t.channel('sprint',{light:true,battery:true});
+  const next=t.channel('borghi',{light:true,battery:true});
   for(let i=0;i<35*60*30;i++)next(1000/30,1,true);
   assert.ok(t.done);
   assert.equal(t.rows.length,30);
@@ -37,7 +37,7 @@ test('Thirty simulated minutes stay bounded, including changes in resolution and
   assert.ok(Math.abs(t.ms-1800000)<.0001);
   const csv=t.csv().trim().split('\r\n');
   assert.equal(csv.length,31);
-  assert.equal(csv[30],'sprint,30,light+battery,60.000,1800,30.00,0,33.3,60.000,60.000');
+  assert.equal(csv[30],'borghi,30,light+battery,60.000,1800,30.00,0,33.3,60.000,60.000');
 });
 
 test('Invalid samples and non-catalog input cannot enter the CSV',()=>{

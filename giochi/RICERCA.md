@@ -66,8 +66,6 @@ Le due frecce vicino al punteggio indicano il ritmo rispetto all'inizio della pa
 | Borgo in bolla | Bolle lasciate cadere | Le bolle si muovono più velocemente ed entrano in gioco pezzi più grandi. Resta tutto il tempo per mirare. |
 | Vortice in piazza | Tempo di gioco, crescita ed eliminazioni | Il ritmo indica l’accelerazione dei rivali. Anche il tuo vortice accelera. I rivali reagiscono prima e ti inseguono da più lontano. |
 
-In [Mundo Sprint](https://mundo.city/mondiali.html#sprint) la velocità aumenta a ogni cambio di città. Cala il tempo tra gli ostacoli e cresce il valore delle stelle anche dopo il giro delle 24 città.
-
 ## Record e prestazioni
 
 I primi cinque giochi confrontano le case di prova sullo stesso browser. Le soglie sono rispettivamente 20, 15, 40, 25 e 25 punti. Il premio di 10 EXP demo si può ottenere una volta per gioco, casa e giorno UTC. Gli ultimi due conservano solo il record personale. Tutti i dati restano sul dispositivo. I tutorial usano uno stato separato e non danno premi.
@@ -76,4 +74,4 @@ Il menu usa copertine WebP e carica il codice di una partita solo quando si entr
 
 Nei sette arcade, «Riprendi» ricostruisce la partita dai gesti salvati. Se l’attesa si prolunga, una barra mostra l’avanzamento. Si può annullare e tornare alla schermata iniziale senza perdere il salvataggio. I tocchi sul campo durante il recupero vengono ignorati. Per le partite libere valgono i limiti di 30 minuti di simulazione e 12.000 gesti. Le sfide giornaliere seguono il loro limite di 90 secondi e cambiano a mezzanotte UTC.
 
-Per verificare le regole, eseguire `node --test giochi/giochi.test.mjs giochi/ripresa.test.mjs scuola.test.mjs sprint/corsa.test.mjs` dalla radice del progetto. Le prove con tocchi simulati e processore rallentato in Chromium vanno completate con prove su telefoni fisici per valutare memoria, temperatura, fluidità prolungata e disponibilità della voce locale.
+Per verificare le regole, eseguire `node --test giochi/giochi.test.mjs giochi/ripresa.test.mjs scuola.test.mjs` dalla radice del progetto. Le prove con tocchi simulati e processore rallentato in Chromium vanno completate con prove su telefoni fisici per valutare memoria, temperatura, fluidità prolungata e disponibilità della voce locale.

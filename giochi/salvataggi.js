@@ -3,6 +3,8 @@
 const url='https://hqcsecqbwaxwmaleapse.supabase.co/rest/v1/rpc/mundo_demo_sync';
 const headers={apikey:'sb_publishable_mO8srQB6CO1U8XQkBqK75Q_psYUHrvI','Content-Type':'application/json'};
 const memory='mc.vault.key';
+// Keep legacy records readable in existing backups, including the retired
+// runner. A sync of another game must not invalidate those backups.
 const allowed=/^(?:sprint\.(?:record|score)\.|mc\.club\.1\.|mondo\.arcade\.(?:attico|passi|prismi|tetti|ponteggi|vortice|borghi)\.)(?:27|84|12|53|61|95)$|^mc-(?:quartieri|prato|grattacieli)-v1-(?:27|84|12|53|61|95)(?:-partite)?$/;
 const to64=bytes=>{
   let s='';

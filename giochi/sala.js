@@ -1,5 +1,5 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from './fluidita.js?v=6';
-import {step,gesture,apply,watch,playback} from './traccia.js?v=5';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=6';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
 const number=new Intl.NumberFormat('it');
