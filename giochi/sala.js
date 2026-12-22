@@ -314,7 +314,10 @@ export function mount(root,g,game,{house,houses,leave}){
     if(resultArt){
       const picture=document.createElement('canvas');
       picture.width=640;picture.height=264;picture.className='arc-result-art';
-      picture.setAttribute('aria-hidden','true');
+      if(resultArt.label){
+        picture.setAttribute('role','img');
+        picture.setAttribute('aria-label',resultArt.label);
+      }else picture.setAttribute('aria-hidden','true');
       const ctx=picture.getContext('2d');
       if(ctx){
         ctx.scale(2,2);resultArt(ctx);

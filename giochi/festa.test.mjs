@@ -12,6 +12,13 @@ runInNewContext(readFileSync(new URL('./festa.js',import.meta.url),'utf8'),{
   window,matchMedia:()=>({matches:false}),document:{addEventListener(){}},navigator:{}
 });
 const play=window.MundoPlay;
+test('le medaglie e il prossimo obiettivo sono segmenti traducibili separatamente',()=>{
+  assert.equal(play.milestone('ponteggi',0),'Prossima medaglia a 10');
+  assert.equal(play.milestone('ponteggi',10),'★ Bronzo · Prossima medaglia a 25');
+  assert.equal(play.milestone('sprint',690),'★ Oro · Prossima medaglia a 2300 m');
+  assert.equal(play.milestone('ponteggi',100),'★ Diamante · Tutte le medaglie!');
+});
+
 test('challenge links reproduce the initial state and reject extra data',()=>{
   for(const id of ['passi','attico','prismi','ponteggi','tetti','borghi','vortice','guest','sprint','solo']){
     const extra=id==='solo'?8:id==='sprint'?cities.length-1:0;

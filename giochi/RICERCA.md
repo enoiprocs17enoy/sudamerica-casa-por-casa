@@ -28,9 +28,11 @@ Si vedono già le tre arcate successive. Un tiro che passa in un foro o tra due 
 
 ### [Via i ponteggi](https://mundo.city/mondiali.html#ponteggi)
 
-Per **Timberman 2 – VS Battle** un [indice storico di TouchArcade](https://github.com/sam-muldrow/algophish/blob/cf96e625e70bed5dec2038b613c5fccc5f6d7454/capture_data/real_out/17005797273) conferma il titolo e il riferimento alla sfida. Le [note su Timberman](https://github.com/ejdotp/SemSix_ITER/blob/796201599e0e6c1932e831cd52eb9025a7ffa93a/GPWC%2B%2B/4_TImberMan/TIMBER_NOTES.txt) documentano il tempo limitato e l'alternanza dei lati nel primo episodio. Le regole precise del seguito restano da verificare.
+Per **Timberman 2 – VS Battle** un [indice storico di TouchArcade](https://github.com/sam-muldrow/algophish/blob/cf96e625e70bed5dec2038b613c5fccc5f6d7454/capture_data/real_out/17005797273) conferma il titolo e il riferimento alla sfida. Le [note su Timberman](https://github.com/ejdotp/SemSix_ITER/blob/796201599e0e6c1932e831cd52eb9025a7ffa93a/GPWC%2B%2B/4_TImberMan/TIMBER_NOTES.txt) documentano il tempo limitato e l'alternanza dei lati nel primo episodio. Una [scheda Steam archiviata del 2015](https://github.com/glovenone/languages/blob/113fd9e760aca037a56bd645c9efc2af654cac35/python/website/scrapy/analysis/398710) cita partite con amici e avversari casuali su PC per il primo Timberman. Le regole precise del seguito restano da verificare.
 
 Scegli col pollice la metà dello schermo libera dal vaso nella fascia gialla. Ogni colpo ricarica il tempo. C'è un duello con un robot ogni venti piani. Arrivare prima dà un bonus. Perdere il duello lascia continuare la partita finché rimane tempo.
+
+Nella 46.1 puoi vedere chi ha vinto appena uno dei due arriva a 20. In 96 partite automatiche di confronto, 20 delle 70 sconfitte contro i robot non avrebbero mai prodotto il vecchio avviso perché la partita si chiudeva prima del ventesimo tocco. Altre 50 lo avrebbero prodotto con un ritardo fino a 2,35 secondi. Ora sotto il piano da smontare vedi una stella se vinci e una croce se perdi. Batti Robot, Saetta e Turbo nello stesso giro di 60 piani per una corona. A fine partita puoi confrontare le vittorie contro ciascuno dei tre. La corona è un ricordo della partita, senza punti aggiuntivi.
 
 ### [Rotta sui tetti](https://mundo.city/mondiali.html#tetti)
 

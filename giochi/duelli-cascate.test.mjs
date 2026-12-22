@@ -49,6 +49,55 @@ test('Ponteggi · il fulmine annuncia la parte veloce del duello anche se il rob
     assert.match(p.info(s),/Saetta/);
   }
 });
+test('Ponteggi · il rivale arriva prima del ventesimo tocco e la sconfitta compare una volta sola',()=>{
+  const s=p.create(seeded(5));
+  assert.equal(p.resultArt(s),undefined);
+  Object.assign(s,{active:true,count:17,enemy:19.99,reduced:true});
+  step(p,s,1/60);
+  assert.equal(s.tip,'Duello perso · Continua!');
+  assert.deepEqual(s.marks,[-1,0,0]);
+  assert.equal(s.over,'');
+  const label=p.resultArt(s).label;
+  assert.match(label,/Duelli vinti · 0\/1 · Robot · 0\/1/);
+  const ttl=s.ttl;
+  for(let n=0;n<3;n++){
+    step(p,s,1/60);p.act(s,s.pieces[0]===1?90:270);
+  }
+  assert.equal(s.count,20);
+  assert.equal(s.score,3);
+  assert.ok(s.ttl<ttl);
+  assert.equal(p.resultArt(s).label,label);
+});
+
+test('Ponteggi · ogni terna perfetta vale una corona, anche con colpi rapidi e movimento ridotto',()=>{
+  for(const reduced of [true,false]){
+    const s=p.create(seeded(17));
+    s.reduced=reduced;
+    const play=loss=>{
+      for(let j=0;j<20;j++){
+        if(j===19&&loss)s.enemy=20;
+        p.act(s,s.pieces[0]===1?90:270);
+        step(p,s,1/60);
+      }
+    };
+    play(false);play(false);play(false);
+    const first=p.resultArt(s);
+    assert.deepEqual(s.marks,[1,1,1]);
+    assert.equal(s.crowns,1);
+    play(false);play(true);play(false);
+    assert.equal(s.crowns,1);
+    assert.deepEqual(s.marks,[1,-1,1]);
+    for(let i=0;i<90;i++)step(p,s,1/60);
+    assert.deepEqual(s.marks,[0,0,0]);
+    play(false);play(false);play(false);
+    assert.deepEqual(s.wins,[3,2,3]);
+    assert.equal(s.score,260);
+    assert.equal(s.crowns,2);
+    assert.equal(s.over,'');
+    assert.match(first.label,/3\/3 .*Corone · 1$/);
+    assert.equal(p.resultArt(s).label,'Duelli vinti · 8/9 · Robot · 3/3 · Saetta · 2/3 · Turbo · 3/3 · Corone · 2');
+  }
+});
 function village(visit){
   const s=b.create(seeded(1)),rand=seeded(47);
   s.reduced=true;
@@ -98,7 +147,14 @@ test('Ponteggi e Borgo · lato del vaso, bonus e replay disponibili in tutte le 
     assert.deepEqual([m.sinistro,m.destro],sides[code],code);
     const vase=templates.find(t=>t.source.startsWith('C’era un vaso sul lato {a}'));
     assert.ok(vase.translateSlots.includes('a')&&vase.target.includes('{a}'),code);
-    for(const key of [p.rules,b.rules,'Duello perso · Continua!','↻ Rivedi la cascata migliore','Dopo',
+    // A numeric slot stops the first /20 from consuming the rival's
+    // entire score when both are shown on the same line.
+    assert.ok(templates.some(t=>t.source==='Tu {reached}/20'),code);
+    for(const name of ['Robot','Saetta','Turbo']){
+      const race=templates.find(t=>t.source===name+' {reached}/20');
+      assert.equal(race.target,m[name]+' {reached}/20',code+' '+name);
+    }
+    for(const key of [...p.rules.split('\n'),b.rules,'Duelli vinti','Corone','Robot','Saetta','Turbo','Duello perso · Continua!','↻ Rivedi la cascata migliore','Dopo',
       ...[10,20,30].map(score=>'Duello vinto! +'+score)])assert.ok(m[key]?.trim(),code+' '+key);
   }
 });

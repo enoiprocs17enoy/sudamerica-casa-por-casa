@@ -1,13 +1,14 @@
-import {ramp,scene,badge,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=11';
+import {ramp,scene,badge,star,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=11';
 export const hint='Tocca il lato senza vaso';
-export const rules='Tocca il lato con la spunta nella fascia gialla. Ogni tocco toglie un piano e ti dà tempo. La barra in alto si svuota sempre più in fretta. In basso gareggi per 20 piani. Il fulmine sul percorso del rivale indica lo scatto. Arriva prima del robot per ricaricare il tempo e ricevere un bonus. Se arriva prima lui, continua!';
+export const rules='Tocca il lato con la spunta nella fascia gialla. Ogni tocco toglie un piano e ti dà tempo. La barra in alto si svuota sempre più in fretta. In basso gareggi per 20 piani. Il fulmine sul percorso del rivale indica lo scatto. Arriva prima del robot per ricaricare il tempo e ricevere un bonus. Se arriva prima lui, continua!\nOgni 60 piani, se hai battuto tutti e tre i robot, vinci una corona.';
 export const demo=[
  {text:'Il vaso scende a destra. Tocca a sinistra.',x:88,y:419,wait:0,after:.3},
  {text:'Adesso il vaso è a sinistra. Vai a destra!',x:270,y:415,wait:.12,after:.4},
  {text:'Due lati liberi. Tocca dove preferisci per guadagnare tempo.',eitherSide:true,x:270,y:410,wait:.15,after:.4}
 ];
 export function create(rng){
-  return scene({pieces:[1,-1,0,1,1,-1,0,-1,1],side:-1,count:0,enemy:0,battery:1,swing:0,active:false,debris:[]},rng);
+  return scene({pieces:[1,-1,0,1,1,-1,0,-1,1],side:-1,count:0,enemy:0,battery:1,swing:0,active:false,debris:[],
+    wins:[0,0,0],marks:[0,0,0],crowns:0,finishUntil:0,alert:0},rng);
 }
 export const pace=s=>1+2.55*ramp(s.count,65);
 // The race strip and the simulation use the same pace changes.
@@ -17,12 +18,24 @@ export function rivalPace(style,progress){
   if(style===2)return progress<6 ? 1.26:.96;
   return 1;
 }
+// A duel ends as soon as either racer crosses. The scaffold still
+// changes at the player's 20th tap, even if the robot got there first.
+function lost(s,style){
+  s.marks[style]=-1;
+  s.tip='Duello perso · Continua!';s.ttl=1.2;s.alert=s.ttl;
+}
 export function update(s,d){
+  if(s.alert>0)s.alert-=d;
+  if(s.finishUntil&&s.time>=s.finishUntil){
+    s.marks.fill(0);s.finishUntil=0;
+  }
   const rate=pace(s);
   s.swing=Math.max(0,s.swing-d*(7+2*(rate-1)));
   if(!s.active)return;
-  const factor=rivalPace(styleAt(s.count),s.enemy);
+  const style=styleAt(s.count),before=s.enemy;
+  const factor=rivalPace(style,before);
   s.enemy+=d*(1.45+.97*(rate-1))*factor;
+  if(before<20&&s.enemy>=20)lost(s,style);
   s.battery-=d*.165*rate;
   if(s.battery<=0)s.over='Tempo finito. Ogni tocco sul lato libero ricarica il tempo.';
 }
@@ -41,12 +54,23 @@ export function act(s,x){
   reward(s,1,'',1+s.count%3);
   burst(s,180+s.side*49,432,'#ffb548',7);
   if(s.count%20===0){
-    if(s.enemy<20){reward(s,10,'Duello vinto! +10',5);s.battery=1;}
-    else{s.tip='Duello perso · Continua!';s.ttl=.8;}
+    const style=styleAt(s.count-1);
+    // Extremely quick taps can complete 20 floors before the previous
+    // summary fades. Never carry the old set of medals into this round.
+    if(s.finishUntil){s.marks.fill(0);s.finishUntil=0;}
+    if(s.enemy<20){
+      reward(s,10,'Duello vinto! +10',5);s.battery=1;s.alert=s.ttl;
+      s.wins[style]++;s.marks[style]=1;
+    }else if(!s.marks[style])lost(s,style);
+    if(style===2){
+      if(s.marks.every(mark=>mark===1))s.crowns++;
+      s.finishUntil=s.time+1.4;
+    }
     s.enemy=0;
   }
 }
-export const info=s=>'Tu '+s.count%20+'/20   ·   '+['Robot','Saetta','Turbo'][Math.floor(s.count/20)%3]+' '+Math.min(20,Math.floor(s.enemy))+'/20';
+const names=['Robot','Saetta','Turbo'];
+export const info=s=>'Tu '+s.count%20+'/20   ·   '+names[styleAt(s.count)]+' '+Math.min(20,Math.floor(s.enemy))+'/20';
 function segment(c,side,style){
   const front=['#ffd596','#ffd7d9','#a3ecea'][style];
   rect(c,56,0,119,72,front,0,ink,1.6);
@@ -125,6 +149,61 @@ function rival(c,style){
   }else if(style===1)poly(c,[31,2,38,2,33,8,37,8,28,16,30,10,26,10],gold,ink,1.5);
   else rect(c,26,7,10,5,milk,2,ink,1.5);
   rect(c,25,38,12,3,ink,1);
+}
+function crown(c,x,y){
+  poly(c,[x-12,y-6,x-5,y-2,x,y-10,x+5,y-2,x+12,y-6,x+9,y+7,x-9,y+7],gold,ink,2);
+  path(c,[x-7,y+3,x+7,y+3],milk,2);
+  dot(c,x,y-2,2,'#ac1867');
+}
+function medals(c,s,style,tile){
+  // A single backing canvas, including for every combination of wins.
+  const [a,b,d]=s.marks;
+  tile(c,'medals',123,405,114,42,t=>{
+    rect(t,1,1,112,40,'#25103d',11,gold,2);
+    for(let i=0;i<3;i++){
+      const x=21+36*i,mark=s.marks[i];
+      dot(t,x,21,15,mark===1?'#824217':'#472865',i===style&&!s.finishUntil?milk:'#8c67a7',2);
+      if(mark===1)star(t,x,21,13,gold,'#fff6b8',1.6);
+      else if(mark===-1){
+        for(const k of [-1,1])path(t,[x-7,21+k*7,x+7,21-k*7],'#ff9baf',5);
+      }else at(t,x-14,9,.45,t=>rival(t,i));
+    }
+  },style*27+a*9+b*3+d);
+  if(s.finishUntil&&a+b+d===3)crown(c,180,400);
+}
+export function resultArt(s){
+  const n=Math.floor(s.count/20)+(s.enemy>=20?1:0);
+  if(!n)return;
+  // Freeze this run for both the panel and its optional postcard.
+  const rows=s.wins.map((wins,i)=>{
+    const played=Math.floor((n+2-i)/3);
+    return played?wins+'/'+played:'–';
+  });
+  const won=s.wins.reduce((a,b)=>a+b,0)+'/'+n,cups=s.crowns;
+  function paint(c){
+    c.save();c.lineJoin=c.lineCap='round';
+    rect(c,0,0,320,132,grad(c,0,132,'#55258e','#22123e'));
+    c.textAlign='center';c.textBaseline='middle';
+    // Cap widths for long runs, translated robot names and fallback fonts.
+    function label(x,y,word,size,color,width){
+      c.font='900 '+size+'px Nunito,system-ui,sans-serif';
+      c.fillStyle=color;c.fillText(globalThis.GameI18n?.t(word)??word,x,y,width);
+    }
+    label(80,18,'Duelli vinti',16,milk,144);
+    label(198,18,won,18,'#8effe4',80);
+    crown(c,257,18);label(294,18,'×'+cups,16,'#ffe493',42);
+    for(let i=0;i<3;i++){
+      const x=58+i*102;
+      rect(c,x-47,35,94,90,'#fff7e2',12);
+      at(c,x-21,38,.68,t=>rival(t,i));
+      label(x,85,names[i],14,ink,88);
+      rect(c,x-34,96,68,24,ink,12);
+      label(x,109,rows[i],17,milk,61);
+    }
+    c.restore();
+  }
+  paint.label=['Duelli vinti',won,...names.flatMap((name,i)=>[name,rows[i]]),'Corone',cups].join(' · ');
+  return paint;
 }
 function raceStrip(c,tile,s,style){
   const y=520+Math.min(s.tail*.38,28);
@@ -216,10 +295,9 @@ export function draw(c,s,tile){
   tile(c,'base',114,386,132,78,t=>{
     rect(t,2,2,128,73,'#995461',3,ink,2);
     for(let y=5;y<73;y+=17)rect(t,3,y,126,4,'#e79555');
-    rect(t,10,27,112,22,'#ffce37',3,ink,2);
-    for(let x=13;x<112;x+=19)poly(t,[x,46,x+8,30,x+16,30,x+8,46],ink);
   });
   falling(c,s,tile);
+  medals(c,s,style,tile);
   const swing=s.reduced?0:s.swing;
   const kick=Math.sin(Math.PI*swing);
   const x=180+s.side*(100-9*swing-6*kick);

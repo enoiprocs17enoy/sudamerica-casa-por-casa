@@ -133,7 +133,8 @@ window.MundoPlay=(()=>{
     const goals=targets[id],unit=id==='sprint'?' m':id==='guest'?' EXP':'';
     if(!goals)return '';
     const n=goals.filter(v=>value>=v).length;
-    return (n?['','Bronzo','Argento','Oro','Diamante'][n]+' ★ ':'')+
+    // Keep the medal and the next target independently translatable.
+    return (n?'★ '+['','Bronzo','Argento','Oro','Diamante'][n]+' · ':'')+
       (n<goals.length?'Prossima medaglia a '+goals[n]+unit:'Tutte le medaglie!');
   }
   let teams=[];
