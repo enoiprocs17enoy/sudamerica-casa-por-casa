@@ -44,6 +44,14 @@ export function collect(raw,other,city,grade){
   for(let i=0;i<cities.length;i++)result+=Math.max(+a[i],+b[i],city===i?grade:0);
   return result;
 }
+// Cosmetic unlocks use the existing passport, including past awards.
+export function wardrobeLevel(stamps,crowns){
+  const marks=grades(stamps);
+  return grades(crowns).includes('1')?3:marks.includes('2')?2:marks.includes('1')?1:0;
+}
+export function outfit(value,level){
+  return /^[1-3]$/.test(value)&&Number(value)<=level?Number(value):0;
+}
 const count=(book,test)=>[...book].filter(test).length;
 const total=book=>count(book,k=>k!=='0')+' / '+cities.length;
 const badge=['Da conquistare','Timbro','Timbro d’oro'];
@@ -73,9 +81,12 @@ export function passport(root,read,save,select){
   root.querySelector('.sprint-run').append(dialog);
   const pages=dialog.querySelector('.pr-pages');
   let book=grades(read(stampsKey)),crowns=grades(read(crownsKey)),page=0,expires=0;
+  let level=wardrobeLevel(book,crowns),newLook=0;
+  let worn=outfit(read('completo'),level);
   function refresh(){
     book=collect(book,read(stampsKey));
     crowns=collect(crowns,read(crownsKey));
+    level=wardrobeLevel(book,crowns);
     button.querySelector('b').textContent=total(book);
   }
   function draw(){
@@ -120,6 +131,14 @@ export function passport(root,read,save,select){
   dialog.addEventListener('close',()=>pages.replaceChildren());
   return {
     refresh,
+    get level(){return level;},
+    get worn(){return worn;},
+    get newLook(){return newLook;},
+    seen(){newLook=0;},
+    wear(value){
+      if(!Number.isInteger(value)||value<0||value>level)return;
+      worn=value;save('completo',String(value));
+    },
     get open(){return dialog.open;},
     show(city){
       page=Math.floor(city/group);draw();dialog.showModal();dialog.scrollTop=0;
@@ -134,6 +153,8 @@ export function passport(root,read,save,select){
         if(merged[city]>crowns[city])save(crownsKey,merged);
         crowns=merged;
       }else if(!earned)return;
+      const unlocked=wardrobeLevel(book,crowns);
+      if(unlocked>level)newLook=level=unlocked;
       seal.dataset.grade=crowned?'crown':grade;
       const canvas=seal.querySelector('canvas');
       const side=Math.min(sky.width,sky.height);

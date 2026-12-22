@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
 import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=18';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=7';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=8';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=26';
-import {styles} from './stile.js?v=22';
+import {Scene} from './disegno.js?v=27';
+import {styles} from './stile.js?v=23';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -41,11 +41,13 @@ const translate=s=>window.GameI18n?.t(s)??s;
 const distanceLabel=n=>points(n)+' m';
 const difference=n=>(n<0?'−':n>0?'+':'')+distanceLabel(Math.abs(n));
 const eligible=n=>Number.isSafeInteger(n)&&n>0&&n<10000000;
+const shirt=icon('<path d="M8 3 2 6l2 5 3-1v11h10V10l3 1 2-5-6-3Q12 10 8 3Z" fill="#822cea" stroke="#311059" stroke-width="1.7"/><path d="m9 13 3-2 3 2m-5 0v3h4v-3" stroke="#ffdb39" stroke-width="1.7"/>');
 const markup='<style>'+styles+'</style><div class="sprint-run">'+
   '<canvas aria-label="Corsa nelle strade di MundoCity. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
   '<div class="pr-home"><div class="pr-top"><button data-do="back">Esci</button>'+
     '<div class="pr-best"></div><button data-pr="sound" class="pr-icon"></button></div>'+
-    '<div class="pr-title">Mundo <span>Sprint</span></div>'+bookButton+
+    '<div class="pr-title">Mundo <span>Sprint</span></div><div class="pr-collection">'+bookButton+
+    '<button data-pr="style" aria-label="Guardaroba" aria-haspopup="dialog">'+shirt+'</button></div>'+
     '<div class="pr-choice"><div class="pr-cities">'+
       '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div aria-live="polite"><div class="pr-city"></div><div class="pr-country"></div></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
@@ -65,6 +67,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div hidden class="pr-mission"><div>'+crownIcon+'<span></span><b dir="ltr"></b></div>'+
       '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
+    '<button hidden data-pr="style" aria-haspopup="dialog">'+shirt+'<span>Nuovo completo</span></button>'+
     '<div class="pr-share"></div><div class="pr-row"><button data-pr="watch">↻ Rivedi</button><button data-pr="ghost">Sfida il record</button></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
   '</div></div></div>';
 
@@ -74,8 +77,11 @@ export function mount(root,house){
   const get=selector=>root.querySelector(selector);
   const el=name=>get('.pr-'+name);
   const canvas=get('canvas'),bestKey='record.'+house.number;
-  let scene;
-  try{scene=new Scene(canvas);}
+  const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
+    if(state==='home'){city=to;show('home');}
+  });
+  let scene,dresser,loading=false,retries=0;
+  try{scene=new Scene(canvas,false,book.worn);}
   catch(error){
     console.warn('Mundo Sprint 3D',error);
     root.innerHTML='<div class="cup-body"><h2>Mundo Sprint</h2><p>Il browser non ha avviato il 3D. Per giocare serve WebGL. Prova a chiudere le altre schede e riprova.</p>'+
@@ -105,9 +111,6 @@ export function mount(root,house){
   const skill=el('skill'),seal=el('seal');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
   let lastSong,lastStep=-1,lastLane,lastWarning;
-  const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
-    if(state==='home'){city=to;show('home');}
-  });
   let trace,inputs,tick,learning,acc=0,lastChain=-1,course='';
   const ghostKey='traccia.'+house.number;
   const progressKey='continua2.'+house.number;
@@ -510,7 +513,7 @@ export function mount(root,house){
     // Cap the idle preview and avoid drawing the full 3D city 120 times a
     // second on high-refresh phones. Physics still uses the entire elapsed time.
     if(state==='home'){
-      if(book.open||scene.reduced||budget.battery||now-idle>5500)return;
+      if(book.open||dresser?.open||scene.reduced||budget.battery||now-idle>5500)return;
       if(now-idle<40||elapsed>0&&elapsed<40){frame=requestAnimationFrame(animate);return;}
       if(now-idle>155&&now-idle<1100&&!continueButton.hidden)scene.prepareResume(savedRun);
     }
@@ -598,6 +601,7 @@ export function mount(root,house){
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
+      get('.pr-sheet [data-pr=style]').hidden=!ended||!book.newLook;
       const hint=showMission();
       el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||hint||
         'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
@@ -618,6 +622,7 @@ export function mount(root,house){
     }
     if(next==='home'){
       book.refresh();book.reset();
+      get('.pr-collection [data-pr=style]').toggleAttribute('data-new',!!book.newLook);
       // Preview the actual first street. No simulation ticks run in the
       // menu, so a swipe can use this exact layout and generator state.
       const invite=history.state?.invite;
@@ -756,6 +761,35 @@ export function mount(root,house){
     }
     frame=requestAnimationFrame(draw);
   }
+  async function dress(button){
+    if(restoring||loading||!['home','end'].includes(state)||book.open||scene.stage.gl.isContextLost())return;
+    if(!dresser){
+      const attempt=run;
+      loading=true;
+      button.setAttribute('aria-busy','true');
+      try{
+        // A failed module request can remain cached by the browser. Retry
+        // only on another explicit tap and never open over a later run.
+        const {wardrobe}=await import('./guardaroba.js?v=1'+(retries?'&retry='+retries:''));
+        if(!canvas.isConnected||run!==attempt||!['home','end'].includes(state)||
+          restoring||book.open||scene.stage.gl.isContextLost())return;
+        delete button.dataset.retry;
+        button.setAttribute('aria-label',translate('Guardaroba'));
+        dresser=wardrobe(el('home').parentNode,scene,book,()=>{
+          get('.pr-collection [data-pr=style]').removeAttribute('data-new');
+          get('.pr-sheet [data-pr=style]').hidden=true;
+          if(canvas.isConnected)paint();
+        });
+      }catch{
+        retries++;
+        button.dataset.retry='';
+        button.setAttribute('aria-label',translate('Riprova'));
+        return;
+      }finally{loading=false;button.removeAttribute('aria-busy');}
+    }
+    startSwipe=null;
+    dresser.show();
+  }
   // Some mobile browsers discard the synthesized click just after WebGL recovery.
   on(resume,'touchend',e=>{
     if(resume.disabled||e.touches.length||!e.cancelable)return;
@@ -768,6 +802,7 @@ export function mount(root,house){
     const button=e.target.closest('button');
     if(!button)return;
     switch(button.dataset.pr){
+      case 'style':dress(button);break;
       case 'book':if(state==='home'&&!restoring)book.show(city);break;
       case 'sound':
         enabled=!enabled;
@@ -787,7 +822,7 @@ export function mount(root,house){
     }
   });
   on(root,'pointerdown',e=>{
-    if(book.open||(state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
+    if(book.open||dresser?.open||(state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
     if(e.target.closest('[data-pr=pause]')){e.preventDefault();pause();return;}
     if(e.target.closest('button'))return;
     startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,threshold:Math.min(21,canvas.clientWidth*.045)};
@@ -809,7 +844,7 @@ export function mount(root,house){
   on(root,'pointermove',swipe);on(root,'pointerup',swipe);
   on(root,'pointercancel',()=>{startSwipe=null;});
   on(window,'keydown',e=>{
-    if(restoring||book.open||e.target.closest?.('.mc-dialog'))return;
+    if(restoring||book.open||dresser?.open||e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(state==='play'&&actions[e.key]){
       e.preventDefault();if(!e.repeat)move(actions[e.key]);
@@ -827,17 +862,19 @@ export function mount(root,house){
     }
   });
   on(document,'visibilitychange',()=>{if(document.hidden)pause();});
+  let resumeText;
   on(canvas,'webglcontextlost',event=>{
     event.preventDefault();
     exportDialog?.close();
     pause();
     cancelAnimationFrame(frame);
-    resume.disabled=true;
+    resume.disabled=true;resumeText=resume.textContent;
     resume.textContent='Ripristino 3D…';
   });
   on(canvas,'webglcontextrestored',()=>{
     scene.stage.init();
     resume.disabled=false;
+    if(dresser?.open){resume.textContent=resumeText;dresser.paint();return;}
     if(state==='home'){
       cancelAnimationFrame(frame);idle=performance.now();last=0;
       frame=requestAnimationFrame(animate);
@@ -846,13 +883,14 @@ export function mount(root,house){
   });
   function resize(){
     const {w,h}=scene;scene.resize();
+    if(dresser?.open){dresser.paint();return;}
     if((scene.w!==w||scene.h!==h)&&(state!=='play'||waiting))paint();
   }
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
     exportDialog?.close();
-    book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
+    dresser?.dispose();book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     output?.disconnect();
     canvas.width=canvas.height=0;

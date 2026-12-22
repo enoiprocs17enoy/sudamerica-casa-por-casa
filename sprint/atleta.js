@@ -17,7 +17,15 @@ class LightMesh extends Mesh {
     super.shape(color,rings,n<=10?Math.min(n,8):Math.min(n,12));
   }
 }
-function head(m){
+// The jacket, headphones, soles and crest share one uniform. No texture
+// downloads and no new draw calls. Only one set of meshes lives on the GPU.
+export const colours=[
+  {top:purple,trim:teal,hood:coral,belt:yellow,pants:navy,cuff:lilac},
+  {top:'#ec3046',trim:'#ffef99',hood:'#69216a',belt:'#ffbe24',pants:'#491848',cuff:'#fa6a31'},
+  {top:'#0367c4',trim:'#43ffcd',hood:'#01c6bc',belt:'#ffe275',pants:'#182e64',cuff:'#20dfcd'},
+  {top:'#322161',trim:'#ffbf25',hood:'#dc2769',belt:'#ffc519',pants:'#241747',cuff:'#bf256d'}
+];
+function head(m,{trim:teal,belt:yellow},style){
   m.orb(skin,0,.005,.046,.255,.273,.245,14,9);
   m.orb(hair,0,.082,-.034,.292,.293,.277,16,10);
   m.orb(lilac,-.064,.244,-.1,.195,.122,.18,12,7);
@@ -28,7 +36,9 @@ function head(m){
     m.orb(teal,s*.302,.003,-.025,.08,.115,.114);
     m.orb(white,s*.347,.002,-.02,.043,.071,.07);
     m.orb('#12b1bb',s*.373,.005,-.018,.022,.054,.052);
-    m.orb(hair,s*.11,-.004,.26,.021,.036,.018);
+    m.orb(hair,s*.11,-.004,.26,.024,.038,.019);
+    m.orb(white,s*.11+.005,.008,.278,.008,.009,.005,4,2);
+    m.orb('#f08062',s*.143,-.06,.233,.035,.017,.013,6,3);
   }
   for(let i=0;i<14;i++){
     const a=pi*i/14,b=a+pi/14;
@@ -37,35 +47,76 @@ function head(m){
     m.quad('#0990a3',ring(a,-.08),ring(b,-.08),[.28*cos(b),.36*sin(b),-.079],[.28*cos(a),.36*sin(a),-.079]);
   }
   m.orb(yellow,-.04,.148,-.285,.113,.099,.097);
+  // A smile and coloured headphone cups are visible in the fitting mirror.
+  for(const s of [-1,1]){
+    m.quad('#902d46',[0,-.116,.271],[s*.049,-.096,.269],[s*.049,-.108,.269],[0,-.132,.265]);
+    if(style)m.orb(yellow,s*.377,.005,-.018,.021,.045,.045,6,3);
+  }
+  if(style===1){
+    m.orb('#f62c41',0,.116,.216,.318,.053,.213,10,4);
+    m.orb(yellow,0,.108,.306,.295,.032,.15,9,3);
+  }else if(style===2){
+    for(const s of [-1,1])for(let i=0;i<2;i++){
+      const x=s*.34;
+      m.triangle(i?white:teal,[x,.025-i*.086,-.072],[x,.198-i*.083,-.236],[x,.129-i*.086,.014]);
+    }
+  }else if(style===3){
+    for(let i=0;i<10;i++){
+      const p=(j,y,r)=>[r*sin(j*pi/5),y,r*cos(j*pi/5)];
+      m.quad('#f29a19',p(i,.297,.226),p(i+1,.297,.226),p(i+1,.37,.242),p(i,.37,.242));
+      m.triangle(i%2?'#ffcd21':'#ffed65',p(i,.37,.242),p(i+1,.37,.242),p(i+.5,.502,.257));
+    }
+    for(const s of [-1,1])m.orb('#0deacb',0,.362,s*.24,.039,.056,.02,6,3);
+  }
   return m;
 }
-function jersey(m){
+function jersey(m,{top:purple,trim:teal,hood:coral,belt:yellow},style){
   m.shape(purple,[[0,.165,.129],[.098,.177,.142],[.21,.154,.138],[.377,.204,.149],[.445,.206,.118],[.5,.1,.086]],14);
   m.shape(teal,[[.04,.173,.141],[.073,.181,.144]],14);
   m.orb(skin,0,.52,0,.102,.136,.092);
   m.orb(coral,0,.46,-.032,.218,.088,.148,12,6);
-  m.orb('#ff7a28',0,.478,-.102,.184,.059,.093);
+  m.orb(style?teal:'#ff7a28',0,.478,-.102,.184,.059,.093);
   // Raised gold M and roof on the running jacket.
   const path=(c,x,y,u,v,r)=>{
     const a=Math.atan2(v-y,u-x),dx=sin(a)*r,dy=-cos(a)*r;
     m.quad(c,[x+dx,y+dy,-.16],[x-dx,y-dy,-.16],[u-dx,v-dy,-.16],[u+dx,v+dy,-.16]);
   };
   for(const s of [-1,1]){
-    path(yellow,0,.255,.079*s,.322,.023);
-    path(yellow,.079*s,.339,.079*s,.188,.024);
-    path(white,0,.392,.136*s,.296,.016);
+    if(style===1){
+      for(let j=0;j<4;j++){
+        const a=pi*(j+.5)/4;
+        path(yellow,s*.098*sin(a),.28+.098*cos(a),s*.137*sin(a),.28+.137*cos(a),.014);
+      }
+    }else if(style===2){
+      for(let j=0;j<3;j++){
+        const h=.214+j*.074;
+        path(j===1?white:teal,0,h-.038,s*.127,h+.032,.021);
+      }
+    }else if(style===3){
+      m.triangle('#ffe970',[s*.096,.205,-.16],[s*.146,.373,-.16],[0,.21,-.16]);
+      m.triangle(yellow,[s*.072,.205,-.161],[0,.403,-.161],[0,.205,-.161]);
+      path('#ff9835',0,.19,s*.094,.19,.018);
+    }else{
+      path(yellow,0,.255,.079*s,.322,.023);
+      path(yellow,.079*s,.339,.079*s,.188,.024);
+      path(white,0,.392,.136*s,.296,.016);
+    }
+    if(style)m.triangle(teal,[0,.236,.153],[s*.106,.353,.152],[0,.306,.153]);
   }
+  if(style===1)m.orb('#fff7ab',0,.28,-.163,.075,.075,.01,8,4);
   return m;
 }
-function kit(Model){
-  const pieces={head:head(new Model()),body:jersey(new Model())};
+function kit(Model,style){
+  const palette=colours[style];
+  const {top:purple,trim:teal,hood:coral,belt:yellow,pants:navy,cuff}=palette;
+  const pieces={head:head(new Model(),palette,style),body:jersey(new Model(),palette,style)};
   const make=name=>(pieces[name]=new Model());
   const waist=make('waist');
   waist.orb(navy,0,.009,0,.191,.122,.155,12,6);
   const thigh=make('thigh');
   thigh.shape(navy,[[-.446,.066,.076],[-.335,.076,.085],[-.136,.097,.113],[0,.087,.107]],10);
   thigh.orb(navy,0,-.418,0,.073,.085,.076);
-  thigh.box(lilac,0,-.285,-.092,.039,.19,.01);
+  thigh.box(cuff,0,-.285,-.092,.039,.19,.01);
   const calf=make('calf');
   calf.shape(navy,[[-.42,.046],[-.34,.052],[-.187,.076],[-.08,.068],[0,.064]],10);
   calf.shape(teal,[[-.36,.055],[-.306,.06]],10);
@@ -82,7 +133,7 @@ function kit(Model){
   upper.shape(teal,[[-.202,.069],[-.136,.079]],9);
   upper.orb(purple,0,-.28,0,.058,.068,.059);
   const hand=make('wrist');
-  hand.shape(lilac,[[-.227,.047],[-.084,.062],[0,.057]],9);
+  hand.shape(cuff,[[-.227,.047],[-.084,.062],[0,.057]],9);
   hand.shape(yellow,[[-.23,.052],[-.18,.058]],9);
   hand.orb(skin,0,-.285,.013,.055,.086,.059);
   hand.orb(skin,-.034,-.267,.046,.034,.054,.035);
@@ -103,11 +154,21 @@ function cycle(values,t){
   return b+.5*s*(c-a+s*(2*a-5*b+4*c-d+s*(3*(b-c)+d-a)));
 }
 export class Athlete {
-  constructor(stage,light=false){
+  constructor(stage,light=false,style=0){
     this.stage=stage;
-    for(const [name,mesh] of Object.entries(kit(light?LightMesh:Mesh)))this[name]=stage.add(mesh);
+    this.Model=light?LightMesh:Mesh;
+    this.wear(style);
   }
-  draw(run,clock,reduced=false){
+  wear(style){
+    if(!Number.isInteger(style)||!colours[style])style=0;
+    if(this.style===style)return;
+    for(const [name,mesh] of Object.entries(kit(this.Model,style))){
+      if(this[name])this.stage.drop(this[name]);
+      this[name]=this.stage.add(mesh);
+    }
+    this.style=style;
+  }
+  draw(run,clock,reduced=false,pivot){
     const g=this.stage,phase=run.stride;
     const slide=ease(run.slide);
     const jump=ease(run.height*2.35+(run.drop?sin(pi*Math.min(1,run.drop/.56)):0));
@@ -118,7 +179,7 @@ export class Athlete {
     const y=run.height+mix(hipHeight,.18,slide),x=run.x*LANE;
     const sway=.022*sin(phase)*stride+.032*cos(clock*1.9)*(1-move);
     const rise=run.elevation||0,grade=Math.atan(run.slope||0)*stride;
-    const hips=pose(x+sway,y+rise,0,0,.135*swing+.13*run.lean,0);
+    const hips=pose(x+sway,y+rise,0,0,.135*swing+.13*run.lean,0,pivot);
     g.draw(this.waist,hips);
     for(const s of [-1,1]){
       const t=(phase/(2*pi)+(s===1?.5:0))%1;
@@ -149,7 +210,7 @@ export class Athlete {
       sin(pi*age/.45)*(1-slide)*(1-jump):0;
     const bank=-run.lean*.32-.21*flinch*side+.042*sin(phase)*stride+.037*sin(run.distance/29)*move;
     // The shoulders settle after the feet on landing.
-    const chest=pose(x+sway,y+rise,0,.21*grade+.19*move+.095*jump-slide*1.28+.135*absorb+.32*flinch+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank);
+    const chest=pose(x+sway,y+rise,0,.21*grade+.19*move+.095*jump-slide*1.28+.135*absorb+.32*flinch+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank,pivot);
     g.draw(this.body,chest);
     for(const s of [-1,1]){
       const angle=.19+.36*move-.99*s*swing+(.64*s-.4)*jump+.84*slide+breathing*3;

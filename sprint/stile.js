@@ -176,8 +176,17 @@ export const styles=`
   .sprint-run .pr-tip{font-size:14px;padding-inline:9px}
   .sprint-run .pr-country{font-size:12px}
 }
+.sprint-run .pr-collection{
+  display:flex;align-items:center;gap:8px;position:absolute;top:calc(max(65px,9%) + clamp(53px,min(17vw,9.3vh),88px));left:50%;transform:translateX(-50%);
+  max-width:96%;width:max-content;
+}
+#sim .sprint-run .pr-collection [data-pr=style]{padding:0 10px;border-radius:20px;background:#ffe374;position:relative}
+#sim .sprint-run [data-pr=style]:is([data-retry],[aria-busy]) svg{display:none}
+#sim .sprint-run [data-pr=style][data-retry]::before{content:"↻";font-size:23px}
+#sim .sprint-run [data-pr=style][aria-busy]::before{content:"…"}
+#sim .sprint-run [data-pr=style][data-new]::after{content:"";position:absolute;top:-3px;right:-3px;border-radius:50%;background:#ff325e;width:13px;height:13px;border:2px solid #fff}
+#sim .sprint-run .pr-sheet [data-pr=style]{background:#ffe375;gap:6px;margin-top:8px;width:100%}
 #sim .sprint-run [data-pr=book]{
-  position:absolute;top:calc(max(65px,9%) + clamp(53px,min(17vw,9.3vh),88px));left:50%;transform:translateX(-50%);
   gap:7px;white-space:nowrap;border-radius:22px;padding:3px 8px 3px 12px;font-size:15px;
 }
 .sprint-run [data-pr=book] b{font-size:13px;border-radius:15px;background:#532291;padding:6px 9px;color:#ffeb83}
@@ -239,7 +248,7 @@ export const styles=`
 .pr-album [data-grade="1"] i{background:#006c61}
 .pr-album [data-grade="2"] i{background:#ffcc2f;color:#49216c}
 @media(max-height:680px){
- #sim .sprint-run [data-pr=book]{top:calc(65px + 8.3vh)}
+ .sprint-run .pr-collection{top:calc(65px + 8.3vh)}
  .sprint-run .pr-seal,.sprint-run .pr-power{top:calc(max(6px,env(safe-area-inset-top)) + 54px)}
 }
 @media(max-width:350px){
@@ -251,7 +260,9 @@ export const styles=`
  .sprint-run .pr-seal canvas{width:36px;height:34px}
 }
 @media(orientation:landscape) and (max-height:590px){
- #sim .sprint-run [data-pr=book]{top:36%;left:5%;transform:none}
+ .sprint-run .pr-collection{top:36%;left:3%;transform:none}
+ #sim .sprint-run [data-pr=book] span{display:none}
+ #sim .sprint-run [data-pr=book]{gap:3px;padding:2px 6px}
  .sprint-run .pr-album{width:min(95vw,680px);display:none;max-height:96dvh}
  .sprint-run .pr-album[open]{display:grid;grid-template-columns:36% 1fr;column-gap:12px;align-items:center}
  .pr-album header{grid-column:1/-1;padding-block:4px}

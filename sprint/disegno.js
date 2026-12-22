@@ -3,7 +3,7 @@ import {Stage,pose,rgb} from './spazio.js?v=7';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
 import {props,express,track,ticket,finishLine,wingStar,ribbonPanel} from './pezzi.js?v=22';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
-import {Athlete} from './atleta.js?v=12';
+import {Athlete} from './atleta.js?v=13';
 import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=18';
 
 const wrap=i=>(i+cities.length)%cities.length;
@@ -28,7 +28,7 @@ function layer(canvas){
 }
 
 export class Scene {
-  constructor(canvas,lesson=false){
+  constructor(canvas,lesson=false,style=0){
     this.lesson=lesson;
     this.canvas=canvas;
     this.stage=new Stage(canvas);
@@ -43,7 +43,7 @@ export class Scene {
     // The static skyline keeps its device budget. A temporary drop in
     // WebGL resolution must not rebuild this city and the next one.
     this.skyQuality=this.quality;
-    this.athlete=new Athlete(this.stage,this.quality<.9);
+    this.athlete=new Athlete(this.stage,this.quality<.9,style);
     this.reduced=globalThis.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset();
   }
@@ -179,6 +179,19 @@ export class Scene {
         g.draw(this.assets.spark,pose(center+Math.cos(a)*b,r.elevation+.97+Math.sin(a)*b+t*(1-t),-.6,0,0,t*6));
       }
     }
+  }
+  // The wardrobe borrows the running canvas, even on a phone that can
+  // only sustain one WebGL context. begin() restores the full viewport.
+  model(rect,yaw){
+    const g=this.stage;
+    if(g.gl.isContextLost()||!rect.height)return;
+    const frame=this.canvas.getBoundingClientRect(),rx=this.w/frame.width,ry=this.h/frame.height;
+    const w=rect.width*rx,h=rect.height*ry;
+    const zoom=Math.min(h/2.39,w/1.82);
+    g.begin(w,h,zoom*6,.5,0,1.145,6,0,rgb('#ffe0bb'));
+    g.gl.viewport((rect.left-frame.left)*rx,(frame.bottom-rect.bottom)*ry,w,h);
+    const pivot=pose(0,0,0,0,yaw);
+    this.athlete.draw({stride:0,slide:0,motion:0,height:0,x:0,lean:0,distance:0},.68,true,pivot);
   }
   dispose(){
     this.cache.clear();

@@ -117,6 +117,17 @@ Sul [percorso di Parigi](https://mundo.city/mondiali.html#gara-1-sprint-00000049
 
 Su 512 partenze simulate entrambe le mosse hanno funzionato. Ho controllato i segnali e i gesti in Chromium con le dieci lingue del gioco. Restano da verificare con chi gioca la leggibilità delle frecce e il tempo per decidere.
 
+### Il guardaroba · 45.1
+
+Tocca la maglia accanto al passaporto. Puoi provare tutti e quattro i completi. Trascina il personaggio per girarlo oppure tocca il simbolo di rotazione. Scegli **Indossa** per usare un completo sbloccato. Chiudi con la X per tornare alla schermata precedente senza cambiare.
+
+- **MundoCity** è disponibile da subito.
+- **Corallo** si sblocca con il primo cristallo, anche se la corsa termina prima dell’arco.
+- **Laguna** si sblocca con il primo timbro d’oro. Prendi un cristallo e supera l’arco di quella città nella stessa corsa.
+- **Regale** si sblocca con la prima corona. Nella stessa città raccogli un cristallo e tutte e tre le note, poi supera l’arco senza urti.
+
+Contano anche i timbri e le corone già presenti nel passaporto. Quando ottieni un nuovo completo puoi provarlo dal risultato. La scelta resta nel browser per la casa selezionata. Il completo cambia l’aspetto della protagonista e lascia invariati i comandi e i risultati. Gli inviti continuano a descrivere il percorso e il traguardo della sfida.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |

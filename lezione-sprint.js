@@ -60,7 +60,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=18'),import('./sprint/disegno.js?v=26')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=18'),import('./sprint/disegno.js?v=27')]);
       if(disposed)return;
       bonus.textContent='+'+logic.DODGE_BONUS+' ★';
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
