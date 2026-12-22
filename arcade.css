@@ -176,13 +176,18 @@
  #sim .meadow .cup-head .bloom-icon{height:36px;width:36px;font-size:23px}
  #sim .meadow .cup-head small{display:none}
  .cup-page.playing #sim .meadow .cup-head .exit{min-height:38px;padding:4px 12px}
- .meadow .cup-body:has(.meadow-board):not(:has(.game-options[open])){
+ .meadow .cup-body.mc-board-layout{
   max-width:900px;display:grid;container-type:size;
   padding:6px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));
-  grid-template-columns:min(calc(100dvh - 60px - env(safe-area-inset-bottom)),48%) minmax(0,1fr);
+  grid-template-columns:min(calc(100vh - 60px - env(safe-area-inset-bottom)),48%) minmax(0,1fr);
   column-gap:clamp(10px,2vw,24px);grid-auto-rows:max-content;align-content:start;
  }
- .cup-body:has(.meadow-board)>*{grid-column:2;min-width:0}
+ @supports (height:1dvh){
+  .meadow .cup-body.mc-board-layout{
+   grid-template-columns:min(calc(100dvh - 60px - env(safe-area-inset-bottom)),48%) minmax(0,1fr)
+  }
+ }
+ .cup-body.mc-board-layout>*{grid-column:2;min-width:0}
  #sim .meadow .cup-body>.meadow-board{
   grid-column:1;grid-row:1 / span 20;position:sticky;top:0;align-self:start;margin:0;
   width:100%;aspect-ratio:1;grid-template-rows:repeat(var(--n),minmax(0,1fr));
@@ -222,7 +227,7 @@
  #sim .worksites .cup-head{ text-shadow:0 1px 3px #311467 }
  .cup-page.playing #sim .meadow .exit{color:#361268;background:var(--mist);border:0;box-shadow:0 2px 6px #30115b33}
  .meadow .cup-body{box-shadow:none;border:0;background:#fffbf2ef}
- .meadow .cup-body:has(.meadow-board):not(:has(.game-options[open])){background:transparent}
+ .meadow .cup-body.mc-board-layout{background:transparent}
  .meadow .game-options:not([open])>summary>strong{
   border-radius:18px;background:var(--mist);padding:4px 11px;color:#35116d
  }

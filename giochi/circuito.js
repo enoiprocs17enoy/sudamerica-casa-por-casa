@@ -178,7 +178,7 @@ globalThis.Circuito=(()=>{
     if(button.disabled)return;
     button.disabled=true;
     try{
-      const m=await import('./coppe.js?v=5');
+      const m=await import('./coppe.js?v=6');
       const retry=button.dataset.club==='retry';
       if(retry)team=teams.find(n=>pending(n))??team;
       if(button.isConnected)m.open(team,race,roster,retry);

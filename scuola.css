@@ -295,3 +295,34 @@
  #sim .tutor .taste-round .dish-photo{width:min(27cqw,100cqh - 411px)}
  #sim .tutor .taste-round .vote-action{min-height:27px}
 }
+
+/* Screens without container queries still need a full board between the
+   instructions and controls. The app header is outside this grid. */
+@supports not (width:1cqh){
+ .tutor-page{
+  --gap:8px;--font:16px;--intro:86px;--nav:44px;--cap:98px;--foot:36px;--key:40px;--pad:6px;
+  grid-template-rows:var(--intro) minmax(0,min(100vw - 24px,420px,100% - var(--intro) - var(--panel) - 2*var(--gap))) var(--panel)
+ }
+ .tutor-rules>div{font-size:13px}
+ #sim .tutor h2{font-size:18px}
+ #sim .tutor .tutor-buttons [data-nav]{font-size:15px}
+ #sim .tutor .taste-round .dish-photo{width:min(30vmin,120px)}
+ @media(max-height:650px){
+  .tutor-page{--gap:6px;--intro:74px;--font:15px;--cap:87px;--nav:40px;--foot:32px;--pad:4px;--key:35px}
+  .tutor-intro{grid-template-rows:32px 1fr}
+  .tutor-message{gap:2px}
+  #sim .tutor h2{font-size:16px}
+  #sim .tutor [data-nav=pause] svg{display:none}
+  #sim .tutor .tutor-buttons [data-nav]{padding-inline:3px;font-size:14px}
+  .tutor .tastes .tutor-stage{aspect-ratio:auto;width:100%}
+  .tutor .taste-round{gap:4px}
+  #sim .tutor .taste-round .dish-card{gap:3px;padding:4px}
+  #sim .tutor .taste-round .dish-photo{width:min(25vmin,13vh)}
+  #sim .tutor .taste-round .vote-action{min-height:28px}
+ }
+ @media(orientation:landscape) and (max-height:580px) and (min-width:500px){
+  .tutor-page{grid-template-columns:min(44%,100vh - 82px) minmax(0,1fr);grid-template-rows:auto auto}
+  .tutor-page.has-keys .tutor-rules{display:none}
+  .tutor-page.has-keys .tutor-intro{height:35px}
+ }
+}

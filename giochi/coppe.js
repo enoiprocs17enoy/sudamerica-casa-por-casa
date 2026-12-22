@@ -56,7 +56,7 @@ function rivalry(box,team,roster,rows){
     '<div><span>Record giornaliero</span><b>'+(row.record||0)+'</b></div></details>';
 }
 export function open(team,race,roster,recover=false){
-  const d=document.createElement('dialog');d.className='mc-dialog';
+  const d=Salone.dialog();d.className='mc-dialog';
   d.innerHTML='<header><h2>Coppe e missioni</h2><button aria-label="Chiudi">✕</button></header>'+
     '<section><div class="club-tabs"><button>Missioni</button><button>Coppe</button><button>Salvataggi</button></div>'+
     '<select aria-label="Casa di prova" class="team-pick"></select><article></article></section><p role="status"></p>';

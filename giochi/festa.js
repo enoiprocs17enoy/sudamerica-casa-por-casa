@@ -132,7 +132,7 @@ window.MundoPlay=(()=>{
         if(b.disabled)return;
         b.disabled=true;
         try{
-          const mod=await import('./premi.js?v=4');
+          const mod=await import('./premi.js?v=5');
           if(b.isConnected)mod.open(info,tab,teams);
         }catch{b.textContent='Riprova';}
         finally{b.disabled=false;}

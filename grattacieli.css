@@ -11,7 +11,7 @@
 #sim .towers .cup-head,#sim .towers .cup-head small{color:#351061;background:none;box-shadow:none}
 .cup-page.playing #sim .towers .cup-head .exit{background:var(--mist);color:#44126a;border:0;box-shadow:0 2px 6px #30115b33}
 .towers .cup-body{background:var(--mist);border-radius:24px 24px 0 0}
-.towers .cup-body:has(.sky-map):not(:has(.game-options[open])){
+.towers .cup-body.mc-board-layout{
  container-type:size;background:transparent;box-shadow:none;border:0;padding:4px 12px 6px;overflow-anchor:none
 }
 .towers .game-options .tower-icon{width:20px;background:#491d79;clip-path:polygon(0 42%,50% 0,100% 42%,88% 42%,88% 93%,60% 93%,60% 61%,40% 61%,40% 93%,12% 93%,12% 42%)}
@@ -34,14 +34,14 @@
  position:relative;display:flex;align-items:center;justify-content:center;min-height:0;min-width:0;
  margin:0;padding:0;border:0;touch-action:manipulation;font-weight:950;line-height:1;opacity:1
 }
-#sim .towers .sky-map button{border-radius:clamp(4px,1.8cqw,9px)}
+#sim .towers .sky-map button{border-radius:clamp(4px,1.8vmin,9px);border-radius:clamp(4px,1.8cqw,9px)}
 #sim .sky-map button.sky-edge{
  background:transparent;color:white;gap:1px;font-size:clamp(14px,calc(26cqw / var(--n)),24px);box-shadow:none
 }
 #sim .sky-map button.sky-edge.watching{background:#ffda69;color:#351061}
 .sky-edge b{font-weight:950}
-.sky-edge i{position:absolute;width:0;height:0;border:clamp(3px,.97cqw,6px) solid transparent;
- border-left:clamp(4px,1.3cqw,7px) solid currentColor;border-right:none;transform:rotate(var(--turn))}
+.sky-edge i{position:absolute;width:0;height:0;border:clamp(3px,.97vmin,6px) solid transparent;border:clamp(3px,.97cqw,6px) solid transparent;
+ border-left:clamp(4px,1.3vmin,7px) solid currentColor;border-left:clamp(4px,1.3cqw,7px) solid currentColor;border-right:none;transform:rotate(var(--turn))}
 .sky-edge.side-h i{right:5%}
 .sky-edge.side-h.reverse i{left:5%;right:auto}
 .sky-edge.side-v i{bottom:5%}
@@ -91,6 +91,11 @@
  color:white;font-size:clamp(22px,6.6vw,29px)
 }
 #sim .cup-body .sky-keys button:disabled{background:#f9f5ff;color:#735d88}
+@supports not (width:1cqw){
+ #sim .sky-map .sky-lot{font-size:clamp(16px,calc(34vmin / var(--n)),36px)}
+ #sim .sky-map button.sky-edge{font-size:clamp(14px,calc(21vmin / var(--n)),22px)}
+ .sky-notes{font-size:clamp(11px,calc(19vmin / var(--n)),18px)}
+}
 @container(max-width:315px){
  .sky-edge b:not(:empty)+i{border-width:2px 0 2px 3px}
  .sky-edge.side-v b:not(:empty)+i{bottom:3%}
@@ -140,11 +145,11 @@
 @media(max-width:359px){
  .towers .sky-keys,.tower-tools{gap:4px}
  #sim .towers .tower-tools button{font-size:12px}
- .towers .cup-body:has(.sky-map):not(:has(.game-options[open])){padding-inline:7px}
+ .towers .cup-body.mc-board-layout{padding-inline:7px}
 }
 @media(max-height:540px) and (orientation:landscape) and (min-width:540px){
  #sim .towers .cup-body>.sky-map{position:sticky;top:0;width:100%;margin:0}
- .towers .cup-body:has(.sky-map):not(:has(.game-options[open])){padding-block:4px;column-gap:12px}
+ .towers .cup-body.mc-board-layout{padding-block:4px;column-gap:12px}
  .towers .sky-note{margin-top:6px}
  .towers .game-options>summary{font-size:13px}
  .towers .tower-tools button{line-height:1.05}

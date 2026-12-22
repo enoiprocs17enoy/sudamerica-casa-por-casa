@@ -4,28 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minigiochi · MundoCity</title>
-<meta name="mc-games-release" content="93.1">
+<meta name="mc-games-release" content="94.1">
 <link rel="manifest" href="minigiochi.webmanifest">
 <meta name="theme-color" content="#421387">
 <link rel="apple-touch-icon" href="assets/brand/mundocity-icon-v18.png">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="owner-access.css?v=9.36.1-showcase1">
-<link rel="stylesheet" href="mondiali.css?v=18">
+<link rel="stylesheet" href="mondiali.css?v=19">
 <!-- Set href on demand. Keep this order even when downloads finish out of order. -->
-<link rel="stylesheet" data-style="prato" data-file="prato.css?v=19">
+<link rel="stylesheet" data-style="prato" data-file="prato.css?v=20">
 <link rel="stylesheet" data-style="quartieri" data-file="quartieri.css?v=5">
-<link rel="stylesheet" data-style="arcade" data-file="arcade.css?v=7">
+<link rel="stylesheet" data-style="arcade" data-file="arcade.css?v=8">
+<script>
+// Only this game page needs these shims. Defer scripts also use them during startup.
+if(!Object.hasOwn)Object.defineProperty(Object,'hasOwn',{
+  configurable:true,writable:true,value:(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
+});
+for(const p of [Array.prototype,String.prototype])if(!p.at)Object.defineProperty(p,'at',{
+  configurable:true,writable:true,value:function(index){
+    'use strict';
+    const n=this.length,i=Math.trunc(+index)||0,k=i<0?n+i:i;
+    return k<0||k>=n?undefined:this[k];
+  }
+});
+</script>
 <script defer src="locale-runtime.js?v=games93" data-locales="locales/giochi/"></script>
 <script defer src="giochi/fine-partita.js?v=1"></script>
-<link rel="stylesheet" data-style="grattacieli" data-file="grattacieli.css?v=11">
-<link rel="stylesheet" data-style="scuola" data-file="scuola.css?v=16">
+<link rel="stylesheet" data-style="grattacieli" data-file="grattacieli.css?v=12">
+<link rel="stylesheet" data-style="scuola" data-file="scuola.css?v=17">
 <script defer src="voce-guida.js?v=4"></script>
-<link rel="stylesheet" href="giochi/sala.css?v=30">
-<script defer src="giochi/circuito.js?v=6"></script>
-<script defer src="giochi/festa.js?v=33"></script>
-<script defer src="giochi/catalogo.js?v=55"></script>
-<script defer src="giochi/salone.js?v=7"></script>
-<script defer src="mondiali.js?v=90"></script>
+<link rel="stylesheet" href="giochi/sala.css?v=31">
+<script defer src="giochi/circuito.js?v=7"></script>
+<script defer src="giochi/festa.js?v=34"></script>
+<script defer src="giochi/catalogo.js?v=56"></script>
+<script defer src="giochi/salone.js?v=8"></script>
+<script defer src="mondiali.js?v=91"></script>
 <style>
 body{margin:0;background:#f4f6ef;color:#2e1559;font:1.04rem/1.55 system-ui,sans-serif}
 main{max-width:54rem;margin:auto;padding:2rem 5vw 4rem}

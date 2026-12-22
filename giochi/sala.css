@@ -919,3 +919,14 @@ html.mc-battery .arc-first,html.mc-battery:not(.mc-still) .arc-stage.arc-await-g
 .arc-restore progress::-webkit-progress-bar{background:#e2d7f6}
 .arc-restore progress::-webkit-progress-value{background:#5a14a2}
 .arc-restore progress::-moz-progress-bar{background:#5a14a2}
+
+/* Only used when the browser does not implement modal dialogs. */
+.mc-modal-open,.mc-modal-open body{overflow:hidden}
+.mc-shade{position:fixed;inset:0;background:#1b093bd6;touch-action:none}
+[data-mc-modal]:not([open]){display:none}
+[data-mc-modal][open]{position:fixed;inset:0;box-sizing:border-box}
+[data-mc-modal].tree-dialog[open],[data-mc-modal].tutor[open]{height:100%}
+[data-mc-modal][open]:not(.tutor):not(.tree-dialog){
+ display:block;margin:auto;height:fit-content;overflow:auto;max-height:90vh
+}
+[data-mc-modal].tutorial-loading{width:min(94vw,410px)}

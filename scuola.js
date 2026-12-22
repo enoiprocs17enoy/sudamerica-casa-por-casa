@@ -55,7 +55,7 @@ window.Impara=(()=>{
   }
   function open(parent,mode,inGame,leave){
     const course=courses.get(mode)(),{name,theme,icon,scenes}=course;
-    const modal=document.createElement('dialog');
+    const modal=Salone.dialog();
     modal.className='learn tutor';
     const language=()=>window.GameI18n?.locale||'it';
     const translate=text=>window.GameI18n?.t(text)??text;

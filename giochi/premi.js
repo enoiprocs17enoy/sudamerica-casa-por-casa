@@ -74,7 +74,7 @@ function card(info,team){
   return cv;
 }
 export function open(info,tab,teams){
-  const dialog=document.createElement('dialog');
+  const dialog=Salone.dialog();
   dialog.className='mc-dialog';
   dialog.innerHTML='<header><h2></h2><button type="button" aria-label="Chiudi">✕</button></header><section></section><p role="status"></p>';
   const main=dialog.querySelector('section'),message=dialog.querySelector('p');

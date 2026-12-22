@@ -224,7 +224,7 @@ function fullBracket(sheet,source=game,spot){
 }
 
 function openTree(source=game,spot){
-  const dialog=document.createElement('dialog');
+  const dialog=Salone.dialog();
   dialog.className='tree-dialog';
   dialog.setAttribute('aria-label','Tabellone completo dei Mondiali');
   dialog.innerHTML='<div class="tree-top"><strong>Tabellone completo</strong><button data-view="close" autofocus>Chiudi ×</button></div>'+
@@ -632,7 +632,7 @@ function ballot(m){
 function openBallot(slot){
   const round=game.round,m=game.matches[slot];
   if(!votable(round,m)||app.querySelector('.match-dialog'))return;
-  const dialog=document.createElement('dialog');
+  const dialog=Salone.dialog();
   dialog.className='match-dialog';
   dialog.setAttribute('aria-labelledby','match-title');
   dialog.innerHTML='<h2 id="match-title">'+rounds[round]+' · Sfida '+(slot+1)+'</h2>'+
@@ -773,7 +773,7 @@ const lessons={
 };
 const readyLessons=new Set();
 function preparePuzzle(id){
-  return Promise.all(['prato.js?v=33',...engines[id]].map(loadScript));
+  return Promise.all(['prato.js?v=34',...engines[id]].map(loadScript));
 }
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
@@ -1631,7 +1631,7 @@ function showLesson(){
     lesson=Impara.open(app,id,signedIn,()=>history.back());
     return;
   }
-  const pending=document.createElement('dialog');
+  const pending=Salone.dialog();
   pending.className='tutorial-loading';
   pending.innerHTML='<p role="status">Preparo la lezione…</p>'+button('cancel','Indietro');
   pending.oncancel=e=>{e.preventDefault();history.back();};
@@ -1643,7 +1643,7 @@ function showLesson(){
   };
   app.append(pending);pending.showModal();
   const ticket=lesson={close(){pending.close();pending.remove();}};
-  Promise.all([boardStyles(id),loadStyle('scuola'),loadScript('scuola.js?v=18'),
+  Promise.all([boardStyles(id),loadStyle('scuola'),loadScript('scuola.js?v=19'),
     loadScript(lessons[id]),puzzles[id]&&preparePuzzle(id)]).then(()=>{
     if(lesson!==ticket)return;
     if(id==='guest'||id==='solo')GuidaSapori(catalog,dishLabel);

@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm';
 const worker=readFileSync(new URL('../giochi-offline.js',import.meta.url),'utf8');
 const page=readFileSync(new URL('../mondiali.html',import.meta.url),'utf8');
 
-async function upgrade(ids){
+async function upgrade(ids,legacy=false){
   const events={},requests=[],removed=[];
   const old='mundocity-games-74.1';
   const previous={match:async()=>Response.json({ids,langs:['en']})};
@@ -27,7 +27,7 @@ async function upgrade(ids){
   };
   const self={location:{href:'https://example.org/giochi-offline.js'},clients:{claim(){}},
     addEventListener(name,fn){events[name]=fn;}};
-  runInNewContext(worker,{URL,Request,Response,caches,self});
+  runInNewContext((legacy?'delete Object.hasOwn;\n':'')+worker,{URL,Request,Response,caches,self});
   for(const name of ['install','activate']){
     let work;
     events[name]({waitUntil(task){work=task;}});
@@ -37,6 +37,12 @@ async function upgrade(ids){
   assert.ok(removed.includes(old));
   return {saved,requests};
 }
+
+test('I browser senza Object.hasOwn conservano solo i pacchetti validi durante un aggiornamento',async()=>{
+  const {saved,requests}=await upgrade(['constructor','toString','quartieri','__proto__'],true);
+  assert.deepEqual(saved,{ids:['quartieri'],langs:['en']});
+  assert.ok(requests.includes('/quartieri.js'));
+});
 
 test('Aggiornamento offline da Sprint e Passi conserva Passi e la lingua',async()=>{
   const {saved,requests}=await upgrade(['sprint','passi']);
@@ -81,4 +87,19 @@ test('Offline · ogni griglia e torneo include il proprio tutorial anche scarica
   }
   const {requests}=await upgrade(['prato','quartieri','grattacieli','guest','solo','passi']);
   assert.equal(new Set(requests).size,requests.length);
+});
+
+test('Le funzioni di compatibilità precedono gli script della sala e rispettano quelle native',()=>{
+  const code=page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.ok(page.indexOf(code)<page.indexOf('src="locale-runtime.js'));
+  assert.ok(runInNewContext('const own=Object.hasOwn,a=Array.prototype.at,s=String.prototype.at;\n'+code+
+    '\nObject.hasOwn===own&&Array.prototype.at===a&&String.prototype.at===s'));
+  assert.ok(runInNewContext('delete Object.hasOwn;delete Array.prototype.at;delete String.prototype.at;\n'+code+`
+    const inherited=Object.create({foo:1});
+    const empty=Object.create(null);empty.foo=1;
+    Object.hasOwn(empty,"foo")&&!Object.hasOwn(inherited,"foo")&&
+      [5,8,2].at(-2)===8&&[4].at(-2)===undefined&&[4].at(1)===undefined&&
+      [4].at()===4&&"level3".at(-1)==="3"&&
+      !Object.keys(Array.prototype).includes("at")&&!Object.keys(String.prototype).includes("at")
+  `));
 });

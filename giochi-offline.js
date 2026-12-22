@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='93.1',release=prefix+version;
+const prefix='mundocity-games-',version='94.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
@@ -56,7 +56,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   const state=await selected(await caches.open(previous));
   // A retired game may still be listed in a previous download.
   // Never request removed files or lose the other saved games on upgrade.
-  state.ids=state.ids.filter(id=>Object.hasOwn(packs,id));
+  state.ids=state.ids.filter(id=>Object.prototype.hasOwnProperty.call(packs,id));
   if(!state.ids.length)return;
   try{
     const c=await cache();
@@ -93,7 +93,7 @@ self.addEventListener('message',event=>{
     if(action==='language'&&state.ids.length&&languages.includes(lang)&&!state.langs.includes(lang)){
       state.langs.push(lang);await save(c,state);
     }
-    if(['save','remove'].includes(action)&&Object.hasOwn(packs,id)){
+    if(['save','remove'].includes(action)&&Object.prototype.hasOwnProperty.call(packs,id)){
       if(self.registration.waiting||self.registration.installing){
         channel.postMessage({update:true});return;
       }

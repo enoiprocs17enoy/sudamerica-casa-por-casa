@@ -65,7 +65,7 @@ export function replayTick(ms,start,end,half){
 }
 
 export function watch(game,id,seed,events,end,view,tile,title,half=false){
-  const dialog=document.createElement('dialog');
+  const dialog=Salone.dialog();
   dialog.className='mc-dialog club-replay club-film';
   dialog.innerHTML='<header><h2></h2><button aria-label="Chiudi">✕</button><i aria-hidden="true"></i></header>'+
     '<canvas></canvas><div class="replay-controls"><button class="replay-toggle" disabled>Pausa</button></div>';

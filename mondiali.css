@@ -157,7 +157,7 @@ body.playing{overflow:hidden}
 .cup-page.playing #sim .ballot+.skip{font-weight:750;margin-top:12px;text-decoration:underline}
 .cup-window:has(.ballot) .cup-body{padding:10px 12px}
 @media(max-height:890px){
- .duel .dish-photo{width:min(100%,17dvh)}
+ .duel .dish-photo{width:min(100%,17vh);width:min(100%,17dvh)}
  .cup-page.playing #sim .dish-card{gap:7px}
 }
 @media(max-width:420px){
@@ -172,7 +172,7 @@ body.playing{overflow:hidden}
  .cup-window:has(.ballot) .cup-head{padding-block:4px}
  .cup-window:has(.ballot) .cup-body{padding-block:6px}
  .cup-page.playing #sim .ballot+.skip{margin-top:5px}
- .duel .dish-photo{width:min(100%,16dvh)}
+ .duel .dish-photo{width:min(100%,16vh);width:min(100%,16dvh)}
  .ballot .question{margin-bottom:6px}
 }
 @media(max-height:460px){
@@ -257,7 +257,7 @@ body.playing{overflow:hidden}
 .cup-page #sim .tree-open::before{content:"⤢";margin-right:8px;font-size:20px;line-height:1}
 body:has(.tree-dialog[open]){overflow:hidden}
 .tree-dialog[open]{
- display:flex;flex-direction:column;position:fixed;inset:0;width:100vw;height:100dvh;
+ display:flex;flex-direction:column;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;
  max-width:none;max-height:none;margin:0;padding:0;border:none;color:var(--ink);
  background:var(--cream);overflow:hidden;
 }
@@ -337,12 +337,12 @@ body:has(.tree-dialog[open]){overflow:hidden}
 .cup-body{flex:1;min-height:0;max-width:620px;padding:20px 14px}
 .cup-window:has(.bracket) .cup-body{max-width:1050px}
 .cup-window:has(.ballot) .cup-body{max-width:760px}
-.duel .dish-photo{width:min(100%,30dvh,270px)}
+.duel .dish-photo{width:min(100%,30vh,270px);width:min(100%,30dvh,270px)}
 .fixture[data-ballot],.tree-node[data-ballot]{cursor:pointer;border-color:#df9400}
 .cup-page #sim .vote-match,.tree-node[data-ballot] .tree-caption{color:var(--ink);background:var(--honey)}
 .cup-page #sim .vote-match{width:100%;border:0;border-radius:0;padding:6px}
 .fixture[data-ballot]:hover,.tree-node[data-ballot]:hover{outline:3px solid var(--purple)}
-.match-dialog{width:min(720px,96vw);max-width:96vw;max-height:96dvh;padding:clamp(10px,2vw,22px);border:2px solid var(--purple);border-radius:22px;text-align:center;background:var(--cream);color:var(--ink)}
+.match-dialog{width:min(720px,96vw);max-width:96vw;max-height:96vh;max-height:96dvh;padding:clamp(10px,2vw,22px);border:2px solid var(--purple);border-radius:22px;text-align:center;background:var(--cream);color:var(--ink)}
 .match-dialog::backdrop{background:#200644aa}
 .match-dialog .cancel{margin-top:16px;width:100%}
 .match-dialog .question{margin-block:10px 16px}
@@ -357,7 +357,7 @@ body:has(.tree-dialog[open]){overflow:hidden}
  .cup-head svg{width:32px}
  .tabs{padding-block:4px}
  .cup-window .points,.cup-window .house-id{display:none}
- .duel .dish-photo{width:min(100%,22dvh)}
+ .duel .dish-photo{width:min(100%,22vh);width:min(100%,22dvh)}
  .match-dialog .question{margin-block:3px}
  .match-dialog .cancel{margin-top:7px}
 }
@@ -495,8 +495,8 @@ body:has(.tree-dialog[open]){overflow:hidden}
 .solo .duo-one{margin-bottom:14px}
 .solo .duo-pair>div>b{background:#e8d8ff;color:#391470;padding:4px 11px;border-radius:10px;font-size:.86rem}
 .solo .duo-pair>div+div>b{background:#ffdf75;color:#422058}
-.solo .duo-pair .dish-photo{width:min(90%,12dvh,118px)}
-.solo .duo-one .dish-photo{width:min(64%,18dvh,152px)}
+.solo .duo-pair .dish-photo{width:min(90%,12vh,118px);width:min(90%,12dvh,118px)}
+.solo .duo-one .dish-photo{width:min(64%,18vh,152px);width:min(64%,18dvh,152px)}
 .solo .duo-pair .dish-label strong{font-size:clamp(15px,4.7vw,20px)}
 .solo .duo-pair .dish-country{font-size:.84rem;gap:4px}
 .solo .duo-pair .dish-country img{width:20px;height:15px}
@@ -509,7 +509,7 @@ body:has(.tree-dialog[open]){overflow:hidden}
 .solo .duo-count meter::-webkit-meter-optimum-value{background:#ffcf32;border-radius:8px}
 .solo .duo-count meter::-moz-meter-bar{background:#ffcf32}
 .solo .cup-body:has(.duo-request) .celebrate{padding:9px;margin:6px 0 14px}
-.cup-page.playing #sim .solo .cup-body:has(.duo-request) .celebrate .dish-photo{width:min(24%,11dvh)}
+.cup-page.playing #sim .solo .cup-body:has(.duo-request) .celebrate .dish-photo{width:min(24%,11vh);width:min(24%,11dvh)}
 .solo .cup-body:has(.duo-request) .celebrate>svg{display:none}
 .cup-page #sim .solo .cup-body:has(.duo-request) .celebrate h2{color:#ffdc56;font-size:1rem;margin-bottom:5px}
 .solo .cup-body:has(.duo-request) .celebrate .dish-label strong{font-size:1.2rem}
@@ -518,7 +518,7 @@ body:has(.tree-dialog[open]){overflow:hidden}
 @media(max-height:700px){
  .solo .cup-body:has(.duo-request,.together){padding-top:6px}
  .solo .together h3{margin-top:7px}
- .solo .duo-pair .dish-photo{width:min(72%,10dvh)}
+ .solo .duo-pair .dish-photo{width:min(72%,10vh);width:min(72%,10dvh)}
  .solo .duo-pair>div{gap:4px;padding-block:5px}
  .solo .duo-pair>div>b{font-size:.77rem;padding:2px 6px}
  .solo .duo-count{padding:8px 12px;font-size:.9rem;gap:6px}
@@ -529,7 +529,7 @@ body:has(.tree-dialog[open]){overflow:hidden}
 }
 
 @media(max-height:600px){
- .solo .duo-pair .dish-photo{width:min(72%,9dvh)}
+ .solo .duo-pair .dish-photo{width:min(72%,9vh);width:min(72%,9dvh)}
  .solo .duo-pair>div{padding-block:3px}
  .solo .duo-count{padding-block:6px}
  .solo .duo-pair .dish-country{font-size:.77rem}

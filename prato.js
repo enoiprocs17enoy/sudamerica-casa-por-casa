@@ -560,7 +560,11 @@ window.Prato=(()=>{
         window.FinePartita(root.closest('.cup-window')||root);
       }
       const options=root.querySelector('.game-options');
+      // Keep landscape layout on browsers without the CSS :has() selector.
+      root.classList.toggle('mc-board-layout',screen==='play');
       if(options)options.ontoggle=()=>{
+        if(!root.contains(options))return;
+        root.classList.toggle('mc-board-layout',screen==='play'&&!options.open);
         lastTap=null;
         if(options.open){
           date=day();

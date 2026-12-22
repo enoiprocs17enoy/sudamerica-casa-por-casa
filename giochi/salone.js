@@ -98,8 +98,84 @@ window.Salone=(()=>{
     }catch{}
     return '';
   }
-  function panel(title){
+  // Older WebViews can have <dialog> without showModal. Keep the dialog
+  // inside its game so event delegation and tutorial styles still work.
+  const overlays=[];
+  function dialog(){
     const d=document.createElement('dialog');
+    if(typeof d.showModal==='function')return d;
+    const shade=document.createElement('div');
+    shade.className='mc-shade';
+    shade.setAttribute('aria-hidden','true');
+    d.dataset.mcModal='';
+    d.setAttribute('role','dialog');
+    d.setAttribute('aria-modal','true');
+    d.tabIndex=-1;
+    Object.defineProperty(d,'open',{get:()=>d.hasAttribute('open')});
+    // Some older engines also lack the onclose and oncancel properties.
+    for(const key of ['close','cancel'])if(!('on'+key in d))
+      d.addEventListener(key,event=>d['on'+key]?.(event));
+    let parent,previous,observer,oldLayer;
+    const top=()=>overlays[overlays.length-1]===d;
+    const focus=node=>node.focus({preventScroll:true});
+    function controls(){
+      return Array.from(d.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]'))
+        .filter(el=>el.tabIndex>=0&&!el.disabled&&!el.closest('[inert]')&&el.getClientRects().length);
+    }
+    function contain(e){
+      if(top()&&!d.contains(e.target))focus(d);
+    }
+    function keyboard(e){
+      if(!top()||e.defaultPrevented)return;
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();
+        if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();
+      }else if(e.key==='Tab'){
+        const list=controls(),i=list.indexOf(document.activeElement);
+        if(i<0||i===(e.shiftKey?0:list.length-1)){
+          e.preventDefault();focus(list[e.shiftKey?list.length-1:0]||d);
+        }
+      }
+    }
+    d.showModal=()=>{
+      if(d.open)return;
+      previous=document.activeElement;
+      parent=d.parentElement;
+      const z=10000+overlays.length*2;
+      overlays.push(d);
+      root.classList.add('mc-modal-open');
+      // The match lives in the fixed game panel, above a full bracket on body.
+      if(parent.id==='sim'){
+        oldLayer=parent.style.zIndex;
+        parent.style.zIndex=String(z);
+      }
+      shade.style.zIndex=String(z);d.style.zIndex=String(z+1);
+      parent.insertBefore(shade,d);
+      d.setAttribute('open','');
+      document.addEventListener('focusin',contain,true);
+      document.addEventListener('keydown',keyboard,true);
+      observer=new MutationObserver(()=>{if(!d.isConnected)d.close();});
+      observer.observe(parent,{childList:true});
+      const list=controls();
+      focus(list.find(el=>el.autofocus)||list[0]||d);
+    };
+    d.close=()=>{
+      if(!d.open)return;
+      const restore=top();
+      observer.disconnect();
+      document.removeEventListener('focusin',contain,true);
+      document.removeEventListener('keydown',keyboard,true);
+      overlays.splice(overlays.indexOf(d),1);
+      shade.remove();d.removeAttribute('open');
+      if(parent.id==='sim')parent.style.zIndex=oldLayer;
+      if(!overlays.length)root.classList.remove('mc-modal-open');
+      if(restore&&previous?.isConnected)focus(previous);
+      d.dispatchEvent(new Event('close'));
+    };
+    return d;
+  }
+  function panel(title){
+    const d=dialog();
     d.className='mc-dialog mc-options';
     d.innerHTML='<header><h2>'+title+'</h2><button aria-label="Chiudi">'+shapes.close+'</button></header><section></section><p role="status"></p>';
     const close=()=>d.close();
@@ -262,5 +338,5 @@ window.Salone=(()=>{
       }).catch(()=>{});
     },{once:true});
   }
-  return {get trial(){return trial;},measure,tools,star,record,covers,recent,markRecent,unfinished,localRun,remember,bind,settings,favorites,store};
+  return {dialog,get trial(){return trial;},measure,tools,star,record,covers,recent,markRecent,unfinished,localRun,remember,bind,settings,favorites,store};
 })();

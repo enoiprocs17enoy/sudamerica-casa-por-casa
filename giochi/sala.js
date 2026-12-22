@@ -1,5 +1,5 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=10';
-import {step,gesture,apply,watch,playback} from './traccia.js?v=7';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=8';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
 const number=new Intl.NumberFormat('it');
@@ -448,7 +448,7 @@ export function mount(root,g,game,{house,houses,leave}){
         const see=document.createElement('button');see.className='club-watch';
         see.textContent='La mia torre';
         see.onclick=()=>{
-          const d=document.createElement('dialog');d.className='mc-dialog club-replay';
+          const d=Salone.dialog();d.className='mc-dialog club-replay';
           d.innerHTML='<header><h2></h2><button aria-label="Chiudi">✕</button></header><canvas></canvas>';
           const tower=d.querySelector('canvas'),context=tower.getContext('2d',{alpha:false});
           d.querySelector('h2').textContent=game.info(s);
