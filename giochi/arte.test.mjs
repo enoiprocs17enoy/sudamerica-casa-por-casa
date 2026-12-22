@@ -216,7 +216,7 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
         const warnings=()=>[...marks].filter(k=>k.startsWith('badge-')||k.startsWith('bold-gloss'));
         // The approaching train and a centred floor need a visible symbol
         // even at normal contrast. Clear it when conditions change.
-        const cues={passi:['badge-!'],attico:['badge-check']};
+        const cues={passi:['badge-train'],attico:['badge-check']};
         assert.deepEqual(warnings(),cues[id]||[],id);
         if(id==='attico'){
           for(const [offset,expected] of [[6,[]],[112,['badge-cross']]]){
@@ -230,11 +230,14 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
           marks.clear();
           s.lanes[1].offset=12;
           g.draw(ctx,s,tile);
-          assert.deepEqual(warnings(),['badge-check']);
+          assert.deepEqual(warnings(),['badge-step','badge-check']);
           marks.clear();s.row=s.cam=1;
           g.draw(ctx,s,tile);
-          assert.deepEqual(warnings(),['badge-right']);
-          marks.clear();s.row=s.cam=2;
+          assert.deepEqual(warnings(),['badge-check']);
+          marks.clear();s.row=s.cam=0;s.x=1;
+          g.draw(ctx,s,tile);
+          assert.deepEqual(warnings(),['badge-detour']);
+          marks.clear();s.x=0;s.row=s.cam=2;
           g.draw(ctx,s,tile);
           assert.deepEqual(warnings(),[]);
           s.row=s.cam=0;
@@ -244,7 +247,7 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
       }
       if(id==='tetti')assert.ok(marks.has('badge-left')||marks.has('badge-right'));
       if(id==='borghi')assert.ok(marks.has('bold-gloss0'));
-      const expected={passi:['!','cross'],attico:['check'],ponteggi:['check','!'],tetti:[],borghi:['check'],vortice:['!','=','+']};
+      const expected={passi:['train','cross'],attico:['check'],ponteggi:['check','!'],tetti:[],borghi:['check'],vortice:['!','=','+']};
       for(const mark of expected[id])assert.ok(marks.has('badge-'+mark),id+' '+mark);
     }
   }

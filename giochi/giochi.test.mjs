@@ -42,7 +42,7 @@ test('Passi · sul tram si perde, i tronchi trasportano, il terreno resta limita
 test('Passi · treni segnalati in anticipo e automobili distinte dai tram',()=>{
   const s=passi.create(seeded(98));
   s.row=8;s.lanes[9].offset=-12;assert.match(passi.info(s),/Aspetta/);
-  s.lanes[9].offset=10;assert.match(passi.info(s),/Via libera/);
+  s.lanes[9].offset=10;assert.equal(passi.info(s),'Attraversa · 2 tocchi');
   s.row=9;s.lanes[9].offset=0;run(passi,s,1);assert.match(s.over,/treno/);
   const a=passi.create(seeded(98));
   a.row=4;a.lanes[4].offset=0;run(passi,a,1);assert.match(a.over,/auto/);

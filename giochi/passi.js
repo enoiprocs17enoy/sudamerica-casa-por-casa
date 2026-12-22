@@ -1,6 +1,6 @@
 import {ramp,scene,badge,clamp,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=11';
 export const hint='Tocca per saltare in avanti';
-export const rules='Tocca per saltare in avanti. Scorri di lato o indietro per saltare in quella direzione. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Ai binari aspetta il verde. Sul fiume salta su un tronco o una barca e raggiungi la neve prima del bordo. Il ponte è al centro. Salta sulla spunta verde. Se vedi la clessidra, aspetta. Sul ghiaccio azzurro scivoli di due caselle di lato. Il ghiaccio si rompe quando salti via.';
+export const rules='Tocca per saltare in avanti. Scorri di lato o indietro per saltare in quella direzione. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Ai binari aspetta la spunta, poi tocca due volte per raggiungere la neve. Sul fiume salta su un tronco o una barca e raggiungi la neve prima del bordo. Il ponte è al centro. Salta sulla spunta verde. Se vedi la clessidra, aspetta. Sul ghiaccio azzurro scivoli di due caselle di lato. Il ghiaccio si rompe quando salti via.';
 export const demo=[
  {text:'Un tocco fa saltare il pinguino in avanti.',x:157,y:369,wait:0,after:.4},
  {text:'Scorri a destra per spostarti di una casella.',x:122,y:413,dx:65,dy:19,wait:.2,after:.42},
@@ -58,32 +58,58 @@ export function bridgeSignal(a,time){
   if(level===1&&later===1)return 'open';
   return later<level?'closing':'closed';
 }
+const railEdge=7.15,leadTime=1.15;
 function trainWarning(a){
   // The train clears the crossing when the last carriage leaves the playable lane.
   const approach=distance(a,0)*Math.sign(a.speed);
-  return approach>=-7.15&&approach<=7.15+Math.abs(a.speed)*1.15;
+  return approach>=-railEdge&&approach<=railEdge+Math.abs(a.speed)*leadTime;
 }
-// A tap can already queue the landing jump while the penguin is airborne.
-// Give directions from the landing tile, including when returning over ice.
+function sideLanding(here,x,side){
+  return x+side*(here.ice&&Math.abs(x+side*2)<=3?2:1);
+}
+// Re-entering the same crossing can leave a hole on the far bank.
+// Check both the sideways landing and the exit before suggesting a swipe.
+function detour(here,exit,x){
+  const first=x>0?-1:1;
+  for(let n=0;n<2;n++){
+    const side=n?-first:first;
+    const landing=sideLanding(here,x,side);
+    if(Math.abs(landing)<=3&&!here.broken?.includes(landing)&&!exit.broken.includes(landing))
+      return side>0?'right':'left';
+  }
+  return here.type==='rail'?'side':'blocked';
+}
+// The next tap can be queued in the air. Use the landing tile, not the
+// take-off tile. A green check always covers both hops to the far bank.
 function crossing(s){
   const row=s.jump?.row??s.row;
   const i=row-s.lanes[0].i;
-  const rail=s.lanes[i];
-  if(rail?.type!=='rail')return '';
+  const here=s.lanes[i],next=s.lanes[i+1];
   const x=s.jump?.x??s.x;
-  if(s.lanes[i+1]?.broken?.includes(x)){
+  if(here?.type!=='rail'){
+    if(next?.type!=='rail')return '';
+    if(trainWarning(next))return 'wait';
+    const exit=s.lanes[i+2];
+    if(exit?.broken?.includes(x))return detour(here,exit,x);
+    // While approaching the bank only one further jump fits the input
+    // buffer. Wait for touchdown before asking for two taps.
+    return s.jump?'':'clear';
+  }
+  if(next?.broken?.includes(x)){
     const behind=s.lanes[i-1];
     if(behind&&row-1>=Math.max(0,s.top-3)&&!behind.broken?.includes(x))return 'back';
-    return 'side';
+    return detour(here,next,x);
   }
-  return trainWarning(rail)?'urgent':'exit';
+  if(s.queue)return 'queued';
+  return trainWarning(here)?'urgent':'exit';
 }
 // Keep the previous warning through a step back or a resize. A different
 // crossing or a new red phase is allowed to sound again.
 export function alarm(s,previous){
   const i=s.row-s.lanes[0].i;
   const here=s.lanes[i];
-  const rail=here?.type==='rail'?here:s.jump&&s.jump.row<s.row?s.lanes[i-1]:s.lanes[i+1];
+  const at=(s.jump?.row??s.row)-s.lanes[0].i;
+  const rail=here?.type==='rail'?here:s.lanes[at]?.type==='rail'?s.lanes[at]:s.lanes[at+1];
   if(rail?.type==='rail'&&trainWarning(rail))return rail;
   if(previous&&s.lanes[previous.i-s.lanes[0].i]===previous&&trainWarning(previous))return previous;
   return null;
@@ -115,18 +141,25 @@ export function act(s,x,y,dx=0,dy=0){
   if(here.ice){
     (here.broken??=[]).push(Math.round(s.x));
   }
-  if(side&&here.ice&&Math.abs(Math.round(s.x)+side*2)<=3){
-    s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side*2,row,t:0,slide:true};
+  const landing=sideLanding(here,Math.round(s.x),side);
+  if(side&&Math.abs(landing-Math.round(s.x))===2){
+    s.jump={from:s.x,start:s.row,x:landing,row,t:0,slide:true};
     s.tone=2;return;
   }
   if(here.type==='park'){
     s.tracks.push({x:s.x,row:s.row});
     if(s.tracks.length>6)s.tracks.shift();
   }
-  s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side,row,t:0};s.tone=1;
+  s.jump={from:s.x,start:s.row,x:landing,row,t:0};s.tone=1;
 }
 export function info(s){
   switch(crossing(s)){
+    case 'wait':return 'Treno in arrivo · Aspetta';
+    case 'clear':return 'Attraversa · 2 tocchi';
+    case 'queued':return 'Salto in corso';
+    case 'blocked':return 'Ghiaccio rotto · Non saltare';
+    case 'left':return 'Ghiaccio rotto · Scorri a sinistra';
+    case 'right':return 'Ghiaccio rotto · Scorri a destra';
     case 'urgent':return 'Treno! Tocca subito';
     case 'exit':return 'Tocca per uscire dai binari';
     case 'back':return 'Ghiaccio rotto · Scorri indietro';
@@ -138,20 +171,19 @@ export function info(s){
     if(status==='open')return 'Ponte al centro ✓';
     if(status==='closing')return 'Aspetta · Il ponte si chiude';
   }
-  if(next?.type==='rail'&&trainWarning(next))return 'Treno in arrivo · Aspetta';
   if(s.lanes[s.row-s.lanes[0].i]?.ice)return 'Ghiaccio · 2 passi di lato';
   if(next&&traffic(next)){
     const vehicle=next.type==='car'?'Auto':'Tram';
     return next.speed>0?vehicle+' da sinistra →':'← '+vehicle+' da destra';
   }
-  if(next?.type==='rail')return 'Via libera · Attraversa';
   if(next?.type==='water')return next.wood?'Salta sul tronco':'Salta sulla barca';
   return s.top+(s.top===1?' fila':' file')+'   ·   '+s.stars+(s.stars===1?' stella':' stelle');
 }
 export function update(s,d){
   for(const a of s.lanes)a.offset=mod(a.offset+a.speed*d,a.gap);
-  if(s.jump){
-    const j=s.jump;j.t+=d/(j.slide ? .285:.176);
+  const j=s.jump;
+  if(j){
+    j.t+=d/(j.slide ? .285:.176);
     if(j.t>=1){
       const old=s.lanes[j.start-s.lanes[0].i];
       if(old)old.held=false;
@@ -179,7 +211,9 @@ export function update(s,d){
   if(a.type==='water'&&!a.held)s.x+=a.speed*d;
   const gap=Math.abs(distance(a,s.x));
   if(a.type==='car'&&gap<.81)s.over='Ti ha preso un’auto. Attraversa dopo il suo passaggio.';
-  if(a.type==='rail'&&gap<3.72)s.over='È arrivato il treno. Aspetta il verde prima di saltare sui binari.';
+  if(a.type==='rail'&&gap<3.72)s.over=j?
+    'Sei atterrato davanti al treno. Aspetta la spunta prima di saltare.':
+    'Il treno ti ha preso sui binari. Al primo salto, tocca ancora per uscire.';
   if(a.type==='water'&&!a.held&&(gap>1.15||Math.abs(s.x)>3.55))s.over='Sei finito nel fiume. Salta su '+(a.wood?'un tronco':'una barca')+' e raggiungi la riva prima del bordo.';
   if(a.type==='road'&&gap<1.09)s.over='Il tram ti ha preso. Puoi aspettare sulla neve finché la strada è libera.';
   if(a.star!==null&&Math.abs(a.star-s.x)<.45){
@@ -683,6 +717,55 @@ function position(slot,x,y,last){
   slot.pending=far>last?last+1:Infinity;
 }
 
+// Paint over the train, as both lamps can be off-screen on a phone.
+// Anchor the next mark to the snow even while the first hop is in flight.
+function drawCrossing(c,s,tile,cue,x,y){
+  // Keep the check clear of a star on the landing tile or beside it.
+  const i=(s.jump?.row??s.row)-s.lanes[0].i;
+  const star=s.lanes[i+(cue==='clear'?2:1)]?.star;
+  const beside=star===(s.jump?.x??s.x)+1;
+  const u=x+dy+(beside?14:26),v=y-dx*tilt+(beside?-6:1);
+  if(cue==='wait'){
+    const a=s.lanes[i+1];
+    const left=(distance(a,0)*Math.sign(a.speed)+railEdge)/(railEdge*2+Math.abs(a.speed)*leadTime);
+    tile(c,'badge-train',u-21,v-21,42,42,t=>{
+      dot(t,21,21,19.5,'#261443','#fff',2);
+      dot(t,21,21,16.5,null,'#765786',3);
+      poly(t,[21,9,32,29,10,29],'#ffe04b');
+      path(t,[21,16,21,21],'#321644',2.8);
+      dot(t,21,25,1.55,'#321644');
+    });
+    if(!s.reduced){
+      c.beginPath();c.arc(u,v,16.5,-Math.PI/2,Math.PI*(2*left-.5));
+      c.strokeStyle='#ffcb29';c.lineWidth=3.3;c.stroke();
+    }
+  }else if(cue==='clear'||cue==='exit'||cue==='urgent'){
+    const go=cue==='clear';
+    if(go){
+      tile(c,'badge-step',u-16,v-16,32,32,t=>{
+        dot(t,16,16,15,'#201436','#fff',2);
+        path(t,[10,24,21,7,23,16],'#ffdd38',3.3);
+        path(t,[12,10,21,7],'#ffdd38',3.3);
+      });
+    }
+    const bx=go?u+dy:u,by=go?v-dx*tilt:v;
+    dot(c,bx,by,18,cue==='urgent'?'#d91c48':'#078459','#fff',2);
+    badge(c,tile,bx,by,cue==='urgent'?'right':'check',29);
+  }else if(cue==='left'||cue==='right'){
+    const d=cue==='left'?-1:1;
+    c.save();c.translate(x+d*41,y-50+d*14);c.scale(d,1);
+    tile(c,'badge-detour',-20,-17,40,34,t=>{
+      rect(t,1.5,1.5,37,31,'#291445',12,'#fff',2.5);
+      path(t,[10,17,30,17,22,9],'#ffdd38',4);
+      path(t,[30,17,22,25],'#ffdd38',4);
+    });
+    c.restore();
+  }else if(cue==='back'){
+    c.save();c.translate(x-28,y+37);c.rotate(Math.PI);
+    badge(c,tile,0,0,'right',30);c.restore();
+  }else if(cue!=='queued')badge(c,tile,x,y-67,'!',30);
+}
+
 export function draw(c,s,tile){
   const ox=originX(s),oy=originY(s);
   const j=s.jump,u=j?mix(j.from,j.x,j.t):s.x,v=j?mix(j.start,j.row,j.t):s.row;
@@ -721,7 +804,7 @@ export function draw(c,s,tile){
       if(a.type==='rail'){
         const red=trainWarning(a);
         // As soon as the lights turn red, bring the arm down over 0.4 s.
-        const lower=!red?0:s.reduced?1:clamp((1.15-(distance(a,0)*dir-7.15)/Math.abs(a.speed))/.4,0,1);
+        const lower=!red?0:s.reduced?1:clamp((leadTime-(distance(a,0)*dir-railEdge)/Math.abs(a.speed))/.4,0,1);
         for(const k of [-1,1]){
           const tx=x+dx*k*5,ty=y+dy*tilt*k*5;
           if(tx< -53||tx>413)continue;
@@ -822,25 +905,9 @@ export function draw(c,s,tile){
       sprite(c,tile,'penguin',j?j.row>=j.start:s.top>0,px,py-26*air-feet,air>.66?2:air>.1?1:0);
     }
   }
-  // Keep the crossing symbol visible on top of the train even at the
-  // edges, where both traffic lights can be outside the phone viewport.
-  if(!j&&!s.over){
-    const exit=crossing(s),next=laneAt(s.row+1);
-    if(exit){
-      if(exit==='back'){
-        c.save();c.translate(px-28,py+37);c.rotate(Math.PI);
-        badge(c,tile,0,0,'right',30);c.restore();
-      }else if(exit==='side')badge(c,tile,px,py-67,'!',30);
-      else{
-        const bx=px+37,by=py-44;
-        if(exit==='urgent')dot(c,bx,by,18,'#d91c48','#ffffff',2);
-        badge(c,tile,bx,by,'right',30);
-      }
-    }else if(next?.type==='rail'){
-      const red=trainWarning(next);
-      if(!red)dot(c,px+31,py-44,17,'#078459','#ffffff',2);
-      badge(c,tile,px+31,py-44,red?'!':'check',29);
-    }
+  if(!s.over){
+    const cue=crossing(s);
+    if(cue)drawCrossing(c,s,tile,cue,ox+screenX(j?.x??s.x,j?.row??s.row),oy+screenY(j?.x??s.x,j?.row??s.row));
   }
   tile(c,'fog',0,-s.pad,360,122,t=>rect(t,0,0,360,122,grad(t,0,122,'#669ad684','#b9efff00')));
   if(!s.reduced)snowfall(c,s);

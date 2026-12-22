@@ -54,14 +54,14 @@ test('Passi · la clessidra arriva prima del ritiro, il ponte occupato resta fer
   assert.equal(game.bridgeSignal(a.lanes[1],a.time),'open');
 });
 
-test('Passi · il treno in arrivo ha precedenza sul suggerimento del ghiaccio',()=>{
+test('Passi · la segnalazione del treno e dei due salti ha precedenza sul suggerimento del ghiaccio',()=>{
   const s=game.create(seeded(73));
   s.row=8;s.lanes[8].ice=true;
   for(const sign of [-1,1]){
     s.lanes[9].speed=8.16*sign;s.lanes[9].offset=-12*sign;
     assert.match(game.info(s),/Treno in arrivo/);
     s.lanes[9].offset=10*sign;
-    assert.match(game.info(s),/Ghiaccio/);
+    assert.equal(game.info(s),'Attraversa · 2 tocchi');
   }
 });
 
@@ -130,12 +130,82 @@ test('Passi · tornando sui binari non si invita a saltare nel ghiaccio rotto o 
   assert.match(game.info(s),/Scorri indietro/);
   advance(s,11);
   s.top=12;
-  assert.equal(game.info(s),'Esci dai binari');
+  assert.equal(game.info(s),'Ghiaccio rotto · Scorri a destra');
   s.top=10;s.lanes[8].broken=[0];
-  assert.equal(game.info(s),'Esci dai binari');
+  assert.equal(game.info(s),'Ghiaccio rotto · Scorri a destra');
   s.lanes[8].broken=[1];
   assert.match(game.info(s),/Scorri indietro/);
   game.act(s,0,0,0,60);advance(s,11);
   assert.equal(s.row,8);
   assert.equal(s.over,'');
+});
+
+test('Passi · due tocchi solo se si possono ricevere entrambi, poi resta un salto solo',()=>{
+  const s=track(10);
+  s.row=7;s.lanes[7].type='park';
+  game.act(s);
+  assert.doesNotMatch(game.info(s),/2 tocchi/);
+  advance(s,11);
+  assert.equal(game.info(s),'Attraversa · 2 tocchi');
+  game.act(s);advance(s,5);
+  assert.equal(game.info(s),'Tocca per uscire dai binari');
+  game.act(s);
+  assert.equal(game.info(s),'Salto in corso');
+  advance(s,18);
+  assert.equal(s.row,10);
+  assert.equal(s.over,'');
+});
+
+test('Passi · il treno è segnalato già mentre si arriva sulla sponda',()=>{
+  const s=track(-12);
+  s.row=7;s.lanes[7].type='park';
+  const rail=s.lanes[9];
+  assert.equal(game.alarm(s),null);
+  game.act(s);advance(s,1);
+  assert.equal(game.alarm(s),rail);
+  assert.match(game.info(s),/Aspetta/);
+  advance(s,10);assert.equal(game.alarm(s,rail),rail);
+});
+
+test('Passi · dopo il ritorno dal ghiaccio rotto si attraversa da un altro punto',()=>{
+  const s=track(8);s.row=s.top=10;
+  s.lanes[10].ice=true;
+  game.act(s,0,0,0,60);advance(s,7);
+  game.act(s,0,0,0,60);advance(s,15);
+  assert.equal(s.row,8);
+  assert.equal(game.info(s),'Ghiaccio rotto · Scorri a destra');
+  game.act(s,0,0,60,0);advance(s,11);
+  assert.equal(s.x,1);
+  assert.equal(game.info(s),'Attraversa · 2 tocchi');
+  game.act(s);advance(s,5);game.act(s);advance(s,17);
+  assert.equal(s.row,10);assert.equal(s.over,'');
+});
+
+test('Passi · il percorso laterale evita bordi e buchi anche dopo una scivolata',()=>{
+  for(const ice of [true,false])for(let x=-3;x<=3;x++)for(let mask=0;mask<128;mask++){
+    if(!(mask&1<<(x+3)))continue;
+    const s=track(8);s.x=x;
+    s.lanes[8].ice=ice;
+    s.lanes[8].broken=ice&&x!==-1?[-1]:[];
+    const holes=s.lanes[10].broken=[];
+    for(let i=-3;i<=3;i++)if(mask&1<<(i+3))holes.push(i);
+    const msg=game.info(s);
+    assert.match(msg,/Ghiaccio rotto/);
+    const options=[-1,1].map(side=>x+side*(ice&&Math.abs(x+side*2)<=3?2:1))
+      .filter(n=>Math.abs(n)<=3&&!holes.includes(n)&&!s.lanes[8].broken.includes(n));
+    if(!options.length){assert.match(msg,/Non saltare/);continue;}
+    assert.match(msg,/Scorri a (destra|sinistra)/);
+    game.act(s,0,0,msg.endsWith('destra')?60:-60,0);advance(s,18);
+    assert.ok(options.includes(s.x));
+    assert.equal(s.over,'');
+    assert.equal(game.info(s),'Attraversa · 2 tocchi');
+  }
+});
+
+test('Passi · la sconfitta distingue un salto davanti al treno da una sosta sui binari',()=>{
+  const early=track(-1);
+  game.act(early);advance(early,12);
+  assert.match(early.over,/atterrato davanti al treno/);
+  const late=track(9);game.act(late);advance(late,300);
+  assert.match(late.over,/treno ti ha preso sui binari/);
 });
