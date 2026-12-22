@@ -1,10 +1,10 @@
 import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {street,LENGTH,LANE} from './strada.js?v=8';
-import {props} from './pezzi.js?v=14';
+import {props,express,track,ticket} from './pezzi.js?v=15';
 import {monument,token,melodyPath} from './musica.js?v=4';
 import {Athlete} from './atleta.js?v=9';
-import {LEG,CLIMB,EDGE,rampHeight} from './corsa.js?v=11';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=12';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -100,7 +100,7 @@ export class Scene {
       !Number.isSafeInteger(record.distance)||record.distance<0)return;
     const {city,distance,course}=record;
     const index=wrap(city+Math.floor(distance/LEG));
-    const music=course==='ritmo'||course==='musica';
+    const music=isMusical(course);
     const d=this.district(index);
     const near=music&&index===0;
     if(!(near?d.paris:d.sky)){this.backdrop(index,music);return;}
@@ -225,6 +225,13 @@ export class Scene {
       g.draw(a.gates[shape],portal);
       if(r.cleanSweep)g.draw(a.crown,portal);
     }
+    // Shared across all cities. Prepare at most one new shape per frame
+    // before the first track comes into view. Restores can start mid-bridge.
+    if(r.rails&&r.bridges.length){
+      if(!a.express)a.express=g.add(express(!!globalThis.Salone?.settings.contrast));
+      else if(!a.track)a.track=g.add(track());
+      else if(!a.ticket)a.ticket=g.add(ticket());
+    }
     for(const b of r.bridges){
       const base=(b.z-r.distance)*metres;
       if(base>maxDepth)break;
@@ -237,17 +244,25 @@ export class Scene {
         g.draw(a.ramp,ramp);
       }
       g.draw(a.lower,stretch);
+      if(r.rails&&!b.up){
+        const lane=pose(-b.side*LANE,0,base);
+        lane[0]=b.side;lane[10]=scale;
+        g.draw(a.track??=g.add(track()),lane);
+      }
       const upper=a.upper[gatewayStyle(city+Math.floor(b.z/LEG))];
       let lip=entry;
       if(b.up!==false)g.draw(upper,stretch);
       else if(exit>3){
         // Slide the near cutaway with the camera. The roof stays visible
         // ahead on the lower path without concealing the avatar.
-        lip=Math.max(entry,3);
+        // On the tram route, open the cutaway ahead of the runner so
+        // the streetcar is visible before committing to either star.
+        const open=r.rails?Math.min(1,Math.max(0,(-base/scale-2)/8)):0;
+        lip=Math.max(entry+open*(exit-entry),3);
         const length=(exit-lip)/(EDGE-CLIMB);
         const cover=pose(0,0,lip-CLIMB*length);
         cover[10]=length;
-        g.draw(upper,cover);
+        if(length>0)g.draw(upper,cover);
       }
       if(lip>-.46&&lip<exit-.28)g.draw(a.rim,pose(0,0,lip));
       if(exit>-.46)g.draw(a.rim,pose(0,0,exit));
@@ -326,13 +341,17 @@ export class Scene {
         const high=level+(.95+r.height+r.elevation-level)*u+arc*1.65;
         const item=pose(lateral,high+.095*Math.sin(t),z,0,.62*Math.sin(t*1.04),Math.cos(t)*.12+u*1.8);
         if(prize||r.travel&&o.gem)for(let k=0;k<11;k++)item[k]*=1.27;
-        g.draw(o.gem?a.gem:a.star,item);
+        g.draw(o.ticket?(a.ticket??=g.add(ticket())):o.gem?a.gem:a.star,item);
         if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(lateral+.288,high+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
         if(o.tram){
           // Approach slightly faster than the street. At z=0 the front
           // reaches the player on exactly the simulated collision tick.
-          g.draw(a.trams[o.dir>0?1:0],pose(x,0,this.reduced?z:z*1.18));
+          const tram=pose(x,0,this.reduced?z:z*1.18);
+          if(o.underpass){
+            tram[0]=o.dir*.83;
+            g.draw(a.express,tram);
+          }else g.draw(a.trams[o.dir>0?1:0],tram);
           continue;
         }
         const district=wrap(city+Math.floor(o.z/LEG))%12;

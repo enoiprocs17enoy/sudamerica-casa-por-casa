@@ -10,7 +10,11 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari'];
+export const TRAM=26.8;
+export function isMusical(course){
+  return course==='musica'||course==='ritmo'||course==='guida'||course==='binari';
+}
 export const MAGNET=3.5;
 // Only the leg of this run matters, even when starting midway through the route.
 // Strong first steps, then successively smaller increases towards 34 m/s.
@@ -22,7 +26,9 @@ export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
     // Keep the original route identifiers replayable with their own scoring.
-    this.music=course==='musica'||course==='ritmo';
+    this.music=isMusical(course);
+    this.rails=course==='guida'||course==='binari';
+    this.passes=0;
     this.travel=this.music||course==='passo'||course==='viaggio';
     this.startCity=city;
     this.songs=[];
@@ -46,7 +52,7 @@ export class Run {
     this.dead='';
     this.items=(course?[4.5,8,11.5]:[8,15]).map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
-    this.next=course==='ritmo'||course==='viaggio'||course==='festa'||course==='portici'?24:29;
+    this.next=course==='binari'||course==='ritmo'||course==='viaggio'||course==='festa'||course==='portici'?24:29;
     this.route=0;
     this.cue='';
     this.fill();
@@ -66,6 +72,19 @@ export class Run {
     }
     return f.safe<f.x?'safeLeft':'safeRight';
   }
+  get railHint(){
+    if(!this.rails)return '';
+    const b=this.bridges[0];
+    if(!b||b.up!==false)return '';
+    const t=(this.distance-b.z)/b.size;
+    if(t>=TRAM)return '';
+    // Never ask for a late dive into the tram lane. Give the exit priority
+    // even when a player has missed the pair or changed lanes late.
+    if(b.tickets===2||t>=18||t>16&&!b.tickets){
+      return this.lane===-b.side?(b.side===1?'railRight':'railLeft'):'';
+    }
+    return b.first&&(t<13||this.lane===-b.side||b.tickets)?'railOffer':'';
+  }
   get starValue(){return Math.round(this.speed*10);}
   // One reachable line per wave. A fork offers a more demanding second
   // line with a crystal AFTER the obstacle. Its lane is always adjacent.
@@ -84,7 +103,7 @@ export class Run {
         this.nextBridge=i+8+Math.floor(rand()*5);
         return;
       }
-      const ready=this.nextSong===0?i>=(this.course==='musica'?6:2):d%LEG>=35;
+      const ready=this.nextSong===0?i>=((this.course==='musica'||this.course==='guida')?6:2):d%LEG>=35;
       if(ready){
         this.addMusic(d,prev);return;
       }
@@ -100,7 +119,7 @@ export class Run {
         return;
       }
     }
-    const guide=(this.course==='debutto'||this.course==='scuola'||this.course==='passo'||this.course==='musica')&&i<3?cues[i]:'';
+    const guide=(this.course==='debutto'||this.course==='scuola'||this.course==='passo'||this.course==='musica'||this.course==='guida')&&i<3?cues[i]:'';
     const row=['','',''];
     let lane=prev,alternate=-1;
     const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
@@ -206,12 +225,12 @@ export class Run {
     const first=this.bridgeIndex++===0;
     const slide=!first&&this.random()<.5;
     const prize=!first&&this.random()<.45?side:0;
-    const b={z,size,side,prize,slide,up:null,first};
+    const b={z,size,side,prize,slide,up:null,first,tickets:0};
     this.bridges.push(b);
     // One timing per pair. Collecting either side keeps the same chain.
     const pair=(t,x,extra={},street=0)=>{
       const at=z+t*size;
-      this.items.push({kind:'star',z:at,x:street,route:true,level:t>0?false:undefined,bridge:b,paired:t<0,partner:x});
+      this.items.push({kind:'star',z:at,x:street,route:true,ticket:this.rails&&street!==0,level:t>0?false:undefined,bridge:b,paired:t<0,partner:x});
       this.items.push({kind:'star',z:at,x,option:true,level:t>0?true:undefined,bridge:b,paired:t<0,partner:street,...extra});
     };
     this.items.push({kind:'barrier',x:-side,z,dir:side,entry:true});
@@ -228,6 +247,11 @@ export class Run {
     pair(18,prize,{rise:!slide,low:slide},-side);
     this.items.push({z:z+21*size,kind:slide?'awning':'pot',x:prize,festival:true,level:true,bridge:b});
     pair(23.6,prize,{rise:!slide,low:slide,gem:true,shortcut:true});
+    if(this.rails){
+      // A streetcar in the outside lane only. At all speeds the player
+      // has 0.88 s from the second ticket to the collision line.
+      this.items.push({kind:'barrier',x:-side,z:z+TRAM*size,level:false,bridge:b,tram:true,underpass:true,dir:side});
+    }
     this.route=0;
     this.lastMove='bridge';
     this.next=z+(47+this.random()*2)*size;
@@ -309,7 +333,7 @@ export class Run {
   // A fork is a single reward. If the runner takes the crystal in person,
   // the magnet must never take its companion star first, even mid-swipe.
   pulls(o){
-    if(!this.magnet||o.gem||o.kind!=='star')return false;
+    if(!this.magnet||o.gem||o.ticket||o.kind!=='star')return false;
     if(o.level!==undefined&&o.level!==o.bridge.up)return false;
     if(o.z-this.distance>this.magnet*this.speed+.6)return false;
     return !o.paired||Math.abs(this.x-o.partner)>.57;
@@ -443,9 +467,15 @@ export class Run {
           this.magnet=MAGNET;
           if(this.crystalLeg!==this.leg){this.stamps++;this.crystalLeg=this.leg;}
         }
-        signal(o.gem?'gem':'star',o.x);
+        if(o.ticket)o.bridge.tickets++;
+        signal(o.gem?'gem':o.ticket?'ticket':'star',o.x);
       }else if(gap<=0){
         o.done=true;
+        if(o.underpass&&o.bridge.tickets===2&&Math.abs(this.x)<.49){
+          this.passes++;this.stars+=3;
+          this.score+=3*this.starValue*this.multiplier;
+          signal('express',o.x);
+        }
         if(Math.abs(this.x-o.x)>.51)continue;
         if(o.kind==='pot'&&this.jump>.055&&this.jump<JUMP-.025)continue;
         if(o.kind==='awning'&&this.duck>0)continue;

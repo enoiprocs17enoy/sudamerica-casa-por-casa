@@ -271,6 +271,15 @@ export const styles=`
 .sprint-run .pr-tip:is([data-cue=safeLeft],[data-cue=safeRight]){
   direction:ltr;gap:0;pointer-events:none;padding:0;overflow:hidden;font-size:clamp(14px,4vw,17px)
 }
+.sprint-run .pr-tip[data-cue^=rail]{
+  direction:ltr;font-size:clamp(14px,4vw,17px);gap:7px;line-height:1.12;padding:7px 12px;
+  color:#fff;background:#084c67;border-color:#ffe98e
+}
+.sprint-run .pr-tip[data-cue=railOffer] strong{
+  display:flex;gap:3px;align-items:center;font-size:18px;color:#ffef83
+}
+.sprint-run .pr-tip[data-cue^=rail] svg{flex-shrink:0;color:#ffef57}
+.sprint-run .pr-tip:is([data-cue=railLeft],[data-cue=railRight]){background:#8c1f3b}
 .sprint-run .pr-tip b{display:flex;align-items:center;gap:5px;padding:8px 11px;font-weight:900}
 .sprint-run .pr-tip b.pr-prize{background:#084c67;color:white}
 .sprint-run .pr-tip b svg{width:24px;height:24px;flex-shrink:0}

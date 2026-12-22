@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=11';
+import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=12';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=16';
-import {styles} from './stile.js?v=14';
+import {Scene} from './disegno.js?v=17';
+import {styles} from './stile.js?v=15';
 import {pitchFor} from './musica.js?v=4';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -182,6 +182,17 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='ticket'){
+      const second=run.bridges[0].tickets===2;
+      note(second?988:740,.16);note(second?1480:1109,.16,.065);
+      MundoPlay.pulse(second?[14,32,14]:12);scene.burst(run);return;
+    }
+    if(event==='express'){
+      const text='Tram superato · +3 stelle';
+      message(window.GameI18n?.t(text)??text,1.18);
+      note(988,.11);note(1319,.14,.08);note(1760,.19,.16);
+      MundoPlay.pulse([12,36,22]);scene.burst(run);return;
+    }
     if(event==='note'){
       const hz=pitchFor(run.songs[0].city,at);
       note(hz,.24);note(hz*2,.09,.028);
@@ -313,12 +324,17 @@ export function mount(root,house){
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
     const fork=run.leg===0?run.forkHint:'';
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.railHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
-      else if(forks[cue])tip.innerHTML=forks[cue];
+      else if(cue==='railOffer'||cue==='railLeft'||cue==='railRight'){
+        const text=cue==='railOffer'?'Due stelle sui binari, poi al centro':'Torna al centro!';
+        const symbol=cue==='railOffer'?'<strong dir="ltr">+3'+star+'</strong>':cue==='railLeft'?arrows.left:arrows.right;
+        tip.innerHTML=symbol+'<bdi data-i18n-skip></bdi>';
+        tip.lastChild.textContent=window.GameI18n?.t(text)??text;
+      }else if(forks[cue])tip.innerHTML=forks[cue];
       else tip.textContent=cue;
       lastCue=cue;
     }
@@ -388,7 +404,7 @@ export function mount(root,house){
     });
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'musica':'ritmo';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'guida':'binari';
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -417,6 +433,7 @@ export function mount(root,house){
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
       showMission();
       el('info').textContent=reason[run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
+      if(!ended&&run.rails)el('info').textContent+='\nSotto il portico puoi restare al centro. Se prendi le due stelle sui binari e torni al centro prima del tram, guadagni 3 stelle extra.';
       resume.textContent=ended?'Riprova':'Riprendi';
       el('share').replaceChildren();
       if(ended){
@@ -460,7 +477,7 @@ export function mount(root,house){
     const invite=history.state?.invite;
     const mode=ghost||invite;
     course=courseFor(mode);
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo';tick=acc=0;trace=[];inputs=[];budget.clear();
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari';tick=acc=0;trace=[];inputs=[];budget.clear();
     if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
       run.learn=learning;
     }else{

@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=7';
-import {ROOF,CLIMB,EDGE,rampHeight} from './corsa.js?v=11';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=12';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -70,6 +70,62 @@ function tram(side,contrast){
   face(cream,0,.79,.81,.76,-.044);
   face('#331951',0,.79,.74,.695,-.049);
   chevron(m,0,.79,-.063,side*Math.PI/2,1.08,contrast);
+  return m;
+}
+
+// The underpass has only 2.4 m of headroom. One mirrored streetcar
+// serves both tracks. Its arrow always points towards the middle lane.
+export function express(contrast){
+  const m=new Mesh(),red='#cc2446',navy='#151637',gold='#ffb329';
+  const face=(c,x,y,w,h,z)=>m.quad(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]);
+  m.floor('#1e172c',0,.055,1.22,1.35,2.52);
+  m.box(navy,0,.24,1.2,1.13,.34,2.23);
+  m.box(red,0,1.18,1.22,1.31,1.82,2.44);
+  m.box('#ffcf7e',0,1.69,1.22,1.33,.75,2.46);
+  m.box(navy,0,2.11,1.22,1.39,.13,2.54);
+  m.box(red,0,2.21,1.22,1.21,.1,2.37);
+  m.box(gold,0,1.2,1.22,1.34,.073,2.46);
+  m.box(navy,0,.285,0,1.36,.16,.17);
+  for(const s of [-1,1]){
+    for(const z of [.43,1.22,2.01])m.box('#226388',.668*s,1.69,z,.035,.61,.65);
+    const x=s*.307;
+    face(navy,x,1.69,.583,.656,-.019);
+    face('#288cbb',x,1.69,.507,.58,-.026);
+    m.quad('#99f7ee',[x-.244,1.57,-.03],[x-.244,1.76,-.03],[x+.244,1.94,-.03],[x+.244,1.75,-.03]);
+    face(gold,s*.514,.61,.23,.27,-.036);
+    face('#ffffde',s*.514,.61,.16,.19,-.04);
+    face('#ffc958',s*.52,1.07,.2,.08,-.034);
+  }
+  face(cream,0,.84,.784,.814,-.046);
+  face(navy,0,.84,.704,.727,-.056);
+  chevron(m,0,.84,-.071,-Math.PI/2,1.06,contrast);
+  return m;
+}
+export function track(){
+  const m=new Mesh(),start=5,end=TRAM+5;
+  // Short sleepers and rail sections follow the shader's bends.
+  for(let z=start;z<end;z+=2){
+    const len=Math.min(2,end-z);
+    m.floor('#2e244e',0,.041,z+len/2,1.15,len);
+    for(const s of [-1,1])m.floor('#fff1bd',s*.39,.051,z+len/2,.081,len);
+  }
+  for(let z=start+.6;z<end;z+=1.3)m.floor('#8f6763',0,.046,z,1.14,.28);
+  for(const s of [-1,1]){
+    for(const z of [20.2,21.6,23]){
+      const x=.1,w=.32;
+      m.quad('#fff27b',[x-w,.058,z+s*.47],[x,.058,z+s*.47],[x+.4,.058,z],[x+.4-w,.058,z]);
+    }
+  }
+  return m;
+}
+export function ticket(){
+  const m=star();
+  const point=(i,r,z)=>[Math.cos(i*Math.PI/8)*r,Math.sin(i*Math.PI/8)*r,z];
+  for(let i=0;i<16;i++){
+    m.triangle('#124169',[0,0,.07],point(i,.48,.07),point(i+1,.48,.07));
+    m.quad(i%2?'#73f9ef':'#fffbc8',point(i,.438,.066),point(i,.51,.066),
+      point(i+1,.51,.066),point(i+1,.438,.066));
+  }
   return m;
 }
 
@@ -335,7 +391,7 @@ function arcadeTop(style){
 function arcadeBase(){
   const m=new Mesh();
   const body='#ffc879',edge='#ad5360',blue='#362065',mid=(EDGE+CLIMB)/2;
-  m.floor('#484058',0,.024,mid,4.6,EDGE-CLIMB);
+  for(let t=CLIMB;t<EDGE;t++)m.floor('#484058',0,.024,t+.5,4.6,1);
   for(const s of [-1,1]){
     m.floor('#ffcc6d',s*2,.031,mid,.072,EDGE-CLIMB);
     for(let i=CLIMB+1;i<EDGE;i+=2)m.floor('#a9a0ba',s*.71,.032,i,.041,1);
