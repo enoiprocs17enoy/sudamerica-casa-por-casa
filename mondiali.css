@@ -476,3 +476,64 @@ body:has(.tree-dialog[open]){overflow:hidden}
 .solo-camera input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .solo-camera:focus-within{outline:3px solid #561094}
 #sim .dish-photo.initial{display:grid;place-items:center;container-type:inline-size;background:linear-gradient(142deg,#ffc12b,#ed6372 65%,#8d40de);font-size:clamp(20px,7vw,50px);font-weight:1000;color:white;text-shadow:0 2px 3px #31125880}
+
+/* Il mio torneo · confronto sullo stesso telefono */
+.solo .cup-head>div{min-width:0;overflow-wrap:anywhere}
+.solo .cup-head .exit{flex:none}
+.solo .cup-body:has(.together,.duo-request){max-width:510px;padding-block:12px calc(14px + env(safe-area-inset-bottom))}
+.solo .together,.solo .duo-request{text-align:center;overflow-wrap:anywhere;line-height:1.28}
+.solo .together h2:focus{outline:none}
+.solo .together h3{margin:14px 0 7px;font-size:1.05rem;color:#41157b}
+.solo .together>svg{margin:9px auto 16px}
+.solo :is(.together,.duo-request) p{max-width:36ch;margin:0 auto 16px}
+.solo .together .duel{margin:0 0 20px}
+.solo .duo-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.solo .duo-pair>div,.solo .duo-one{
+ display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:20px;
+ padding:8px 6px;border:2px solid #d5bcf4;background:white;box-shadow:0 3px #e7dafa
+}
+.solo .duo-one{margin-bottom:14px}
+.solo .duo-pair>div>b{background:#e8d8ff;color:#391470;padding:4px 11px;border-radius:10px;font-size:.86rem}
+.solo .duo-pair>div+div>b{background:#ffdf75;color:#422058}
+.solo .duo-pair .dish-photo{width:min(90%,12dvh,118px)}
+.solo .duo-one .dish-photo{width:min(64%,18dvh,152px)}
+.solo .duo-pair .dish-label strong{font-size:clamp(15px,4.7vw,20px)}
+.solo .duo-pair .dish-country{font-size:.84rem;gap:4px}
+.solo .duo-pair .dish-country img{width:20px;height:15px}
+.solo .duo-count{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ text-align:start;gap:9px 16px;padding:13px 15px;color:white;background:linear-gradient(115deg,#47148d,#7222d4);
+ border-radius:17px;font-size:1rem;font-weight:850}
+.solo .duo-count strong{font-size:1.5rem;color:#ffdc56}
+.solo .duo-count meter{grid-column:1/-1;width:100%;height:8px;border:0;background:#351056;border-radius:8px}
+.solo .duo-count meter::-webkit-meter-bar{border:0;background:#351056;height:8px}
+.solo .duo-count meter::-webkit-meter-optimum-value{background:#ffcf32;border-radius:8px}
+.solo .duo-count meter::-moz-meter-bar{background:#ffcf32}
+.solo .cup-body:has(.duo-request) .celebrate{padding:9px;margin:6px 0 14px}
+.cup-page.playing #sim .solo .cup-body:has(.duo-request) .celebrate .dish-photo{width:min(24%,11dvh)}
+.solo .cup-body:has(.duo-request) .celebrate>svg{display:none}
+.cup-page #sim .solo .cup-body:has(.duo-request) .celebrate h2{color:#ffdc56;font-size:1rem;margin-bottom:5px}
+.solo .cup-body:has(.duo-request) .celebrate .dish-label strong{font-size:1.2rem}
+.solo .cup-body:has(.duo-request) .celebrate .mc-links{margin-bottom:0}
+#sim .solo .together .wide,#sim .solo .duo-request .wide{min-height:46px;margin:0 0 10px;touch-action:manipulation}
+@media(max-height:700px){
+ .solo .cup-body:has(.duo-request,.together){padding-top:6px}
+ .solo .together h3{margin-top:7px}
+ .solo .duo-pair .dish-photo{width:min(72%,10dvh)}
+ .solo .duo-pair>div{gap:4px;padding-block:5px}
+ .solo .duo-pair>div>b{font-size:.77rem;padding:2px 6px}
+ .solo .duo-count{padding:8px 12px;font-size:.9rem;gap:6px}
+ .solo .duo-pair .dish-label{gap:3px}
+ .solo .duo-pair .dish-label strong{font-size:15px}
+ .solo .duo-pair{margin-bottom:10px}
+ #sim .solo :is(.together,.duo-request) h2{font-size:1.16rem;margin:5px 0 9px}
+}
+
+@media(max-height:600px){
+ .solo .duo-pair .dish-photo{width:min(72%,9dvh)}
+ .solo .duo-pair>div{padding-block:3px}
+ .solo .duo-count{padding-block:6px}
+ .solo .duo-pair .dish-country{font-size:.77rem}
+ .solo .cup-body:has(.together){padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+ #sim .solo .together .wide:last-child{margin-bottom:0}
+}
+.solo .together .dish-country,.solo .dish-card .vote-action{max-width:100%;overflow-wrap:anywhere}

@@ -857,6 +857,37 @@ function houseLogin(){
 }
 // Solo tournaments live in this tab, independently of competitive house data.
 const soloGames=new Map();
+let together;
+// Download the optional two-player screen only after a request. Leaving
+// the game while it loads must not change another tournament.
+async function askFriend(target){
+  if(game.round!==7||target.disabled)return;
+  target.disabled=true;
+  const prior=game;
+  try{
+    together??=await import('./giochi/confronto.js?v=1');
+    if(!target.isConnected||mode!=='solo'||game!==prior||game.round!==7)return;
+    game.offer=true;
+    refreshDuo();
+  }catch{
+    if(target.isConnected){
+      target.disabled=false;target.textContent='Riprova';
+      if(!app.querySelector('[data-do=plainDuo]'))target.insertAdjacentHTML('afterend',
+        '<p role="alert">Confronto non disponibile.</p>'+button('plainDuo','Gioca senza confronto','wide'));
+    }
+  }
+}
+function refreshDuo(final=false){
+  draw();
+  const heading=app.querySelector('.together h2,.question,.celebrate h2');
+  if(heading){
+    // Localize before moving focus. The normal observer runs next frame,
+    // too late for the initial screen reader announcement.
+    heading.textContent=translateGame(heading.textContent);
+    heading.tabIndex=-1;heading.focus({preventScroll:true});
+  }
+  window.FinePartita(app.firstElementChild,!final);
+}
 function newSolo(house){
   return {house,round:0,history:[],matches:[],extras:[],size:16,steps:[]};
 }
@@ -976,24 +1007,46 @@ function soloScreen(){
   if(!signedIn)content=houseLogin();
   else if(tab==='nominate')content=nominationForm();
   else if(!game.round)content=soloSetup();
+  else if(game.offer)content=together.offer(button);
+  else if(game.summary)content=together.result(game.summary,game.duel,button,dishLabel);
   else{
     const last=game.steps.at(-1);
     const previous=last&&(game.history[last.round-1]||game.matches)[last.slot].winner;
     const finished=game.round===7;
+    const rank='Sfida '+(game.steps.length+1)+' di '+(game.size-1);
+    const undo=last?'↶ Annulla la scelta di '+previous.name:'';
+    const body=!finished&&last&&app.querySelector('.solo .cup-body');
+    const duel=body&&body.querySelector('.ballot');
+    if(duel){
+      // Keep the frame, title, bracket and controls in place for long
+      // tournaments. Give each new choice fresh buttons and tap guards.
+      body.querySelector('.row h2').textContent=rounds[game.round];
+      body.querySelector('.row strong').textContent=rank;
+      body.querySelector('progress').value=game.steps.length;
+      duel.outerHTML=ballot(game.matches[game.slot]);
+      const cancel=body.querySelector('[data-do=undo]');
+      if(cancel)cancel.textContent=undo;
+      else body.querySelector('[data-do=configure]').insertAdjacentHTML('beforebegin',button('undo',undo,'wide'));
+      body.scrollTop=0;
+      return;
+    }
     content=button('tree','Tabellone completo','tree-open')+
       (finished?'<div class="celebrate">'+trophy+'<h2>'+(game.personal?'Il tuo campione':'Il tuo piatto campione')+'</h2><div>'+dishLabel(previous)+'</div></div>'+
-        button('replay','Gioca ancora','primary')+button('rematch','Passa il telefono a un amico','wide'):
-        '<div class="row"><h2>'+rounds[game.round]+'</h2><strong>Sfida '+(game.steps.length+1)+' di '+(game.size-1)+'</strong></div>'+
+        (game.pending?together.request(button):'')+
+        button('replay','Gioca ancora','primary wide')+button('rematch','Gioca in due','wide'):
+        '<div class="row"><h2>'+rounds[game.round]+'</h2><strong>'+rank+'</strong></div>'+
         '<progress aria-label="Scelte fatte" max="'+(game.size-1)+'" value="'+game.steps.length+'"></progress>'+ballot(game.matches[game.slot]))+
-      (last?button('undo','↶ Annulla la scelta di '+previous.name,'wide'):'')+
+      (last?button('undo',undo,'wide'):'')+
       button('configure','Cambia torneo','skip');
   }
   app.innerHTML='<div class="cup-window solo"><div class="cup-head">'+trophy+
     '<div><small>GIOCHI PER SVAGO</small><strong data-i18n-skip="'+(game.personal?'true':'false')+'">'+(game.personal?titleSolo():translateGame(titleSolo()))+'</strong></div>'+button('back','Esci','exit')+'</div>'+
     '<div class="cup-body" aria-live="polite">'+content+'</div></div>';
-  if(signedIn&&game.round===7){
+  if(signedIn&&game.round===7&&!game.offer&&!game.summary){
     const winner=game.history[5][0].winner;
-    const friend=game.friend||catalog[history.state?.invite?.winner];
+    // A public invitation can contain a catalog champion only. Never
+    // show it in a personal cup or a second local player's result.
+    const friend=!game.localPair&&!game.extras.length&&catalog[history.state?.invite?.winner];
     if(friend&&game.history[game.first-1].some(m=>m.a===friend||m.b===friend)){
       const comparison=document.createElement('p');
       comparison.textContent=friend===winner?'Stesso campione!':'Il tuo amico ha scelto '+friend.name+'.';
@@ -1004,7 +1057,24 @@ function soloScreen(){
   }
 }
 function soloAction(action,target){
+  if(action==='rematch'){askFriend(target);return true;}
+  if(game.summary){
+    if(action==='closeDuo'){delete game.summary;delete game.duel;}
+    else if(action==='runoff'&&!game.duel)game.duel=together.runoff(game.summary.champions);
+    else if(action==='againDuo')delete game.duel;
+    else if(!game.duel?.act(action))return false;
+    const final=game.duel?.stage==='done';
+    if(final)MundoPlay.cue('solo',5,true);
+    refreshDuo(final);return true;
+  }
   switch(action){
+    case 'cancelDuo':
+      delete game.offer;refreshDuo();return true;
+    case 'showDuo':case 'skipDuo':
+      if(!game.pending||game.round!==7)return true;
+      if(action==='showDuo')game.summary=together.compare(game.pending,game.history);
+      delete game.pending;
+      refreshDuo();return true;
     case 'personal':case 'food':{
       const previous=game;
       game=game.alternative||{...newSolo(game.house),personal:true,topic:'',size:8};
@@ -1028,18 +1098,22 @@ function soloAction(action,target){
       if(d.image)URL.revokeObjectURL(d.image);
       break;
     }
-    case 'configure':case 'rematch':case 'replay':
+    case 'configure':case 'allowDuo':case 'plainDuo':case 'replay':
       if(game.round<7&&!confirm(translateGame('Lasciare la partita e creare un nuovo torneo?')))return true;
       const prior=game;
       game={...newSolo(game.house),extras:prior.extras,size:prior.size,sweets:prior.sweets,theme:prior.theme,personal:prior.personal,topic:prior.topic,alternative:prior.alternative};
-      if(action==='rematch'){game.friend=prior.history[5][0].winner;startSolo(prior.seed);}
+      if(action==='allowDuo'||action==='plainDuo'){
+        game.localPair=true;
+        if(action==='allowDuo')game.pending=together.remember(prior.history);
+        startSolo(prior.seed);
+      }
       if(!history.state?.invite)soloGames.set(game.house.key,game);
       if(action==='replay')startSolo();
       break;
     default:return false;
   }
   draw();
-  if(action==='a'||action==='b')window.FinePartita(app.firstElementChild,game.round!==7);
+  if(action==='a'||action==='b'||action==='allowDuo'||action==='plainDuo')window.FinePartita(app.firstElementChild,game.round!==7);
   const focus=app.querySelector('.question,.celebrate h2');
   if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true});}
   return true;

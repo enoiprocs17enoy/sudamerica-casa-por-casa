@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='47.1',release=prefix+version;
+const prefix='mundocity-games-',version='48.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
@@ -17,7 +17,7 @@ const logic=['prato.js','sfide-logiche.js','deduzioni.js','partite-logiche.js'];
 const cups=['lezione-sapori.js',...[1,2,3].map(i=>'assets/mondiali/piatti-'+i+'.webp'),
   ...'it jp mx ar in fr br es pe us gr ma th cn vn tr de at pt kr au ca ph id co eg et za pl hu gb se'.split(' ').map(code=>'assets/mondiali/flags/'+code+'.svg')];
 const packs={
-  solo:cups,guest:cups,
+  solo:[...cups,'giochi/confronto.js'],guest:cups,
   prato:[...logic,'lezione-miccia.js','cantieri.js'],
   quartieri:[...logic,'lezione-quartieri.js','quartieri.js'],
   grattacieli:['prato.js','grattacieli.js','grattacieli-ui.js','lezione-grattacieli.js'],
