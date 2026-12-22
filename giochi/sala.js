@@ -68,6 +68,30 @@ export function recoverRun(run,end,progress,done,host=globalThis){
   queue();
   return cancel;
 }
+// Borgo's collision solver is costly on a long return from the lobby.
+// Hand off just one unmounted board in this tab, never a DOM node, a
+// serialized state supplied by storage, or a competitive run. The whole
+// journal must still match. Reloading always falls back to replay.
+export function villageReturn(){
+  let last;
+  return {
+    leave(key,log,board,samples){
+      if(!key||!log||board.over)return;
+      last={key,log,board,samples};
+    },
+    take(key,log){
+      if(!last||last.key!==key)return;
+      const saved=last;
+      last=undefined;
+      if(saved.log===log)return saved;
+    },
+    forget(key){
+      if(last?.key===key)last=undefined;
+    }
+  };
+}
+const village=villageReturn();
+
 export function mount(root,g,game,{house,houses,leave}){
   const id=g.action;
   // Old links, saved runs and the verified daily event retain their own
@@ -181,7 +205,10 @@ export function mount(root,g,game,{house,houses,leave}){
       return session.current()?'unavailable':'daily';
     }
     if(!key||race)return;
-    if(s.over){progress.write(null);return;}
+    if(s.over){
+      if(id==='borghi')village.forget(key);
+      progress.write(null);return;
+    }
     return journal(seed,tick,events,s.score,edition(),game.steer);
   }
   let cancelRecovery=null;
@@ -221,10 +248,26 @@ export function mount(root,g,game,{house,houses,leave}){
     heading.tabIndex=-1;
     heading.focus({preventScroll:true});
     button.onclick=()=>{
-      if(active||!paused||guide||button.disabled||cancelRecovery)return;
+      if(!mounted||document.hidden||active||!paused||guide||button.disabled||cancelRecovery)return;
       if(!saved&&!progress.current()){refreshOffer();return;}
       const previous=s,slot=session;
       const selected=version(saved?0:data.extra);
+      function startRun(board,samples){
+        game=selected;
+        canvas.setAttribute('aria-label',[g.title,game.hint,game.rules].join('\n'));
+        s=board;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
+        journal=localJournal(progress);
+        active=true;race=!!saved;split=samples;hint.hidden=true;stage.classList.add('live');
+        prompt();closePanel();paint();
+      }
+      if(!saved&&id==='borghi'&&key){
+        const recent=village.take(key,progress.value);
+        if(recent&&recent.board.score===data.score){
+          button.remove();
+          startRun(recent.board,recent.samples);
+          return;
+        }
+      }
       const run=playback(selected,id,data.seed,data.events);
       run.s.reduced=true;
       const start=performance.now();
@@ -277,12 +320,7 @@ export function mount(root,g,game,{house,houses,leave}){
           }
           return;
         }
-        game=selected;
-        canvas.setAttribute('aria-label',[g.title,game.hint,game.rules].join('\n'));
-        s=run.s;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
-        journal=localJournal(progress);
-        active=true;race=!!saved;split=samples;hint.hidden=true;stage.classList.add('live');
-        prompt();closePanel();paint();
+        startRun(run.s,samples);
       });
       cancelRecovery=()=>{
         stop();finish();
@@ -839,7 +877,10 @@ export function mount(root,g,game,{house,houses,leave}){
         restart();offer();return;
       }
       session?.clear();
-      if(key&&!race)progress.write(null);
+      if(key&&!race){
+        if(id==='borghi')village.forget(key);
+        progress.write(null);
+      }
       restart();
     }
     else if(action==='help'||action==='replay')lesson();
@@ -872,7 +913,13 @@ export function mount(root,g,game,{house,houses,leave}){
   if(house){restart();offer();}else lesson();
   resize();
   return ()=>{
-    mounted=false;reading.cancel();cancelRecovery?.();autosave.reset();save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
+    mounted=false;reading.cancel();cancelRecovery?.();autosave.reset();
+    const status=save();
+    if(id==='borghi'&&key&&!race&&active&&!guide){
+      if(status==='saved')village.leave(key,progress.value,s,split);
+      else village.forget(key);
+    }
+    report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
     listeners.forEach(remove=>remove());
   };
 }

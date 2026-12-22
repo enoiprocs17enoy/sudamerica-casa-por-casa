@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './circuito.js';
 import {localJournal,maxLocalMoves,maxLocalTicks,heldStick} from './fluidita.js';
-import {recoverRun} from './sala.js';
+import {recoverRun,villageReturn} from './sala.js';
 import {playback} from './traccia.js?v=4';
 import * as ponteggi from './ponteggi.js';
 import * as borghi from './borghi.js';
@@ -152,4 +152,55 @@ test('Ripresa · dopo 30 minuti ricostruisce oltre 12.000 gesti e lo stesso punt
   assert.equal(run.index,12200);
   assert.equal(run.tick,109800);
   assert.equal(run.s.score,base.s.score);
+});
+
+test('Borgo · la stessa scheda restituisce il campo una sola volta e solo alla casa corretta',()=>{
+  const cache=villageReturn(),board={score:14,over:''};
+  const key='mondo.arcade.borghi.27.continue2',samples=[10,14];
+  cache.leave(key,'log',board,samples);
+  assert.equal(cache.take('mondo.arcade.borghi.12.continue2','log'),undefined);
+  const recent=cache.take(key,'log');
+  assert.equal(recent.board,board);
+  assert.equal(recent.samples,samples);
+  assert.equal(cache.take(key,'log'),undefined);
+  cache.leave(key,'log',board,samples);
+  assert.equal(villageReturn().take(key,'log'),undefined);
+  cache.forget(key);
+  assert.equal(cache.take(key,'log'),undefined);
+});
+
+test('Borgo · una sola mossa diversa invalida la ripresa rapida anche a parità di punteggio',()=>{
+  const cache=villageReturn(),key='borghi.27',board={score:1,over:''};
+  const log=x=>JSON.stringify({seed:1,tick:60,score:1,events:[[0,x,270]]});
+  cache.leave(key,log(112),board,[]);
+  assert.equal(cache.take(key,log(113)),undefined);
+  assert.equal(cache.take(key,log(112)),undefined);
+  cache.leave(key,log(112),board,[]);
+  cache.leave('borghi.95',log(100),board,[]);
+  assert.equal(cache.take(key,log(112)),undefined);
+  assert.equal(cache.take('borghi.95',log(100)).board,board);
+  cache.leave(key,log(100),{...board,over:'Fine'},[]);
+  assert.equal(cache.take(key,log(100)),undefined);
+});
+
+test('Borgo · dopo il rientro la fisica e le nuove fusioni coincidono con la simulazione completa',()=>{
+  const cache=villageReturn(),events=Array.from({length:42},(_,i)=>[i*48,50+(i*91)%253,310]);
+  const all=playback(borghi,'borghi',73,events);
+  all.s.reduced=true;
+  const partial=playback(borghi,'borghi',73,events.slice(0,21));
+  partial.s.reduced=true;
+  partial.play(1007);
+  cache.leave('borghi.12','saved',partial.s,[]);
+  const {board}=cache.take('borghi.12','saved');
+  const rest=events.slice(21);
+  for(let t=1008;t<=1980&&!board.over;t++){
+    board.time+=1/60;
+    borghi.update(board,1/60);
+    if(!board.over&&t===rest[0]?.[0])borghi.act(board,rest.shift()[1]);
+  }
+  all.play(1980);
+  assert.equal(board.drops,42);
+  const {rng:random,...live}=board,{rng:reference,...full}=all.s;
+  assert.deepEqual(live,full);
+  assert.equal(random(),reference());
 });
