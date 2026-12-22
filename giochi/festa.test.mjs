@@ -163,3 +163,62 @@ test('Sprint · ignora traguardi non plausibili e rifiuta suffissi estranei',()=
   assert.equal(play.invite(play.link('passi',413)+'~0.c.o.c.0-m24'),undefined);
   for(const n of [undefined,0,24.5,NaN,'24',10000000])assert.equal(play.splitLink([0,12,24,12,0],n),'~0.c.o.c.0');
 });
+
+function audioRoom(settings={},failFirst=false){
+  const events={},contexts=[];
+  let attempts=0;
+  class Context {
+    constructor(){
+      attempts++;
+      if(failFirst&&attempts===1)throw Error('audio not ready');
+      contexts.push(this);
+      this.state='suspended';
+    }
+    async resume(){this.state='running';}
+    async suspend(){this.state='suspended';}
+  }
+  const win={AudioContext:Context};
+  const document={hidden:false,addEventListener(type,fn){events[type]=fn;}};
+  runInNewContext(readFileSync(new URL('./festa.js',import.meta.url),'utf8'),{
+    window:win,matchMedia:()=>({matches:false}),document,navigator:{},
+    localStorage:{getItem:key=>settings[key]??null}
+  });
+  return {room:win.MundoPlay,contexts,document,events};
+}
+
+test('Sprint · rispetta audio locale, impostazione precedente e silenzioso della sala',()=>{
+  for(const [settings,active] of [[{},true],[{'mc.suoni':'0'},false],[{'sprint.audio':'0'},false],
+    [{'posta.audio':'0'},false],[{'posta.audio':'0','sprint.audio':'1'},true],
+    [{'sprint.audio':'1','mc.suoni':'0'},false]]){
+    const {room,contexts}=audioRoom(settings);
+    assert.equal(room.sprintEnabled(),active);
+    assert.equal(contexts.length,0);
+    if(room.sprintEnabled())room.unlock();
+    assert.equal(contexts.length,Number(active));
+  }
+});
+
+test('Sprint · i suoni usano il contesto della sala e ripartono dopo una sospensione',()=>{
+  const {room,contexts,events,document}=audioRoom();
+  const context=room.unlock();
+  assert.equal(context.state,'running');
+  assert.equal(room.effects(),context);
+  document.hidden=true;events.visibilitychange();
+  assert.equal(context.state,'suspended');
+  document.hidden=false;events.visibilitychange();
+  assert.equal(context.state,'running');
+  context.state='interrupted';
+  assert.equal(room.effects(),context);
+  assert.equal(context.state,'running');
+  assert.equal(contexts.length,1);
+  context.state='closed';
+  assert.notEqual(room.unlock(),context);
+  assert.equal(contexts.length,2);
+});
+
+test('Sprint · se il primo avvio audio fallisce il gesto successivo riprova',()=>{
+  const {room,contexts}=audioRoom({},true);
+  assert.equal(room.unlock(),undefined);
+  assert.equal(room.effects().state,'running');
+  assert.equal(contexts.length,1);
+});

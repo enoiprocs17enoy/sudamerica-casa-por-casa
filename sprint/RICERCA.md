@@ -61,6 +61,12 @@ Le impronte azzurre indicano la posizione laterale ogni sei metri, fino a 180 ca
 
 Anche quando corri da solo puoi vedere le bandiere del tuo record. Se scegli **Sfida il record**, oltre al traguardo ritrovi le impronte della tua corsa migliore.
 
+### Il primo gesto · 36.1
+
+Il gioco può iniziare a caricare il codice di Sprint quando selezioni una casa simulata o ne digiti il codice completo. Se il browser segnala risparmio dati o una connessione 2G, aspetta il comando di ingresso. La scelta della casa da sola non crea la scena 3D e non avvia i suoni.
+
+Il pulsante di ingresso prepara l’audio della sala se i suoni sono attivi. La prima scivolata del dito può così avviare subito il movimento. L’uscita scollega gli effetti della corsa, lasciando disponibile il canale audio della sala per gli altri giochi.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |

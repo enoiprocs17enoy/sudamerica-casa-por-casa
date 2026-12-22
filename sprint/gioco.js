@@ -93,7 +93,7 @@ export function mount(root,house){
     window.Salone?.trial?.channel('sprint',window.Salone.settings));
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
   const storedBest=Number(read(bestKey));
-  let best=eligible(storedBest)?storedBest:0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
+  let best=eligible(storedBest)?storedBest:0,learn=!read('imparato'),enabled=MundoPlay.sprintEnabled(),audio,output;
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
   let lastSong,lastStep=-1,lastLane,lastWarning;
@@ -226,9 +226,17 @@ export function mount(root,house){
     sound.innerHTML=icon('<path fill="currentColor" d="M4 10h3l5-5v14l-5-5H4z"/>'+(enabled?'<path d="M16 8q4 4 0 8M19 5q7 7 0 14" stroke-width="2"/>':'<path d="m16 10 5 5m0-5-5 5" stroke-width="2"/>'));
   }
   function unlock(){
-    const Audio=window.AudioContext||window.webkitAudioContext;
-    if(!enabled||!Audio)return;
-    try{if(!audio)audio=new Audio();if(audio.state==='suspended')audio.resume().catch(()=>{});}catch{enabled=false;showSound();}
+    if(!enabled)return;
+    // The effects context belongs to the room. Sprint owns only its
+    // output so that leaving or muting also silences scheduled chords.
+    const shared=MundoPlay.effects();
+    if(!shared){enabled=false;showSound();return;}
+    if(audio!==shared||!output){
+      output?.disconnect();
+      audio=shared;
+      output=audio.createGain();
+      output.connect(audio.destination);
+    }
   }
   function note(hz,duration=.11,delay=0){
     if(!audio||!enabled)return;
@@ -237,7 +245,7 @@ export function mount(root,house){
     gain.gain.setValueAtTime(.001,time);
     gain.gain.exponentialRampToValueAtTime(.08,time+.012);
     gain.gain.exponentialRampToValueAtTime(.001,time+duration);
-    osc.connect(gain);gain.connect(audio.destination);osc.start(time);osc.stop(time+duration);
+    osc.connect(gain);gain.connect(output);osc.start(time);osc.stop(time+duration);
   }
   function message(text,seconds){
     notice=text;expires=run.clock+seconds;
@@ -696,7 +704,10 @@ export function mount(root,house){
     switch(button.dataset.pr){
       case 'book':if(state==='home'&&!restoring)book.show(city);break;
       case 'sound':
-        enabled=!enabled;unlock();note(880);save('audio',enabled?'1':'0');showSound();break;
+        enabled=!enabled;
+        if(enabled){unlock();note(880);}
+        else{output?.disconnect();output=null;}
+        save('audio',enabled?'1':'0');showSound();break;
       case 'prev':case 'next':
         city=(city+cities.length+(button.dataset.pr==='prev'?-1:1))%cities.length;
         show('home');break;
@@ -777,7 +788,7 @@ export function mount(root,house){
     exportDialog?.close();
     book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
-    if(audio)audio.close().catch(()=>{});
+    output?.disconnect();
     canvas.width=canvas.height=0;
     scene.dispose();
   };

@@ -427,7 +427,9 @@ function normalized(s){
 app.addEventListener('input',e=>{
   if(e.target.id==='demoCode'){
     $('codeError').textContent='';
-    for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b.querySelector('b').textContent===e.target.value.trim().toUpperCase()));
+    const key=e.target.value.trim().toUpperCase();
+    for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b.querySelector('b').textContent===key));
+    if(mode==='sprint'&&houses.some(h=>h.key===key))prepareSprint();
   }
   if(e.target.id==='searchDish'){game.dish=undefined;filterDishes();app.querySelector('.cup-body').scrollTop=0;}
   if(e.target.form?.id==='proposal')$('proposalError').textContent='';
@@ -1193,14 +1195,27 @@ function arcadeScreen(g){
   });
 }
 let stopSprint,sprintModule;
+function loadSprint(){
+  return sprintModule??=import('./sprint/gioco.js?v=25').catch(()=>{sprintModule=null;return null;});
+}
+// Picking a valid demo house signals intent. Never mount the renderer or
+// start audio here, and keep loading on demand for constrained networks.
+function prepareSprint(){
+  const connection=navigator.connection;
+  if(connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
+  loadSprint();
+}
 function sprintScreen(){
   const login='<div class="cup-head"><div><small>GIOCHI PER SVAGO</small><strong>Mundo Sprint</strong></div>'+
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=24').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
-  sprintModule.then(module=>{
+  const ready=loadSprint();
+  // The login tap can unlock audio while the city module is loading.
+  // Leave the first swipe free to start the simulation.
+  if(MundoPlay.sprintEnabled())MundoPlay.unlock();
+  ready.then(module=>{
     if(!root.isConnected)return;
     if(module){stopSprint=module.mount(root,game.house);return;}
     root.innerHTML='<div class="cup-body">Connessione interrotta. '+button('retrySprint','Riprova')+button('back','Esci')+'</div>';
@@ -1387,6 +1402,7 @@ app.addEventListener('click',async e=>{
     case 'sample':
       for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b===target));
       $('demoCode').value=target.querySelector('b').textContent;
+      if(mode==='sprint')prepareSprint();
       $('codeError').textContent='';
       if(!target.querySelector('.cup-saved')){
         app.querySelector('[data-do=login]').focus({preventScroll:true});

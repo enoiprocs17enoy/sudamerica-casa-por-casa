@@ -59,12 +59,23 @@ window.MundoPlay=(()=>{
     return result;
   }
   const pitch={guest:440,solo:523,quartieri:494,prato:262,grattacieli:392,passi:659,attico:330,prismi:784,ponteggi:196,tetti:415,borghi:294,vortice:147,sprint:587};
-  function unlock(){
-    if(!sound)return;
+  function sprintEnabled(){
+    if(!sound)return false;
+    try{return (localStorage.getItem('sprint.audio')??localStorage.getItem('posta.audio'))!=='0';}
+    catch{return true;}
+  }
+  function effects(){
     try{
-      ctx??=new (window.AudioContext||window.webkitAudioContext)();
-      if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+      if(!ctx||ctx.state==='closed'){
+        ctx=new (window.AudioContext||window.webkitAudioContext)();
+        next=0;
+      }
+      if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
+      return ctx;
     }catch{}
+  }
+  function unlock(){
+    if(sound)return effects();
   }
   function pulse(ms=12){
     if(touch&&!reduced&&!document.hidden&&window.Salone?.settings.moves!==false)navigator.vibrate?.(ms);
@@ -159,7 +170,7 @@ window.MundoPlay=(()=>{
     if(active)add('Classifiche','ranks');
     root.append(row);
   }
-  return {seed,random,link,invite,splitLink,settings:options,unlock,pulse,cue,music,actions,milestone,
+  return {seed,random,link,invite,splitLink,settings:options,unlock,sprintEnabled,effects,pulse,cue,music,actions,milestone,
     get enabled(){return sound;},get reduced(){return reduced||window.Salone?.settings.moves===false;},
     setTeams(houses){teams=houses.map(({number,city,code})=>({number,city,code}));}};
 })();
