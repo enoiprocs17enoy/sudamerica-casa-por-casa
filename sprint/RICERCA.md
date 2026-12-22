@@ -155,6 +155,14 @@ Le partite salvate e gli inviti precedenti conservano percorso, regole e puntegg
 
 La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto pieno senza scudo termina la partita e la schermata finale spiega come evitare l’ostacolo. Dopo l’apprendimento, la prima schivata può richiedere un cambio di corsia, un salto o una scivolata. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
 
+### Rifai la mossa · 52.1
+
+Dopo un urto, **Riprova** avvia una nuova corsa o la rivincita prevista dall’invito. **Rifai la mossa** riporta alla stessa strada poco prima dell’errore. Una mano indica uno swipe e la scena aspetta la risposta. Quando è necessario un secondo gesto, il personaggio si ferma di nuovo. Se il movimento sbagliato ha portato il personaggio davanti all’ostacolo, **Guarda** mostra cosa sarebbe successo aspettando.
+
+L’allenamento è facoltativo e viene caricato su richiesta. Il gioco ricostruisce il percorso dal seme e dai gesti in gruppi di 72 passi al massimo. Negli ultimi istanti prova le direzioni sulla stessa simulazione fisica. Mostra una soluzione e accetta anche le alternative verificate. Consumare lo scudo o sfiorare la barriera non vale come passaggio pulito. La prova non aggiorna i risultati, i timbri o il salvataggio. Si può ripetere o chiudere. È disponibile se ci sono ancora i comandi registrati e la corsa è durata al massimo 30 minuti. Il limite di registrazione è di 8.192 comandi.
+
+In 2.400 sconfitte simulate il gioco ha proposto un gesto in 1.865 casi, due gesti in 318 e l’attesa in 217. Ho controllato le soluzioni anche su 16 corse accelerate da 15 a circa 29 minuti e mezzo. Serve osservare chi gioca per sapere se riconosce l’ostacolo e se alla corsa successiva riesce a superarlo senza aiuto.
+
 ## Disegno e movimento
 
 - Il browser disegna in WebGL la strada, i palazzi, gli alberi, gli ostacoli e la protagonista. I colori delle facciate riprendono quelli delle [case di MundoCity](../house-review-models.js). I monumenti lontani sono fondali disegnati localmente su canvas e sfumano al cambio di città.

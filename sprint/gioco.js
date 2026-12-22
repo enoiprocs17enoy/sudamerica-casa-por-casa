@@ -3,7 +3,7 @@ import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,reconstru
 import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=10';
 import {cities} from './citta.js?v=4';
 import {Scene} from './disegno.js?v=30';
-import {styles} from './stile.js?v=25';
+import {styles} from './stile.js?v=26';
 import {pitchFor} from './musica.js?v=6';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -68,7 +68,8 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-duel" data-i18n-skip hidden>'+flag+'<strong></strong><bdi dir="ltr"></bdi></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div></div>'+
     '<div hidden class="pr-mission"><div>'+crownIcon+'<span></span><b dir="ltr"></b></div>'+
       '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
-    '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
+    '<div class="pr-info"></div><div class="result-menu"><div><div class="pr-restart"><button class="pr-go" data-pr="again"></button>'+
+    '<button data-pr="drill" hidden>Rifai la mossa</button></div>'+
     '<button hidden data-pr="style" aria-haspopup="dialog">'+shirt+'<span>Nuovo completo</span></button>'+
     '<div class="pr-share"></div><div class="pr-row"><button data-pr="watch">↻ Rivedi</button><button data-pr="ghost">Sfida il record</button></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
   '</div></div></div>';
@@ -91,7 +92,8 @@ export function mount(root,house){
     return;
   }
   const home=el('home'),panel=el('cover'),hud=el('game'),sound=get('[data-pr=sound]');
-  const resume=get('[data-pr=again]');
+  const resume=get('[data-pr=again]'),drill=get('[data-pr=drill]');
+  let lesson,practiceTries=0;
   const duel=el('duel'),race=el('race'),gap=race.querySelector('bdi');
   const meters=el('distance'),name=el('name'),count=el('total'),tip=el('tip');
   const speed=el('speed'),value=el('value'),track=el('track');
@@ -630,6 +632,8 @@ export function mount(root,house){
       if(record){best=distance;save(bestKey,best);save(ghostKey,JSON.stringify({seed,city,course,path:trace}));}
       get('[data-pr=ghost]').hidden=!ended||!bestGhost();
       get('[data-pr=watch]').hidden=!ended||!inputs;
+      drill.hidden=!ended||!inputs||tick>216000;
+      drill.textContent='Rifai la mossa';
       const high=ended&&run.score>highScore;
       if(high){highScore=run.score;save(scoreKey,highScore);}
       if(ended)run.newRecord??=record||high;
@@ -710,8 +714,14 @@ export function mount(root,house){
     message(run.ghost?'Impronte azzurre · Traccia da battere':'Stelle +'+run.starValue+' · Cristalli +'+run.starValue*2,1.8);
     show('play');
   }
-  function pause(){if(restoring)stopSeek();else if(state==='play')show('paused');else if(state==='watch')show('end');}
+  function pause(){
+    if(restoring)stopSeek();
+    else if(state==='play')show('paused');
+    else if(state==='watch')show('end');
+    else if(state==='practice')closePractice();
+  }
   function move(dir){
+    if(state==='practice'){lesson?.move(dir);return;}
     if(state!=='play')return;
     if(inputs){if(inputs.length<8192)inputs.push([tick,dir]);else inputs=null;}
     run.input(dir);fresh=true;
@@ -733,6 +743,38 @@ export function mount(root,house){
       }
     }
     return {s,play,get tick(){return cursor;}};
+  }
+  function closePractice(){
+    if(state!=='practice')return;
+    lesson?.dispose();lesson=null;startSwipe=null;
+    state='end';panel.hidden=false;
+    if(!scene.stage.gl.isContextLost())paint();
+    // Keep the original result, duel and share link. Do not score again.
+    window.FinePartita(panel,true);
+  }
+  async function train(){
+    if(state!=='end'||drill.disabled||drill.hidden||scene.stage.gl.isContextLost())return;
+    unlock();
+    const original=run;
+    let failed=false;
+    drill.disabled=true;drill.textContent='Caricamento…';
+    try{
+      const {practice}=await import('./allenamento.js?v=1'+(practiceTries?'&retry='+practiceTries:''));
+      if(state!=='end'||run!==original||!canvas.isConnected||document.hidden||scene.stage.gl.isContextLost()||
+        dresser?.open||exportDialog||loading)return;
+      state='practice';startSwipe=null;
+      panel.hidden=true;
+      lesson=practice({root:panel.parentElement,clip:playback(),tick,end:run,scene,city,
+        place:translate(cities[(city+run.leg)%cities.length].name)+' · \u2066'+distanceLabel(Math.floor(run.distance))+'\u2069',
+        translate,arrows,finger,hints,note,pulse:MundoPlay.pulse,exit:closePractice,battery:budget.battery});
+    }catch{
+      practiceTries++;
+      closePractice();
+      failed=true;
+    }finally{
+      drill.disabled=false;
+      drill.textContent=failed&&run===original?'Passaggio non disponibile':'Rifai la mossa';
+    }
   }
   async function exportRun(){
     if(state!=='end'||!inputs||exportDialog||scene.stage.gl.isContextLost())return;
@@ -827,13 +869,23 @@ export function mount(root,house){
     startSwipe=null;
     dresser.show();
   }
-  // Some mobile browsers discard the synthesized click just after WebGL recovery.
-  on(resume,'touchend',e=>{
-    if(resume.disabled||e.touches.length||!e.cancelable)return;
-    const {clientX,clientY}=e.changedTouches[0];
-    if(document.elementFromPoint(clientX,clientY)!==resume)return;
+  // Some mobile browsers drop the click after a swipe or WebGL recovery.
+  // Only accept a short tap that began and ended on the same active button.
+  let pressed;
+  on(root,'touchstart',e=>{
+    const button=e.target.closest('.pr-restart button,.pr-drill button');
+    pressed=button&&!button.inert&&!button.disabled&&e.touches.length===1?
+      {button,x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+  });
+  on(root,'touchcancel',()=>{pressed=null;});
+  on(root,'touchend',e=>{
+    const start=pressed;pressed=null;
+    if(!start||e.touches.length||!e.cancelable)return;
+    const {button,x,y}=start,{clientX,clientY}=e.changedTouches[0];
     e.preventDefault();
-    resume.click();
+    if(button.inert||button.disabled||Math.hypot(x-clientX,y-clientY)>12||
+      !button.contains(document.elementFromPoint(clientX,clientY)))return;
+    button.click();
   });
   on(root,'click',e=>{
     const button=e.target.closest('button');
@@ -854,12 +906,13 @@ export function mount(root,house){
       case 'ghost':start(bestGhost());break;
       case 'clip':exportRun();break;
       case 'watch':watch();break;
+      case 'drill':train();break;
       case 'pause':pause();break;
       case 'again':if(state==='paused'){unlock();show('play');}else if(state==='end')start();break;
     }
   });
   on(root,'pointerdown',e=>{
-    if(book.open||dresser?.open||(state!=='play'&&state!=='home')||e.button!==0||!e.isPrimary)return;
+    if(book.open||dresser?.open||(state!=='play'&&state!=='home'&&state!=='practice')||e.button!==0||!e.isPrimary)return;
     if(e.target.closest('[data-pr=pause]')){e.preventDefault();pause();return;}
     if(e.target.closest('button'))return;
     startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,threshold:Math.min(21,canvas.clientWidth*.045)};
@@ -883,7 +936,8 @@ export function mount(root,house){
   on(window,'keydown',e=>{
     if(restoring||book.open||dresser?.open||e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey)return;
-    if(state==='play'&&actions[e.key]){
+    if(state==='practice'&&e.key===' '&&e.target.closest?.('button'))return;
+    if((state==='play'||state==='practice')&&actions[e.key]){
       e.preventDefault();if(!e.repeat)move(actions[e.key]);
     }else if(!e.repeat&&(e.key==='Escape'||e.key==='p')){
       if(state==='paused')resume.click();else pause();
@@ -921,13 +975,14 @@ export function mount(root,house){
   function resize(){
     const {w,h}=scene;scene.resize();
     if(dresser?.open){dresser.paint();return;}
+    if(lesson){lesson.draw();return;}
     if((scene.w!==w||scene.h!==h)&&(state!=='play'||waiting))paint();
   }
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
     exportDialog?.close();
-    dresser?.dispose();book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
+    lesson?.dispose();dresser?.dispose();book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();
     output?.disconnect();
     canvas.width=canvas.height=0;
