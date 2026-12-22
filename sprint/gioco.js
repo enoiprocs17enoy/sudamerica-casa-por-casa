@@ -1,8 +1,8 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=24';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=16';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=25';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=17';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=36';
+import {Scene} from './disegno.js?v=37';
 import {styles} from './stile.js?v=34';
 import {pitchFor} from './musica.js?v=9';
 
@@ -355,7 +355,9 @@ export function mount(root,house){
       MundoPlay.pulse([24,25,9]);return;
     }
     if(event==='wing'){
-      message('★ +'+WING_BONUS+'   ·   '+translate('Punti')+' +'+points(WING_BONUS*run.starValue*run.multiplier),1.1);
+      // At the portico the next directions already occupy the bottom
+      // panel. Keep the bonus in the score area instead.
+      if(run.porticoAt!==run.clock)message('★ +'+WING_BONUS+'   ·   '+translate('Punti')+' +'+points(WING_BONUS*run.starValue*run.multiplier),1.1);
       note(1319,.12);note(1661,.12,.064);note(1976,.18,.128);
       MundoPlay.pulse([11,28,11,28,18]);return;
     }
@@ -494,16 +496,17 @@ export function mount(root,house){
     if(power.hidden===active)power.hidden=!active;
     if(ward.hidden===current.ward)ward.hidden=!current.ward;
     const leap=current.leapAt>current.dodgeAt&&current.clock-current.leapAt<1;
-    const showSkill=leap||current.clock-current.dodgeAt<1;
+    const wing=current.porticoAt!==undefined&&current.clock-current.porticoAt<.85;
+    const showSkill=wing||leap||current.clock-current.dodgeAt<1;
     if(skill.hidden===showSkill)skill.hidden=!showSkill;
     if(showSkill){
-      const brushed=!leap&&!!current.brushSide;
-      const label=leap?'Nastro':brushed?'Di striscio!':'All’ultimo!';
+      const brushed=!wing&&!leap&&!!current.brushSide;
+      const label=wing?'Stella alata':leap?'Nastro':brushed?'Di striscio!':'All’ultimo!';
       if(skill.dataset.event!==label){
         skill.dataset.event=label;
         skill.toggleAttribute('data-contact',brushed);
         setText(skill.firstChild,translate(label));
-        skill.lastChild.firstChild.nodeValue='+'+(leap?RIBBON_BONUS:DODGE_BONUS);
+        skill.lastChild.firstChild.nodeValue='+'+(wing?WING_BONUS:leap?RIBBON_BONUS:DODGE_BONUS);
       }
       // A stamp and shield can occupy two rows just after the arch.
       const level=!seal.hidden&&current.ward?'2':active||current.ward||!seal.hidden?'1':'0';
@@ -622,7 +625,7 @@ export function mount(root,house){
     const fork=run.leg===0?run.forkHint:'';
     const market=run.marketHint;
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.launchHint||run.openingHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.launchHint||run.openingHint||run.porticoHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -797,11 +800,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'slancio';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'portale';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='slancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='portale'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

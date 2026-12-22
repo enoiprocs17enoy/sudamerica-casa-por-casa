@@ -10,9 +10,9 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'?'sfilata':
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'?'sfilata':
   course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'||course==='accordi-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
@@ -20,6 +20,7 @@ export function hasGuidedStart(course){
 export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
 export const BIS_ROWS=10, MARKET_BONUS=3, CHORD_BONUS=6;
 export const FIRST_RING=13.5;
+const PORTICO_STAR=6;
 export const TRAM=26.8, BOLT=21.4, FLASH_BONUS=9;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
 export function isMusical(course){
@@ -48,7 +49,8 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.nextChordLeg=course==='accordi'||course==='accordi-guida'||course==='slancio'?1:Infinity;
+    this.portico=course==='portale';
+    this.nextChordLeg=this.portico||course==='accordi'||course==='accordi-guida'||course==='slancio'?1:Infinity;
     this.chords=0;
     if(this.nextChordLeg===1||course==='mercati'||course==='mercati-guida'){
       this.markets=[];this.stalls=0;
@@ -169,6 +171,18 @@ export class Run {
       return f.slide?'down':'up';
     }
     return f.safe<f.x?'safeLeft':'safeRight';
+  }
+  // At the entrance the route is fixed for one second. Reuse an
+  // existing pickup at 0.6 s, leaving the next hoop and tram cues free.
+  get porticoHint(){
+    if(!this.portico)return '';
+    const b=this.bridges[0];
+    if(!b||b.up===null||b.wingDone)return '';
+    if(!b.up&&this.lane===-b.side)return '';
+    const time=(b.z+PORTICO_STAR*b.size-.6-this.distance)/this.speed;
+    if(time<-.12)return '';
+    if(time<.19||(b.up?this.jump:this.duck))return 'launchReady';
+    return b.up?'wingUp':'wingDown';
   }
   get bridgeHint(){
     if(!this.viaducts)return '';
@@ -397,7 +411,7 @@ export class Run {
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
     this.items.push({z:d+2.6,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
-    if(!i&&this.course==='slancio')this.addLaunch(this.exitLane||lane,lead);
+    if(!i&&(this.portico||this.course==='slancio'))this.addLaunch(this.exitLane||lane,lead);
     if(market){
       for(let j=rewardStart;j<rewardStart+3;j++){
         const o=this.items[j],bend=j>rewardStart;
@@ -557,7 +571,13 @@ export class Run {
     pair(-8/size,side);
     pair(-3/size,side);
     pair(2,side);
-    pair(6,side);
+    pair(PORTICO_STAR,side);
+    if(this.portico){
+      // These stars still belong to separate levels. Never add another
+      // row or move a ticket, even if the player ignores the bonus.
+      this.items.at(-2).wing='down';
+      this.items.at(-1).wing='up';
+    }
     pair(CLIMB,side);
     // A wide, empty deck on either side of the prize. The player can
     // always abandon the risky line, even after choosing the upper path.
@@ -886,9 +906,11 @@ export class Run {
           this.score+=RING_BONUS*this.starValue*this.multiplier;
           signal('rings',o.x);
         }
+        if(o.wing&&o.bridge)o.bridge.wingDone=true;
         if(o.wing&&Math.abs(this.x-o.x)<.45&&
            (o.wing==='up'?this.jump>0&&this.height>.70:this.duck>.1&&this.slide>.6)){
           this.wings++;this.wingAt=this.clock;
+          if(o.bridge)this.porticoAt=this.clock;
           this.stars+=WING_BONUS;
           this.score+=WING_BONUS*this.starValue*this.multiplier;
           signal('wing',o.x);

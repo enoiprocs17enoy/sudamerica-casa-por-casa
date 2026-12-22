@@ -733,7 +733,7 @@ const engines={
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=5',
-  grattacieli:'lezione-grattacieli.js?v=8',sprint:'lezione-sprint.js?v=33',
+  grattacieli:'lezione-grattacieli.js?v=8',sprint:'lezione-sprint.js?v=34',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
 const readyPuzzles=new Set();
@@ -1270,7 +1270,7 @@ function arcadeScreen(g){
 }
 let stopSprint,sprintModule;
 function loadSprint(){
-  return sprintModule??=import('./sprint/gioco.js?v=46').catch(()=>{sprintModule=null;return null;});
+  return sprintModule??=import('./sprint/gioco.js?v=47').catch(()=>{sprintModule=null;return null;});
 }
 // Picking a valid demo house signals intent. Never mount the renderer or
 // start audio here, and keep loading on demand for constrained networks.
