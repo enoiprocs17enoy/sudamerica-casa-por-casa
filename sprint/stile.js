@@ -126,24 +126,34 @@ export const styles=`
   content:"";position:absolute;inset:auto 0 0;height:5px;background:#67ffeb;
   transform-origin:left;transform:scaleX(var(--progress,0));
 }
-.sprint-run [data-pr=continue]{color:#fff;border:2px solid #fff;min-height:44px;background:#491286;line-height:1.2;padding:6px;border-radius:20px;font-size:15px}
+#sim .sprint-run [data-pr=continue]{
+  color:#fff;border:2px solid #fff;min-height:44px;max-width:100%;background:#39116b;
+  line-height:1.2;padding:6px 12px;border-radius:20px;font-size:15px;overflow-wrap:anywhere;gap:8px
+}
+#sim .sprint-run [data-pr=continue]::before{
+  content:"";flex:none;border:7px solid transparent;border-left:11px solid #ffdc2f;border-right:0
+}
 .sprint-run .pr-start{
-  height:clamp(47px,7.3vh,59px);color:var(--plum);font-size:clamp(17px,4.7vw,21px);background:#ffd13d;
+  color:var(--plum);font-size:clamp(16px,4.7vw,21px);background:#ffd13d;
   border:2px solid var(--plum);border-radius:20px;box-shadow:0 3px 0 var(--plum);
-  display:flex;align-items:center;justify-content:center;gap:12px
+  display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;
+  padding:3px 12px 3px 3px;line-height:1.16
 }
-.sprint-run :is(.pr-tip,.pr-start) span{display:inline-flex;animation:prSwipe 1.4s infinite ease-in-out;--dx:0px;--dy:-12px}
-.sprint-run :is(.pr-tip,.pr-home .pr-start) span{animation-iteration-count:3}
-.mc-battery .sprint-run :is(.pr-tip,.pr-home .pr-start) span{animation-iteration-count:1}
-.mc-still .sprint-run .pr-tip span{animation:none}
-.sprint-run .pr-tip[data-cue=left] span{--dx:-14px;--dy:0px}
-.sprint-run .pr-tip[data-cue=down] span{--dy:12px}
-@keyframes prSwipe{
-  0%,12%{transform:translate(calc(var(--dx) * -.5),calc(var(--dy) * -.5));opacity:.6}
-  48%,83%{transform:translate(calc(var(--dx) * .5),calc(var(--dy) * .5));opacity:1}
-  100%{opacity:.6}
+.sprint-run :is(.pr-tip[data-teaching],.pr-start) bdi{flex:1;overflow-wrap:anywhere}
+.sprint-run :is(.pr-tip,.pr-start,.pr-drill) svg.pr-guide{
+  display:block;flex:none;width:auto;height:clamp(52px,8vh,68px);
+  border-radius:15px;background:#401477;box-shadow:inset 0 2px 0 #270f4e
 }
-@media(prefers-reduced-motion:reduce){.sprint-run :is(.pr-tip,.pr-start) span{animation:none}}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.mc-still) .sprint-run .pr-hand{animation:prFollow 1.4s ease-in-out 3}
+  html.mc-battery:not(.mc-still) .sprint-run .pr-hand{animation-iteration-count:1}
+}
+@keyframes prFollow{
+  0%,13%,100%{transform:translate(0,0);opacity:1}
+  52%,65%{transform:translate(var(--dx),var(--dy));opacity:1}
+  77%{transform:translate(var(--dx),var(--dy));opacity:0}
+  81%{transform:translate(0,0);opacity:0}
+}
 .sprint-run .pr-tip{
   position:absolute;left:50%;bottom:7%;transform:translateX(-50%);background:var(--paper);color:var(--plum);
   border:2px solid var(--plum);border-radius:20px;box-shadow:0 4px 0 var(--plum);
@@ -172,6 +182,14 @@ export const styles=`
 #sim .sprint-run .pr-restart [data-pr=again]:not(.pr-go){background:#e8ddff}
 #sim .sprint-run [data-pr=drill]{font-size:16px;background:#5724ad;color:white;box-shadow:inset 0 2px 0 #9c64ff,0 3px 0 var(--plum)}
 .sprint-run .pr-cover{overscroll-behavior:contain}
+.sprint-run .pr-tip[data-teaching]{
+  width:min(90%,340px);font-size:clamp(16px,4.5vw,19px);padding:3px 12px 3px 3px;
+  line-height:1.16;bottom:max(4%,var(--bottom))
+}
+@media(max-height:500px){
+  .sprint-run :is(.pr-tip,.pr-start,.pr-drill) svg.pr-guide{height:48px}
+  .sprint-run .pr-tip[data-teaching]{bottom:2%;font-size:15px}
+}
 .sprint-run .pr-head{font-size:18px;color:#7526bc}
 .sprint-run .pr-score{font-size:42px;letter-spacing:-1.6px}
 .sprint-run .pr-info{font-size:16px;font-weight:800;line-height:1.35}
@@ -186,9 +204,12 @@ export const styles=`
 }
 @media (orientation:landscape) and (max-height:590px){
   .sprint-run .pr-title{left:5%;right:auto;font-size:7.6vh;top:24%}
-  .sprint-run .pr-choice{display:flex;width:min(78%,510px);bottom:max(7px,env(safe-area-inset-bottom))}
-  .sprint-run .pr-cities{width:45%}
-  .sprint-run .pr-start{flex:1;font-size:16px}
+  .sprint-run .pr-choice{
+    width:min(94%,550px);grid-template-columns:minmax(0,9fr) minmax(0,11fr);
+    bottom:max(7px,env(safe-area-inset-bottom))
+  }
+  .sprint-run .pr-cities{overflow-wrap:anywhere;font-size:16px}
+  .sprint-run .pr-start{font-size:16px}
   .sprint-run .pr-sheet{gap:7px;padding:12px}
   .sprint-run .pr-score{font-size:30px}
   .sprint-run .pr-tip{bottom:3%;font-size:16px;padding:5px 10px}
@@ -201,10 +222,11 @@ export const styles=`
   .sprint-run .pr-tip{font-size:14px;padding-inline:9px}
   .sprint-run .pr-country{font-size:12px}
 }
-.sprint-run .pr-collection{
-  display:flex;align-items:center;gap:8px;position:absolute;top:calc(max(65px,9%) + clamp(53px,min(17vw,9.3vh),88px));left:50%;transform:translateX(-50%);
-  max-width:96%;width:max-content;
+.sprint-run .pr-tools{
+  position:absolute;top:calc(max(65px,9%) + clamp(53px,min(17vw,9.3vh),88px));left:50%;transform:translateX(-50%);
+  width:min(94%,360px);display:flex;flex-direction:column;align-items:center;gap:10px
 }
+.sprint-run .pr-collection{display:flex;align-items:center;gap:8px;max-width:100%}
 #sim .sprint-run .pr-collection [data-pr=style]{padding:0 10px;border-radius:20px;background:#ffe374;position:relative}
 #sim .sprint-run [data-pr=style]:is([data-retry],[aria-busy]) svg{display:none}
 #sim .sprint-run [data-pr=style][data-retry]::before{content:"↻";font-size:23px}
@@ -273,7 +295,7 @@ export const styles=`
 .pr-album [data-grade="1"] i{background:#006c61}
 .pr-album [data-grade="2"] i{background:#ffcc2f;color:#49216c}
 @media(max-height:680px){
- .sprint-run .pr-collection{top:calc(65px + 8.3vh)}
+ .sprint-run .pr-tools{top:calc(65px + 8.3vh)}
  .sprint-run .pr-seal,.sprint-run .pr-power{top:calc(max(6px,env(safe-area-inset-top)) + 54px)}
 }
 @media(max-width:350px){
@@ -285,7 +307,8 @@ export const styles=`
  .sprint-run .pr-seal canvas{width:36px;height:34px}
 }
 @media(orientation:landscape) and (max-height:590px){
- .sprint-run .pr-collection{top:36%;left:3%;transform:none}
+ .sprint-run .pr-tools{top:36%;left:3%;width:94%;transform:none;flex-direction:row;justify-content:space-between}
+ #sim .sprint-run [data-pr=continue]{max-width:44%;padding:5px 8px}
  #sim .sprint-run [data-pr=book] span{display:none}
  #sim .sprint-run [data-pr=book]{gap:3px;padding:2px 6px}
  .sprint-run .pr-album{width:min(95vw,680px);display:none;max-height:96dvh}

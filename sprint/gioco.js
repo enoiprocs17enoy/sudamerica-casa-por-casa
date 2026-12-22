@@ -3,7 +3,7 @@ import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,
 import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=13';
 import {cities} from './citta.js?v=4';
 import {Scene} from './disegno.js?v=33';
-import {styles} from './stile.js?v=31';
+import {styles} from './stile.js?v=32';
 import {pitchFor} from './musica.js?v=8';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -25,8 +25,32 @@ const forks={rampLeft:ramp+porch+closed,rampRight:closed+porch+ramp,
   wingLeft:wings+option,wingRight:option+wings,safeLeft:safe+option,safeRight:option+safe,
   exitLeft:bypass('left'),exitRight:bypass('right'),
   sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
-const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
+const fingerShape='<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>';
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
+const dragHints={left:'Trascina il dito a sinistra',up:'Trascina il dito in su',down:'Trascina il dito in giù'};
+// The fingertip starts on the circle. Even at the smallest size its
+// demonstration travels farther than the maximum swipe threshold (21 px).
+const paths={
+  right:[31,27,36,0,'M37 27H67M57 17l10 10-10 10'],
+  left:[47,27,-36,0,'M41 27H11m10-10L11 27l10 10'],
+  up:[30,41,0,-32,'M30 35V9m-10 10L30 9l10 10'],
+  down:[30,9,0,32,'M30 15V41m-10-10 10 10 10-10']
+};
+function gesture(dir){
+  const [x,y,dx,dy,path]=paths[dir];
+  return '<svg class="pr-guide" aria-hidden="true" viewBox="0 0 78 68" style="--dx:'+dx+'px;--dy:'+dy+'px">'+
+    '<path d="'+path+'" stroke="#ffdb3d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'+
+    '<circle cx="'+x+'" cy="'+y+'" r="7" stroke="white" stroke-width="3" fill="#6b32bf"/>'+
+    '<g transform="translate('+x+' '+y+')"><g class="pr-hand"><g transform="'+
+    (dir==='right'?'scale(-1 1) ':'')+'rotate(-27) scale(1.34) translate(-9 -2)">'+fingerShape+'</g></g></g></svg>';
+}
+// Filter only new live inputs. Previously saved inputs still play exactly
+// as recorded. A wrong swipe must not move the learner two lanes away.
+export function acceptsLessonSwipe(run,dir){
+  if(!run.learn)return true;
+  if(run.cue)return dir===run.cue;
+  return dir!=='right'||run.lane<0||!run.items.some(o=>o.guide==='left'&&!o.done&&o.z>=run.distance);
+}
 const reason={ribbon:'Hai urtato il nastro. Scorri in su per saltarlo o in giù per passarci sotto.',drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',stall:'Hai urtato il banco con le tre stelle. Scorri in su per saltarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const actions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'up',a:'left',d:'right',w:'up',s:'down'};
 function read(key){
@@ -56,12 +80,13 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
   '<canvas aria-label="Corsa nelle strade di MundoCity. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
   '<div class="pr-home"><div class="pr-top"><button data-do="back">Esci</button>'+
     '<div class="pr-best"></div><button data-pr="sound" class="pr-icon"></button></div>'+
-    '<div class="pr-title">Mundo <span>Sprint</span></div><div class="pr-collection">'+bookButton+
+    '<div class="pr-title">Mundo <span>Sprint</span></div><div class="pr-tools"><div class="pr-collection">'+bookButton+
     '<button data-pr="style" aria-label="Guardaroba" aria-haspopup="dialog">'+shirt+'</button></div>'+
+    '<button data-pr="continue" hidden>Riprendi</button></div>'+
     '<div class="pr-choice"><div class="pr-cities">'+
       '<button data-pr="prev" aria-label="Città precedente">'+arrows.left+'</button><div aria-live="polite"><div class="pr-city"></div><div class="pr-country"></div></div>'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
-      '<button data-pr="continue" hidden>Riprendi</button><div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
+      '<div class="pr-start" role="status">'+gesture('up')+'<bdi>Scorri in su per partire</bdi></div></div></div>'+
   '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div><div class="pr-race" hidden data-i18n-skip dir="ltr">'+flag+'<bdi></bdi></div></div>'+
     '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value" data-i18n-skip></span><i class="pr-chain" aria-hidden="true"></i></div>'+
@@ -592,7 +617,9 @@ export function mount(root,house){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       tip.removeAttribute('aria-label');
-      if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
+      const teaching=!!(run.learn&&run.cue===cue&&hints[cue]);
+      tip.toggleAttribute('data-teaching',teaching);
+      if(hints[cue])tip.innerHTML=teaching?gesture(cue)+'<bdi>'+hints[cue]+'</bdi>':arrows[cue]+hints[cue];
       else if(cue==='market'){
         tip.innerHTML=[-1,0,1].map(x=>{
           if(x===market.bypass)return '<b class="pr-open">✓</b>';
@@ -797,6 +824,7 @@ export function mount(root,house){
     }
     if(next==='home'){
       book.refresh();book.reset();
+      el('start').querySelector('bdi').textContent='Scorri in su per partire';
       get('.pr-collection [data-pr=style]').toggleAttribute('data-new',!!book.newLook);
       // Preview the actual first street. No simulation ticks run in the
       // menu, so a swipe can use this exact layout and generator state.
@@ -859,9 +887,21 @@ export function mount(root,house){
     else if(state==='watch')show('end');
     else if(state==='practice')closePractice();
   }
+  function repeatGesture(){
+    if(state==='practice'){lesson?.repeat();return;}
+    const first=state==='home';
+    if(!first&&(state!=='play'||!run.learn||!run.cue))return;
+    const prompt=first?el('start'):tip,guide=prompt.querySelector('.pr-guide');
+    if(!guide)return;
+    const dir=first?'up':run.cue;
+    setText(prompt.querySelector('bdi'),dragHints[dir]);
+    // Restart only this finite CSS animation. Keep WebGL and the clock asleep.
+    guide.replaceWith(guide.cloneNode(true));
+  }
   function move(dir){
     if(state==='practice'){lesson?.move(dir);return;}
     if(state!=='play')return;
+    if(!acceptsLessonSwipe(run,dir)){repeatGesture();return;}
     if(inputs){if(inputs.length<8192)inputs.push([tick,dir]);else inputs=null;}
     run.input(dir);fresh=true;
     if(waiting){
@@ -898,14 +938,14 @@ export function mount(root,house){
     let failed=false;
     drill.disabled=true;drill.textContent='Caricamento…';
     try{
-      const {practice}=await import('./allenamento.js?v=2'+(practiceTries?'&retry='+practiceTries:''));
+      const {practice}=await import('./allenamento.js?v=3'+(practiceTries?'&retry='+practiceTries:''));
       if(state!=='end'||run!==original||!canvas.isConnected||document.hidden||scene.stage.gl.isContextLost()||
         dresser?.open||exportDialog||loading)return;
       state='practice';startSwipe=null;
       panel.hidden=true;
       lesson=practice({root:panel.parentElement,clip:playback(),tick,end:run,scene,city,
         place:translate(cities[(city+run.leg)%cities.length].name)+' · \u2066'+distanceLabel(Math.floor(run.distance))+'\u2069',
-        translate,arrows,finger,hints,note,pulse:MundoPlay.pulse,exit:closePractice,battery:budget.battery});
+        translate,gesture,hints,note,pulse:MundoPlay.pulse,exit:closePractice,battery:budget.battery});
     }catch{
       practiceTries++;
       closePractice();
@@ -945,7 +985,7 @@ export function mount(root,house){
     const first=Math.max(0,tick-600);
     let time=0,stamp=0,shownLeg=-1,shownChain=-1,shownBis=-1,shownEnding=false,shownMetre=-1;
     state='watch';panel.hidden=true;hud.hidden=false;book.reset();
-    tip.hidden=false;tip.dataset.cue='';tip.textContent='Replay';
+    tip.hidden=false;tip.dataset.cue='';tip.removeAttribute('data-teaching');tip.textContent='Replay';
     scene.reset();
     function draw(now){
       if(state!=='watch')return;
@@ -1056,7 +1096,7 @@ export function mount(root,house){
     if(book.open||dresser?.open||(state!=='play'&&state!=='home'&&state!=='practice')||e.button!==0||!e.isPrimary)return;
     if(e.target.closest('[data-pr=pause]')){e.preventDefault();pause();return;}
     if(e.target.closest('button'))return;
-    startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,threshold:Math.min(21,canvas.clientWidth*.045)};
+    startSwipe={x:e.clientX,y:e.clientY,id:e.pointerId,onGuide:!!e.target.closest('.pr-start'),threshold:Math.min(21,canvas.clientWidth*.045)};
     root.setPointerCapture(e.pointerId);
   });
   function swipe(e){
@@ -1064,13 +1104,15 @@ export function mount(root,house){
     const dx=e.clientX-startSwipe.x,dy=e.clientY-startSwipe.y;
     if(Math.max(Math.abs(dx),Math.abs(dy))>=startSwipe.threshold){
       const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
+      const {onGuide}=startSwipe;
       startSwipe=null;
       if(state==='home'){
         if(direction==='up')start();
+        else if(onGuide||direction==='down')repeatGesture();
         else if(direction==='left'||direction==='right')get(direction==='left'?'[data-pr=next]':'[data-pr=prev]').click();
       }else move(direction);
     }
-    if(e.type==='pointerup')startSwipe=null;
+    if(e.type==='pointerup'&&startSwipe){startSwipe=null;repeatGesture();}
   }
   on(root,'pointermove',swipe);on(root,'pointerup',swipe);
   on(root,'pointercancel',()=>{startSwipe=null;});

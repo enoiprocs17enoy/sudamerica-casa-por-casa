@@ -103,12 +103,9 @@ const style=`
 .pr-drill footer{align-self:center;max-width:min(100%,410px);box-sizing:border-box;min-height:60px;font-size:clamp(15px,4.6vw,19px);padding:10px 14px;overflow-wrap:anywhere}
 .pr-drill footer[data-stage=seek]{position:relative;overflow:hidden}
 .pr-drill footer[data-stage=seek]::after{content:'';position:absolute;inset:auto 0 0;height:5px;background:#67ffeb;transform:scaleX(var(--part,0));transform-origin:left}
-.pr-drill footer svg{width:30px;height:30px;flex-shrink:0}
-.pr-drill footer i{display:flex;align-items:center;gap:5px;color:#ffdf36;direction:ltr}
-.pr-drill footer svg:first-child{--dx:0px;--dy:-15px;animation:prSwipe 1.15s ease-in-out 4}
-.pr-drill [data-dir=right] svg:first-child{--dx:16px;--dy:0px}
-.pr-drill [data-dir=left] svg:first-child{--dx:-16px;--dy:0px}
-.pr-drill [data-dir=down] svg:first-child{--dy:15px}
+.pr-drill footer[data-stage=ready]:not([data-dir=stay]){padding:3px 9px}
+.pr-drill footer i{display:flex;direction:ltr}
+.pr-drill footer svg.pr-guide{background:#521c8e}
 .pr-drill footer output{white-space:nowrap;font-size:15px;color:#ffe778}
 .pr-drill footer[data-wrong]{border-color:#ffbe38;color:#ffdf68}
 .pr-drill footer[data-stage=done]{flex-wrap:wrap;background:#164449;pointer-events:auto}
@@ -116,8 +113,6 @@ const style=`
 #sim .pr-drill footer button{font-size:15px;flex:1;padding:5px;max-width:210px}
 #sim .pr-drill footer button:last-child{background:#ffda3c}
 #sim .pr-drill .pr-drill-top button{font-size:22px}
-.mc-still .pr-drill footer svg,.mc-battery .pr-drill footer svg{animation:none}
-@media (prefers-reduced-motion:reduce){.pr-drill footer svg{animation:none}}
 @media (max-height:430px){
  .pr-drill{padding-block:5px 8px}
  .pr-drill .pr-drill-top div{font-size:14px;padding-block:4px}
@@ -126,7 +121,7 @@ const style=`
 `;
 
 // No rewards, live saves or score events are connected to this scene.
-export function practice({root,clip,tick,end,scene,city,place,translate,arrows,finger,hints,note,pulse,exit,battery}){
+export function practice({root,clip,tick,end,scene,city,place,translate,gesture,hints,note,pulse,exit,battery}){
   const overlay=document.createElement('div');
   overlay.className='pr-drill';
   overlay.dataset.i18nSkip='';
@@ -167,7 +162,7 @@ export function practice({root,clip,tick,end,scene,city,place,translate,arrows,f
     }else{
       const motion=document.createElement('i');
       motion.setAttribute('aria-hidden','true');
-      motion.innerHTML=finger+arrows[dir];
+      motion.innerHTML=gesture(dir);
       label.textContent=translate(hints[dir]||'Scorri a destra');
       footer.append(motion,label);
     }
@@ -185,12 +180,18 @@ export function practice({root,clip,tick,end,scene,city,place,translate,arrows,f
     button('Torna al risultato',exit);
     window.FinePartita(footer,true);
   }
+  function repeat(){
+    if(!waiting||closed)return;
+    const guide=footer.querySelector('.pr-guide');
+    if(guide)guide.replaceWith(guide.cloneNode(true));
+  }
   function move(dir){
     if(!waiting||closed)return;
     const movie=attempt(part,dir);
     if(!movie){
       if(part.options[0]==='stay')return;
       pulse(9);
+      repeat();
       footer.dataset.wrong='';
       footer.querySelector('strong').textContent=translate('Segui la freccia')+' · '+translate(hints[part.options[0]]||'Scorri a destra');
       return;
@@ -242,7 +243,7 @@ export function practice({root,clip,tick,end,scene,city,place,translate,arrows,f
   }
   if(channel)channel.port1.onmessage=seek;
   frame=requestAnimationFrame(seek);
-  return {draw,move,dispose(){
+  return {draw,move,repeat,dispose(){
     closed=true;cancelAnimationFrame(frame);stopSeek();overlay.remove();
   }};
 }
