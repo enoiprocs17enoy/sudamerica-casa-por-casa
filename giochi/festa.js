@@ -14,8 +14,18 @@ window.MundoPlay=(()=>{
   function link(id,n,extra=0,sweets=false){
     return '#gara-1-'+id+'-'+n.toString(16).padStart(8,'0')+'-'+extra+(sweets?'-'+(typeof sweets==='string'?sweets:'dolci'):'');
   }
-  function splitLink(values){
-    return values.length>=3?'~'+values.slice(0,180).map(n=>n.toString(36)).join('.'):'';
+  // A Sprint mark is a local challenge, never proof of a result. The
+  // footprint list ends at 1,074 m even when the runner kept going.
+  function validMark(path,metres){
+    return Number.isInteger(metres)&&metres>0&&metres<10000000&&
+      path.length===Math.min(180,1+Math.floor(metres/6))&&
+      path.every(v=>Number.isInteger(v)&&v>=0&&v<=24);
+  }
+  function splitLink(values,metres){
+    if(values.length<3)return '';
+    const path=values.slice(0,180);
+    const mark=validMark(path,metres)?'-m'+metres:'';
+    return '~'+path.map(n=>n.toString(36)).join('.')+mark;
   }
   function invite(hash){
     if(hash.length>1500)return;
@@ -35,8 +45,16 @@ window.MundoPlay=(()=>{
       result.winner=Number(parts[1].slice(1));return result;
     }
     if(parts.length>1){
-      if(id==='guest'||id==='solo'||!/^([0-9a-z]{1,5}\.){2,179}[0-9a-z]{1,5}$/.test(parts[1]))return;
-      result.ghost=parts[1].split('.').map(k=>parseInt(k,36));
+      if(id==='guest'||id==='solo')return;
+      const mark=id==='sprint'&&/-m([1-9][0-9]{0,6})$/.exec(parts[1]);
+      const path=mark?parts[1].slice(0,mark.index):parts[1];
+      if(!/^([0-9a-z]{1,5}\.){2,179}[0-9a-z]{1,5}$/.test(path))return;
+      result.ghost=path.split('.').map(k=>parseInt(k,36));
+      if(mark){
+        const metres=Number(mark[1]);
+        if(!validMark(result.ghost,metres))return;
+        result.metres=metres;
+      }
     }
     return result;
   }

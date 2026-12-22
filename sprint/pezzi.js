@@ -440,3 +440,32 @@ export function props(stage,contrast=false){
     star:stage.add(star()),spark:stage.add(shine),shadow:stage.add(shadow)
   };
 }
+
+// A low stripe and two outward-facing pennants leave all three lanes open.
+// The whole finish is a single mesh, shared by every run and every city.
+export function finishLine(ramp=false){
+  const m=new Mesh(),night='#241436',white='#fffcf4',gold='#ffd328',sea='#10ded1';
+  if(ramp){
+    m.floor(night,0,.026,0,1.34,.9);
+    for(let i=0;i<4;i++)m.floor(white,(i-1.5)*.33,.032,(i%2?1:-1)*.215,.33,.43);
+    return m;
+  }
+  m.floor(night,0,.026,0,4.68,.96);
+  for(const s of [-1,1])m.floor(gold,0,.030,s*.443,4.68,.058);
+  for(let i=0;i<12;i++){
+    const x=(i-5.5)*.39;
+    m.floor(white,x,.032,(i%2?1:-1)*.201,.39,.402);
+  }
+  for(const side of [-1,1]){
+    const x=side*2.39;
+    m.box(night,x,1.86,0,.095,3.69,.095);
+    m.box(gold,x,3.73,0,.155,.13,.155);
+    const flag=(x,y,w,h,z,color)=>m.quad(color,[x,y,z],[x+side*w,y,z],[x+side*w,y+h,z],[x,y+h,z]);
+    flag(x,2.91,1.055,.75,-.049,night);
+    flag(x,2.91,1.055,.085,-.055,sea);
+    for(let i=0;i<4;i++)for(let j=0;j<3;j++)if((i+j)%2===0)flag(x+side*(.064+i*.232),3.015+j*.196,.232,.196,-.06,white);
+    m.box(gold,x,.36,0,.12,.43,.12);
+    m.box(sea,x,.69,0,.12,.12,.12);
+  }
+  return m;
+}

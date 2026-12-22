@@ -2,8 +2,8 @@ import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?
 import {Run,LEG,MAGNET,reconstruct,courses,nextStart} from './corsa.js?v=14';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=19';
-import {styles} from './stile.js?v=17';
+import {Scene} from './disegno.js?v=20';
+import {styles} from './stile.js?v=18';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -30,6 +30,11 @@ function read(key){
 function save(key,value){
   try{localStorage.setItem('sprint.'+key,value);}catch{/* Storage is optional. */}
 }
+const flag='<svg class="pr-flag" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 23V2h17v13H4" fill="#fff" stroke="#351253" stroke-width="2.6" stroke-linejoin="round"/><path d="M5 3h5v5H5zm10 0h5v5h-5zm-5 5h5v6h-5z" fill="#351253"/></svg>';
+const translate=s=>window.GameI18n?.t(s)??s;
+const distanceLabel=n=>points(n)+' m';
+const difference=n=>(n<0?'−':n>0?'+':'')+distanceLabel(Math.abs(n));
+const eligible=n=>Number.isSafeInteger(n)&&n>0&&n<10000000;
 const markup='<style>'+styles+'</style><div class="sprint-run">'+
   '<canvas aria-label="Corsa nelle strade di MundoCity. Scorri sullo schermo per correre, saltare e scivolare."></canvas>'+
   '<div class="pr-home"><div class="pr-top"><button data-do="back">Esci</button>'+
@@ -40,7 +45,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
       '<button data-pr="next" aria-label="Città successiva">'+arrows.right+'</button></div>'+
       '<button data-pr="continue" hidden>Riprendi</button><div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
   '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
-    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div></div>'+
+    '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div><div class="pr-race" hidden data-i18n-skip dir="ltr">'+flag+'<bdi></bdi></div></div>'+
     '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span><i class="pr-chain" aria-hidden="true"></i></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div>'+boost+
@@ -49,7 +54,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
-    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div></div>'+
+    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-duel" data-i18n-skip hidden>'+flag+'<strong></strong><bdi dir="ltr"></bdi></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div></div>'+
     '<div hidden class="pr-mission"><div>'+crownIcon+'<span></span><b dir="ltr"></b></div>'+
       '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><button class="pr-go" data-pr="again"></button>'+
@@ -72,6 +77,7 @@ export function mount(root,house){
   }
   const home=el('home'),panel=el('cover'),hud=el('game'),sound=get('[data-pr=sound]');
   const resume=get('[data-pr=again]');
+  const duel=el('duel'),race=el('race'),gap=race.querySelector('bdi');
   const meters=el('distance'),name=el('name'),count=el('total'),tip=el('tip');
   const speed=el('speed'),value=el('value'),track=el('track');
   const scoreKey='score.'+house.number;
@@ -86,7 +92,8 @@ export function mount(root,house){
   const budget=new FrameBudget([scene.quality,.83,.67,.58].filter((v,i,list)=>v<=scene.quality&&list.indexOf(v)===i),!!window.Salone?.settings.battery,
     window.Salone?.trial?.channel('sprint',window.Salone.settings));
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
-  let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
+  const storedBest=Number(read(bestKey));
+  let best=eligible(storedBest)?storedBest:0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
   let lastSong,lastStep=-1,lastLane,lastWarning;
@@ -105,6 +112,7 @@ export function mount(root,house){
     if(invited||tick<1||run.dead||!['play','paused'].includes(state))return;
     if(!inputs||tick>216000){if(savedRun)forget();return;}
     savedRun={seed,city,tick,learning,course,inputs,distance:Math.floor(run.distance)};
+    if(run.ghost)savedRun.match=true;
     progress.write(JSON.stringify(savedRun));
   }
   function forget(){
@@ -152,6 +160,8 @@ export function mount(root,house){
       }
       ({seed,city,tick,learning,inputs}=savedRun);
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
+      const savedGhost=savedRun.match&&bestGhost();
+      setTarget(savedGhost&&savedGhost.seed===seed&&savedGhost.city===city&&(savedGhost.course||'')===course?savedGhost:null);
       previousOpening=run.opening||(course==='guida'||course==='banda'?'left':null);
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
@@ -161,11 +171,56 @@ export function mount(root,house){
   function bestGhost(){
     try{
       const data=JSON.parse(read(ghostKey));
-      if(Array.isArray(data?.path)&&data.path.length&&data.city>=0&&data.city<cities.length)return data;
+      if(Number.isInteger(data?.seed)&&data.seed>=0&&data.seed<=0xffffffff&&
+        Number.isInteger(data.city)&&!!cities[data.city]&&courses.includes(data.course??'')&&
+        Array.isArray(data.path)&&data.path.length&&data.path.length<=180&&
+        data.path.every(n=>Number.isInteger(n)&&n>=0&&n<=24))return data;
     }catch{}
   }
   let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=-1,hasWeather=false;
   const setText=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
+  // The target belongs to this attempt. A later record, replay, or
+  // invitation in another city must not move its finish line.
+  function setTarget(ghost,invite){
+    const opponent=!ghost&&invite?.extra===city?invite:null;
+    const path=ghost?.path??opponent?.ghost;
+    if(path?.length&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
+    run.friend=!!opponent&&eligible(opponent.metres);
+    // Older links only specify footprints, which may be truncated.
+    run.target=opponent?(run.friend?opponent.metres:0):best;
+    run.passed=!!run.target&&run.distance>=run.target+1;
+    lastMeter=-1;
+  }
+  function showGap(current,live){
+    const delta=Math.floor(current.distance)-current.target;
+    const visible=!!current.target&&(current.friend||!!current.ghost||delta>=-50&&delta<=current.speed*2);
+    if(race.hidden===visible){
+      race.hidden=!visible;
+      hud.toggleAttribute('data-race',visible);
+    }
+    if(!visible)return;
+    const won=delta>0;
+    race.toggleAttribute('data-won',won);
+    race.toggleAttribute('data-near',!won&&delta>=-10);
+    setText(gap,won?'✓ '+difference(delta):delta?difference(delta):'=');
+    if(live&&won&&!current.passed){
+      current.passed=true;
+      note(784,.14);note(1175,.18,.09);note(1568,.22,.18);
+      MundoPlay.pulse([16,45,24]);scene.burst(current);
+    }
+  }
+  function showDuel(ended,distance){
+    duel.hidden=!run.target||!run.friend&&!run.ghost&&!ended;
+    if(duel.hidden)return;
+    const delta=distance-run.target;
+    const status=run.friend?'Amico':'Record';
+    const title=!ended?status:delta===0?'Pareggio':run.friend?
+      (delta>0?'Sfida vinta':'Sfida persa'):delta>0?status:'Dal record';
+    duel.toggleAttribute('data-won',ended&&delta>0);
+    duel.toggleAttribute('data-near',ended&&!delta);
+    setText(duel.querySelector('strong'),translate(title));
+    setText(duel.querySelector('bdi'),!ended||!delta?distanceLabel(run.target):difference(delta));
+  }
   function showSound(){
     sound.setAttribute('aria-label',enabled?'Disattiva suoni':'Attiva suoni');
     sound.innerHTML=icon('<path fill="currentColor" d="M4 10h3l5-5v14l-5-5H4z"/>'+(enabled?'<path d="M16 8q4 4 0 8M19 5q7 7 0 14" stroke-width="2"/>':'<path d="m16 10 5 5m0-5-5 5" stroke-width="2"/>'));
@@ -333,6 +388,7 @@ export function mount(root,house){
     }
     if(Math.floor(run.distance)!==lastMeter){
       lastMeter=Math.floor(run.distance);
+      showGap(run,true);
       setText(meters,points(lastMeter)+' m');
       track.style.transform='scaleX('+(lastMeter%LEG/LEG)+')';
     }
@@ -463,18 +519,20 @@ export function mount(root,house){
       get('[data-pr=watch]').hidden=!ended||!inputs;
       const high=ended&&run.score>highScore;
       if(high){highScore=run.score;save(scoreKey,highScore);}
-      el('head').textContent=ended?(record||high?'Nuovo record!':'Corsa finita'):'In pausa';
+      if(ended)run.newRecord??=record||high;
+      el('head').textContent=ended?(run.newRecord?'Nuovo record!':'Corsa finita'):'In pausa';
+      showDuel(ended,distance);
       el('score').textContent=points(distance)+' m';
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
       showMission();
       el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       if(!ended&&run.rails)el('info').textContent+='\nSotto il portico puoi restare al centro. Se prendi le due stelle sui binari e torni al centro prima del tram, guadagni 3 stelle extra.';
-      resume.textContent=ended?'Riprova':'Riprendi';
+      resume.textContent=ended?(run.friend?'Rivincita':'Riprova'):'Riprendi';
       el('share').replaceChildren();
       if(ended){
         MundoPlay.actions(el('share'),{id:'sprint',title:'Mundo Sprint',value:distance,result:points(distance)+' m',
-          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city,course)+MundoPlay.splitLink(trace)});
+          detail:cities[city].name+' · '+points(run.score)+' punti',path:MundoPlay.link('sprint',seed,city,course)+MundoPlay.splitLink(trace,distance)});
         if(inputs&&canvas.captureStream&&window.MediaRecorder?.isTypeSupported){
           const button=document.createElement('button');
           button.textContent='Crea clip verticale';button.dataset.pr='clip';
@@ -497,7 +555,14 @@ export function mount(root,house){
       offer();
       el('city').textContent=cities[city].name;
       el('country').textContent=cities[city].country;
-      el('best').textContent=best?'Record '+best+' m':'MundoCity';
+      const badge=el('best'),friend=invite?.extra===city&&eligible(invite.metres);
+      badge.toggleAttribute('data-match',friend);
+      badge.toggleAttribute('data-i18n-skip',friend);
+      if(friend){
+        badge.innerHTML=flag+'<span></span><bdi dir="ltr"></bdi>';
+        badge.querySelector('span').textContent=translate('Amico');
+        badge.querySelector('bdi').textContent=distanceLabel(invite.metres);
+      }else badge.textContent=best?'Record '+best+' m':'MundoCity';
     }else{
       if(previousLeg===run.leg)el('weather').hidden=scene.reduced||scene.quality<.92||!hasWeather;
       updateHud();
@@ -524,8 +589,7 @@ export function mount(root,house){
     }
     if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'?'left':null);
     previousLeg=-1;lastCue=null;lastChain=-1;
-    const path=ghost?.path||(invite?.extra===city&&invite.ghost);
-    if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;
+    setTarget(ghost,invite);
     scene.reset();
     message(run.ghost?'Impronte azzurre · Traccia da battere':'Stelle +'+run.starValue+' · Cristalli +'+run.starValue*2,1.8);
     show('play');
@@ -543,6 +607,7 @@ export function mount(root,house){
   }
   function playback(){
     const s=new Run(learning,MundoPlay.random(seed),course,city);
+    s.ghost=run.ghost;s.target=run.target;s.friend=run.friend;
     const moves=inputs;
     let cursor=0,i=0;
     function play(to){
@@ -581,7 +646,7 @@ export function mount(root,house){
     if(state!=='end'||!inputs)return;
     const clip=playback(),movie=clip.s;
     const first=Math.max(0,tick-600);
-    let time=0,stamp=0,shownLeg=-1,shownChain=-1;
+    let time=0,stamp=0,shownLeg=-1,shownChain=-1,shownMetre=-1;
     state='watch';panel.hidden=true;hud.hidden=false;book.reset();
     tip.hidden=false;tip.dataset.cue='';tip.textContent='Replay';
     scene.reset();
@@ -603,7 +668,12 @@ export function mount(root,house){
           shownLeg=movie.leg;shownChain=movie.chain;
         }
         track.style.transform='scaleX('+(movie.distance%LEG/LEG)+')';
-        setText(meters,points(Math.floor(movie.distance))+' m');setText(count,points(movie.score));
+        if(shownMetre!==Math.floor(movie.distance)){
+          shownMetre=Math.floor(movie.distance);
+          showGap(movie,false);
+          setText(meters,distanceLabel(shownMetre));
+        }
+        setText(count,points(movie.score));
       }
       if(movie.dead||clip.tick>=tick){
         lastMeter=lastCount=-1;updateHud();show('end');return;

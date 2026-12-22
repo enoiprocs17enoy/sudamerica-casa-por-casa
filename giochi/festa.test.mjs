@@ -136,3 +136,30 @@ test('Vortice · vecchia piazza e quartieri restano distinti negli inviti',()=>{
   assert.equal(play.invite(play.link('vortice',46,2)),undefined);
   assert.equal(play.invite(play.link('vortice',46,1,'portici')),undefined);
 });
+
+test('Sprint · traguardo esatto anche dopo la fine delle 180 impronte',()=>{
+  const base=play.link('sprint',73,0,'sfilata');
+  for(const n of [24,29,30,1073,1074,1079,1080,25301,9999999]){
+    const path=Array.from({length:Math.min(180,Math.floor(n/6)+1)},(_,i)=>i%25);
+    const text=base+play.splitLink(path,n);
+    const match=play.invite(text);
+    assert.equal(match.metres,n);
+    assert.deepEqual([...match.ghost],path);
+    assert.equal(match.seed,73);
+    assert.equal(match.course,'sfilata');
+    assert.equal(base+play.splitLink(match.ghost,match.metres),text);
+    assert.ok(text.length<420);
+    assert.equal(play.invite(base+play.splitLink(path)).metres,undefined);
+  }
+});
+
+test('Sprint · ignora traguardi non plausibili e rifiuta suffissi estranei',()=>{
+  const base=play.link('sprint',413,9,'banda');
+  const route=base+'~0.c.o.c.0';
+  for(const tail of ['-m0','-m023','-m23','-m30','-m99999999','-m24-m24','-m24?casa','~m24','-m-24']){
+    assert.equal(play.invite(route+tail),undefined);
+  }
+  assert.equal(play.invite(base+'~0.p.o.c.0-m24'),undefined);
+  assert.equal(play.invite(play.link('passi',413)+'~0.c.o.c.0-m24'),undefined);
+  for(const n of [undefined,0,24.5,NaN,'24',10000000])assert.equal(play.splitLink([0,12,24,12,0],n),'~0.c.o.c.0');
+});

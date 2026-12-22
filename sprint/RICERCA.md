@@ -47,7 +47,19 @@ Nelle nuove corse il primo portico arriva dopo circa 10–11 secondi, oppure 13 
 
 Per salire, spostati sulla rampa prima del suo inizio. Le stelle ti portano sul tetto. Se scorri di lato durante la salita, il cambio di corsia avviene sulla sommità. Sul primo portico salta l’ostacolo centrale per prendere il cristallo oppure restagli di fianco. Sui portici successivi possono cambiare lato, ostacolo e gesto. Dal bordo si ricade sulla strada per gravità. I portici hanno lanterne o decorazioni in ceramica in base alla città.
 
-La guida mostra i gesti e il bivio sulla stessa strada e termina con un salto da provare. Le corse aperte prima dell’aggiornamento, i loro replay e i link di sfida mantengono il tracciato precedente.
+Le corse aperte prima dell’aggiornamento, i loro replay e i link di sfida mantengono il tracciato precedente.
+
+### La sfilata · 34.1
+
+Il tamburo rosso porta una freccia verso la prima nota. Se il tamburo ti viene incontro, scarta di lato. Per caricare lo scudo raccogli le tre note in sequenza. Nella guida la mano mostra le prime due sulla stessa strada della dimostrazione. La terza è sulla sinistra e il gioco aspetta il tuo gesto.
+
+### Il traguardo fra amici · 35.1
+
+Dalla schermata finale scegli **Condividi** e poi **Copia link della sfida**. Chi apre l’invito vede la distanza e può correre sulla stessa strada. A 24 metri, se il tuo amico ne ha percorsi 24, siete pari. Passa le bandiere a scacchi a 25 metri per vincere e continua per aumentare il vantaggio. **Rivincita** ripropone lo stesso percorso.
+
+Le impronte azzurre indicano la posizione laterale ogni sei metri, fino a 180 campioni. La distanza finale viaggia separatamente nel link e resta visibile anche dopo l’ultima impronta. Gli inviti più vecchi conservano solo i dati che contenevano. Una sfida è un confronto locale. Il traguardo si può modificare nel link e non certifica un risultato di classifica. Il codice della casa resta privato.
+
+Anche quando corri da solo puoi vedere le bandiere del tuo record. Se scegli **Sfida il record**, oltre al traguardo ritrovi le impronte della tua corsa migliore.
 
 ### Comandi
 
@@ -57,13 +69,14 @@ La guida mostra i gesti e il bivio sulla stessa strada e termina con un salto da
 | Scorrere in su | Salta la fioriera |
 | Scorrere in giù | Scivola sotto la tenda |
 
-La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto termina la partita e la schermata finale spiega come evitare l'ostacolo. Dopo l’apprendimento il primo cambio di corsia può essere verso destra o sinistra. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
+La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto termina la partita e la schermata finale spiega come evitare l'ostacolo. Dopo l’apprendimento, la prima schivata può richiedere un cambio di corsia, un salto o una scivolata. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
 
 ## Disegno e movimento
 
 - Il browser disegna in WebGL la strada, i palazzi, gli alberi, gli ostacoli e la protagonista. I colori delle facciate riprendono quelli delle [case di MundoCity](../house-review-models.js). I monumenti lontani sono fondali disegnati localmente su canvas e sfumano al cambio di città.
 - I segmenti di strada si riutilizzano. Le facciate lontane hanno meno dettagli e il browser prepara gli edifici della prossima città durante la corsa. In memoria restano gli scenari di al massimo tre città. La risoluzione si adatta alla durata dei fotogrammi.
 - Il movimento usa il [tempo trascorso fra i fotogrammi](https://github.com/mdn/content/blob/main/files/en-us/web/api/window/requestanimationframe/index.md). La simulazione procede in passi di al massimo 1/120 di secondo. La traiettoria della scarpa determina l'angolo del ginocchio e la caviglia si solleva in base all'inclinazione della suola. Braccia, busto, testa e coda di capelli seguono la falcata. La telecamera segue gradualmente gli spostamenti di lato.
+- Su dispositivi con poche risorse e in modalità leggera le curve più piccole del modello usano meno triangoli. La posizione di ogni articolazione rimane identica.
 - Se il browser perde il contesto WebGL, la corsa si ferma. Una volta ripristinata la grafica si può riprendere la stessa partita.
 
 ## Prove delle versioni precedenti

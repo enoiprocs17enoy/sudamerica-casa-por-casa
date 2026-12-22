@@ -6,8 +6,18 @@ const pi=Math.PI,sin=Math.sin,cos=Math.cos;
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
 
-function head(){
-  const m=new Mesh();
+// Choose once at upload time. Keep the jacket emblem and the outer
+// silhouette of the head, spend fewer triangles on the smaller curves.
+class LightMesh extends Mesh {
+  orb(color,x,y,z,w,h=w,d=w,n=7,r=5){
+    const small=Math.max(w,h,d)<.15;
+    super.orb(color,x,y,z,w,h,d,Math.min(n,small?6:12),Math.min(r,small?4:7));
+  }
+  shape(color,rings,n=10){
+    super.shape(color,rings,n<=10?Math.min(n,8):Math.min(n,12));
+  }
+}
+function head(m){
   m.orb(skin,0,.005,.046,.255,.273,.245,14,9);
   m.orb(hair,0,.082,-.034,.292,.293,.277,16,10);
   m.orb(lilac,-.064,.244,-.1,.195,.122,.18,12,7);
@@ -29,8 +39,7 @@ function head(){
   m.orb(yellow,-.04,.148,-.285,.113,.099,.097);
   return m;
 }
-function jersey(){
-  const m=new Mesh();
+function jersey(m){
   m.shape(purple,[[0,.165,.129],[.098,.177,.142],[.21,.154,.138],[.377,.204,.149],[.445,.206,.118],[.5,.1,.086]],14);
   m.shape(teal,[[.04,.173,.141],[.073,.181,.144]],14);
   m.orb(skin,0,.52,0,.102,.136,.092);
@@ -48,9 +57,9 @@ function jersey(){
   }
   return m;
 }
-function kit(){
-  const pieces={head:head(),body:jersey()};
-  const make=name=>(pieces[name]=new Mesh());
+function kit(Model){
+  const pieces={head:head(new Model()),body:jersey(new Model())};
+  const make=name=>(pieces[name]=new Model());
   const waist=make('waist');
   waist.orb(navy,0,.009,0,.191,.122,.155,12,6);
   const thigh=make('thigh');
@@ -94,9 +103,9 @@ function cycle(values,t){
   return b+.5*s*(c-a+s*(2*a-5*b+4*c-d+s*(3*(b-c)+d-a)));
 }
 export class Athlete {
-  constructor(stage){
+  constructor(stage,light=false){
     this.stage=stage;
-    for(const [name,mesh] of Object.entries(kit()))this[name]=stage.add(mesh);
+    for(const [name,mesh] of Object.entries(kit(light?LightMesh:Mesh)))this[name]=stage.add(mesh);
   }
   draw(run,clock){
     const g=this.stage,phase=run.stride;

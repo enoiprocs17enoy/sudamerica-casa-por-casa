@@ -1,9 +1,9 @@
 import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {street,LENGTH,LANE} from './strada.js?v=8';
-import {props,express,track,ticket} from './pezzi.js?v=17';
+import {props,express,track,ticket,finishLine} from './pezzi.js?v=18';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
-import {Athlete} from './atleta.js?v=9';
+import {Athlete} from './atleta.js?v=10';
 import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=14';
 
 const wrap=i=>(i+cities.length)%cities.length;
@@ -29,11 +29,11 @@ export class Scene {
     this.ctx=this.sky.getContext('2d',{alpha:false});
     this.assets=props(this.stage,!!globalThis.Salone?.settings.contrast);
     this.token=null;
-    this.athlete=new Athlete(this.stage);
     this.cache=new Map();
     this.particles=Array.from({length:18},()=>({life:0}));
     const modest=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
     this.quality=globalThis.Salone?.settings.light ? .67:modest ? .83:1;
+    this.athlete=new Athlete(this.stage,this.quality<.9);
     this.reduced=globalThis.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset();
   }
@@ -266,6 +266,25 @@ export class Scene {
       }
       if(lip>-.46&&lip<exit-.28)g.draw(a.rim,pose(0,0,lip));
       if(exit>-.46)g.draw(a.rim,pose(0,0,exit));
+    }
+    if(r.target){
+      // A tie is not a win. The first whole metre above the mark is
+      // the line, regardless of whether a shortcut carried us over it.
+      const line=r.target+1,z=(line-r.distance)*metres;
+      if(z>=-3&&z<36){
+        const b=r.bridges[0],t=b?(line-b.z)/b.size:-1;
+        const roof=b&&b.up!==false&&t>=CLIMB&&t<=EDGE;
+        const bridge=t>=0&&t<=EDGE;
+        g.draw(a.finish??=g.add(finishLine()),pose(0,(roof?rampHeight(t):0)+(bridge ? .04:0),z));
+        if(bridge&&t<CLIMB&&b.up!==false){
+          // The ramp occupies just one lane. Shear the small chequered
+          // strip to follow the incline, keeping the roadside poles upright.
+          const strip=pose(b.side*LANE,rampHeight(t)+.076,z);
+          strip[9]=(rampHeight(t+.45)-rampHeight(t-.45))/.9;
+          strip[10]=b.size*metres;
+          g.draw(a.slopeFinish??=g.add(finishLine(true)),strip);
+        }
+      }
     }
     g.draw(a.shadow,pose(r.x*LANE,.057+(r.drop?0:r.elevation),-.036,-Math.atan(r.slope)));
     if(r.magnet>0){
