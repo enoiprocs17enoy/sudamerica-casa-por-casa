@@ -876,13 +876,19 @@ function houseLogin(){
   const examples=mode==='preview'&&game.house?[game.house]:houses;
   const challenge=history.state?.challenge,invited=history.state?.invite;
   const cup=invited&&Circuito.daily(mode,invited.seed);
-  const saved=cup?examples.filter(h=>Circuito.session(h.number)?.saved):[];
+  const local=!challenge&&!invited&&(ArcadeCity.get(mode)||puzzles[mode]);
+  const saved=cup?examples.filter(h=>Circuito.session(h.number)?.saved):
+    local?examples.filter(h=>Salone.unfinished(mode,h.number)):[];
+  const returning=local&&saved.length&&history.state?.fromRecent;
+  const badge=cup?'<small class="cup-saved">Riprendi</small>':
+    '<small class="mc-in-progress">'+(returning?'Riprendi':'In corso')+'</small>';
   // Keep the interrupted demo visible even when its city is normally in the second row.
   const ordered=saved.length?saved.concat(examples.filter(h=>!saved.includes(h))):examples;
-  const samples=list=>'<div class="demo-houses">'+list.map(h=>'<button type="button" class="sample" data-do="sample" aria-pressed="false"><span data-i18n-skip>'+h.city+'</span><b dir="ltr" data-i18n-skip>'+h.key+'</b>'+(saved.includes(h)?'<small class="cup-saved">Riprendi</small>':'')+'</button>').join('')+'</div>';
+  const samples=list=>'<div class="demo-houses">'+list.map(h=>'<button type="button" class="sample" data-do="sample" aria-pressed="false"><span data-i18n-skip>'+h.city+'</span><b dir="ltr" data-i18n-skip>'+h.key+'</b>'+(saved.includes(h)?badge:'')+'</button>').join('')+'</div>';
   const intro=challenge&&puzzles[mode]?
     '<div class="invite">Sfida tra amici · <span data-level>'+(window.Prato?.levels[challenge.level]||'Livello '+(challenge.level+1))+'</span></div>':'';
-  return intro+(invited?(Circuito.daily(mode,invited.seed)?'<div class="invite">Sfida di oggi · Fino a 90 secondi. Stessa partenza per tutti.</div>':'<div class="invite">Sfida tra amici · Stessa partenza</div>'):'')+quickStart(mode)+(lessons[mode]?Impara.button:'')+'<h2>Entra con la tua casa</h2>'+
+  return intro+(invited?(Circuito.daily(mode,invited.seed)?'<div class="invite">Sfida di oggi · Fino a 90 secondi. Stessa partenza per tutti.</div>':'<div class="invite">Sfida tra amici · Stessa partenza</div>'):'')+(returning?'':quickStart(mode))+(lessons[mode]?Impara.button:'')+
+    (returning?'<h2 class="mc-return-title">Riprendi una partita</h2>':'<h2>Entra con la tua casa</h2>')+
     '<p class="hint">Scegli una casa di prova. Il tuo codice reale resta privato.</p>'+
     samples(ordered.slice(0,3))+(ordered.length>3?'<details class="other-teams"'+(saved.length>3?' open':'')+'><summary>Altre città</summary>'+samples(ordered.slice(3))+'</details>':'')+
     '<label for="demoCode">Codice casa simulato</label>'+
@@ -1257,8 +1263,9 @@ function gameMenu(){
     categories.find(c=>location.hash==='#'+c.id);
   if(!category){
     const games=Salone.recent(library);
-    const recent=games.length?'<h2>Continua a giocare</h2><div class="mc-recent">'+games.map(g=>button(g.action,
-      '<span class="last-art">'+gameArt(g)+'</span><span>'+g.title+'</span>','last-game')).join('')+'</div>':'';
+    const recent=games.length?'<h2>Giochi recenti</h2><div class="mc-recent">'+games.map(g=>button(g.action,
+      '<span class="last-art">'+gameArt(g)+'</span><span class="last-name"><strong>'+g.title+
+      '</strong><small>Gioca</small></span>','last-game')).join('')+'</div>':'';
     return Salone.tools()+recent+Circuito.hub()+'<h2>Scegli una categoria</h2><div class="game-categories">'+categories.map((c,i)=>{
       const art=i?['vortice','borghi']:['prismi','passi'];
       return '<a class="portal" href="#'+c.id+'"><span class="portal-art" aria-hidden="true">'+
@@ -1284,10 +1291,10 @@ function showMenu(){
 let stopArcade,showArcadeGuide=false;
 function arcadeScreen(g){
   const basic={passi:'Tocca per saltare. Scorri di lato per spostarti.',attico:'Tocca quando l’ombra copre la base.',prismi:'Tocca il bersaglio prima che arrivi il vetro.',ponteggi:'Tocca il lato senza vaso.',tetti:'Tocca per partire. Ritocca al centro della curva.',borghi:'Trascina e lascia cadere su una bolla uguale.',vortice:'Trascina verso le stelle. Evita chi ha più punti.'};
-  const login='<div class="cup-head"><div><small>'+(g.goal?'COMPETITIVI · DEMO':'GIOCHI PER SVAGO')+'</small><strong>'+g.title+'</strong></div>'+
+  const open=signedIn||showArcadeGuide;
+  const login=open?'':'<div class="cup-head"><div><small>'+(g.goal?'COMPETITIVI · DEMO':'GIOCHI PER SVAGO')+'</small><strong>'+g.title+'</strong></div>'+
     button('back','Esci','exit')+'</div><div class="cup-body"><div class="arc-intro">'+ArcadeCity.art(g)+'<p>'+g.description+'</p></div>'+
     '<div class="mc-gesture">'+basic[g.action]+'</div>'+button('arcGuide','▶ Impara a giocare','learn-link')+houseLogin()+'</div>';
-  const open=signedIn||showArcadeGuide;
   app.innerHTML='<div class="cup-window arc-window">'+(open?'<div class="cup-body">Preparo il gioco… '+button('back','Esci')+'</div>':login)+'</div>';
   if(!open)return;
   const root=app.firstElementChild;
@@ -1337,7 +1344,7 @@ function draw(){
   if(mode==='solo')return soloScreen();
   if(!mode){
     signedIn=false;
-    app.innerHTML=gameMenu();Salone.covers(app);
+    app.innerHTML=gameMenu();Salone.covers(app);Salone.markRecent(app);
     return;
   }
   const dev=mode==='dev',done=game.round===7;
@@ -1410,8 +1417,9 @@ app.addEventListener('click',async e=>{
   const target=e.target.closest('button[data-do]');
   if(!target)return;
   const action=target.dataset.do;
+  const fromRecent=target.classList.contains('last-game');
   if(ArcadeCity.get(action)){
-    history.pushState({gameEntry:action},'','#'+action);
+    history.pushState({gameEntry:action,fromRecent},'','#'+action);
     mode=action;game=create();signedIn=showArcadeGuide=false;draw();return;
   }
   if(action==='arcGuide'||action==='arcRetry'){if(action==='arcGuide')showArcadeGuide=true;draw();return;}
@@ -1477,21 +1485,28 @@ app.addEventListener('click',async e=>{
       showMenu();return;
     case 'retryPuzzle':if(puzzles[mode])draw();return;
     case 'grattacieli':case 'quartieri':case 'prato':case 'solo':case 'guest':
-      history.pushState({gameEntry:action},'',location.href);
+      history.pushState({gameEntry:action,fromRecent},'',location.href);
       mode=action;game=create();signedIn=false;break;
     case 'preview':mode='preview';signedIn=false;break;
     case 'return':mode='dev';break;
-    case 'sample':
+    case 'sample':{
       for(const b of app.querySelectorAll('.sample'))b.setAttribute('aria-pressed',String(b===target));
       $('demoCode').value=target.querySelector('b').textContent;
       $('codeError').textContent='';
-      if(!target.querySelector('.cup-saved')){
+      // A returning player selects the marked demo code explicitly. Always
+      // resolve it again through the normal whitelist below.
+      const resume=history.state?.fromRecent&&target.querySelector('.mc-in-progress');
+      if(resume&&!Salone.unfinished(mode,houses.find(h=>h.key===$('demoCode').value)?.number)){
+        draw();return;
+      }
+      if(!target.querySelector('.cup-saved')&&!resume){
         app.querySelector('[data-do=login]').focus({preventScroll:true});
         app.querySelector('[data-do=login]').scrollIntoView({block:'nearest'});
         return;
       }
       // A marked demo opens the choice to resume. The clock stays paused.
-      // fall through
+    }
+    // fall through
     case 'login':{
       const key=$('demoCode').value.trim().toUpperCase();
       const house=houses.find(h=>h.key===key);

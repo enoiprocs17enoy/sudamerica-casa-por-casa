@@ -40,7 +40,49 @@ window.Salone=(()=>{
     let last;
     try{last=sessionStorage.getItem('mondo.ultimoGioco');}catch{}
     const ids=Array.isArray(items)&&items.length?items:[last];
-    return ids.map(id=>games.find(g=>g.action===id)).filter(Boolean);
+    return [...new Set(ids.slice(0,4))].map(id=>games.find(g=>g.action===id)).filter(Boolean);
+  }
+  // The lobby is available before the simulation modules load. Only
+  // accept the journal format and limits used by the arcade player.
+  function localRun(run,ticks=216000,moves=24000){
+    return !!run&&Number.isInteger(run.seed)&&Number.isSafeInteger(run.score)&&run.score>=0&&
+      Number.isInteger(run.tick)&&run.tick>=0&&run.tick<=ticks&&Array.isArray(run.events)&&
+      run.events.length>0&&run.events.length<=moves&&
+      run.events.every(move=>Array.isArray(move)&&move.length===3&&move.every(Number.isFinite));
+  }
+  // Only the six demo houses have a local progress list. This is a hint,
+  // never an authorization, a score source or a substitute for replaying.
+  function unfinished(id,n){
+    if(!Circuito.teams.includes(n))return false;
+    try{
+      if(ArcadeCity.get(id)){
+        const run=JSON.parse(localStorage.getItem('mondo.arcade.'+id+'.'+n+'.continue2'));
+        return localRun(run);
+      }
+      if(['prato','quartieri','grattacieli'].includes(id)){
+        const games=JSON.parse(localStorage.getItem('mc-'+id+'-v1-'+n+'-partite'));
+        const current=Array.isArray(games)&&games.find(g=>g&&!g.done);
+        return !!current&&Number.isInteger(current.id)&&current.id>0&&Number.isInteger(current.level)&&
+          current.level>=0&&current.level<=4&&typeof current.layout==='string'&&!!current.layout&&
+          Array.isArray(current.cells)&&current.cells.length>0;
+      }
+    }catch{}
+    return false;
+  }
+  function markRecent(app){
+    // Leave the first paint free of archive reads. Stop as soon as the
+    // tile is gone, including when a player enters a game straight away.
+    const cards=[...app.querySelectorAll('.last-game')];
+    const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:350}):setTimeout(fn,16);
+    function check(){
+      const card=cards.shift();
+      if(!card?.isConnected)return;
+      const saved=Circuito.teams.some(n=>unfinished(card.dataset.do,n));
+      card.classList.toggle('has-save',saved);
+      card.querySelector('small').textContent=saved?'In corso':'Gioca';
+      if(cards.length)idle(check);
+    }
+    if(cards.length)idle(check);
   }
   function record(id){
     const n=Number(read('team',27));
@@ -220,5 +262,5 @@ window.Salone=(()=>{
       }).catch(()=>{});
     },{once:true});
   }
-  return {get trial(){return trial;},measure,tools,star,record,covers,recent,remember,bind,settings,favorites,store};
+  return {get trial(){return trial;},measure,tools,star,record,covers,recent,markRecent,unfinished,localRun,remember,bind,settings,favorites,store};
 })();

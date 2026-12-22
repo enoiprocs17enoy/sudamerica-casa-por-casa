@@ -187,7 +187,9 @@ export function mount(root,g,game,{house,houses,leave}){
   let cancelRecovery=null;
   function refreshOffer(){
     progress.refresh();
-    $('.arc-continue')?.remove();
+    if(paused&&!active&&box.querySelector('.arc-continue')){
+      box.replaceChildren();closePanel();
+    }
     offer();
   }
   function offer(){
@@ -197,25 +199,29 @@ export function mount(root,g,game,{house,houses,leave}){
     if(session){
       if(!saved)return;
       data={...saved,tick:saved.end};
-      paused=true;
-      modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
       box.innerHTML='<div class="arc-kicker">Sfida del giorno · 90 s</div><h2>'+g.title+'</h2>'+
         '<div class="arc-count"><span>Tempo rimasto</span> '+Math.ceil((Circuito.ticks-saved.end)/60)+' s</div>'+
         '<p role="status">Riparti dall’ultimo salvataggio. La sfida cambia a mezzanotte UTC.</p>'+
         btn('continueCup','Riprendi','arc-go')+'<div class="arc-row">'+btn('again','Nuova partita')+btn('exit','Esci')+'</div>';
       button=control('continueCup');
-      window.FinePartita(modal,true);
     }else{
       try{data=JSON.parse(progress.value);}catch{return;}
-      if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>maxLocalTicks||
-        !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>maxLocalMoves||
-        !data.events.every(e=>Array.isArray(e)&&e.length===3&&e.every(Number.isFinite)))return;
-      button=document.createElement('button');
-      button.className='arc-continue';button.textContent=localized('Riprendi')+' · ★ '+fmt(data.score);
-      view.append(button);
+      if(!window.Salone.localRun(data,maxLocalTicks,maxLocalMoves))return;
+      // Keep input off the board until the player explicitly chooses.
+      // No saved state is cleared on entry, Back or a cancelled restore.
+      box.innerHTML='<div class="arc-kicker">'+g.title+'</div><h2>Partita in corso</h2>'+
+        '<div class="arc-count"><span data-i18n-skip>'+house.city+'</span><bdi dir="ltr">★ '+fmt(data.score)+'</bdi></div>'+
+        btn('continueLocal','Riprendi','arc-go arc-continue')+
+        '<div class="arc-row">'+btn('fresh','Nuova partita')+btn('exit','Esci')+'</div>';
+      button=control('continueLocal');
     }
+    paused=true;modal.hidden=false;modal.scrollTop=0;view.inert=true;$('.arc-head').inert=true;
+    window.FinePartita(modal,true);
+    const heading=box.querySelector('h2');
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
     button.onclick=()=>{
-      if(active||paused!==!!saved||guide||button.disabled||cancelRecovery)return;
+      if(active||!paused||guide||button.disabled||cancelRecovery)return;
       if(!saved&&!progress.current()){refreshOffer();return;}
       const previous=s,slot=session;
       const selected=version(saved?0:data.extra);
@@ -251,11 +257,11 @@ export function mount(root,g,game,{house,houses,leave}){
       function finish(){
         cancelRecovery=null;
         mask?.remove();
-        modal.inert=false;view.inert=head.inert=!!saved;
+        modal.inert=false;view.inert=head.inert=true;
         button.disabled=false;button.removeAttribute('aria-busy');
       }
       const stop=recoverRun(run,data.tick,update,samples=>{
-        if(!mounted||document.hidden||s!==previous||active||paused!==!!saved||guide){
+        if(!mounted||document.hidden||s!==previous||active||!paused||guide){
           cancelRecovery();return;
         }
         finish();
@@ -266,7 +272,9 @@ export function mount(root,g,game,{house,houses,leave}){
           if(saved){
             slot.clear();
             box.querySelector('[role=status]').textContent='Questa sfida non è più disponibile.';
-          }else schedule();
+          }else{
+            closePanel();hint.hidden=false;hint.textContent=localized('Partita non recuperabile. Inizia una nuova partita.');
+          }
           return;
         }
         game=selected;
@@ -280,7 +288,6 @@ export function mount(root,g,game,{house,houses,leave}){
         stop();finish();
         if(!mounted)return;
         if(!document.hidden)button.focus({preventScroll:true});
-        if(!paused){resetClock();schedule();}
       };
     };
   }
@@ -689,7 +696,6 @@ export function mount(root,g,game,{house,houses,leave}){
     if(!active&&(!game.ambient||race))resetClock();
     if(!active){
       stage.classList.add('live');
-      $('.arc-continue')?.remove();
       if(first&&!race){
         first=false;trainer.hidden=true;trace.hidden=true;
         try{localStorage.setItem(firstKey,'1');}catch{}
@@ -781,7 +787,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
     if(e.key==='Escape'){
-      if(paused&&!active&&session&&box.querySelector('[role=status]')){leave();return;}
+      if(paused&&!active&&(session||box.querySelector('.arc-continue'))){leave();return;}
       if(guide)finishLesson();else if(!paused)panel(false);else if(!s.over)closePanel();return;
     }
     if(paused||e.target.closest?.('button'))return;
@@ -823,6 +829,10 @@ export function mount(root,g,game,{house,houses,leave}){
     if(action==='exit'){save();leave();}
     else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
+    else if(action==='fresh'&&!active&&paused&&box.querySelector('.arc-continue')){
+      if(!progress.current()){refreshOffer();return;}
+      box.replaceChildren();restart();
+    }
     else if(action==='again'){
       if(session&&!session.current()){
         if(cupDay!==Circuito.day()){leave();return;}
@@ -856,7 +866,7 @@ export function mount(root,g,game,{house,houses,leave}){
       const notice=box.querySelector('.arc-save');
       if(notice)notice.outerHTML=saveNotice(progress.state());
     }
-    if(active||paused)return;
+    if(active||paused&&!box.querySelector('.arc-continue'))return;
     cancelRecovery?.();refreshOffer();
   });
   if(house){restart();offer();}else lesson();

@@ -306,7 +306,13 @@
 .portal-art img+img{position:absolute;transform:translate(1%,28%) rotate(9deg)}
 #sim .last-game{display:flex;width:100%;margin-bottom:20px;align-items:center;text-align:left;gap:12px;padding:8px 13px 8px 8px;
  background:#fff;border:2px solid #dac5fd;font-size:16px;line-height:1.15;border-radius:18px}
-.last-game small{margin:0 0 2px;color:#7644b6;font-size:12px}
+.last-game .last-name{display:grid;justify-items:start;gap:4px;text-align:start;min-width:0;overflow-wrap:anywhere}
+#sim .last-game .last-name small{display:flex;align-items:center;gap:5px;margin:0;padding:3px 8px;max-width:100%;border-radius:8px;
+ color:#5e28a0;background:#f1e8ff;font-size:12px;font-weight:900;line-height:1.2}
+.last-name small::before{content:"";border-block:4px solid transparent;border-inline-start:6px solid currentColor}
+.cup-page #sim .mc-recent .last-game.has-save{border-color:#1a8871}
+#sim .last-game.has-save .last-name small{color:#115641;background:#cefae9}
+.last-game.has-save .last-name small::before{width:3px;height:9px;border-block:0;border-inline:3px solid currentColor}
 .last-game b{margin-left:auto;font-size:23px}
 .last-art{flex:none;display:flex;width:72px}
 .last-art img{width:100%;height:auto}
@@ -442,7 +448,7 @@
 @media (max-height:700px){
  .cup-page.playing #sim .cup-body:has(#demoCode)::before{max-height:85px}
  .cup-page.playing #sim .cup-body:has(#demoCode) .arc-intro{margin-bottom:5px}
- .cup-page.playing #sim .cup-body:has(.cup-saved) .arc-intro{display:none}
+ .cup-page.playing #sim .cup-body:has(.cup-saved,.mc-in-progress) .arc-intro{display:none}
  .cup-page.playing #sim .cup-body:has(#demoCode) .learn-link{margin-block:4px}
  .cup-page.playing #sim .cup-body:has(#demoCode) h2{margin-block:7px;font-size:19px}
  .cup-page.playing #sim .cup-body:has(#demoCode) .hint{margin-block:4px;font-size:14px}
@@ -618,8 +624,9 @@ html:not([lang=it]) :is(.game-info,.game-tile,.portal,.tutor-message,.arc-sheet,
 
 .arc-first{position:absolute;width:clamp(34px,10vw,50px);transform:translate(-36%,-10%) rotate(-24deg);pointer-events:none;transform-origin:36% 10%;filter:drop-shadow(0 3px 3px #38146373)}
 .arc-first svg{display:block;width:100%}
-.arc-stage:is(.live,.teaching) :is(.arc-first,.arc-continue),.arc-first[hidden]{display:none}
-#sim .arc-view .arc-continue{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);background:#fff8e6;color:#491494;border-radius:26px;white-space:nowrap;min-height:44px;padding:8px 20px}
+.arc-stage:is(.live,.teaching) .arc-first,.arc-first[hidden]{display:none}
+#sim .arc-sheet .arc-continue{margin-top:14px}
+.arc-sheet:has(.arc-continue) .arc-count{flex-wrap:wrap;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference){
  .arc-first{animation:first-tap 1.65s backwards 3}
  .arc-first.drag{animation-name:first-drag}
@@ -737,7 +744,9 @@ html.mc-battery .arc-first,html.mc-battery:not(.mc-still) .arc-stage.arc-await-g
  #sim .mc-try-copy b{font-size:15px}
 }
 
-#sim .demo-houses .cup-saved{display:block;color:#115641;background:#cefae9;padding:2px 6px;border-radius:8px;font:900 12px/1.2 Nunito,sans-serif;overflow-wrap:anywhere;white-space:normal}
+.cup-page.playing #sim .demo-houses .sample[aria-pressed=false]:has(.mc-in-progress){border-color:#1a8871}
+.cup-page.playing #sim .cup-body:has(#demoCode) h2.mc-return-title{display:block}
+#sim .demo-houses :is(.cup-saved,.mc-in-progress){display:block;color:#115641;background:#cefae9;padding:2px 6px;border-radius:8px;font:900 12px/1.2 Nunito,sans-serif;overflow-wrap:anywhere;white-space:normal}
 
 /* Bracket navigation fits the existing footer and never moves a ballot on close. */
 .tree-dialog,.tree-dialog button,.match-dialog button{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
