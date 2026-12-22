@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue,progressSlot} from './fluidita.js?v=6';
+import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick} from './fluidita.js?v=7';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=6';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
@@ -147,6 +147,7 @@ export function mount(root,g,game,{house,houses,leave}){
   const invited=!!history.state?.invite;
   const key=house&&!invited&&storage(house)+'.continue2';
   const progress=progressSlot(key);
+  let journal;
   const autosave=idleSave(()=>{
     if(mounted&&!paused&&!guide&&active&&!s.over)checkpoint();
   });
@@ -154,20 +155,13 @@ export function mount(root,g,game,{house,houses,leave}){
   function checkpoint(){
     if(guide||!active||s.endedOn)return;
     if(session){
-      if(s.over||s.fall||s.dead)session.clear();
-      else session.save({id,seed,events,end:tick,score:s.score,revision:2});
-      return;
+      if(s.over||s.fall||s.dead){session.clear();return;}
+      if(session.save({id,seed,events,end:tick,score:s.score,revision:2}))return 'saved';
+      return session.current()?'unavailable':'daily';
     }
     if(!key||race)return;
-    try{
-      if(!events||s.over||events.length>12000||tick>108000)progress.write(null);
-      else{
-        // A held joystick must be released on restore, without interrupting play now.
-        const held=game.steer&&events.length&&events.at(-1).slice(1).some(Boolean);
-        const snapshot=held?[...events,[tick,0,0]]:events;
-        if(snapshot.length<=12000)progress.write(JSON.stringify({seed,tick,events:snapshot,score:s.score,extra:edition()||undefined}));
-      }
-    }catch{}
+    if(s.over){progress.write(null);return;}
+    return journal(seed,tick,events,s.score,edition(),game.steer);
   }
   let cancelRecovery=null;
   function refreshOffer(){
@@ -192,8 +186,8 @@ export function mount(root,g,game,{house,houses,leave}){
       window.FinePartita(modal,true);
     }else{
       try{data=JSON.parse(progress.value);}catch{return;}
-      if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>108000||
-        !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>12000||
+      if(!data||!Number.isInteger(data.seed)||!Number.isInteger(data.tick)||data.tick<0||data.tick>maxLocalTicks||
+        !Number.isSafeInteger(data.score)||!Array.isArray(data.events)||!data.events.length||data.events.length>maxLocalMoves||
         !data.events.every(e=>Array.isArray(e)&&e.length===3&&e.every(Number.isFinite)))return;
       button=document.createElement('button');
       button.className='arc-continue';button.textContent=localized('Riprendi')+' · ★ '+fmt(data.score);
@@ -257,6 +251,7 @@ export function mount(root,g,game,{house,houses,leave}){
         game=selected;
         canvas.setAttribute('aria-label',[g.title,game.hint,game.rules].join('\n'));
         s=run.s;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
+        journal=localJournal(progress);
         active=true;race=!!saved;split=samples;hint.hidden=true;stage.classList.add('live');
         prompt();closePanel();paint();
       });
@@ -286,7 +281,7 @@ export function mount(root,g,game,{house,houses,leave}){
   }
   function save(){
     if(!house||!active||guide)return;
-    checkpoint();
+    const status=checkpoint();
     const previous=read(storage(house));
     record.best=Math.max(s.score,record.best,previous.best);
     if(g.goal){
@@ -297,6 +292,18 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     if(previous.day===daily())record.day=previous.day;
     try{localStorage.setItem(storage(house),JSON.stringify(record));}catch{}
+    return status;
+  }
+  function saveNotice(status){
+    const messages={
+      saved:'Partita salvata su questo dispositivo.',
+      limit:'Limite di salvataggio raggiunto. Puoi continuare, ma le nuove mosse non saranno salvate.',
+      conflict:'Partita modificata in un’altra scheda. Le mosse di questa scheda non saranno salvate.',
+      unavailable:'Salvataggio non riuscito. Se esci, puoi perdere le ultime mosse.',
+      daily:'La sfida è cambiata o è aperta in un’altra scheda. Le ultime mosse non sono state salvate.'
+    };
+    return messages[status]?'<div role="status" class="arc-save" data-save="'+status+'"><b aria-hidden="true">'+
+      (status==='saved'?'✓':'!')+'</b><span>'+messages[status]+'</span></div>':'';
   }
   function leaderboard(){
     if(!g.goal)return '';
@@ -307,7 +314,8 @@ export function mount(root,g,game,{house,houses,leave}){
   function panel(end){
     if(guide)return;
     end=!!(end||s.over);
-    autosave.reset();paused=true;release();save();report();
+    autosave.reset();paused=true;release();
+    const status=save();report();
     if(end&&!s.endedOn){
       s.endedOn=daily();
       s.mission=Circuito.finish(house.number,id,seed,s.score);
@@ -317,6 +325,7 @@ export function mount(root,g,game,{house,houses,leave}){
     const prize=!g.goal?'':record.day===daily()?(earned?'★ +10 EXP demo oggi':'Premio demo già ottenuto oggi'):'Raggiungi '+g.goal+' punti per 10 EXP demo al giorno.';
     box.innerHTML='<div class="arc-kicker">'+g.title+' · Ritmo '+rate(game,s)+'</div><h2>'+(end?s.won?'Hai vinto!':s.score>oldBest?'Nuovo record!':'Partita finita':'In pausa')+'</h2>'+
       '<div class="arc-count">★ '+fmt(s.score)+' <span>Record '+fmt(record.best)+'</span></div>'+
+      (end?'':saveNotice(status))+
       '<p>'+(end?s.over:game.rules+(s.comboWindow?'\nFai punti in rapida successione. Dal quarto bonus i punti raddoppiano, dall’ottavo triplicano.':''))+'</p><div class="result-menu"><div>'+
       btn(end?'again':'resume',end?'Rigioca':'Riprendi','arc-go')+
       (prize?'<p class="arc-prize">'+prize+'</p>':'')+
@@ -408,7 +417,7 @@ export function mount(root,g,game,{house,houses,leave}){
     s=game.create(seeded(seed));
     // Only the competitive live run has a multiplier. Never change bot size, physics or training demos.
     s.comboWindow=Circuito.windows[id];
-    tick=0;events=[];split=[];
+    tick=0;events=[];split=[];journal=localJournal(progress);
     session=race&&house?Circuito.session(house.number,cupDay):null;
     ghost=history.state?.invite?.ghost;duel=-1;
     clock.hidden=!race&&!ghost;
@@ -659,8 +668,13 @@ export function mount(root,g,game,{house,houses,leave}){
       if(race&&events.length&&tick-events.at(-1)[0]<2)return;
       const entry=gesture(id,tick,x,y,dx,dy);
       if(events){
-        if(!race&&(events.length>=12000||tick>60*60*30))events=null;
-        else events.push(entry);
+        const last=!race&&game.steer&&events.at(-1);
+        // Repeated samples at the same displacement do not change the
+        // heading or re-arm a dash. Still apply every real input below.
+        if(!last||last[1]!==entry[1]||last[2]!==entry[2]){
+          if(!race&&(events.length>=maxLocalMoves||tick>maxLocalTicks))events=null;
+          else events.push(entry);
+        }
       }
       apply(game,s,id,entry);
     }
@@ -671,7 +685,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(s?.stick)s.stick=null;
     if(!active&&!guide&&s){stage.classList.remove('live');hint.hidden=false;}
     if(s&&active&&game.steer){
-      if(!s.over&&events)events.push([tick,0,0]);
+      if(!s.over&&events&&(race||heldStick(events)))events.push([tick,0,0]);
       game.steer(s,0,0);
     }
     dirty=true;
@@ -802,8 +816,12 @@ export function mount(root,g,game,{house,houses,leave}){
   const observer=new ResizeObserver(resize);observer.observe(view);
   listen(window,'pagehide',()=>{cancelRecovery?.();checkpoint();});
   listen(window,'storage',e=>{
-    if(!key||race||active||guide||paused||e.key!==key&&e.key!==null)return;
-    if(progress.current())return;
+    if(!key||race||guide||e.key!==key&&e.key!==null||progress.current())return;
+    if(paused&&active){
+      const notice=box.querySelector('.arc-save');
+      if(notice)notice.outerHTML=saveNotice(progress.state());
+    }
+    if(active||paused)return;
     cancelRecovery?.();refreshOffer();
   });
   if(house){restart();offer();}else lesson();

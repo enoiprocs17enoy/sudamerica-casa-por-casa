@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './circuito.js';
+import {localJournal,maxLocalMoves,maxLocalTicks,heldStick} from './fluidita.js';
 import {recoverRun} from './sala.js';
 import {playback} from './traccia.js?v=4';
 import * as ponteggi from './ponteggi.js';
@@ -82,4 +83,73 @@ test('Ripresa · nessun callback dopo la chiusura prima del primo blocco',async(
   cancel();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(run.tick,0);
+});
+
+test('Ripresa · il rilascio del joystick resta nel salvataggio, senza interrompere il gesto in corso',()=>{
+  let raw;
+  const save=localJournal({write(next){raw=next;return true;}});
+  const events=[[0,0,0],[4,-42.5,77]];
+  for(const tick of [6,8]){
+    assert.equal(save(73,tick,events,9,1,true),'saved');
+    assert.equal(raw,JSON.stringify({seed:73,tick,events:[...events,[tick,0,0]],score:9,extra:1}));
+    assert.equal(events.length,2);
+    assert.ok(heldStick(events));
+  }
+  events.push([10,32,55],[12,0,0]);
+  assert.ok(!heldStick(events));
+  assert.equal(save(73,13,events,10,0,true),'saved');
+  assert.equal(raw,JSON.stringify({seed:73,tick:13,events,score:10}));
+});
+
+test('Ripresa · al limite di tempo o comandi non cancella la partita precedente',()=>{
+  let raw;
+  const save=localJournal({write(next){raw=next;return true;}});
+  const events=Array.from({length:maxLocalMoves},(_,i)=>[i,90,0]);
+  assert.equal(save(73,maxLocalTicks,events,900),'saved');
+  const before=raw;
+  assert.equal(before,JSON.stringify({seed:73,tick:maxLocalTicks,events,score:900}));
+  assert.equal(save(73,maxLocalTicks,events,900,0,true),'limit');
+  assert.equal(save(73,maxLocalTicks+1,events,900),'limit');
+  events.push([maxLocalTicks,270,0]);
+  assert.equal(save(73,maxLocalTicks,events,901),'limit');
+  assert.equal(save(73,maxLocalTicks,null,901),'limit');
+  assert.equal(raw,before);
+});
+
+test('Ripresa · distingue il conflitto dalla memoria piena e ritenta senza duplicare mosse',()=>{
+  let state='conflict',raw;
+  const save=localJournal({state:()=>state,write(next){
+    if(state!=='ok')return false;
+    raw=next;return true;
+  }});
+  const events=[[0,90,0]];
+  assert.equal(save(73,1,events,1),'conflict');
+  state='current';
+  assert.equal(save(73,2,events,1),'unavailable');
+  events.push([11,270,0]);
+  state='ok';
+  assert.equal(save(73,12,events,2),'saved');
+  assert.deepEqual(JSON.parse(raw).events,events);
+});
+
+test('Ripresa · dopo 30 minuti ricostruisce oltre 12.000 gesti e lo stesso punteggio',async()=>{
+  const events=[];
+  const base=playback(ponteggi,'ponteggi',73,events);
+  base.s.reduced=true;
+  let data;
+  const save=localJournal({write(next){data=next;return true;}});
+  for(let i=0;i<12200;i++){
+    const tick=i*9;
+    base.play(tick);
+    if(i&&i%2000===0)assert.equal(save(73,tick,events,base.s.score),'saved');
+    events.push([tick,base.s.pieces[0]===1?90:270,0]);
+  }
+  base.play(109800);
+  assert.ok(!base.s.over);
+  assert.equal(save(73,base.tick,events,base.s.score),'saved');
+  const snapshot=JSON.parse(data);
+  const run=await restore(ponteggi,'ponteggi',snapshot.events,snapshot.tick);
+  assert.equal(run.index,12200);
+  assert.equal(run.tick,109800);
+  assert.equal(run.s.score,base.s.score);
 });

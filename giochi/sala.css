@@ -103,6 +103,14 @@
 .arc-ranking strong{display:block;font-size:13px;margin-bottom:6px}
 .arc-ranking div{display:flex;justify-content:space-between;padding:4px 8px}
 .arc-ranking .me{background:#ffdf71;border-radius:8px}
+.arc-save{
+ display:flex;gap:8px;align-items:center;text-align:start;padding:9px 10px;margin:12px auto;
+ color:#74261b;background:#ffecdd;border:1.5px solid #d88a56;border-radius:12px;
+ font-size:14px;font-weight:800;line-height:1.26;overflow-wrap:anywhere
+}
+.arc-save b{flex:none;display:grid;place-items:center;background:#8b2c18;color:white;border-radius:50%;width:22px;height:22px}
+.arc-save[data-save=saved]{color:#145142;background:#dbfaee;border-color:#50ac92}
+.arc-save[data-save=saved] b{background:#14684e}
 .arc-prize{font-size:14px;color:#5a1588}
 @media(max-width:540px){
  .cup-page #sim .game-list .game-tile{flex-direction:row;padding:10px;align-items:center;gap:11px}

@@ -157,15 +157,18 @@ test('Le schede inattive lasciano intatto il salvataggio più recente',t=>{
     else delete globalThis.localStorage;
   });
   const a=progressSlot('partita'),b=progressSlot('partita');
+  assert.equal(a.state(),'current');
   assert.equal(a.value,null);assert.equal(b.value,null);
   assert.ok(a.write('primo'));assert.ok(a.write('primo'));assert.equal(writes,1);
   assert.equal(b.write(null),false);assert.equal(b.write('secondo'),false);
   b.refresh();assert.equal(b.value,'primo');assert.ok(b.write('secondo'));
+  assert.equal(a.state(),'conflict');
   assert.ok(!a.current());assert.equal(a.write(null),false);
   assert.equal(records.get('partita'),'secondo');
   full=true;assert.ok(!b.write('terzo'));assert.equal(b.value,'secondo');
   full=false;assert.ok(b.write(null));assert.equal(records.size,0);
   assert.equal(progressSlot(false).write('invito'),false);
   Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('bloccato');}});
+  assert.equal(progressSlot('partita').state(),'unavailable');
   assert.equal(progressSlot('partita').write(null),false);
 });

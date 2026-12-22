@@ -136,7 +136,12 @@ export function progressSlot(key){
     try{return localStorage.getItem(key);}catch{}
   }
   let raw=read();
-  function current(){return raw!==undefined&&read()===raw;}
+  function state(){
+    const stored=read();
+    if(raw===undefined||stored===undefined)return 'unavailable';
+    return stored===raw?'current':'conflict';
+  }
+  function current(){return state()==='current';}
   function write(next){
     if(!current())return false;
     if(next===raw)return true;
@@ -146,5 +151,37 @@ export function progressSlot(key){
       raw=next;return true;
     }catch{return false;}
   }
-  return {get value(){return raw;},current,refresh(){raw=read();},write};
+  return {get value(){return raw;},state,current,refresh(){raw=read();},write};
+}
+
+// Local practice only. Keep the existing JSON format so old progress stays
+// readable. The daily competition has its own time and receipt limits.
+export const maxLocalTicks=60*60*60,maxLocalMoves=24000;
+export function heldStick(events){
+  const last=events?.at(-1);
+  return !!last&&(last[1]!==0||last[2]!==0);
+}
+
+// A live log only grows. Reuse its encoded prefix across idle saves without
+// adding the temporary stick release to the player's real input sequence.
+export function localJournal(slot){
+  let count=0,prefix='';
+  return function save(seed,tick,events,score,extra,steer){
+    const held=steer&&heldStick(events);
+    // A long run must not erase the last usable checkpoint. Only an
+    // explicit restart or a finished round may clear it.
+    if(!events||tick>maxLocalTicks||events.length+(held?1:0)>maxLocalMoves)return 'limit';
+    if(!events.length||!Number.isSafeInteger(score)||!Number.isInteger(seed))return 'unavailable';
+    if(events.length>count){
+      const suffix=JSON.stringify(events.slice(count)).slice(1,-1);
+      prefix+=(count?',':'')+suffix;
+      count=events.length;
+    }
+    const stop=held?',['+tick+',0,0]':'';
+    const meta=JSON.stringify({seed,tick,events:[],score,extra:extra||undefined});
+    const at=meta.indexOf('[]')+1;
+    const raw=meta.slice(0,at)+prefix+stop+meta.slice(at);
+    if(slot.write(raw))return 'saved';
+    return slot.state()==='conflict'?'conflict':'unavailable';
+  };
 }
