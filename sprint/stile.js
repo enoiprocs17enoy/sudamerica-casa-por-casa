@@ -330,10 +330,15 @@ export const styles=`
 }
 .sprint-run .pr-tip[data-cue^=ribbon] b:first-child:not(.pr-prize) svg:last-child path{fill:#fff6a0;stroke:#441059;stroke-width:2}
 .sprint-run .pr-tip[data-cue^=ribbon]:not([data-cue=ribbon]){outline:2px solid white}
-.sprint-run .pr-tip[data-cue^=ramp]{
+.sprint-run .pr-tip[data-cue=market],.sprint-run .pr-tip[data-cue^=ramp]{
   direction:ltr;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;pointer-events:none;
   padding:0;width:min(94%,365px);overflow:hidden;font-size:clamp(14px,4vw,16px)
 }
+.sprint-run .pr-tip[data-cue=market] b{justify-content:center;padding:6px 1px;gap:3px}
+.sprint-run .pr-tip[data-cue=market] b+b{border-left:2px solid #39155030}
+.sprint-run .pr-tip[data-cue=market] .pr-open{background:#e2fff4;color:#126657;font-size:21px}
+.sprint-run .pr-tip[data-cue=market] .pr-triple{background:#ffdf60;color:#321049}
+.sprint-run .pr-tip[data-cue=market] .pr-triple svg:last-child path{fill:#fff6a0;stroke:#441059;stroke-width:2}
 .sprint-run .pr-tip[data-cue^=ramp] b{height:100%;justify-content:center;padding:8px 2px;gap:3px}
 .sprint-run .pr-tip[data-cue^=ramp] .pr-closed{background:repeating-linear-gradient(130deg,#782440 0 9px,#9c2a43 9px 18px)}
 .sprint-run .pr-tip[data-cue^=ring]{

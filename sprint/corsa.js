@@ -10,15 +10,15 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'?'banda':course;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
 export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
-export const BIS_ROWS=10;
+export const BIS_ROWS=10, MARKET_BONUS=3;
 export const FIRST_RING=13.5;
 export const TRAM=26.8, BOLT=21.4, FLASH_BONUS=9;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
@@ -48,7 +48,10 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.bisRoute=course==='bis'||course==='bis-guida';
+    if(course==='mercati'||course==='mercati-guida'){
+      this.markets=[];this.stalls=0;
+    }
+    this.bisRoute=!!this.markets||course==='bis'||course==='bis-guida';
     this.bisLeft=this.bisStars=this.bisStarts=this.bisClears=0;
     this.bisUntil=this.bisEarned=0;
     this.lightning=this.bisRoute||course==='lampo'||course==='lampo-guida';
@@ -203,6 +206,15 @@ export class Run {
     if(obstacle<.2)return '';
     return w.x<w.partner?'wingLeft':'wingRight';
   }
+  get marketHint(){
+    const m=this.markets?.[0];
+    if(!m)return;
+    const eta=(m.z-this.distance)/this.speed;
+    // The arrows appear only when both gestures last to the line.
+    if(eta>.69||eta<.08||this.lane===m.bypass)return;
+    if(this.jump>0||this.duck>0)return;
+    return m;
+  }
   get ribbonHint(){
     const b=this.bands?.[0];
     if(!b||this.distance<=b.after||this.lane===b.bypass)return '';
@@ -324,12 +336,24 @@ export class Run {
       this.bands.push(ribbon);
       this.nextBandLeg=leg+1;
     }
+    // A row of identical obstacles can support a second approach.
+    // Keep the original star lane and every open bypass. Never send
+    // someone across two lanes, or change the random stream.
+    let market;
+    if(this.markets&&i>0&&!guide&&!ribbon&&(move==='jump'||move==='slide')){
+      const side=lane?0:row[0]&&row[2]?((this.startCity+leg+i)%2?1:-1):row[0]?-1:1;
+      if(row[side+1]){
+        row[side+1]=move==='jump'?'awning':'pot';
+        market={z:d,x:side,slide:move==='jump',bypass:row.indexOf('')-1};
+        this.markets.push(market);
+      }
+    }
     if(this.travel&&alternate>=0&&!this.firstFork){
       this.firstFork={z:d,x:prev,safe:lane,slide:row[alternate]==='awning'};
     }
     for(let j=0;j<3;j++){
       const kind=row[j];if(!kind)continue;
-      this.items.push({z:d,x:j-1,kind,guide,ribbon,dir:Math.sign(lane-j+1),
+      this.items.push({z:d,x:j-1,kind,guide,ribbon,market,dir:Math.sign(lane-j+1),
         firstJump:!!this.opening&&!i&&j===1&&move==='jump',
         crystalLane:this.travel&&j===alternate,
         tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
@@ -338,6 +362,14 @@ export class Run {
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
     this.items.push({z:d+2.6,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
+    if(market){
+      for(let j=rewardStart;j<rewardStart+3;j++){
+        const o=this.items[j],bend=j>rewardStart;
+        o.paired=true;o.partner=market.x;
+        this.items.push({z:o.z,x:market.x,kind:'star',option:true,paired:true,partner:lane,
+          rise:bend&&!market.slide,low:bend&&market.slide});
+      }
+    }
     if(encore&&alternate>=0&&(this.viaducts||this.course==='ali'||this.course==='ali-guida')){
       // The clear lane is still playable without a gesture. Its last star
       // is paired with the crystal, so the two prizes cannot stack.
@@ -742,6 +774,7 @@ export class Run {
     if(this.bridges.length)this.bridgeStep(dt,signal);
     if(this.songs.length)this.playMusic(signal);
     if(this.bands?.length&&this.distance>=this.bands[0].z)this.bands.shift();
+    if(this.markets?.length&&this.distance>=this.markets[0].z)this.markets.shift();
     for(const o of this.items){
       const gap=o.z-this.distance;
       if(gap>1.3)break;
@@ -816,7 +849,12 @@ export class Run {
           signal(o.bridge.charged?'flash':'express',o.x);
         }
         if(this.precision&&this.checkDodge(o,signal))continue;
-        if(Math.abs(this.x-o.x)>.51)continue;
+        // Adjacent stands ask for opposite gestures. At the seam resolve
+        // just the nearer lane. A shield save cannot earn the market prize.
+        if(o.market){
+          const nearest=Math.abs(this.x)<=.5?0:Math.sign(this.x);
+          if(nearest!==o.x)continue;
+        }else if(Math.abs(this.x-o.x)>.51)continue;
         const jumping=this.jump>.055&&this.jump<JUMP-.025;
         if(o.ribbon){
           // Adjacent panels overlap at the lane boundary. The whole
@@ -842,6 +880,12 @@ export class Run {
           // A shield or a late side entry can save the run or collect
           // the gem, but neither counts as clearing the second hoop.
           if(this.hoops&&o.level)o.bridge.cleared=true;
+          if(o.market&&o.x===o.market.x){
+            this.stalls++;
+            this.stars+=MARKET_BONUS;
+            this.score+=MARKET_BONUS*this.starValue*this.multiplier;
+            signal('market',o.x);
+          }
           continue;
         }
         this.bumped=true;
@@ -857,7 +901,8 @@ export class Run {
         }
         this.drum=!!o.drum;
         this.tram=!!o.tram;
-        this.fruit=!o.ribbon&&o.festival&&o.kind==='pot';
+        this.stallHit=o.market?.x===o.x&&o.kind==='pot';
+        this.fruit=!this.stallHit&&!o.ribbon&&o.festival&&o.kind==='pot';
         if(this.bisLeft)this.breakChain(signal);
         this.dead=o.ribbon?'ribbon':o.kind;
         signal('hit',o.x);

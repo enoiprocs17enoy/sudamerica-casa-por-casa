@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=21';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=11';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=22';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=12';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=31';
-import {styles} from './stile.js?v=27';
+import {Scene} from './disegno.js?v=32';
+import {styles} from './stile.js?v=28';
 import {pitchFor} from './musica.js?v=7';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -27,7 +27,7 @@ const forks={rampLeft:ramp+porch+closed,rampRight:closed+porch+ramp,
   sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
-const reason={ribbon:'Hai urtato il nastro. Scorri in su per saltarlo o in giù per passarci sotto.',drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const reason={ribbon:'Hai urtato il nastro. Scorri in su per saltarlo o in giù per passarci sotto.',drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',stall:'Hai urtato il banco con le tre stelle. Scorri in su per saltarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const number=new Intl.NumberFormat('it-IT');
 const points=value=>number.format(value);
 const rate=value=>'×'+number.format(value/100);
@@ -305,6 +305,11 @@ export function mount(root,house){
       note(1175,.075);note(1568,.085,.042);MundoPlay.pulse(14);
       return;
     }
+    if(event==='market'){
+      message(translate('Mercato')+' · +'+MARKET_BONUS+' ★',1);
+      note(880,.11);note(1109,.13,.06);note(1319,.16,.12);
+      MundoPlay.pulse([12,28,12]);scene.burst(run);return;
+    }
     if(event==='flash'){
       message('railWon',1.18);
       note(988,.11);note(1319,.13,.06);note(1760,.16,.12);note(2349,.17,.19);
@@ -516,14 +521,23 @@ export function mount(root,house){
     const hint=run.viaducts?run.bridgeHint:b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
     const fork=run.leg===0?run.forkHint:'';
+    const market=run.marketHint;
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       tip.removeAttribute('aria-label');
       if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
-      else if(cue.startsWith('ribbon')){
+      else if(cue==='market'){
+        tip.innerHTML=[-1,0,1].map(x=>{
+          if(x===market.bypass)return '<b class="pr-open">✓</b>';
+          const extra=x===market.x;
+          const arrow=arrows[extra===market.slide?'down':'up'];
+          return extra?'<b class="pr-triple">'+arrow+' +'+MARKET_BONUS+star+'</b>':'<b>'+arrow+'</b>';
+        }).join('');
+        tip.setAttribute('aria-label',translate('Mercato')+' · '+translate(market.slide?'In giù · scivola':'In su · salta')+' +'+MARKET_BONUS+' ★');
+      }else if(cue.startsWith('ribbon')){
         // The rewards are visible first. Only show swipe directions
         // once they will last until the runner reaches the ribbon.
         const ready=cue!=='ribbon';
@@ -649,11 +663,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'bis-guida':'bis';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'mercati-guida':'mercati';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='bis'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='mercati'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -689,7 +703,7 @@ export function mount(root,house){
       if(!extra.hidden)extra.textContent=translate('Bis')+' +'+points(run.bisStars)+' ★';
       get('.pr-sheet [data-pr=style]').hidden=!ended||!book.newLook;
       const hint=showMission();
-      el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||hint||
+      el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.stallHit?'stall':run.fruit?'market':run.dead]||hint||
         'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?(run.friend?'Rivincita':'Riprova'):'Riprendi';
       el('share').replaceChildren();
@@ -804,7 +818,7 @@ export function mount(root,house){
     let failed=false;
     drill.disabled=true;drill.textContent='Caricamento…';
     try{
-      const {practice}=await import('./allenamento.js?v=1'+(practiceTries?'&retry='+practiceTries:''));
+      const {practice}=await import('./allenamento.js?v=2'+(practiceTries?'&retry='+practiceTries:''));
       if(state!=='end'||run!==original||!canvas.isConnected||document.hidden||scene.stage.gl.isContextLost()||
         dresser?.open||exportDialog||loading)return;
       state='practice';startSwipe=null;

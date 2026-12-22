@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=8';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=10';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar} from './pezzi.js?v=26';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=27';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=7';
 import {Athlete} from './atleta.js?v=14';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=21';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=22';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -471,6 +471,11 @@ export class Scene {
         g.draw(o.ticket?(a.ticket??=g.add(ticket())):o.gem?a.gem:twin?(a.twin??=g.add(twinStar())):a.star,item);
         if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(lateral+.288,high+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
+        if(o.market&&o.market.x===o.x){
+          const key=o.market.slide?'prizeTent':'prizeCart';
+          g.draw(a[key]??=g.add(prizeStall(o.market.slide,!!globalThis.Salone?.settings.contrast)),pose(x,0,z));
+          continue;
+        }
         if(o.ribbon){
           const panel=pose(x,0,z);
           if(!this.reduced&&z<2.1&&Math.abs(o.x-r.x)<.75){

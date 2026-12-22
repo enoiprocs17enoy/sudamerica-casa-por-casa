@@ -14,7 +14,7 @@ function snapshot(run){
     return value;
   }
   const s=Object.assign(Object.create(Object.getPrototypeOf(run)),run);
-  for(const key of ['items','bridges','songs','bands'])if(run[key])s[key]=copy(run[key]);
+  for(const key of ['items','bridges','songs','bands','markets'])if(run[key])s[key]=copy(run[key]);
   s.next=Infinity;s.random=null;s.target=0;s.ghost=null;
   return s;
 }

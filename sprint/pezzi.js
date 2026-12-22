@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=8';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=21';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=22';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -286,6 +286,46 @@ function market(contrast){
   for(const y of [.12,.66])m.box('#ffb949',0,y,-.4,1.28,.075,.09);
   for(let i=-2;i<=2;i++)m.orb(i%2?'#ffbf2f':'#e83a54',i*.22,.8,0,.145,.143,.135,6,3);
   chevron(m,0,.39,-.44,0,1,contrast);
+  return m;
+}
+// The opposite gesture lives on a gold-trimmed market stall. The
+// three enamel stars and the lane stripe are part of the same mesh.
+export function prizeStall(slide,contrast=false){
+  const m=new Mesh(),night=contrast?'#110e2d':'#40165e';
+  const gold='#ffc331',badge=slide?2.54:.986,depth=slide?0:-.43;
+  if(slide){
+    for(const x of [-.65,.65]){
+      m.box(night,x,1.08,0,.1,2.16,.19);
+      m.box(gold,x,1.06,-.113,.047,2.08,.025);
+      m.box('#804427',x,.13,0,.15,.26,.24);
+    }
+    m.box(night,0,1.62,0,1.4,.95,.46);
+    m.box('#107776',0,1.62,-.226,1.26,.78,.045);
+    for(let i=-3;i<=3;i++){
+      const x=i*.2,c=i%2?gold:cream;
+      m.quad(c,[x-.1,1.98,-.49],[x+.1,1.98,-.49],[x+.1,2.35,.17],[x-.1,2.35,.17]);
+      m.triangle(c,[x-.1,1.98,-.49],[x,1.89,-.49],[x+.1,1.98,-.49]);
+    }
+    m.box(gold,0,1.18,-.265,1.31,.074,.054);
+    chevron(m,0,1.565,-.31,Math.PI,1.21,contrast);
+  }else{
+    m.box(night,0,.42,0,1.32,.81,.77);
+    m.box('#a73463',0,.42,-.39,1.21,.66,.048);
+    for(const y of [.099,.746])m.box(gold,0,y,-.436,1.32,.074,.065);
+    for(const x of [-.51,.51])m.box('#16daca',x,.4,-.426,.073,.55,.033);
+    chevron(m,0,.39,-.49,0,1.04,contrast);
+  }
+  if(slide)for(const s of [-1,1])m.box(night,s*.53,2.2,0,.046,.62,.06);
+  m.box(gold,0,badge,depth,1.39,.55,.115);
+  m.box(night,0,badge,depth-.06,1.32,.48,.052);
+  for(const x of [-.425,0,.425]){
+    const tip=i=>{
+      const a=i*Math.PI/5,k=(i%2?.5:1)*(x?.19:.228);
+      return [x+k*Math.sin(a),badge+k*Math.cos(a),depth-.102];
+    };
+    for(let i=0;i<10;i++)m.triangle(i%2?'#ffbf05':'#fff79c',tip(i),tip(i+1),[x,badge,depth-.156]);
+  }
+  for(const side of [-.55,.55])m.floor(gold,side,.024,-2.62,.071,5.24);
   return m;
 }
 function arch(festival,contrast){

@@ -65,7 +65,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=21'),import('./sprint/disegno.js?v=31')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=22'),import('./sprint/disegno.js?v=32')]);
       if(disposed)return;
       bonuses=logic;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
@@ -134,6 +134,7 @@ Impara.register('sprint',()=>{
       ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti in pieno un ostacolo senza scudo, la corsa finisce.'],
       ['All’ultimo!','Fuori dai portici, cambia corsia all’ultimo per evitare un tram, una barriera o un tamburo e prendi 4 stelle che contano per la serie. Se lo sfiori, continui ma perdi la serie e la corona di questa città.'],
       ['Nastro','Scorri in su per saltare il nastro e prendere 4 stelle. Oppure scorri in giù per passarci sotto e attivare la calamita.'],
+      ['Mercato','Guarda le frecce. Salta il banco o scivola sotto la tenda. Il passaggio con le tre stelle dorate ti dà 3 stelle extra.'],
       ['Il portico','La rampa porta sul tetto. Puoi anche restare in strada. Sul tetto il cristallo vale due stelle e ti fa guadagnare due metri.'],
       ['Segui gli anelli','Attraversa il primo anello. Poi cambia corsia e salta o scivola per prendere il cristallo nel secondo. Guadagni 6 stelle in più.'],
       ['Tram lampo','Prendi le due stelle sui binari. Torna al centro per 3 stelle extra. Se aspetti il fulmine prima di rientrare, ne ottieni 9.'],
