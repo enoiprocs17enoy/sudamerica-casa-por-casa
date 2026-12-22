@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=25';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=17';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=26';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=18';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=37';
-import {styles} from './stile.js?v=34';
+import {Scene} from './disegno.js?v=38';
+import {styles} from './stile.js?v=35';
 import {pitchFor} from './musica.js?v=9';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -16,6 +16,16 @@ const arch=icon('<path fill="#fcb338" stroke="#351253" stroke-width="2" d="M2 21
 const closed='<b class="pr-closed" aria-hidden="true">'+icon('<path stroke="white" stroke-width="4" d="M5 5l14 14M19 5 5 19"/>')+'</b>';
 const porch='<b>'+arch+'<bdi>Portico</bdi></b>';
 const ramp='<b class="pr-prize">'+diamond+'<bdi>Rampa</bdi></b>';
+// Show the two poses while choosing a street. A directional arrow
+// only appears later, when the swipe can actually earn the bonus.
+const routePose=up=>'<svg aria-hidden="true" viewBox="0 0 42 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">'+(up?
+  '<path d="M3 32h14l10-6h12" stroke="#7eeed8" stroke-width="3"/><circle cx="23" cy="5.5" r="4" stroke="none" fill="#ffdb58"/>'+
+  '<path d="m7 17 7-5 7 1 5 1 6-7M21 12l-4 8-7 4-5-3m12-1 10-2 6 5"/><path d="m20 13-2 5" stroke="#ffdb58" stroke-width="5"/>':
+  '<path d="M4 31h34M21 15V9a5 5 0 0 1 5-5h7a5 5 0 0 1 5 5v6" stroke="#d78716" stroke-width="3"/><circle cx="7" cy="12" r="4" stroke="none" fill="currentColor"/>'+
+  '<path d="m6 22 6-5 8 8h13l4-3M12 17l11 1m-4 7 8-5 5 3"/><path d="m13 18 5 5" stroke="#922ed1" stroke-width="5"/>')+'</svg>';
+const under='<b>'+routePose(false)+'<bdi>Portico</bdi></b>';
+const over='<b class="pr-prize">'+routePose(true)+'<bdi>Rampa</bdi></b>';
+const routes={rampLeft:over+under+closed,rampRight:closed+under+over};
 const option='<b class="pr-prize">'+diamond+'<bdi>Calamita</bdi></b>';
 const safe='<b>'+star+'<bdi>Strada libera</bdi></b>';
 const bypass=side=>'<b>'+arrows[side]+'<bdi>Strada libera</bdi></b>';
@@ -443,9 +453,12 @@ export function mount(root,house){
       note(1568,.16,.15);
       MundoPlay.pulse([12,36,26]);
     }
-    if(event==='ramp'){
-      note(659,.1);note(988,.11,.08);MundoPlay.pulse(16);
-      return;
+    if(event==='ramp'||event==='under'){
+      // The route is now fixed. Play the interval in the direction
+      // of the swipe, never on a preview, a replay or a missed turn.
+      const rise=event==='ramp';
+      note(rise?659:988,.1);note(rise?988:659,.11,.08);
+      MundoPlay.pulse(rise?16:[9,38,9]);return;
     }
     if(event==='hit'){MundoPlay.pulse(36);note(116,.29);return;}
     if(event==='bonus'){
@@ -630,6 +643,7 @@ export function mount(root,house){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       tip.removeAttribute('aria-label');
+      tip.removeAttribute('data-lane');
       const teaching=!!(run.learn&&run.cue===cue&&hints[cue]);
       tip.toggleAttribute('data-teaching',teaching);
       if(hints[cue])tip.innerHTML=teaching?gesture(cue)+'<bdi>'+hints[cue]+'</bdi>':arrows[cue]+hints[cue];
@@ -690,9 +704,18 @@ export function mount(root,house){
         const symbol=cue==='railOffer'?'<strong dir="ltr">+3'+star+'</strong>':cue==='railLeft'?arrows.left:arrows.right;
         tip.innerHTML=symbol+'<bdi data-i18n-skip></bdi>';
         tip.lastChild.textContent=window.GameI18n?.t(text)??text;
+      }else if(run.relay&&routes[cue]){
+        tip.innerHTML=routes[cue];
+        const roof=translate(cue==='rampLeft'?'Sinistra':'Destra')+' · '+translate('Rampa')+' · '+translate('In su · salta');
+        const road=translate('Al centro')+' · '+translate('Portico')+' · '+translate('In giù · scivola');
+        tip.setAttribute('aria-label',road+' / '+roof);
       }else if(forks[cue])tip.innerHTML=forks[cue];
       else tip.textContent=cue;
       lastCue=cue;
+    }
+    if(run.relay&&routes[cue]){
+      const lane=String(run.lane+2);
+      if(tip.dataset.lane!==lane)tip.dataset.lane=lane;
     }
   }
   function paint(){
@@ -800,11 +823,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'portale';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'rilancio';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='portale'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='rilancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

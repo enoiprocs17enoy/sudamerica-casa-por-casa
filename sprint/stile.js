@@ -427,6 +427,12 @@ export const styles=`
 .sprint-run .pr-tip[data-cue=market] .pr-triple svg:last-child path{fill:#fff6a0;stroke:#441059;stroke-width:2}
 .sprint-run .pr-tip[data-cue^=ramp] b{height:100%;justify-content:center;padding:8px 2px;gap:3px}
 .sprint-run .pr-tip[data-cue^=ramp] .pr-closed{background:repeating-linear-gradient(130deg,#782440 0 9px,#9c2a43 9px 18px)}
+.sprint-run .pr-tip[data-lane] b:not(.pr-closed){padding:4px 2px}
+.sprint-run .pr-tip[data-lane] b:not(.pr-closed) svg{width:clamp(29px,9vw,38px);height:34px}
+.sprint-run .pr-tip[data-lane] bdi{overflow-wrap:normal}
+.sprint-run .pr-tip[data-lane="1"] b:first-child,
+.sprint-run .pr-tip[data-lane="2"] b:nth-child(2),
+.sprint-run .pr-tip[data-lane="3"] b:last-child{box-shadow:inset 0 -4px #ffbb0a}
 .sprint-run .pr-tip[data-cue^=ring]{
   direction:ltr;gap:5px;background:#491974;color:white;border-color:#ffdd52;
   font-size:clamp(14px,4vw,17px);padding:7px 12px

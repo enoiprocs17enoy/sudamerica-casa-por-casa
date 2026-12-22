@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=9';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=11';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=31';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=32';
 import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=9';
 import {Athlete} from './atleta.js?v=15';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=25';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=26';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -491,9 +491,17 @@ export class Scene {
           const motion=this.reduced?0:Math.sin(clock*5.2);
           // Hold the low prize above the runner's silhouette until the
           // swipe window, then settle to the slide at the pickup line.
-          const t=Math.max(0,Math.min(1,((o.z-.6-r.distance)/r.speed-.05)/.43));
-          const level=y+(up?2.12:.535)+(up ? .24:.93)*t*t*(3-2*t);
+          const remaining=(o.z-.6-r.distance)/r.speed;
+          const again=o.bridge?.passedWings;
+          const t=Math.max(0,Math.min(1,again&&!up?(remaining-.01)/.18:(remaining-.05)/.43));
+          const level=y+(up?2.12:.535)+(up ? .24:again?1.39*(1-r.slide):.93)*t*t*(3-2*t);
+          // On the second chance the wings open on the existing star.
+          // Keep the pickup in its lane and avoid a second mesh.
           const prize=pose(x,level+motion*.045,z,0,0,motion*.055);
+          if(again&&!this.reduced&&remaining>.2){
+            const scale=1-.32*Math.min(1,(remaining-.2)*5);
+            for(let i=0;i<11;i++)prize[i]*=scale;
+          }
           g.draw(a[key]??=g.add(wingStar(up,!!globalThis.Salone?.settings.contrast)),prize);
           continue;
         }

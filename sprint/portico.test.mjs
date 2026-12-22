@@ -92,3 +92,72 @@ test('Portico · la calamita raccoglie la stella normale ma non guadagna il bonu
   to(8);assert.ok(r.pulled);assert.equal(r.wings,0);
   assert.equal(r.porticoAt,undefined);
 });
+
+test('Rilancio · un solo premio lungo tutta la finestra, anche al limite del primo contatto',()=>{
+  for(const leg of [0,5,45,300])for(const street of [false,true])for(const side of [-1,1]){
+    let frames=0,previous=0;
+    for(let i=1;i<=115;i++){
+      const {r,to,events}=portico(2,side,leg,street,'rilancio');
+      to(i/12);
+      if(!r.porticoHint.startsWith('wing'))continue;
+      if(previous)assert.equal(i,previous+1);
+      previous=i;frames++;
+      assert.equal(r.porticoHint,street?'wingDown':'wingUp');
+      r.input(street?'down':'up');to(10.2);
+      assert.equal(r.wings,1,'passo '+i+' alla tappa '+leg);
+      assert.equal(events.filter(e=>e==='wing').length,1);
+      assert.equal(r.porticoHint,'');
+    }
+    assert.ok(frames>=89&&frames<=96);
+  }
+});
+
+test('Rilancio · le ali seguono solo la stella sulla stessa strada e non raddoppiano il premio',()=>{
+  for(let city=0;city<24;city++)for(const street of [true,false])for(const early of [false,true]){
+    const now=portico(city,1,0,street,'rilancio');
+    const old=portico(city,1,0,street,'portale');
+    const move=street?'down':'up';
+    for(const {r,b,to,turn,events} of [now,old]){
+      to(2.4);if(early)r.input(move);
+      assert.equal(events.filter(e=>e==='ramp').length,Number(!street));
+      assert.equal(events.filter(e=>e==='under').length,Number(street&&r.relay));
+      to(6.7);
+      const waiting=r.relay&&!early;
+      const wings=r.items.filter(o=>o.wing&&!o.done);
+      assert.equal(wings.length,+waiting);
+      if(waiting){
+        assert.equal(wings[0].level,b.up);assert.equal(wings[0].wing,move);
+        assert.equal(wings[0].z,b.z+10*b.size);
+      }
+      r.input(move);
+      to(10.1);
+      assert.equal(r.wings,+(r.relay||early));
+      assert.equal(events.filter(e=>e==='wing').length,r.wings);
+      if(street){
+        to(11.1);turn(-1);to(24.5);turn(0);
+      }else{
+        turn(b.enter);to(13.7);turn(b.prize);
+        to(17);r.input(b.slide?'down':'up');
+      }
+      to(30);assert.equal(street?r.flashes:r.pairs,1);
+    }
+    assert.equal(now.r.stars,old.r.stars+(early?0:WING_BONUS));
+    assert.equal(now.r.chain,old.r.chain);
+    assert.equal(now.r.distance,old.r.distance);
+  }
+});
+
+test('Rilancio · niente ali da lontano né credito con il gesto contrario',()=>{
+  for(const when of [1,6.1]){
+    const {r,to,turn,b}=portico(0,1,0,true,'rilancio');
+    to(when);r.magnet=MAGNET;turn(-1);r.input('down');to(10.1);
+    assert.ok(r.pulled);assert.equal(r.wings,0);
+    assert.equal(!!b.passedWings,when>6);assert.equal(r.porticoHint,'');
+  }
+  for(const street of [true,false]){
+    const {r,to,b}=portico(0,1,0,street,'rilancio');
+    to(2);r.input(street?'up':'down');to(10.2);
+    assert.ok(b.passedWings&&b.wingDone);
+    assert.equal(r.wings,0);assert.equal(r.porticoAt,undefined);
+  }
+});

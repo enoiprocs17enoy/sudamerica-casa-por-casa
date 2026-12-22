@@ -10,9 +10,9 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'?'sfilata':
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'||course==='rilancio'?'sfilata':
   course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'||course==='accordi-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
@@ -49,7 +49,8 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.portico=course==='portale';
+    this.relay=course==='rilancio';
+    this.portico=this.relay||course==='portale';
     this.nextChordLeg=this.portico||course==='accordi'||course==='accordi-guida'||course==='slancio'?1:Infinity;
     this.chords=0;
     if(this.nextChordLeg===1||course==='mercati'||course==='mercati-guida'){
@@ -172,16 +173,20 @@ export class Run {
     }
     return f.safe<f.x?'safeLeft':'safeRight';
   }
-  // At the entrance the route is fixed for one second. Reuse an
-  // existing pickup at 0.6 s, leaving the next hoop and tram cues free.
+  // The wings can move forward to the crest on a direct pickup. Keep
+  // one continuous cue and return the HUD to the next turn in time.
   get porticoHint(){
     if(!this.portico)return '';
     const b=this.bridges[0];
     if(!b||b.up===null||b.wingDone)return '';
     if(!b.up&&this.lane===-b.side)return '';
-    const time=(b.z+PORTICO_STAR*b.size-.6-this.distance)/this.speed;
+    const end=this.relay?CLIMB:PORTICO_STAR;
+    const time=(b.z+end*b.size-.6-this.distance)/this.speed;
     if(time<-.12)return '';
-    if(time<.19||(b.up?this.jump:this.duck))return 'launchReady';
+    if(time<.19||(b.up?this.jump:this.duck)){
+      if(this.relay&&b.up&&b.passedWings)return '';
+      return 'launchReady';
+    }
     return b.up?'wingUp':'wingDown';
   }
   get bridgeHint(){
@@ -617,6 +622,7 @@ export class Run {
     if(b.up===null){
       b.up=this.x*b.side>.48;
       if(b.up){this.roofs++;signal('ramp',b.side);}
+      else if(this.relay&&this.lane!==-b.side&&Math.abs(this.x)<.49)signal('under');
     }
     if(b.up){
       if(t<=EDGE){
@@ -906,9 +912,24 @@ export class Run {
           this.score+=RING_BONUS*this.starValue*this.multiplier;
           signal('rings',o.x);
         }
-        if(o.wing&&o.bridge)o.bridge.wingDone=true;
-        if(o.wing&&Math.abs(this.x-o.x)<.45&&
-           (o.wing==='up'?this.jump>0&&this.height>.70:this.duck>.1&&this.slide>.6)){
+        if(!o.wing)continue;
+        const direct=Math.abs(this.x-o.x)<.45;
+        const skill=direct&&(o.wing==='up'?this.jump>0&&this.height>.70:this.duck>.1&&this.slide>.6);
+        if(o.bridge){
+          const b=o.bridge;
+          b.wingDone=true;
+          // Carry the wings once, on the same level, without adding a
+          // pickup, changing the chain or paying for a distant magnet.
+          if(this.relay&&direct&&!skill&&!b.passedWings){
+            const next=this.items.find(p=>p.bridge===b&&p.level===o.level&&p.kind==='star'&&p.z>o.z);
+            if(next){
+              next.wing=o.wing;
+              b.passedWings=true;
+              b.wingDone=false;
+            }
+          }
+        }
+        if(skill){
           this.wings++;this.wingAt=this.clock;
           if(o.bridge)this.porticoAt=this.clock;
           this.stars+=WING_BONUS;

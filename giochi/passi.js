@@ -608,13 +608,21 @@ function snowfall(c,s){
   c.fillStyle='#ffffffbe';c.fill();
 }
 const models={station,kiosk,port,snowman,tree,home,tram,boat,penguin,car,train,log,signal,lamp};
-const bounds={station:[90,138],kiosk:[90,116],port:[90,144],snowman:[54,104],tree:[68,92],home:[94,108],tram:[144,124],boat:[160,104],penguin:[76,100],car:[112,92],train:[168,138],log:[166,100],signal:[52,96],lamp:[52,106]};
-function sprite(c,tile,kind,key,x,y,flag=false,edge=360){
-  const [w,h]=bounds[kind];
-  if(x < -w/2||x>edge+w/2||y< -230||y>(edge===360?730:1072)+h-36)return;
+// Half width, distance above the origin, distance below. Allow a small
+// transparent rim for filtering. Long shadows extend farther down the
+// street than the penguin or the lamps, especially on the last carriage.
+const bounds={
+  station:[38,92,40],kiosk:[40,83,43],port:[35,96,39],snowman:[24,57,10],
+  tree:[31,60,36],home:[43,70,44],tram:[57,62,47],boat:[90,48,49],
+  penguin:[24,49,9],car:[42,46,39],train:[77,77,54],log:[83,42,31],
+  signal:[16,53,7],lamp:[18,73,21]
+};
+function sprite(c,tile,kind,key,x,y,flag=false,edge=360,top=-170,bottom=691){
+  const [radius,above,below]=bounds[kind];
+  if(x < -radius||x>edge+radius||y<top-below||y>bottom+above)return;
   const variant=kind==='car'?key.color+':'+key.dir:kind==='train'?key.engine+':'+key.dir:key;
-  tile(c,kind+variant+flag,x-w/2,y-h+36,w,h,t=>{
-    t.translate(w/2,h-36);models[kind](model(t),key,flag);
+  tile(c,kind+variant+flag,x-radius,y-above,2*radius,above+below,t=>{
+    t.translate(radius,above);models[kind](model(t),key,flag);
   });
 }
 function scenery(c,tile,a,i,x,y,width,top,bottom){
@@ -622,20 +630,19 @@ function scenery(c,tile,a,i,x,y,width,top,bottom){
   for(let b=min;b<=max;b++){
     if(a&&Math.abs(b)<=3)continue;
     const ey=y+dy*tilt*b;
-    if(ey<top-37||ey>bottom+109||x+dx*b< -48||x+dx*b>width+48)continue;
     if(!a&&i===-1&&Math.abs(b)<3)continue;
     const k=mod(i*13+b*7,11);
     const quarter=district(i);
     if(a&&quarter&&Math.abs(b)===4&&i%4===(b>0?0:2)){
-      sprite(c,tile,landmarks[quarter],0,x+dx*b,ey,false,width);continue;
+      sprite(c,tile,landmarks[quarter],0,x+dx*b,ey,false,width,top,bottom);continue;
     }
     if((a&&Math.abs(b)===4&&i%3===0)||(!a&&i===-1&&Math.abs(b)===3)){
       const snowman=(i===0&&b===-4)||(i===-1&&b===3)||(a&&i%9===6);
-      sprite(c,tile,snowman?'snowman':'lamp',0,x+dx*b,ey,false,width);continue;
+      sprite(c,tile,snowman?'snowman':'lamp',0,x+dx*b,ey,false,width,top,bottom);continue;
     }
     const building=(k+quarter)%3===0&&(a?Math.abs(b)>=5:i< -1);
     if(k%2===1&&!building)continue;
-    sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,ey,false,width);
+    sprite(c,tile,building?'home':'tree',k%3===0?mod(b+i,3):k%3,x+dx*b,ey,false,width,top,bottom);
   }
 }
 // The camera translates in the projected city. Recycle a bounded grid of
@@ -772,10 +779,12 @@ export function draw(c,s,tile){
   const px=ox+screenX(u,v),py=oy+screenY(u,v);
   const hi=Math.ceil(s.cam)+19,lo=Math.floor(s.cam)-11;
   const laneAt=i=>s.lanes[i-s.lanes[0].i];
+  const top=-s.pad,bottom=600+s.tail;
   drawGround(c,s,tile,ox,oy);
   for(const p of s.tracks){
     if(!laneAt(p.row))continue;
     const tx=ox+screenX(p.x,p.row),ty=oy+screenY(p.x,p.row);
+    if(tx< -11||tx>371||ty<top-10||ty>bottom+10)continue;
     tile(c,'tracks',tx-11,ty-10,22,20,t=>{
       for(const side of [-1,1])oval(t,11+side*5,10+side*2,3.8,5.1,'#a4c6e7','#f8fcff',1.25);
     });
@@ -818,7 +827,7 @@ export function draw(c,s,tile){
         for(const b of [-3.65,3.65]){
           const sx=x+dx*b+8,sy=y+dy*tilt*b-14;
           if(sx< -44||sx>404)continue;
-          sprite(c,tile,'signal',red,sx,sy);
+          sprite(c,tile,'signal',red,sx,sy,false,360,top,bottom);
           const side=Math.sign(b);
           if(lower===0||lower===1){
             tile(c,'arm'+side+lower,sx-44,sy-56,88,50,t=>arm(t,44,56,side,lower));
@@ -842,22 +851,24 @@ export function draw(c,s,tile){
         const center=-distance(a,0);
         for(let k=-1;k<=1;k++){
           const b=center+k*2.39;
-          sprite(c,tile,'train',{dir,engine:k===dir},x+dx*b,y+dy*tilt*b);
+          sprite(c,tile,'train',{dir,engine:k===dir},x+dx*b,y+dy*tilt*b,false,360,top,bottom);
         }
       }else{
         const start=mod(a.offset+12,a.gap)-12;
         const kind=a.type==='water'?(a.wood?'log':'boat'):a.type==='car'?'car':'tram';
-        const key=kind==='car'?{color:a.i>7&&a.i%4===0?3:a.color,dir}:a.color;
+        // Boats and logs have one model each. A lane colour only changes
+        // road vehicles and must not allocate another copy on the river.
+        const key=kind==='car'?{color:a.i>7&&a.i%4===0?3:a.color,dir}:kind==='tram'?a.color:0;
         for(let b=start;b<12;b+=a.gap){
           const u=x+dx*b,v=y+dy*tilt*b;
-          if(u< -84||u>444||v< -s.pad-40||v>700+s.tail)continue;
+          if(u< -90||u>450||v<top-51||v>bottom+62)continue;
           if(a.type==='water'&&!s.low){
             const wake=u-dir*48;
             tile(c,'foam'+dir,wake-30,v-16*dir-18,60,44,t=>{
               for(const side of [-1,1])path(t,[30,20,30-dir*14,20+side*7-dir*5,30-dir*26,20+side*13-dir*9],'#defcffcd',2);
             });
           }
-          sprite(c,tile,kind,key,u,v+(a.type==='water'&&!s.reduced?Math.sin(3*s.time+b)*1.6:0));
+          sprite(c,tile,kind,key,u,v+(a.type==='water'&&!s.reduced?Math.sin(3*s.time+b)*1.6:0),false,360,top,bottom);
           if(kind==='car'&&key.color===3){
             // A small steady roof beacon replaces the alternating light
             // when reduced motion is enabled. No changes to traffic speed.

@@ -423,3 +423,20 @@ test('Passi · il riciclo mantiene il terreno già superato fuori dalla simulazi
   }
   assert.equal(s.row,177);assert.equal(s.over,'');
 });
+
+test('Passi · barche e tronchi condividono un modello per tipo anche se cambia il colore della fila',async t=>{
+  const {ctx}=setup(t),game=await import('./passi.js'),atlas=sheet(1);
+  const s=game.create(seeded(73)),seen=new Map();
+  Object.assign(s,{low:true,pad:120,tail:60,cam:7});
+  const river=s.lanes[7];
+  assert.equal(river.type,'water');
+  const paint=(c,k,x,y,w,h,fn,rev)=>atlas(c,k,x,y,w,h,p=>{
+    if(typeof k==='string'&&/^(log|boat)/.test(k))seen.set(k,(seen.get(k)||0)+1);
+    fn(p);
+  },rev);
+  for(const wood of [true,false])for(const color of [2,0,1]){
+    river.wood=wood;river.color=color;atlas.frame(1);game.draw(ctx,s,paint);
+  }
+  assert.equal(seen.size,2);
+  assert.deepEqual([...seen.values()],[1,1]);
+});
