@@ -1,4 +1,4 @@
-import {Mesh} from './spazio.js?v=8';
+import {Mesh} from './spazio.js?v=9';
 
 const dark='#34204c',gold='#ffd352',ivory='#fff6cd',sea='#13b9c3';
 const styles=[0,1,2,3,4,3,1,4,2,5,5,0,2,1,5,3,4,3,1,4,0,2,5,0];

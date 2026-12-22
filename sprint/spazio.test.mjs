@@ -119,6 +119,24 @@ test('Le coordinate rimangono identiche e i riflessi non vengono tagliati in nes
   assert.ok(bright>0&&compact<original*.72);
 });
 
+test('la strada parziale usa gli stessi buffer e converte gli indici in offset di byte',()=>{
+  const calls=[];
+  const gl={TRIANGLES:4,UNSIGNED_SHORT:5123,
+    uniformMatrix4fv(){},drawElements(...args){calls.push(args);}};
+  const s=Object.assign(Object.create(Stage.prototype),{
+    gl,shapes:new Set(),upload(){},bind(){this.binds++;},binds:0
+  });
+  const streetMesh=street(0,0,false);
+  const shape=s.add(streetMesh),end=shape.indices.length;
+  assert.deepEqual(shape.cuts,streetMesh.cuts);
+  const {rightHouse:road,ground:left}=shape.cuts;
+  s.draw(shape,[],0,road);
+  s.draw(shape,[],left);
+  s.draw(shape,[]);
+  assert.equal(s.binds,1);
+  assert.deepEqual(calls,[[4,road,5123,0],[4,end-left,5123,left*2],[4,end,5123,0]]);
+});
+
 test('Il formato WebGL compatto usa i colori normalizzati anche senza VAO',()=>{
   const calls=[];
   const gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,FLOAT:3,UNSIGNED_BYTE:4,

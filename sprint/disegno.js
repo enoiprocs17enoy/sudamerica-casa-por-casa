@@ -1,9 +1,9 @@
 import {cities,skyLayers} from './citta.js?v=4';
-import {Stage,pose,rgb} from './spazio.js?v=8';
-import {streetLayers,LENGTH,LANE} from './strada.js?v=10';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=28';
-import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=8';
-import {Athlete} from './atleta.js?v=14';
+import {Stage,pose,rgb} from './spazio.js?v=9';
+import {streetLayers,LENGTH,LANE} from './strada.js?v=11';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=29';
+import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=9';
+import {Athlete} from './atleta.js?v=15';
 import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=23';
 
 const wrap=i=>(i+cities.length)%cities.length;
@@ -19,6 +19,30 @@ function advance(job,split){
 }
 function blockType(j,z,quality){
   return ((j%4)+4)%4+(z>(quality<.9?14:19)?4:0);
+}
+// Same horizontal projection as the vertex shader. Take the far edge
+// of a group and allow the largest bend in either direction. A small
+// margin keeps the test conservative even with float32 rounding.
+function halfView(far,distance,tangent,bend){
+  const turn=Math.max(0,far-4);
+  return (far+distance)*tangent+turn*turn*Math.abs(bend)+.01;
+}
+
+// Keep the triangle order of overlapping houses and trees. A street
+// still costs one draw even if the camera sees only a strip of road.
+export function drawStreet(stage,block,z,eyeX,distance,tangent,bend){
+  const model=pose(0,0,z);
+  if(z>6){stage.draw(block,model);return;}
+  const reach=halfView(z+4.72,distance,tangent,bend),cuts=block.cuts;
+  const first=reach-eyeX<3.15?cuts.ground:0;
+  let end=block.indices.length;
+  if(halfView(z+cuts.rightDepth,distance,tangent,bend)+eyeX<2.1){
+    // The right façade shares its range with the curb.
+    if(reach+eyeX>=2.32)end=cuts.rightFurniture;
+    else if(halfView(z+cuts.leftDepth,distance,tangent,bend)-eyeX>=2.1)end=cuts.rightHouse;
+    else end=cuts.leftFurniture;
+  }
+  stage.draw(block,model,first,end);
 }
 function layer(canvas){
   const sky=document.createElement('canvas');
@@ -272,7 +296,8 @@ export class Scene {
     const lift=this.reduced?0:r.elevation*.020;
     const horizon=(this.lesson ? .342:.422)+.013*slope-lift;
     const eyeY=h*((this.lesson ? .85:.773)-horizon)/pitch+bob+r.height*.12+r.elevation*1.03;
-    g.begin(w,h,f,horizon,eyeX,eyeY,f/pitch,bend,rgb(cities[index].sky[2]),.00138*slope);
+    const distance=f/pitch,tangent=w/(2*f);
+    g.begin(w,h,f,horizon,eyeX,eyeY,distance,bend,rgb(cities[index].sky[2]),.00138*slope);
     const travel=r.distance*metres;
     const groundNear=(eyeY-r.elevation*1.03)*f/(h*(1-horizon))-f/pitch;
     const first=Math.floor((travel+groundNear+LENGTH*.5-.25)/LENGTH);
@@ -280,13 +305,15 @@ export class Scene {
       const z=j*LENGTH-travel;
       const i=wrap(city+Math.max(0,Math.floor(j*LENGTH/metres/LEG)));
       const n=blockType(j,z,this.quality);
-      g.draw(this.block(i,n),pose(0,0,z));
+      drawStreet(g,this.block(i,n),z,eyeX,distance,tangent,bend);
       if(!r.course)continue;
       if(r.music&&r.songs.some(song=>Math.abs(j*LENGTH/metres-song.at[1])<7))continue;
       if(j%4===2&&z>-.5&&z<32&&!r.bridges.some(b=>j*LENGTH/metres>b.z-4&&j*LENGTH/metres<b.z+(EDGE+8)*b.size))g.draw(this.assets.flags,pose(0,0,z,0,0,this.reduced?0:Math.sin(clock*1.6+j)*.02));
       // Spectators stay on the pavement and away from tree boxes and lamps.
       if(z> -4&&z<(this.quality<.8?10:17)){
         const sign=j%2===0?1:-1;
+        // Include outstretched arms, the sway and the ground shadow.
+        if(halfView(z+2,distance,tangent,bend)+sign*eyeX<2.45)continue;
         const sway=this.reduced?0:Math.sin(clock*5.7+j)*.046;
         g.draw(this.assets.fans[j&1],pose(sign*3.13,.162,z+1.24,0,-sign*.88,sway));
       }

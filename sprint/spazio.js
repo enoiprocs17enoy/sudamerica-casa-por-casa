@@ -240,6 +240,7 @@ export class Stage {
   add(mesh){
     if(mesh.data.length/6>65535)throw new RangeError('WebGL index limit');
     const s={data:vertices(mesh.data),indices:new Uint16Array(mesh.indices)};
+    if(mesh.cuts)s.cuts=mesh.cuts;
     this.upload(s);this.shapes.add(s);
     return s;
   }
@@ -259,7 +260,7 @@ export class Stage {
     gl.uniform3fv(this.fog,fog);gl.uniform1f(this.grade,grade);
     this.last=null;
   }
-  draw(shape,transform){
+  draw(shape,transform,first=0,end=shape.indices.length){
     const gl=this.gl;
     if(this.last!==shape){
       if(shape.layout)this.vao.bindVertexArrayOES(shape.layout);
@@ -270,7 +271,7 @@ export class Stage {
       this.last=shape;
     }
     gl.uniformMatrix4fv(this.model,false,transform);
-    gl.drawElements(gl.TRIANGLES,shape.indices.length,gl.UNSIGNED_SHORT,0);
+    gl.drawElements(gl.TRIANGLES,end-first,gl.UNSIGNED_SHORT,first*2);
   }
   destroy(){
     for(const s of this.shapes)this.drop(s);

@@ -2,9 +2,9 @@ import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?
 import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=23';
 import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=14';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=34';
+import {Scene} from './disegno.js?v=35';
 import {styles} from './stile.js?v=32';
-import {pitchFor} from './musica.js?v=8';
+import {pitchFor} from './musica.js?v=9';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -1029,7 +1029,7 @@ export function mount(root,house){
       try{
         // A failed module request can remain cached by the browser. Retry
         // only on another explicit tap and never open over a later run.
-        const {wardrobe}=await import('./guardaroba.js?v=2'+(retries?'&retry='+retries:''));
+        const {wardrobe}=await import('./guardaroba.js?v=3'+(retries?'&retry='+retries:''));
         if(!canvas.isConnected||run!==attempt||!['home','end'].includes(state)||
           restoring||book.open||scene.stage.gl.isContextLost())return;
         delete button.dataset.retry;

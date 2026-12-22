@@ -2,8 +2,68 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cities,paintSky} from './citta.js';
 import {street} from './strada.js';
-import {Scene} from './disegno.js';
+import {Scene,drawStreet} from './disegno.js';
+import {props} from './pezzi.js';
+import {beginPoses} from './spazio.js?v=9';
 import {stampArt} from './passaporto.js';
+
+test('i limiti di visibilità includono tutte le facciate, i marciapiedi e i tifosi',()=>{
+  for(const city of cities.keys())for(let n=0;n<8;n++){
+    const m=street(city,n%4,n>=4);
+    const c=m.cuts;
+    for(const [a,b,sign,near,far] of [
+      [0,c.ground,-1,3.15,4.72],[c.leftFurniture,c.rightHouse,-1,2.1,c.leftDepth],
+      [c.rightHouse,c.rightFurniture,1,2.32,4.72],[c.rightFurniture,m.indices.length,1,2.1,c.rightDepth]
+    ]){
+      assert.ok(a%3===0&&b%3===0&&b>=a);
+      for(let j=a;j<b;j++){
+        const i=m.indices[j]*6;
+        assert.ok(sign*m.data[i]>=near&&m.data[i+2]<=far);
+      }
+    }
+  }
+  for(const m of props({add:mesh=>mesh},false).fans){
+    for(let i=0;i<m.data.length;i+=6){
+      // Bound the sideways motion for any roll between -.046 and +.046.
+      const x=Math.abs(m.data[i])+.046*Math.abs(m.data[i+1]),z=Math.abs(m.data[i+2]);
+      assert.ok(3.13-x*Math.cos(.88)-z*Math.sin(.88)>=2.45);
+      assert.ok(1.24+x*Math.sin(.88)+z*Math.cos(.88)<=2);
+    }
+  }
+});
+
+test('la curva e il cambio corsia escludono solo triangoli interamente fuori schermo',()=>{
+  const block=street(0,3,false);
+  const starts=new Set(),ends=new Set();
+  for(const [w,h,lesson] of [[320,720,false],[375,812,false],[568,320,false],[320,568,true]]){
+    const f=h*(lesson?.54:.682),pitch=lesson?Math.min(.24*w,.134*h):Math.min(.198*w,.109*h);
+    const distance=f/pitch,tangent=w/(2*f);
+    for(const eyeX of [-.625,0,.625])for(const bend of [-.0048,.0048]){
+      for(let z=-9;z<=9;z+=.5){
+        beginPoses();
+        let count=0;
+        function omitted(start,end){
+          for(let j=start;j<end;j++){
+            const i=block.indices[j]*6,x=block.data[i],depth=block.data[i+2]+z;
+            const projected=x-eyeX+bend*Math.max(0,depth-4)**2;
+            assert.ok(Math.sign(x)*projected>(depth+distance)*tangent);
+          }
+        }
+        drawStreet({draw(shape,model,from=0,to=shape.indices.length){
+          assert.equal(shape,block);
+          assert.equal(model[14],z);
+          assert.ok(from>=0&&from<=shape.cuts.ground);
+          assert.ok(to>=shape.cuts.leftFurniture&&to<=shape.indices.length);
+          omitted(0,from);omitted(to,shape.indices.length);
+          starts.add(from);ends.add(to);count++;
+        }},block,z,eyeX,distance,tangent,bend);
+        assert.equal(count,1);
+      }
+    }
+  }
+  assert.deepEqual(starts,new Set([0,block.cuts.ground]));
+  assert.deepEqual(ends,new Set([block.cuts.leftFurniture,block.cuts.rightHouse,block.cuts.rightFurniture,block.indices.length]));
+});
 
 // Record painting commands without depending on a graphics driver.
 function sceneFor(t){

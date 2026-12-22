@@ -1,4 +1,4 @@
-import {Mesh,tone} from './spazio.js?v=8';
+import {Mesh,tone} from './spazio.js?v=9';
 import {cities} from './citta.js?v=4';
 
 export const LENGTH=9, LANE=1.42, ROAD=2.33;
@@ -17,7 +17,7 @@ function palm(m,x,z,simple){
   if(!simple)m.orb('#895239',x,3.12,z,.23,.22,.21,5,3);
 }
 
-function footway(m,c,s,id,simple){
+function pavement(m,c,s,simple){
   const stone=c.night?'#958ab9':'#e9ccaa';
   m.box(stone,s*3.35,.04,0,2.04,.22,LENGTH);
   if(!simple)for(let i=0;i<6;i++){
@@ -26,6 +26,8 @@ function footway(m,c,s,id,simple){
     m.floor(tone(stone,.83),s*3.4,.155,z+.73,1.7,.032);
   }
   m.floor(tone(stone,.74),s*4,.157,0,.7,LENGTH);
+}
+function furniture(m,c,s,id,simple){
   if(id%2===0&&!simple){
     // Lamp on a fluted base, with a warm glass lantern.
     const x=s*2.95,z=-2.5;
@@ -169,16 +171,18 @@ export function street(city,variant,simple){
 export function* streetLayers(city,variant,simple){
   const m=new Mesh();m.street=true;
   const c=cities[city],asphalt=c.road,line=c.night?'#fb93de':'#fff1c8';
+  // The ground is always visible. Keep it in the middle so trimming
+  // either edge still leaves one contiguous range of triangle indices.
+  const left=(variant+1)%4;
+  house(m,c,-1,left,simple);
+  const cuts=m.cuts={ground:m.indices.length};
   m.floor(asphalt,0,0,0,9,LENGTH+.01);
   for(const s of [-1,1]){
     m.floor(tone(asphalt,.69),s*2.22,.006,0,.22,LENGTH);
     m.floor(line,s*2.08,.009,0,.061,LENGTH);
     for(const z of [-3,0,3])m.floor(line,s*LANE/2,.006,z,.052,1.44);
-    const id=s===1?variant:(variant+1)%4;
-    house(m,c,s,id,simple);
-    footway(m,c,s,id,simple);
-    if(!simple)yield;
   }
+  pavement(m,c,-1,simple);
   // Sunlight from the left. Long shadows reach into the road at an angle.
   m.quad(tone(asphalt,.87),[-2.1,.003,-4.5],[-.96,.003,-4.5],[-1.81,.003,.43],[-2.1,.003,.43]);
   if(c.night){
@@ -194,5 +198,18 @@ export function* streetLayers(city,variant,simple){
   if(variant===2){
     for(let j=-4;j<=4;j++)m.floor(tone(asphalt,1.27),j*.464,.012,.82,.248,1.12);
   }
+  // The tree shadows have to follow the pavement at equal depth.
+  cuts.leftFurniture=m.indices.length;
+  furniture(m,c,-1,left,simple);
+  if(!simple)yield;
+  cuts.rightHouse=m.indices.length;
+  house(m,c,1,variant,simple);
+  pavement(m,c,1,simple);
+  cuts.rightFurniture=m.indices.length;
+  furniture(m,c,1,variant,simple);
+  // Only planter 0 is in front of the centre of its block.
+  cuts.leftDepth=left===0?3.5:0;
+  cuts.rightDepth=variant===0?3.5:0;
+  if(!simple)yield;
   return m;
 }
