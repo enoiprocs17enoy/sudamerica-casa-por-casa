@@ -1,5 +1,5 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=9';
-import {step,gesture,apply,watch,playback} from './traccia.js?v=6';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=7';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
 const number=new Intl.NumberFormat('it');
@@ -475,12 +475,12 @@ export function mount(root,g,game,{house,houses,leave}){
         if(highlight){
           const best=document.createElement('button');best.className='club-watch';
           best.textContent='↻ Rivedi la cascata migliore';
-          best.onclick=()=>watch(game,id,seed,events,highlight,s,tiles,g.title);
+          best.onclick=()=>watch(game,id,seed,events,highlight,s,tiles,g.title,budget.half);
           $('.mc-results').prepend(best);
         }
         const replay=document.createElement('button');replay.className='club-watch';
         replay.textContent='↻ Rivedi il finale';
-        replay.onclick=()=>watch(game,id,seed,events,tick,s,tiles,g.title);
+        replay.onclick=()=>watch(game,id,seed,events,tick,s,tiles,g.title,budget.half);
         $('.mc-results').append(replay);
       }
       window.FinePartita(modal);

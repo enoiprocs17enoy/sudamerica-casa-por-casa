@@ -1,6 +1,6 @@
 // Export the local simulation only. No microphone, screen capture or account data.
 const tr=k=>window.GameI18n?.t(k)??k;
-export function clip(dialog,make,game,id,seed,events,end,view,tile,title,playback){
+export function clip(dialog,make,game,id,seed,events,end,view,tile,title,playback,onFinish){
   const run=playback(game,id,seed,events),s=run.s;
   s.pad=view.pad;s.tail=view.tail;s.reduced=view.reduced;s.contrast=!!view.contrast;s.low=true;
   const scale=534/(600+s.pad+s.tail),left=(360-360*scale)/2;
@@ -9,10 +9,10 @@ export function clip(dialog,make,game,id,seed,events,end,view,tile,title,playbac
     c.translate(left,48+s.pad*scale);c.scale(scale,scale);
     game.draw(c,s,tile);
     return tr(title)+'   ★ '+s.score;
-  });
+  },onFinish);
 }
 
-function record(dialog,make,id,hz,end,run,draw){
+function record(dialog,make,id,hz,end,run,draw,onFinish){
   let stream,recorder,frame,link,finished=false;
   const release=()=>{
     cancelAnimationFrame(frame);
@@ -24,7 +24,7 @@ function record(dialog,make,id,hz,end,run,draw){
     finished=true;
     release();
     if(link)URL.revokeObjectURL(link);
-    if(dialog.open)make.textContent=tr('Clip non disponibile');
+    if(dialog.open){make.textContent=tr('Clip non disponibile');onFinish?.();}
   };
   function hide(){if(document.hidden)cancel();}
   dialog.addEventListener('close',cancel,{once:true});
@@ -55,11 +55,13 @@ function record(dialog,make,id,hz,end,run,draw){
       const save=document.createElement('a');
       save.href=link;save.download=name;save.textContent=tr('Salva clip');
       save.className='mc-go';make.replaceWith(save);
-      const files=[file];
+      onFinish?.();
+    const files=[file];
       if(navigator.canShare?.({files})){
         const share=document.createElement('button');
         share.textContent=tr('Condividi clip');
         share.onclick=()=>navigator.share({files}).catch(()=>{});
+        dialog.classList.add('share-ready');
         save.after(share);
       }
     }

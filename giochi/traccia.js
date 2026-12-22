@@ -57,55 +57,96 @@ export function verify(game,receipt,today=Circuito.day()){
     (end===Circuito.ticks||!!replay.s.over)&&replay.s.score===score;
 }
 
-// Prepare only after the user asks. Break long seeks into small work units.
-export function watch(game,id,seed,events,end,view,tile,title){
-  const replay=playback(game,id,seed,events);
-  const {s}=replay;
-  s.pad=view.pad;s.tail=view.tail;
-  s.reduced=!!view.reduced;s.contrast=!!view.contrast;
+// A replay still simulates every step. Draw at most once per 60 Hz tick,
+// or once per pair in battery mode. Never round away the last odd step.
+export function replayTick(ms,start,end,half){
+  const elapsed=Math.floor((ms+.55)*.06);
+  return start+elapsed>=end?end:start+(half?elapsed-elapsed%2:elapsed);
+}
+
+export function watch(game,id,seed,events,end,view,tile,title,half=false){
   const dialog=document.createElement('dialog');
-  dialog.className='mc-dialog club-replay';
-  dialog.innerHTML='<header><h2>Preparo il replay…</h2><button aria-label="Chiudi">✕</button></header><canvas></canvas>';
+  dialog.className='mc-dialog club-replay club-film';
+  dialog.innerHTML='<header><h2></h2><button aria-label="Chiudi">✕</button><i aria-hidden="true"></i></header>'+
+    '<canvas></canvas><div class="replay-controls"><button class="replay-toggle" disabled>Pausa</button></div>';
   document.body.append(dialog);
   const cv=dialog.querySelector('canvas'),c=cv.getContext('2d',{alpha:false}),label=dialog.querySelector('h2');
-  cv.width=360;cv.height=600+s.pad+s.tail;c.translate(0,s.pad);c.lineJoin=c.lineCap='round';
-  let last,frame,clock=0,lastScore;
+  const line=dialog.querySelector('i'),toggle=dialog.querySelector('.replay-toggle');
+  cv.width=360;cv.height=600+view.pad+view.tail;c.translate(0,view.pad);c.lineJoin=c.lineCap='round';
   const start=Math.max(0,end-300);
+  let replay,last,frame,clock,lastScore,painted,paused,done;
   const close=()=>dialog.close();
+  function schedule(){
+    if(!paused&&!done&&dialog.open&&!document.hidden)frame=requestAnimationFrame(animate);
+  }
+  function stop(){
+    cancelAnimationFrame(frame);last=undefined;
+  }
+  function visibility(){stop();schedule();}
+  function startOver(){
+    replay=playback(game,id,seed,events);
+    const {s}=replay;
+    s.pad=view.pad;s.tail=view.tail;
+    s.reduced=!!view.reduced;s.contrast=!!view.contrast;
+    paused=done=false;clock=0;painted=-1;last=lastScore=undefined;
+    label.textContent='Preparo il replay…';
+    line.style.transform='scaleX(0)';
+    toggle.disabled=true;toggle.textContent='Pausa';
+    schedule();
+  }
   function animate(now){
-    if(!dialog.open)return;
-    if(document.hidden){last=0;frame=requestAnimationFrame(animate);return;}
+    if(!dialog.open||paused||document.hidden)return;
+    const {s}=replay;
     if(replay.tick<start&&!s.over){
       const t=performance.now();
       do{replay.play(Math.min(start,replay.tick+24));}
       while(replay.tick<start&&!s.over&&performance.now()-t<5);
-      frame=requestAnimationFrame(animate);return;
+      schedule();return;
     }
-    clock+=last?Math.min(80,now-last):0;last=now;
-    replay.play(Math.min(end,start+Math.floor(clock*.06)));
-    c.save();game.draw(c,s,tile);c.restore();
-    const done=s.over||replay.tick>=end;
-    if(done||lastScore!==s.score){lastScore=s.score;label.textContent=(done?'Fine replay':'Replay')+' · ★ '+s.score;}
-    if(!done)frame=requestAnimationFrame(animate);
+    if(last!==undefined)clock+=Math.min(80,now-last);
+    last=now;
+    const target=replayTick(clock,start,end,half);
+    if(target!==painted){
+      replay.play(target);
+      c.save();game.draw(c,s,tile);c.restore();
+      done=!!s.over||replay.tick>=end;
+      if(painted<0)toggle.disabled=false;
+      painted=target;
+      line.style.transform='scaleX('+(done?1:(target-start)/(end-start))+')';
+      if(done)toggle.textContent='Rivedi';
+      if(done||lastScore!==s.score){lastScore=s.score;label.textContent=(done?'Fine replay':'Replay')+' · ★ '+s.score;}
+    }
+    schedule();
   }
-  dialog.onclose=()=>{
-    cancelAnimationFrame(frame);window.removeEventListener('popstate',close);dialog.remove();
+  function pause(){
+    paused=true;stop();toggle.textContent='Riprendi';
+  }
+  toggle.onclick=()=>{
+    if(done)startOver();
+    else if(!paused)pause();
+    else{paused=false;toggle.textContent='Pausa';schedule();}
   };
+  dialog.onclose=()=>{
+    stop();document.removeEventListener('visibilitychange',visibility);
+    window.removeEventListener('popstate',close);dialog.remove();
+  };
+  document.addEventListener('visibilitychange',visibility);
   window.addEventListener('popstate',close);
-  dialog.querySelector('button').onclick=close;
+  dialog.querySelector('header button').onclick=close;
   if(cv.captureStream&&window.MediaRecorder?.isTypeSupported){
     const make=document.createElement('button');
     make.textContent='Crea clip verticale';make.className='mc-go';
-    dialog.append(make);
+    toggle.after(make);
     make.onclick=async()=>{
       make.disabled=true;make.textContent='Creo la clip…';
       try{
-        const {clip}=await import('./clip.js?v=4');
+        const {clip}=await import('./clip.js?v=5');
         if(!dialog.open)return;
-        cancelAnimationFrame(frame);
-        clip(dialog,make,game,id,seed,events,end,view,tile,title,playback);
-      }catch{make.textContent='Clip non disponibile';}
+        if(!done)pause();
+        toggle.disabled=true;
+        clip(dialog,make,game,id,seed,events,end,view,tile,title,playback,()=>{toggle.disabled=false;});
+      }catch{make.textContent='Clip non disponibile';toggle.disabled=false;}
     };
   }
-  dialog.showModal();frame=requestAnimationFrame(animate);
+  dialog.showModal();startOver();
 }

@@ -668,6 +668,34 @@ html.mc-still .arc-first{animation:none}
 .mc-dialog.club-replay a.mc-go{display:block;color:#37145a;padding:14px 6px;font-weight:900;text-align:center;border-radius:20px;text-decoration:none}
 .mc-dialog.club-replay :is(button.mc-go,a.mc-go){margin-top:8px}
 .mc-dialog.club-replay canvas{max-height:min(65dvh,calc(100dvh - 242px))}
+/* Keep the game legible after rotating the phone. The clip stays vertical. */
+.mc-dialog.club-film{width:min(94vw,410px);max-height:94vh;max-height:94dvh;padding:0 12px 12px}
+.cup-page .mc-dialog.club-film header{margin:0 -12px 10px;padding:8px 10px 11px;gap:6px}
+.cup-page .mc-dialog.club-film h2{font-size:17px;overflow-wrap:anywhere;text-align:start}
+.club-film header i{
+ position:absolute;bottom:0;inset-inline-start:0;width:100%;height:4px;
+ background:#ffcf34;transform-origin:left
+}
+[dir=rtl] .club-film header i{transform-origin:right}
+.mc-dialog.club-film canvas{max-height:64vh;max-height:min(68dvh,calc(94dvh - 165px))}
+.replay-controls{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px}
+.cup-page .club-film .replay-controls :is(button,a.mc-go){
+ flex:1 1 36%;padding:7px 5px;margin:0;line-height:1.15;overflow-wrap:anywhere
+}
+.mc-dialog.club-film.share-ready canvas{max-height:min(65dvh,calc(94dvh - 224px))}
+.cup-page .club-film .replay-controls a.mc-go{display:grid;place-items:center;background:linear-gradient(#ffde54,#ffba16);border-color:#e7a218;box-shadow:0 3px #dd9305}
+@media (orientation:landscape) and (max-height:560px){
+ .mc-dialog.club-film[open]{
+  display:grid;grid-template-columns:45% minmax(0,1fr);grid-template-rows:1fr 1.55fr;
+  width:min(92vw,540px);padding:10px;gap:10px;align-items:center
+ }
+ .mc-dialog.club-film[open] canvas{
+  grid-column:1;grid-row:1/3;max-height:calc(94vh - 24px);max-height:calc(94dvh - 24px)
+ }
+ .cup-page .mc-dialog.club-film header{grid-column:2;align-self:end;margin:0;top:0;padding:7px 8px 10px;border-radius:14px;overflow:hidden}
+ .club-film .replay-controls{grid-column:2;flex-direction:column;align-self:start;margin:0}
+ .cup-page .club-film .replay-controls :is(button,a.mc-go){flex:auto}
+}
 #sim .cup-window .dish-photo.initial{font-size:clamp(22px,7vw,50px)}
 #sim .cup-window :is(.dish-card,.celebrate) .dish-photo.initial{font-size:clamp(42px,16vw,80px)}
 .arc-window[data-game=attico] .arc-first{animation:none;opacity:.72}
