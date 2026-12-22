@@ -102,6 +102,27 @@ test('Solo il miglior invio richiesto per casa sopravvive e scade al cambio di g
     assert.equal(Circuito.reserve(27,r,d),false);
   }finally{delete globalThis.localStorage;}
 });
+test('Un risultato rimosso o sostituito a parità di punti non autorizza il vecchio invio',()=>{
+  const store=new Map();
+  globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  try{
+    const d=20807,{id,seed}=Circuito.current(d);
+    const original={id,seed,score:1,events:[[0,90,0],[12,90,0]],end:12,revision:2};
+    assert.ok(Circuito.reserve(27,original,d));
+    assert.ok(Circuito.matchesPending(27,original,d));
+    assert.ok(!Circuito.matchesPending(84,original,d));
+    assert.ok(Circuito.clearPending(27,original,d));
+    assert.ok(!Circuito.matchesPending(27,original,d));
+    for(const next of [{...original,end:13},{...original,events:[[0,90,0],[12,270,0]]}]){
+      assert.ok(Circuito.reserve(27,next,d));
+      assert.ok(!Circuito.matchesPending(27,original,d));
+      assert.ok(!Circuito.clearPending(27,original,d));
+      assert.deepEqual(Circuito.pending(27,d),next);
+      assert.ok(Circuito.clearPending(27,next,d));
+    }
+  }finally{delete globalThis.localStorage;}
+});
+
 test('La conferma della Coppa richiede il punteggio atteso e il record della stessa squadra',()=>{
   const race={id:'ponteggi',score:1};
   const ok=(scores,value=4)=>scoreResponse({scores,value},Circuito.teams,27,race);

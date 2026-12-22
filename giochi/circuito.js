@@ -88,11 +88,16 @@ globalThis.Circuito=(()=>{
     if(old&&old.score>race.score)return true;
     return write(retryKey(team),JSON.stringify({day:d,race}));
   }
-  function clearPending(team,r,d=day()){
-    if(!teams.includes(team)||!r)return false;
-    // A later game in another tab can have a higher result.
+  // A retry or late acknowledgement belongs only to the exact run shown.
+  // Two runs of today's challenge can have the same seed AND the same score.
+  function matchesPending(team,r,d=day()){
+    const clean=receipt(r,d);
+    if(!clean)return false;
     const queued=pending(team,d);
-    if(!queued||queued.seed!==r.seed||queued.score>r.score)return false;
+    return !!queued&&JSON.stringify(queued)===JSON.stringify(clean);
+  }
+  function clearPending(team,r,d=day()){
+    if(!matchesPending(team,r,d))return false;
     try{localStorage.removeItem(retryKey(team));return true;}catch{return false;}
   }
   // A local, unfinished demo is separate from the voluntary submission queue.
@@ -173,7 +178,7 @@ globalThis.Circuito=(()=>{
     if(button.disabled)return;
     button.disabled=true;
     try{
-      const m=await import('./coppe.js?v=4');
+      const m=await import('./coppe.js?v=5');
       const retry=button.dataset.club==='retry';
       if(retry)team=teams.find(n=>pending(n))??team;
       if(button.isConnected)m.open(team,race,roster,retry);
@@ -181,5 +186,5 @@ globalThis.Circuito=(()=>{
     catch{button.textContent='Riprova con la rete';}
     finally{button.disabled=false;}
   }
-  return {current,day,daily,session,pending,reserve,clearPending,receipt,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
+  return {current,day,daily,session,pending,reserve,clearPending,matchesPending,retryKey,receipt,windows,ticks,goals,teams,progress,missions,finish,wear,profile,show,hub,setTeams,title,link};
 })();

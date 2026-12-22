@@ -64,17 +64,23 @@ export function open(team,race,roster,recover=false){
   const tabs=Array.from(d.querySelectorAll('.club-tabs button'));
   for(const t of roster)pick.add(new Option('Casa '+t.number+' · '+t.city,t.number));
   pick.value=team;pick.disabled=!!race;
-  let index=race||recover?1:0,period='weekly',rows=[],sent=false,controller,received=false;
+  let index=race||recover?1:0,period='weekly',rows=[],sent=false,controller,received=false,checkQueue;
   const close=()=>d.close();
   d.querySelector('header button').onclick=close;
   document.body.append(d);
+  function storage(e){
+    if(d.open&&checkQueue&&(e.key===null||e.key===Circuito.retryKey(team)))checkQueue();
+  }
+  window.addEventListener('storage',storage);
   window.addEventListener('popstate',close);
   d.onclose=()=>{
+    window.removeEventListener('storage',storage);
     controller?.abort();window.removeEventListener('popstate',close);d.remove();
     const card=document.querySelector('#sim .club');
     if(card)card.outerHTML=Circuito.hub();
   };
   function render(){
+    checkQueue=null;
     controller?.abort();
     message.textContent='';
     tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
@@ -107,8 +113,24 @@ export function open(team,race,roster,recover=false){
     const periods=['today_best','weekly','monthly','season'];
     const send=main.querySelector('[data-send]'),retry=main.querySelector('[data-refresh]');
     const discard=main.querySelector('[data-discard]');
+    let posting=false;
+    // Never re-create a withdrawn retry or silently substitute another run.
+    // Recheck synchronously too, since storage events can be delayed.
+    function current(){
+      if(!resuming)return true;
+      if(!send.isConnected)return false;
+      if(Circuito.matchesPending(team,entry))return true;
+      const area=send.closest('.mc-submit');
+      area.innerHTML='<span role="status">L’invio in sospeso è cambiato. Aggiorna per controllare.</span>'+
+        '<button data-reload>Aggiorna</button>';
+      area.querySelector('button').onclick=render;
+      return false;
+    }
+    if(resuming)checkQueue=()=>{if(!posting&&!sent)current();};
     if(discard)discard.onclick=()=>{
+      if(!current())return;
       if(!confirm(window.GameI18n?.t('Rimuovere il risultato in sospeso da questo dispositivo?')||'Rimuovere il risultato in sospeso da questo dispositivo?'))return;
+      if(!current())return;
       Circuito.clearPending(team,entry);
       render();
     };
@@ -132,7 +154,6 @@ export function open(team,race,roster,recover=false){
       main.querySelector('article > small').textContent=(period==='season'?'Stagione di 28 giorni · Miglior punteggio di ogni giorno.':period==='monthly'?'Campionato mensile · Media delle città del Paese, comprese quelle a zero.':
         'Dal lunedì si somma il miglior risultato di ogni giorno. Orario UTC.')+' Oggi '+Circuito.goals[Circuito.current().id]+' punti valgono 100 in coppa. Massimo 300 al giorno. Nessun premio reale.';
     }
-    let posting=false;
     async function request(post){
       if(post?posting||sent:retry.disabled)return;
       const submitting=post?Circuito.receipt(entry,Circuito.day()):null;
@@ -141,11 +162,12 @@ export function open(team,race,roster,recover=false){
         main.querySelector('.mc-submit')?.remove();
         message.textContent='Sfida scaduta. Gioca quella di oggi.';return;
       }
+      if(post&&!current())return;
       // A slow leaderboard refresh must not delay a tap on Send or Remove.
       if(post){posting=true;controller?.abort();}
       const target=team;
       // Persist before the request so closing this dialog or the app is safe.
-      const saved=post&&Circuito.reserve(target,submitting);
+      const saved=post&&(resuming||Circuito.reserve(target,submitting));
       const task=new AbortController();controller=task;
       const timer=setTimeout(()=>task.abort(),9500);
       retry.disabled=true;
@@ -178,6 +200,7 @@ export function open(team,race,roster,recover=false){
           posting=false;retry.disabled=false;
           if(send)send.disabled=sent;
           if(discard)discard.disabled=false;
+          if(post&&resuming&&!sent&&!current())message.textContent='';
         }
       }
     }
