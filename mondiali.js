@@ -729,7 +729,7 @@ const logic=['sfide-logiche.js?v=2','deduzioni.js?v=4','partite-logiche.js?v=4']
 const engines={
   prato:[...logic,'cantieri.js?v=9'],
   quartieri:[...logic,'quartieri.js?v=7'],
-  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=15']
+  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=16']
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=5',

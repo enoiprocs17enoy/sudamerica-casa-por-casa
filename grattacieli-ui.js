@@ -10,10 +10,9 @@ window.Viale=(()=>{
   // Orthographic camera. All vertices use the same local axes (width, height,
   // depth). Cache the six possible models per board size, including the eaves.
   const buildings=new Map();
-  function home(h,n,rising=true){
+  function home(h,n){
     const id=n+'-'+h;
-    const type=rising?'animated':'still';
-    if(buildings.has(id))return buildings.get(id)[type];
+    if(buildings.has(id))return buildings.get(id);
     const project=([x,y,z])=>[+(40+x+z*.6).toFixed(2),+(89+x*.12-y-z*.32).toFixed(2)].join(',');
     const face=(color,points,stroke=0)=>
       '<polygon fill="'+color+'" points="'+points.map(project).join(' ')+'"'+
@@ -27,7 +26,7 @@ window.Viale=(()=>{
       face('#b599e5',side(28,0,height,0,31),2.6);
     for(let i=0;i<h;i++){
       const lo=i*rise,hi=lo+rise;
-      svg+='<g class="sky-storey" style="--floor:'+i+'">'+
+      svg+='<g class="sky-storey">'+
         face('#ffc053',rect(-27,lo+1,27,lo+2.6,0))+
         face('#7655b6',side(28,lo+1,lo+2.6,1,30));
       const bottom=lo+rise*.26,top=hi-rise*.17;
@@ -44,13 +43,13 @@ window.Viale=(()=>{
       face('#ed7915',[[0,ridge,0],[0,ridge,31],[32,height,31],[32,height,0]],2.5)+
       face('#ffbe23',[[-32,height,0],[-32,height,31],[0,ridge,31],[0,ridge,0]],2.5)+
       face('#ffdc56',[[-33,height,0],[0,ridge+2,0],[33,height,0],[33,height-5,0],[0,ridge-3,0],[-33,height-5,0]],2)+'</svg>';
-    const html='<span class="sky-home" style="--middle:'+(84-height/2)+'%" aria-hidden="true">'+svg+'<b>'+h+'</b></span>';
-    // Static lots share the same vector image at each height. Only a
-    // newly built house needs separate DOM elements for moving floors.
+    // The projected facade is shared, even during construction. Reveal
+    // its floors with a stepped clip instead of rebuilding polygons on a tap.
     const picture='<img alt="" src="data:image/svg+xml,'+encodeURIComponent(svg)+'">';
-    const versions={animated:html,still:html.replace(svg,picture)};
-    buildings.set(id,versions);
-    return versions[type];
+    const html='<span class="sky-home" style="--middle:'+(84-height/2)+'%;--height:'+height+'%;--floors:'+h+
+      '" aria-hidden="true">'+picture+'<b>'+h+'</b></span>';
+    buildings.set(id,html);
+    return html;
   }
   const t=text=>window.GameI18n?.t(text)??text;
   // Read only what has actually been built. A blank or a pencil mark is
@@ -124,8 +123,8 @@ window.Viale=(()=>{
         (h?t(floors(h)):mask?t('Appunti')+' '+candidates(mask,n).filter(Boolean).join(', '):t('terreno libero'))+
         (given?', '+t('Casa fissa'):'')+(err?', '+t('Altezza errata'):'')+
         (step?.visible?', '+t('Visibile')+' '+step.order:step?.blocker?', '+t('Coperta dalla casa da {a}').replace('{a}',step.blocker):'');
-      const content=()=>h?home(h,n,v.last===i):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'';
-      const face=h?(v.last===i?'new':'')+h:mask?String(-mask):selected?'+':'0';
+      const content=()=>h?home(h,n):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'';
+      const face=h?String(h):mask?String(-mask):selected?'+':'0';
       if(el){
         if(el.className!=='sky-lot'+style)el.className='sky-lot'+style;
         if(el.getAttribute('aria-pressed')!==String(selected))el.setAttribute('aria-pressed',selected);
@@ -152,14 +151,32 @@ window.Viale=(()=>{
     }
     return border(0)+ids.map(r=>flag(2*r)+ids.map(c=>lot(n*r+c)).join('')+flag(2*r+1)).join('')+border(1);
   }
-  function keys(n,locked=false,edit){
+  function pressed(h,edit){
+    return edit.pencil?!!(edit.notes&(1<<(h-1))):edit.h===h;
+  }
+  function buttonState(el,disabled,active,suggest){
+    if(el.disabled!==disabled)el.disabled=disabled;
+    if(active!==undefined&&el.getAttribute('aria-pressed')!==String(active))el.setAttribute('aria-pressed',active);
+    if(suggest!==undefined)el.classList.toggle('sky-press',suggest);
+  }
+  function keys(n,locked=false,edit,existing){
+    const digitsLocked=locked||!!(edit?.pencil&&edit.h);
+    const eraseLocked=locked||!(edit?.h||edit?.notes);
+    if(existing){
+      for(const el of existing.children){
+        const h=Number(el.dataset.floor);
+        if(h)buttonState(el,digitsLocked,pressed(h,edit),edit.suggest===h);
+        else buttonState(el,eraseLocked,undefined,edit.suggest==='erase');
+      }
+      return;
+    }
     const digits=Array.from({length:n},(_,j)=>{
-      const h=j+1,active=edit&&(edit.pencil?!!(edit.notes&(1<<j)):edit.h===h);
-      return '<button type="button" '+(edit?.suggest===h?'class="sky-press" ':'')+(locked?'disabled ':'')+'data-floor="'+h+'" data-check="piano'+h+
+      const h=j+1,active=edit&&pressed(h,edit);
+      return '<button type="button" '+(edit?.suggest===h?'class="sky-press" ':'')+(digitsLocked?'disabled ':'')+'data-floor="'+h+'" data-check="piano'+h+
         '" aria-label="'+floors(h)+'"'+(edit?' aria-pressed="'+active+'"':'')+'><b>'+h+'</b></button>';
     }).join('');
-    const erase=edit?'<button type="button" '+(edit.suggest==='erase'?'class="sky-press" ':'')+'data-tower="erase" aria-label="Cancella casa o appunti" title="Cancella" '+
-      (locked||!(edit.h||edit.notes)?'disabled':'')+'><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 5h13v14H9l-7-7zM12 9l6 6m0-6-6 6"/></svg></button>':'';
+    const erase=edit?'<button type="button" '+(edit.suggest==='erase'?'class="sky-press" ':'')+'data-tower="erase" aria-label="Cancella casa o appunti" title="Cancella casa o appunti" '+
+      (eraseLocked?'disabled':'')+'><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 5h13v14H9l-7-7zM12 9l6 6m0-6-6 6"/></svg></button>':'';
     return '<div class="sky-keys" role="group" aria-label="Scegli quanti piani costruire">'+digits+erase+'</div>';
   }
   function candidates(mask,n){
@@ -186,15 +203,30 @@ window.Viale=(()=>{
       fixed=!!b.given[i];
       pick=editable(i)?i:undefined;
     }
-    function tools(){
+    function tools(existing){
+      const empty=!cells.some((v,i)=>v&&!b.given[i]);
+      const check=help?.check?'Chiudi':'Controlla';
+      const explain=help&&!help.check?'Chiudi':'Aiuto';
+      const description=help&&!help.check?'Chiudi aiuto':'Spiega una mossa';
+      if(existing){
+        const [back,forward,pen,verify,hint]=existing.children;
+        buttonState(back,!undo.length);
+        buttonState(forward,!redo.length);
+        buttonState(pen,false,pencil);
+        buttonState(verify,empty);
+        if(verify.textContent!==t(check))verify.textContent=check;
+        if(hint.textContent!==t(explain))hint.textContent=explain;
+        if(hint.getAttribute('aria-label')!==t(description))hint.setAttribute('aria-label',description);
+        return;
+      }
       const action=(id,label,disabled,title,pressed)=>'<button type="button" data-tower="'+id+'"'+
         (disabled?' disabled':'')+(title?' aria-label="'+title+'" title="'+title+'"':'')+
         (pressed!==undefined?' aria-pressed="'+pressed+'"':'')+'>'+label+'</button>';
       return '<div class="tower-tools">'+
-        action('undo','↶',!undo.length,'Annulla')+action('redo','↷',!redo.length,'Ripeti')+
+        action('undo','↶',!undo.length,'Annulla l’ultima mossa')+action('redo','↷',!redo.length,'Rifai la mossa annullata')+
         action('pencil','Matita',false,'Matita',pencil)+
-        action('check',help?.check?'Chiudi':'Controlla',!cells.some((v,i)=>v&&!b.given[i]))+
-        '<button type="button" data-meadow="explain" aria-label="'+(help&&!help.check?'Chiudi aiuto':'Spiega una mossa')+'">'+(help&&!help.check?'Chiudi':'Aiuto')+'</button></div>';
+        action('check',check,empty)+
+        '<button type="button" data-meadow="explain" aria-label="'+description+'">'+explain+'</button></div>';
     }
     function status(view){
       if(help)return help.why;
@@ -207,7 +239,7 @@ window.Viale=(()=>{
       if(pick===undefined)return 'Tocca un terreno vuoto. Poi scegli quanti piani costruire.';
       return cells[pick]?'Scegli un’altra altezza o usa la gomma.':'Scegli un numero che manca sia in riga sia in colonna.';
     }
-    let controls,notice;
+    let notice;
     function play(advice,existing){
       const view={cells,edge,pick,last,notes,sight:looking?sight(b,cells,edge):null,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
       const grid=existing?'':'<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
@@ -216,23 +248,21 @@ window.Viale=(()=>{
       const style=help?' sky-help':looking?' sky-looking':!cells.includes(0)?' sky-error':'';
       const action=help?.h?'Premi '+help.h+' per costruire nel cerchio.':help?.erase?'Premi la gomma per toglierla.':'';
       const text=action&&advice?advice(action,status()):status(view.sight);
-      // A new selection often changes only the highlighted row and lot.
-      // Keep the keyboard and its focus when the available actions are identical.
       const message='<div role="status" class="sky-note'+style+'">'+text+'</div>';
-      const next=keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h})+tools();
+      const edit={pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h};
       if(existing){
-        const note=existing.nextElementSibling;
-        if(controls!==next){
-          for(const el of existing.parentElement.querySelectorAll('.sky-keys,.tower-tools'))el.remove();
-          note.insertAdjacentHTML('afterend',next);
-        }
+        // Keep the keyboard in place. Replacing the whole row on every tap
+        // invalidates layout, loses focus and repeats the translation pass.
+        const note=existing.nextElementSibling,row=note.nextElementSibling;
+        keys(n,!editable(pick),edit,row);
+        tools(row.nextElementSibling);
         if(notice!==message){
           note.className='sky-note'+style;
           note.innerHTML=text;
         }
       }
-      controls=next;notice=message;
-      return grid+message+controls;
+      notice=message;
+      if(!existing)return grid+message+keys(n,!editable(pick),edit)+tools();
     }
     // A snapshot stores only the edited lot. Redo never repeats a scoring event.
     const snapshot=i=>[i,cells[i],notes[i]];

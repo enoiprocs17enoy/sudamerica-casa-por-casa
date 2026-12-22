@@ -240,9 +240,16 @@
  .sky-read strong{padding-inline:6px}
 }
 @media(prefers-reduced-motion:no-preference){
- .sky-lot.rising .sky-storey{animation:raise-floor .13s ease-out backwards;animation-delay:calc(var(--floor)*45ms)}
+ html:not(.mc-still) .sky-lot.rising .sky-home img{
+  animation:raise-floor calc(var(--floors)*48ms) steps(var(--floors),start)
+ }
+ /* Match the slope of both walls in the 100 × 100 projected SVG.
+    The roof appears when the last floor is in place. */
+ @keyframes raise-floor{
+  from{clip-path:polygon(0 84%,68% 92%,100% 75%,100% 100%,0 100%)}
+  to{clip-path:polygon(0 calc(84% - var(--height)),68% calc(92% - var(--height)),100% calc(75% - var(--height)),100% 100%,0 100%)}
+ }
 }
-@keyframes raise-floor{from{opacity:0;transform:translateY(8px)}}
 
 /* One active rule fits longer translations. Give its space and the unused
    demonstration button back to the board in the hands-on round. */

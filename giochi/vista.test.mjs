@@ -110,3 +110,38 @@ test('Vista · didascalie ed etichette della strada nelle dieci lingue',()=>{
     }
   }
 });
+
+test('Costruzione · ogni altezza mantiene un solo disegno con il numero corretto di piani',()=>{
+  for(const n of [3,4,5,6])for(let h=1;h<=n;h++){
+    const html=Viale.home(h,n);
+    assert.equal(html,Viale.home(h,n));
+    assert.ok(html.includes('--floors:'+h+'"'));
+    assert.ok(html.includes('<b>'+h+'</b>'));
+    assert.equal(html.match(/<img /g)?.length,1);
+    assert.equal(html.includes('<svg'),false);
+    const svg=decodeURIComponent(html.match(/src="data:image\/svg\+xml,([^"]+)"/)[1]);
+    assert.equal(svg.match(/class="sky-storey"/g)?.length,h);
+  }
+});
+
+test('Tastiera · con la matita puoi cancellare una casa modificabile e conservi i tasti',()=>{
+  const make=h=>{
+    const attrs=new Map(),classes=new Set();
+    return {dataset:{floor:h},disabled:false,
+      setAttribute:(name,value)=>attrs.set(name,String(value)),getAttribute:name=>attrs.get(name),
+      classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name),contains:name=>classes.has(name)}};
+  };
+  const row={children:[make(1),make(2),make(3),make(4),make()]};
+  const [a,b,c,d,erase]=row.children;
+  Viale.keys(4,false,{h:2,pencil:true,suggest:'erase'},row);
+  assert.ok([a,b,c,d].every(el=>el.disabled));
+  assert.equal(erase.disabled,false);assert.ok(erase.classList.contains('sky-press'));
+  Viale.keys(4,false,{h:0,pencil:true,notes:9},row);
+  assert.deepEqual(row.children.slice(0,4).map(el=>el.getAttribute('aria-pressed')),['true','false','false','true']);
+  assert.ok(row.children.every(el=>!el.disabled&&!el.classList.contains('sky-press')));
+  Viale.keys(4,false,{h:0,pencil:false,suggest:2},row);
+  assert.ok(erase.disabled&&b.classList.contains('sky-press'));
+  Viale.keys(4,true,{h:1,pencil:false},row);
+  assert.ok(row.children.every(el=>el.disabled));
+  assert.deepEqual(row.children,[a,b,c,d,erase]);
+});
