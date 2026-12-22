@@ -3,7 +3,7 @@ import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,
 import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=12';
 import {cities} from './citta.js?v=4';
 import {Scene} from './disegno.js?v=32';
-import {styles} from './stile.js?v=28';
+import {styles} from './stile.js?v=29';
 import {pitchFor} from './musica.js?v=7';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -28,9 +28,6 @@ const forks={rampLeft:ramp+porch+closed,rampRight:closed+porch+ramp,
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
 const reason={ribbon:'Hai urtato il nastro. Scorri in su per saltarlo o in giù per passarci sotto.',drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',stall:'Hai urtato il banco con le tre stelle. Scorri in su per saltarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
-const number=new Intl.NumberFormat('it-IT');
-const points=value=>number.format(value);
-const rate=value=>'×'+number.format(value/100);
 const actions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'up',a:'left',d:'right',w:'up',s:'down'};
 function read(key){
   try{return localStorage.getItem('sprint.'+key)??localStorage.getItem('posta.'+key);}catch{return null;}
@@ -40,8 +37,6 @@ function save(key,value){
 }
 const flag='<svg class="pr-flag" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 23V2h17v13H4" fill="#fff" stroke="#351253" stroke-width="2.6" stroke-linejoin="round"/><path d="M5 3h5v5H5zm10 0h5v5h-5zm-5 5h5v6h-5z" fill="#351253"/></svg>';
 const translate=s=>window.GameI18n?.t(s)??s;
-const distanceLabel=n=>points(n)+' m';
-const difference=n=>(n<0?'−':n>0?'+':'')+distanceLabel(Math.abs(n));
 const eligible=n=>Number.isSafeInteger(n)&&n>0&&n<10000000;
 const shirt=icon('<path d="M8 3 2 6l2 5 3-1v11h10V10l3 1 2-5-6-3Q12 10 8 3Z" fill="#822cea" stroke="#311059" stroke-width="1.7"/><path d="m9 13 3-2 3 2m-5 0v3h4v-3" stroke="#ffdb39" stroke-width="1.7"/>');
 const markup='<style>'+styles+'</style><div class="sprint-run">'+
@@ -56,7 +51,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
       '<button data-pr="continue" hidden>Riprendi</button><div class="pr-start"><span>'+finger+'</span>Scorri in su per partire</div></div></div>'+
   '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div><div class="pr-race" hidden data-i18n-skip dir="ltr">'+flag+'<bdi></bdi></div></div>'+
-    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span><i class="pr-chain" aria-hidden="true"></i></div>'+
+    '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value" data-i18n-skip></span><i class="pr-chain" aria-hidden="true"></i></div>'+
     '<div class="pr-skill" hidden role="status" data-i18n-skip><bdi></bdi><i aria-hidden="true">'+crownIcon+'</i><strong dir="ltr">+'+DODGE_BONUS+star+'</strong></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div>'+boost+
@@ -79,6 +74,11 @@ export function mount(root,house){
   root.innerHTML=markup;
   const get=selector=>root.querySelector(selector);
   const el=name=>get('.pr-'+name);
+  // One formatter per game, including shared routes, replays and clips.
+  const points=new Intl.NumberFormat(window.GameI18n?.locale||'it').format;
+  const rate=value=>'×'+points(value/100);
+  const distanceLabel=n=>points(n)+' m';
+  const difference=n=>(n<0?'−':n>0?'+':'')+distanceLabel(Math.abs(n));
   const canvas=get('canvas'),bestKey='record.'+house.number;
   const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
     if(state==='home'){city=to;show('home');}
@@ -193,7 +193,13 @@ export function mount(root,house){
     }catch{}
   }
   let lastMeter=-1,lastCount=-1,lastCue,notice='',expires=0,previousLeg=-1,hasWeather=false;
-  const setText=(node,s)=>{if(node.textContent!==s)node.textContent=s;};
+  // Keep the text node alive between metres instead of removing it and
+  // rebuilding the inline content of the score bar on every update.
+  function setText(node,s){
+    const first=node.firstChild;
+    if(!first||first.nodeType!==3||first.nextSibling){node.textContent=s;return;}
+    if(first.data!==s)first.data=s;
+  }
   // The target belongs to this attempt. A later record, replay, or
   // invitation in another city must not move its finish line.
   function setTarget(ghost,invite){
@@ -396,23 +402,22 @@ export function mount(root,house){
     const badge=value.parentElement;
     badge.toggleAttribute('data-bis',!!remaining||ending);
     badge.toggleAttribute('data-bis-miss',ending&&!complete);
+    const level=remaining||ending?'bis':String(current.multiplier);
+    if(chain.dataset.multiplier!==level)chain.dataset.multiplier=level;
     if(ending){
       setText(value,(complete?'✓ ':'× ')+translate('Bis')+' \u2066+'+current.bisEarned+' ★\u2069');
       chain.style.transform='scaleX('+current.bisEarned/BIS_ROWS+')';
-      chain.dataset.multiplier='bis';
       return;
     }
     if(remaining){
       const collected=BIS_ROWS-remaining;
       setText(value,translate('Bis')+' \u2066+'+collected+'/'+BIS_ROWS+' ★\u2069');
       chain.style.transform='scaleX('+collected/BIS_ROWS+')';
-      chain.dataset.multiplier='bis';
       return;
     }
     const bonus=current.multiplier>1;
-    setText(value,bonus?'★ +'+current.starValue+' ×'+current.multiplier:'+'+current.starValue+' per stella');
+    setText(value,bonus?'★ +'+current.starValue+' ×'+current.multiplier:translate('+'+current.starValue+' per stella'));
     chain.style.transform='scaleX('+Math.min(1,current.chain/10)+')';
-    chain.dataset.multiplier=current.multiplier;
   }
   function showPower(current){
     const active=current.magnet>0;
@@ -510,7 +515,7 @@ export function mount(root,house){
     if(Math.floor(run.distance)!==lastMeter){
       lastMeter=Math.floor(run.distance);
       showGap(run,true);
-      setText(meters,points(lastMeter)+' m');
+      setText(meters,distanceLabel(lastMeter));
       track.style.transform='scaleX('+(lastMeter%LEG/LEG)+')';
     }
     if(lastCount!==run.score){

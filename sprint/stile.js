@@ -54,6 +54,7 @@ export const styles=`
   background:#39116bee;border-radius:18px;font-size:19px;box-shadow:0 3px 0 #2b0d53;
 }
 #sim .sprint-run .pr-cities button{color:white;background:#ffffff1a;border:0;box-shadow:none}
+.sprint-run .pr-game{position:absolute;inset:0;contain:strict}
 .sprint-run .pr-bar{justify-content:center}
 .sprint-run .pr-pill{display:flex;align-items:center;gap:6px;font-size:16px;min-height:44px;padding:4px 10px}
 .sprint-run .pr-country,.sprint-run .pr-records{font-size:13px;font-weight:800}
@@ -63,7 +64,15 @@ export const styles=`
   display:grid;grid-template-columns:1fr auto;gap:1px 5px;padding:5px 10px 7px;
   position:relative;overflow:hidden;font-variant-numeric:tabular-nums;white-space:nowrap;
 }
-.sprint-run .pr-meter{flex:1;max-width:175px}
+.sprint-run .pr-meter{flex:1;max-width:175px;min-width:0}
+.sprint-run .pr-bar .pr-stars{flex:0 0 134px;grid-template-columns:20px minmax(0,1fr)}
+/* The boxes stay put when the score gains a digit. Resolve changes to
+   the numbers inside their own cells, including the distance to a friend. */
+.sprint-run :is(.pr-distance,.pr-total,.pr-race bdi){
+  contain:strict;height:1.24em;line-height:1.24;min-width:0
+}
+.sprint-run .pr-race bdi{flex:1}
+.sprint-run .pr-total{text-align:center}
 .sprint-run .pr-name{grid-column:1/-1;font-size:14px;font-weight:900;color:#ffe277}
 .sprint-run .pr-distance{text-align:left}
 .sprint-run .pr-speed{color:#9dfbea;font-size:14px}
@@ -71,7 +80,6 @@ export const styles=`
   position:absolute;bottom:0;left:0;width:100%;height:4px;
   background:#16dfc6;transform-origin:left;transform:scaleX(0)
 }
-.sprint-run .pr-stars{min-width:97px}
 .sprint-run .pr-skill{
   position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);
   display:flex;align-items:center;justify-content:center;gap:6px;max-width:96%;width:max-content;
@@ -91,7 +99,10 @@ export const styles=`
   background:white;box-shadow:0 0 0 1px #681536;transform:rotate(-45deg)
 }
 @media(min-width:520px) and (max-height:590px){
-  .sprint-run .pr-skill{position:static;transform:none;width:auto;font-size:14px}
+  /* Reserve the same space for the counters with or without a reward. */
+  .sprint-run .pr-meter{flex:0 0 clamp(150px,100% - 386px,175px)}
+  .sprint-run .pr-bar .pr-skill{position:static;transform:none;width:auto;font-size:14px;gap:4px;padding-inline:6px}
+  .sprint-run .pr-skill strong{flex-shrink:0;padding-inline:4px}
 }
 @media(prefers-reduced-motion:no-preference) and (min-height:591px){
   .cup-page:not(.mc-still,.mc-battery,.mc-easy) .pr-skill{animation:prDodge .24s ease-out}
@@ -172,9 +183,9 @@ export const styles=`
   .sprint-run .pr-score{font-size:30px}
   .sprint-run .pr-tip{bottom:3%;font-size:16px;padding:5px 10px}
   .sprint-run .pr-bar{justify-content:space-between}
-  .sprint-run .pr-stars{margin-right:auto}
+  .sprint-run .pr-stars{margin-inline-end:auto}
 }
-@media(max-width:350px){
+@media(max-width:366px){
   .sprint-run .pr-bar .pr-pill{padding-inline:7px;font-size:14px}
   .sprint-run .pr-name,.sprint-run .pr-speed{font-size:13px}
   .sprint-run .pr-tip{font-size:14px;padding-inline:9px}
@@ -410,6 +421,11 @@ export const styles=`
   min-height:21px;font-size:14px;letter-spacing:0;
 }
 .sprint-run .pr-race svg{width:17px;height:17px}
+@media(max-width:366px){
+  .sprint-run .pr-bar .pr-stars{flex-basis:118px}
+  .sprint-run .pr-meter .pr-race{font-size:13px;gap:3px;padding-inline:3px}
+}
+.sprint-run .pr-stars[data-bis] .pr-value:lang(ja){font-size:11px;letter-spacing:-.25px}
 .sprint-run .pr-race[data-near]{background:#ffe067}
 .sprint-run .pr-race[data-won]{background:#60ffbc}
 .sprint-run .pr-game[data-race] .pr-bar{align-items:flex-start}
