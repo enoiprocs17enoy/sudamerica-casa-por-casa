@@ -271,33 +271,52 @@
 .districts .cup-body:has(.show-trial) .tap-guide{font-weight:850;gap:8px}
 .districts .cup-body:has(.show-trial) .tap-guide b{background:#53159c;color:white}
 .districts .cup-body:has(.show-trial) .district-rule{min-height:2.6em;text-wrap:balance}
-.districts .show-trial .plot:not(.premise,.deduced){filter:saturate(.6) brightness(.77)}
-.districts .show-trial .plot:is(.premise,.deduced) small{display:none}
+.districts .show-trial .plot:not(.premise,.deduced){filter:saturate(.68) brightness(.94)}
+.districts .show-trial .plot.premise small{display:none}
 .districts .show-trial .plot.premise,.districts .plot.deduced{container-type:inline-size}
 .districts .show-trial .premise b{
  display:grid;place-items:center;width:62%;aspect-ratio:1;border-radius:50%;
  color:white;background:#51149b;box-shadow:0 0 0 2px white;font-size:clamp(13px,38cqw,26px)
 }
 #sim .districts .show-trial .plot[aria-pressed=true]{
- background:#ffe17a!important;box-shadow:inset 0 0 0 3px #fff3bb
+ z-index:2;overflow:visible;background:#ffe17a!important;box-shadow:inset 0 0 0 3px #fff3bb
 }
 .districts .show-trial .plot .mark b+.villa{width:76%;margin:12% 0 0 12%}
-.districts .show-trial [aria-pressed=true] b{
+.districts .show-trial .premise:is([aria-pressed=true],.trial-only) b{
  position:absolute;top:2%;left:2%;z-index:1;width:36%;min-width:12px;
  box-shadow:0 0 0 1px white;font-size:clamp(10px,23cqw,17px)
 }
 .cup-page.playing #sim .districts .plot.deduced:is(.show-trial *,.trial-cross){
- background:#fff0f2;outline-color:#a20d48;box-shadow:none;color:#a20d48
+ background:#fff0f2;outline:none;box-shadow:none;color:#a20d48
 }
-.districts :is(.show-trial .deduced,.deduced.trial-cross) .mark:empty::after{content:'×';font-size:clamp(18px,68cqw,42px);line-height:1}
+.districts :is(.show-trial .deduced,.deduced.trial-cross) .mark:empty::after{
+ content:'×';display:grid;place-items:center;box-sizing:border-box;width:72%;aspect-ratio:1;
+ border:clamp(2px,5cqw,3px) solid currentColor;border-radius:50%;font-size:clamp(12px,53cqw,40px);line-height:1
+}
+.districts .plot.deduced.trial-cross:focus-visible .mark{outline:2px solid #35116d;outline-offset:-2px}
+.districts .plot.deduced:is(.show-trial *,.trial-cross) small{font-size:clamp(7px,19cqw,12px);left:2%;top:0}
+.districts .advanced .plot.deduced:is(.show-trial *,.trial-cross) small{display:none}
+.districts .show-trial .plot:not(.premise,.deduced,.trial-only) .mark{color:#554568}
+.districts .show-trial .plot:not(.premise) .mark .villa{opacity:.76}
+#sim .districts .show-trial .plot,#sim .districts .trial-cross{animation:none}
+.districts .show-trial .plot.trial-only{filter:none}
+.districts .show-trial .plot.trial-only .mark::after{
+ color:#633f95;text-shadow:0 1px 0 white,0 -1px 0 white,1px 0 0 white,-1px 0 0 white
+}
+.districts .show-trial .plot .mark::after{
+ content:'×';position:absolute;inset:0;display:grid;place-items:center;opacity:0;
+ color:#534467;font-weight:800;font-size:clamp(18px,6.6vw,34px);pointer-events:none
+}
+.districts .show-trial .plot.deduced .mark::after{position:static;opacity:1;color:inherit;font-weight:900}
+.districts .show-trial .plot.trial-only .mark::after{opacity:1}
+.districts .show-trial .premise.trial-only .mark::after{inset:11% 0 0 11%;font-size:clamp(14px,58cqw,30px)}
 #sim .districts .meadow-tools.trial-nav{grid-template-columns:44px 1fr auto;width:min(100%,360px);margin-inline:auto}
 #sim .districts .trial-nav button{margin:0;touch-action:manipulation;font-size:15px}
 #sim .districts .trial-nav .trial-next{background:#ffcf42;color:#35116d;border-color:#da8c00;box-shadow:0 2px #c78413}
 #sim .districts .trial-nav [data-meadow=explain]{padding-inline:10px}
 #sim .districts .trial-nav [data-meadow=explain]::before{content:none}
 @media(prefers-reduced-motion:no-preference){
- .districts .show-trial [aria-pressed=true] .villa{animation:try-house .24s ease-out}
- @keyframes try-house{from{transform:translateY(-15%) scale(.8);opacity:.3}}
+ html:not(.mc-still) .districts .show-trial .plot:not(.deduced) .mark::after{transition:opacity .15s ease-out}
 }
 
 /* Training shows one gesture. The reasoning opens on request. */

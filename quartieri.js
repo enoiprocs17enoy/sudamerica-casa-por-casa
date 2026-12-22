@@ -286,49 +286,115 @@ window.Quartieri=(()=>{
       mark([i],value,true);
     };
   }
-  // Only the visible alternatives from the deduction are used. The example
-  // house lives in the DOM, never in the saved cells or the undo history.
-  function preview(root,step,n){
-    const {name,left,index}=step.trial,spots=step.context;
-    const here=spots[index],last=index===spots.length-1,one=step.targets.length===1;
-    const area=name.startsWith('Riga')?'In questa riga':name.startsWith('Colonna')?'In questa colonna':'Nel quartiere '+name.slice(-1);
-    const rule=area+(left===1?' manca una casa.':' mancano due case.')+' Restano solo i '+spots.length+' posti numerati.';
-    const grid=root.querySelector('.meadow-board');
+  // A test placement can fill a row, column or district, or exclude a
+  // neighbour. Use only visible houses and crosses, never the answer.
+  function comparison({n,ids,zones,advanced},cells,spots){
+    const row=i=>Math.floor(i/n),col=i=>i%n,zone=i=>zones[i];
+    const groups=[row,col,zone].map(key=>{
+      const remaining=Array(n).fill(advanced?2:1);
+      for(const i of ids)if(cells[i]===1)remaining[key(i)]--;
+      return (i,j)=>remaining[key(j)]===1&&key(i)===key(j);
+    });
+    const blocked=spots.map(j=>new Set(ids.filter(i=>!cells[i]&&i!==j&&(
+      Math.max(Math.abs(row(i)-row(j)),Math.abs(col(i)-col(j)))===1||
+      groups.some(full=>full(i,j))))));
+    const common=ids.filter(i=>blocked.every(set=>set.has(i)));
+    // A group other than the one under study may fill up in every
+    // alternative. Name it only if this explains at least one circled ×.
+    const filled=groups.findIndex(full=>common.some(i=>spots.every(j=>full(i,j))));
+    return {spots,blocked,common,filled};
+  }
+  const t=(text,value)=>(window.GameI18n?.t(text)??text).replace('{a}',value);
+  // One grid for every alternative. Permanent marks stay in the game layer.
+  // The same overlay is used for the film and for the live explanation.
+  function overlay(grid,{spots,blocked,common},interactive=false){
+    const tiles=[...grid.querySelectorAll('.plot')];
+    const original=tiles.map(el=>el.getAttribute('aria-label'));
+    const ghost=document.createElement('span');
+    ghost.className='villa';
     grid.classList.add('show-trial');
-    // Keep guaranteed exclusions distinct from the neighbours of just this trial.
-    const near=(i,j)=>Math.max(Math.abs(Math.floor(i/n)-Math.floor(j/n)),Math.abs(i%n-j%n))===1;
-    for(const el of grid.querySelectorAll('.plot')){
-      const i=Number(el.dataset.cell),k=spots.indexOf(i);
-      if(k<0){
-        el.disabled=true;
-        if(!step.targets.includes(i)&&near(i,here)&&!el.querySelector('.mark').innerHTML){
-          el.classList.add('trial-only');
-          el.querySelector('.mark').textContent='×';
-        }
-        if(step.targets.includes(i))el.setAttribute('aria-label','Casella con la croce, troppo vicina alla casa di prova');
-        continue;
+    let current,flight;
+    for(const [i,el] of tiles.entries()){
+      const k=spots.indexOf(i);
+      if(interactive)el.disabled=k<0;
+      if(k>=0){
+        el.classList.add('premise');
+        if(interactive)el.dataset.trial=k;
+        const badge=document.createElement('b');
+        badge.textContent=k+1;
+        el.querySelector('.mark').append(badge);
+      }else if(common.includes(i)){
+        el.classList.add('deduced');
+        el.setAttribute('aria-label',t('× cerchiata. Qui non può stare una casa.'));
       }
-      el.dataset.trial=k;
-      el.setAttribute('aria-label','Posto '+(k+1)+(here===i?', casa di prova':', prova qui la casa'));
-      el.setAttribute('aria-pressed',String(here===i));
-      el.querySelector('.mark').innerHTML='<b>'+(k+1)+'</b>'+(here===i?'<span class="villa"></span>':'');
     }
-    const diagonal=step.targets.every(i=>i%n!==here%n&&Math.floor(i/n)!==Math.floor(here/n));
-    const why=one?(index?'Anche qui una':'Una')+' casa sulla × rossa toccherebbe quella di prova'+(diagonal?' in diagonale':'')+'.':
-      (index?'Anche qui le':'Le')+' × rosse sono troppo vicine. Le case si toccherebbero.';
+    function temporary(i,visible){
+      const el=tiles[i];
+      el.classList.toggle('trial-only',visible);
+      if(!el.classList.contains('premise'))el.setAttribute('aria-label',visible?t('× di prova'):original[i]);
+    }
+    function label(k,active){
+      const el=tiles[spots[k]];
+      el.setAttribute('aria-label',t(active?'Posto {a}, casa di prova':'Prova la casa al posto {a}',k+1));
+      el.setAttribute('aria-pressed',String(active));
+    }
+    spots.forEach((_,k)=>label(k,false));
+    return index=>{
+      if(index===current)return;
+      const dest=tiles[spots[index]],before=blocked[current];
+      const move=before&&ghost.animate&&!document.documentElement.classList.contains('mc-still')&&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const from=move&&ghost.getBoundingClientRect(),to=move&&dest.getBoundingClientRect();
+      flight?.cancel();
+      if(before){
+        label(current,false);
+        for(const i of before)if(!blocked[index].has(i))temporary(i,false);
+      }
+      for(const i of blocked[index]){
+        if(!common.includes(i)&&!before?.has(i))temporary(i,true);
+      }
+      current=index;
+      label(index,true);
+      dest.querySelector('.mark').append(ghost);
+      if(move){
+        const x=from.left+from.width/2-to.left-to.width/2,y=from.top+from.height/2-to.top-to.height/2;
+        flight=ghost.animate([{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],
+          {duration:230,easing:'ease-out'});
+      }
+    };
+  }
+  function preview(root,step){
+    const {name,left,index,example}=step.trial,spots=step.context;
+    const area=name.startsWith('Riga')?t('In questa riga'):name.startsWith('Colonna')?
+      t('In questa colonna'):t('Nel quartiere {a}',name.slice(-1));
+    const select=overlay(root.querySelector('.meadow-board'),example,true);
     const guide=root.querySelector('.tap-guide');
-    guide.innerHTML='<b>Prova '+(index+1)+' di '+spots.length+'</b> E se la casa fosse qui?';
-    root.querySelector('.district-rule').textContent=rule;
+    guide.innerHTML='<b dir="ltr"></b> E se la casa fosse qui?';
+    const rule=root.querySelector('.district-rule');
+    rule.textContent=area+' · '+t(left===1?'Manca una casa.':'Mancano due case.');
+    const reason=['La stessa riga è sempre completa.','La stessa colonna è sempre completa.',
+      'Lo stesso colore è sempre completo.'][example.filled];
+    if(reason)rule.append(document.createElement('br'),t(reason));
     const msg=root.querySelector('.meadow-msg');
-    msg.textContent=grid.querySelector('.trial-only')?
-      'Le × chiare cambiano con la casa di prova. Quelle rosse restano sempre.':why;
+    msg.textContent='Le × chiare cambiano. Le × cerchiate restano in ogni prova.';
     msg.id='trial-why';
-    msg.setAttribute('aria-label',rule+' '+msg.textContent);
     const tools=root.querySelector('.reasoning');
     tools.classList.add('trial-nav');
-    tools.innerHTML='<button type="button" data-trial="'+(index-1)+'" aria-label="Prova precedente" '+(!index?'disabled':'')+'>←</button>'+
-      '<button type="button" data-trial="'+(index+1)+'" class="trial-next" aria-describedby="trial-why">'+(last?'Ora tocca a te':'Prova il posto '+(index+2))+' →</button>'+
+    tools.innerHTML='<button type="button" aria-label="Prova precedente">←</button>'+
+      '<button type="button" class="trial-next" aria-describedby="trial-why"></button>'+
       '<button type="button" data-meadow="explain">Chiudi</button>';
+    const [back,next]=tools.children;
+    guide.setAttribute('aria-live','polite');
+    guide.setAttribute('aria-atomic','true');
+    step.trial.show=k=>{
+      select(k);
+      guide.firstElementChild.textContent=(k+1)+' / '+spots.length;
+      back.dataset.trial=k-1;
+      back.disabled=k===0;
+      next.dataset.trial=k+1;
+      next.textContent=(k+1===spots.length?t('Ora tocca a te'):t('Prova il posto {a}',k+2))+' →';
+    };
+    step.trial.show(index);
   }
-  return {puzzle,cells,gestures,preview};
+  return {puzzle,cells,gestures,comparison,overlay,preview};
 })();

@@ -200,5 +200,4 @@
 .cup-page.playing #sim .worksites .mine-guide .deduced:is(.mine-flag,.mine-remove){outline-color:#ae420d;background:#ffdd9c}
 .worksites .hint-active strong{color:#124d42;display:block;font-weight:950}
 .worksites .tap-guide~.meadow-msg.hint-active{background:#fffcf4;line-height:1.17}
-#sim .districts .show-trial .plot.trial-only .mark{color:#3f315f9c;font-weight:650;font-size:clamp(16px,5vw,36px)}
 #sim .worksites .proof-before:not(.proof-target,.proof-source){outline:2px dotted #7136a0;outline-offset:-4px}

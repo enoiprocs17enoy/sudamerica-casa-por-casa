@@ -62,16 +62,16 @@ test('Le guide italiane arrivano alla prova in meno di 35 secondi senza tagliare
 test('Quartieri si risolve per esclusione senza dover scegliere tra due posti',()=>{
   const course=guides.get('quartieri')(),exam=course.practice();
   const cells=exam.state.cells;
-  const {ids,zones,conflict}=sandbox.PartiteLogiche.decode('aaCbbaabbbddbbedddeedddee',true);
+  const {ids,zones,conflict}=sandbox.PartiteLogiche.decode('aaCbbaabbbddbbbdddeedddde',true);
   const rows=ids.map(i=>Math.floor(i/5)),cols=ids.map(i=>i%5);
   const homes=()=>ids.filter(i=>cells[i]===1);
   assert.deepEqual([...homes()],[2,5]);
-  for(const expected of [13,16,24]){
+  for(const expected of [16,24,13]){
     const open=ids.filter(i=>!cells[i]&&!homes().some(j=>conflict(i,j)));
     assert.ok([zones,rows,cols].some(group=>open.filter(i=>group[i]===group[expected]).length===1));
     assert.ok(open.includes(expected));
     exam.play([expected],false);
-    assert.equal(!!exam.play([expected],true,true).won,expected===24);
+    assert.equal(!!exam.play([expected],true,true).won,expected===13);
   }
   assert.equal(homes().length,5);
   assert.equal(course.practice().state.cells.filter(v=>v===1).length,2);

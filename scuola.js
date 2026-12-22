@@ -233,9 +233,10 @@ window.Impara=(()=>{
       const r=(el.querySelector('.vote-action')??el).getBoundingClientRect();
       // Point below a clue while explaining it. Press nearer the centre.
       const explaining=!beat||!hasAction(beat);
-      const x=r.left+r.width/2,y=r.top+r.height*(explaining||el.hasAttribute('data-floor') ? .79 : .56);
+      const x=r.left+r.width/2,y=r.top+r.height*(beat?.above ? .22 : explaining||el.hasAttribute('data-floor') ? .79 : .56);
       const edge=clamp(1-(stage.getBoundingClientRect().bottom-y)/70);
-      const angle=-28-34*edge+(88+40*edge)*clamp((x/innerWidth-.51)*3.2);
+      // Approach from above when the lesson is about the cells just below.
+      const angle=beat?.above?(x>innerWidth/2?151:-151):-28-34*edge+(88+40*edge)*clamp((x/innerWidth-.51)*3.2);
       const target={el,x,y,angle,width:r.width,height:r.height};
       targets.set(key,target);
       return target;
@@ -318,7 +319,7 @@ window.Impara=(()=>{
       const step=Math.min(lastStep,Math.max(0,Math.ceil((elapsed-first)/gap)));
       const arrival=first+step*gap;
       const delta=elapsed-arrival;
-      const travel=swipe?380:step?gap*(drag?1:.78):Math.min(first,650);
+      const travel=swipe?380:step?Math.min(beat.travel??gap,gap*(drag?1:.78)):Math.min(first,650);
       const t=1+delta/travel;
       if(swipe&&(t<-.35||delta>200)){hidePointer();return;}
       const near=Math.min(Math.abs(delta),Math.abs(delta-repeat),step?Math.abs(delta+gap):Infinity);

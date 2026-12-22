@@ -239,7 +239,7 @@ window.Prato=(()=>{
         '<p>Se i conti non tornano, guarda il numero cerchiato. Il tratteggio indica le caselle da controllare.</p>'+
         '<p>Da tastiera usa Spazio per segnare e Invio per aprire.</p>'+helpRule;
       return '<p>'+districtRule()+'</p><p>'+controls+'</p>'+
-        '<p>Se vedi posti numerati, la casa è solo una prova. Cambia posto e guarda quali × restano sempre vicine. Premi “Ora tocca a te” per segnarle sulla griglia.</p>'+
+        '<p>Se vedi posti numerati, la casa è solo una prova. Cambia posto e guarda quali × restano cerchiate. Premi “Ora tocca a te” per segnarle sulla griglia.</p>'+
         '<p>Parti da una × per cancellare trascinando. Da tastiera usa Spazio per la × e Invio per la casa. Le case dorate sono indizi iniziali.</p>'+
         '<p>Le × sono gratuite. Ogni casa sbagliata costa 10 punti, fino a un minimo di 10. Puoi continuare. Trova tutte le case per vincere.</p>'+helpRule;
     }
@@ -250,8 +250,8 @@ window.Prato=(()=>{
     }
     function explain(proof){
       if(proof.trial)return proof.targets.length===1?
-        'La × rossa è sempre troppo vicina. Toccala per segnarla.':
-        'Le × rosse sono sempre troppo vicine. Toccale per segnarle.';
+        'Tocca la × cerchiata. Vale in ogni prova.':
+        'Tocca le × cerchiate. Valgono in ogni prova.';
       const [a,b]=proof.sources||[];
       let why=proof.why.replace(/ in R[0-9]+ C[0-9]+/g,' evidenziata').replace(/Riga [0-9]+/g,'La riga evidenziata').replace(/Colonna [0-9]+/g,'La colonna evidenziata');
       if(!board.advanced&&a){
@@ -544,7 +544,7 @@ window.Prato=(()=>{
         if(step&&!step.error)root.querySelector('[data-meadow=explain]').textContent=city?'Chiudi aiuto':'Nascondi spiegazione';
         if(step?.trial){
           if(step.trial.index<step.context.length){
-            Quartieri.preview(root,step,board.n);
+            Quartieri.preview(root,step);
             root.querySelector(focus||'.trial-next')?.focus({preventScroll:true});
             return;
           }
@@ -716,6 +716,8 @@ window.Prato=(()=>{
         if(step?.example){
           step=step.example;
           step.trial.index=0;
+          step.trial.example=Quartieri.comparison(board,state.cells,step.context);
+          step.targets=step.trial.example.common;
           message=explain(step);
           render('.trial-next');
           return;
@@ -728,8 +730,13 @@ window.Prato=(()=>{
       }
       if(b.hasAttribute('data-trial')&&step?.trial){
         step.trial.index=Number(b.dataset.trial);
-        const finished=step.trial.index===step.context.length;
-        render(finished?'.deduced':b.hasAttribute('data-cell')?'[data-cell="'+b.dataset.cell+'"]':'.trial-next');
+        if(step.trial.index===step.context.length){
+          delete step.trial.show;
+          render('.deduced');
+        }else{
+          step.trial.show(step.trial.index);
+          if(!b.hasAttribute('data-cell'))root.querySelector('.trial-next').focus({preventScroll:true});
+        }
         return;
       }
       if(b.dataset.meadow==="review"){replayLoss(b);return;}

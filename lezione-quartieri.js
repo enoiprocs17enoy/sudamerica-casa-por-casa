@@ -2,7 +2,7 @@
 Impara.register('quartieri',()=>{
   // The pink singleton forces yellow, then blue. The final three houses
   // follow from public constraints alone, including the last two rows.
-  const town=PartiteLogiche.decode(['aaCbb','Aabbb','ddbBe','dDdee','dddeE'].join(''),true);
+  const town=PartiteLogiche.decode(['aaCbb','Aabbb','ddbBb','dDdee','ddddE'].join(''),true);
   const {ids,n,flowers,zones,conflict}=town;
   const place=(state,i,b)=>{
     const cells=state.cells.slice();
@@ -33,12 +33,24 @@ Impara.register('quartieri',()=>{
     {text:'Via i *vicini*, anche in diagonale.',path:[10,11],drag:true,taps:1,focus:[5,6,10,11],box:[5,11]},
     {text:'Via i posti nella sua *colonna*…',path:[15,20],drag:true,taps:1,box:[0,20],focus:[0,5,10,15,20]},
     {text:'…e l’ultimo nella sua *riga*.',key:9,taps:1,box:[5,9],focus:[5,6,7,8,9]});
-  function draw(stage,controls,state){
+  // The only two free blue plots are above the same two neighbours.
+  // Show both alternatives without writing a temporary house to the film.
+  film.scene('Quali × restano?',1,
+    {text:'Due posti azzurri. *Sposta la casa* e guarda le ×.',path:[13,14],trace:true,above:true,travel:440,gap:1300,hold:1120},
+    {text:'La casa tocca sempre i *due posti sotto*. Segna le ×.',path:[18,19],taps:1,gap:650,common:true,box:[18,19]});
+  let showTrial;
+  function draw(stage,controls,state,b){
     stage.innerHTML='<div class="meadow-board" style="--n:5">'+Quartieri.cells(town,state)+'</div>';
+    const grid=stage.firstElementChild;
+    if(b?.trace)showTrial=Quartieri.overlay(grid,Quartieri.comparison(town,state.cells,b.path));
+    if(b?.common)for(const i of b.path){
+      if(!state.cells[i])grid.children[i].classList.add('deduced','trial-cross');
+    }
     updateCount(stage,state);
   }
   // Keep the board and its highlights mounted while the finger is moving.
   function onContact(stage,b,i){
+    if(b.trace){showTrial(i);return;}
     const key=b.path[i],state=b.frames[i];
     const plot=stage.querySelector('[data-cell="'+key+'"]');
     plot.outerHTML=Quartieri.cells({...town,ids:[key]},state);
@@ -52,7 +64,7 @@ Impara.register('quartieri',()=>{
   function partial(b,keys){return keys.reduce((state,i)=>place(state,i,b),b.before);}
   function practice(){
     const state={cells:film.end.cells.slice()},cells=state.cells;
-    const task='Mancano *tre case*. Parti dall’azzurro. Un tocco per la ×, due per la casa.';
+    const task='Mancano *tre case*. Parti dalla riga con un solo posto libero.';
     const near=(a,b)=>Math.max(Math.abs(a%n-b%n),Math.abs(Math.floor(a/n)-Math.floor(b/n)))===1;
     const houses=()=>ids.filter(i=>cells[i]===1);
     function reason(i){
@@ -61,8 +73,8 @@ Impara.register('quartieri',()=>{
       if(built.some(j=>Math.floor(i/n)===Math.floor(j/n)))return 'C’è già una casa in questa riga.';
       if(built.some(j=>i%n===j%n))return 'C’è già una casa in questa colonna.';
       if(built.some(j=>zones[i]===zones[j]))return 'Questo colore ha già una casa.';
-      if(!cells[13])return 'Prima cerca l’unico posto azzurro. La sua casa escluderà altri posti.';
-      return 'Guarda la quarta riga. L’unico posto libero per la casa è verde.';
+      if(!cells[16])return 'Guarda la quarta riga. L’unico posto libero per la casa è verde.';
+      return 'Guarda il viola. Solo un posto può avere la casa.';
     }
     function play(keys,twice){
       const i=keys.find(k=>cells[k]!==1);
@@ -82,9 +94,9 @@ Impara.register('quartieri',()=>{
       if(mark!==undefined)return {key:mark,text:'Questa × copre un posto che servirà. Toglila con un tocco.'};
       const next=ids.find(i=>!cells[i]&&houses().some(j=>conflict(i,j)));
       if(next!==undefined)return {key:next,text:reason(next)+' Metti una ×.'};
-      const key=flowers.find(i=>!cells[i]);
-      return {key,twice:true,text:key===13?'Solo qui l’azzurro è libero. Fai due tocchi.':
-        key===16?'La quarta riga ha un solo posto libero. Fai due tocchi qui.':'Qui manca la casa viola. Fai due tocchi.'};
+      const key=[16,24,13].find(i=>!cells[i]);
+      return {key,twice:true,text:key===16?'La quarta riga ha un solo posto libero. Fai due tocchi qui.':
+        key===24?'Qui manca la casa viola. Fai due tocchi.':'Solo qui l’azzurro è libero. Fai due tocchi.'};
     }
     return {state,task,play,hint};
   }
