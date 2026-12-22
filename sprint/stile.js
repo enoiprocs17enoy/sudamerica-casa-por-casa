@@ -180,6 +180,30 @@ export const styles=`
 }
 #sim .sprint-run [data-pr=rematch] svg{width:17px;height:17px}
 #sim .sprint-run .pr-restart [data-pr=again]:not(.pr-go){background:#e8ddff}
+#sim .sprint-run .pr-restart .pr-trip{
+  flex:1 0 100%;display:grid;grid-template-columns:58px minmax(0,1fr) 20px;
+  padding:7px;gap:8px;text-align:start;background:linear-gradient(110deg,#a4f5ea,#e2fff3);
+  color:#301252;box-shadow:inset 0 2px 0 #fff8,0 3px 0 var(--plum);
+}
+#sim .sprint-run .pr-trip[data-goal=gold]{background:linear-gradient(110deg,#ffd376,#fff4c4)}
+#sim .sprint-run .pr-trip[data-goal=crown]{background:linear-gradient(110deg,#d9bcff,#fff0fe)}
+.sprint-run .pr-scene{
+  display:block;background:#fff8e4;border-radius:8px;padding:3px;box-shadow:0 2px 0 #31146175;
+  aspect-ratio:1;transform:rotate(-4deg);pointer-events:none
+}
+.sprint-run .pr-scene canvas{position:static;object-fit:cover;border-radius:5px;will-change:auto}
+.sprint-run .pr-ticket{display:grid;gap:3px;line-height:1.16;font-size:14px;font-weight:800}
+.sprint-run .pr-ticket>span:first-child{display:flex;flex-wrap:wrap;align-items:center;font-size:13px;gap:4px;color:#43306c}
+.sprint-run .pr-ticket bdi{white-space:nowrap;font-weight:1000}
+.sprint-run .pr-ticket strong{font-size:17px;font-weight:1000}
+#sim .sprint-run .pr-ticket svg{display:block;width:17px;height:17px}
+#sim .sprint-run .pr-trip>svg{width:20px;height:20px}
+.sprint-run .pr-trip:dir(rtl)>svg{transform:scaleX(-1)}
+.sprint-run .pr-complete{flex-basis:100%;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:15px;background:#ffdd70;padding:10px}
+@media(max-width:350px){
+  #sim .sprint-run .pr-restart .pr-trip{grid-template-columns:46px minmax(0,1fr) 18px;gap:5px}
+  .sprint-run .pr-ticket strong{font-size:16px}
+}
 #sim .sprint-run [data-pr=drill]{font-size:16px;background:#5724ad;color:white;box-shadow:inset 0 2px 0 #9c64ff,0 3px 0 var(--plum)}
 .sprint-run .pr-cover{overscroll-behavior:contain}
 .sprint-run .pr-tip[data-teaching]{
@@ -493,5 +517,10 @@ export const styles=`
   .sprint-run .pr-sheet{gap:9px;padding:13px}
   .sprint-run .pr-score{font-size:32px}
   .sprint-run .pr-duel{font-size:14px;padding-block:5px}
+}
+@media(max-height:680px) and (max-width:366px){
+  .sprint-run .pr-sheet{width:calc(100% - 12px);padding:10px;gap:7px}
+  #sim .sprint-run .pr-share .mc-links{margin-block:3px}
+  .sprint-run :is(.pr-head,.pr-score){display:inline-block;vertical-align:middle;margin-inline:4px}
 }
 `;

@@ -46,6 +46,25 @@ export function collect(raw,other,city,grade){
   for(let i=0;i<cities.length;i++)result+=Math.max(+a[i],+b[i],city===i?grade:0);
   return result;
 }
+// On a short run offer a different city. After an arch let the player
+// start in the city just reached, at the normal opening speed. Complete
+// each collection before suggesting upgrades, circling back if needed.
+export function nextTrip(stamps,crowns,start,leg){
+  const marks=grades(stamps),wins=grades(crowns),n=cities.length;
+  const from=(start+(leg||1))%n;
+  for(const goal of ['stamp','gold','crown']){
+    let city=-1,done=0;
+    for(let offset=0;offset<n;offset++){
+      const i=(from+offset)%n;
+      const owned=goal==='stamp'?marks[i]!=='0':goal==='gold'?marks[i]==='2':wins[i]==='1';
+      if(owned)done++;
+      else if(city<0)city=i;
+    }
+    if(city>=0)return {city,goal,done};
+  }
+  return {goal:'complete',done:n};
+}
+
 // Cosmetic unlocks use the existing passport, including past awards.
 export function wardrobeLevel(stamps,crowns){
   const marks=grades(stamps);
@@ -155,6 +174,10 @@ export function passport(root,read,save,select){
   dialog.addEventListener('close',()=>pages.replaceChildren());
   return {
     refresh,
+    trip(start,leg){
+      refresh();
+      return nextTrip(book,crowns,start,leg);
+    },
     get level(){return level;},
     get worn(){return worn;},
     get newLook(){return newLook;},

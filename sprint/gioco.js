@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
 import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=23';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=14';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=15';
 import {cities} from './citta.js?v=4';
 import {Scene} from './disegno.js?v=35';
-import {styles} from './stile.js?v=32';
+import {styles} from './stile.js?v=33';
 import {pitchFor} from './musica.js?v=9';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -103,7 +103,13 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
       '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><div class="pr-restart">'+
     '<button data-pr="rematch" class="pr-go" hidden><span>Stessa strada</span><strong dir="ltr">'+flag+'<bdi data-i18n-skip></bdi></strong></button>'+
-    '<button class="pr-go" data-pr="again"></button><button data-pr="drill" hidden>Rifai la mossa</button>'+
+    '<button class="pr-go" data-pr="again"></button>'+
+    '<button class="pr-trip" data-pr="trip" data-i18n-skip hidden>'+
+      '<span class="pr-scene" aria-hidden="true"></span>'+
+      '<span class="pr-ticket"><span><i aria-hidden="true"></i><b></b> <bdi dir="ltr"></bdi></span><strong></strong><span></span></span>'+
+      arrows.right+'</button>'+
+    '<div class="pr-complete" role="status" hidden>'+crownIcon+'<span>Passaporto completo!</span></div>'+
+    '<button data-pr="drill" hidden>Rifai la mossa</button>'+
     '<button data-pr="watch">↻ Rivedi</button></div><button hidden data-pr="ghost">Sfida il record</button>'+
     '<button hidden data-pr="style" aria-haspopup="dialog">'+shirt+'<span>Nuovo completo</span></button>'+
     '<div class="pr-share"></div><div class="pr-row"><button data-pr="home">Cambia città</button><button data-do="back">Esci</button></div></div></div>'+
@@ -133,7 +139,8 @@ export function mount(root,house){
   }
   const home=el('home'),panel=el('cover'),hud=el('game'),sound=get('[data-pr=sound]');
   const resume=get('[data-pr=again]'),drill=get('[data-pr=drill]');
-  const rematch=get('[data-pr=rematch]');
+  const rematch=get('[data-pr=rematch]'),trip=el('trip'),tripArt=stampArt();
+  let destination,tripFrame;
   let lesson,practiceTries=0;
   const duel=el('duel'),race=el('race'),gap=race.querySelector('bdi');
   const meters=el('distance'),name=el('name'),count=el('total'),tip=el('tip');
@@ -733,9 +740,36 @@ export function mount(root,house){
     }
     frame=requestAnimationFrame(animate);
   }
-  function showMission(){
+  // The ticket uses the existing passport. No progress, random number
+  // or asset is consumed by looking at a suggested departure.
+  function showTrip(available){
+    const plan=available?book.trip(city,run.leg):null;
+    destination=plan?.city;
+    el('complete').hidden=plan?.goal!=='complete';
+    trip.hidden=destination===undefined;
+    if(trip.hidden)return;
+    const gold=plan.goal==='gold',crown=plan.goal==='crown';
+    const details=el('ticket'),picture=el('scene');
+    trip.dataset.goal=plan.goal;
+    details.querySelector('i').innerHTML=crown?crownIcon:gold?arch:diamond;
+    details.querySelector('b').textContent=translate(crown?'Corone':gold?'Timbri d’oro':'Timbri');
+    details.querySelector('bdi').textContent=points(plan.done)+' / '+points(cities.length);
+    details.querySelector('strong').textContent=translate('Parti da {city}').replace('{city}',translate(cities[destination].name));
+    details.lastElementChild.textContent=translate(crown?'Prendi il cristallo e 3 note. Supera l’arco senza urti.':
+      gold?'Prendi il cristallo e supera l’arco.':'Prendi il cristallo azzurro per il timbro.');
+    // Prepare the small postcard while the result buttons are locked.
+    // Keep its space fixed even on a slow phone.
+    picture.replaceChildren();
+    function drawTrip(){
+      const art=tripArt(destination);
+      if(art)picture.append(art);
+      else tripFrame=requestAnimationFrame(drawTrip);
+    }
+    tripFrame=requestAnimationFrame(drawTrip);
+  }
+  function showMission(touring){
     const goal=el('mission');
-    goal.hidden=!run.music;
+    goal.hidden=!run.music||touring;
     const earned=el('earned');
     earned.hidden=!run.crowns;
     if(run.crowns)earned.querySelector('b').textContent=run.crowns;
@@ -765,6 +799,7 @@ export function mount(root,house){
     waitForGesture(false);
     startSwipe=null;last=0;
     autosave.reset();
+    cancelAnimationFrame(tripFrame);
     if(next==='paused')remember();
     if(next==='end')forget();
     state=next;
@@ -804,7 +839,9 @@ export function mount(root,house){
       const chords=el('chord-result');
       chords.hidden=!run.chords;
       if(!chords.hidden)chords.textContent='♫ '+translate('Nota doppia')+' \u2066+'+points(run.chords*CHORD_BONUS)+' ★\u2069';
-      const hint=showMission();
+      const touring=!!rival&&run.music;
+      showTrip(touring);
+      const hint=showMission(touring);
       el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.stallHit?'stall':run.fruit?'market':run.dead]||hint||
         'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       resume.textContent=ended?(rival?'Nuova strada':run.friend?'Rivincita':'Riprova'):'Riprendi';
@@ -859,10 +896,11 @@ export function mount(root,house){
     const mark=routeMark(run.distance,trace,run.rematch);
     if(mark)start(null,mark);
   }
-  function start(ghost,mark){
+  function start(ghost,mark,departure){
     if(restoring||scene.stage.gl.isContextLost())return;
     unlock();forget();book.reset();
     if(ghost)city=ghost.city;
+    else if(departure!==undefined)city=departure;
     const invite=history.state?.invite;
     const mode=mark?{course,seed}:ghost||invite;
     course=courseFor(mode);
@@ -1084,6 +1122,9 @@ export function mount(root,house){
       case 'home':show('home');break;
       case 'continue':restore();break;
       case 'rematch':retryStreet();break;
+      case 'trip':
+        if(state==='end'&&!invited&&!trip.inert&&!trip.hidden&&cities[destination])start(null,null,destination);
+        break;
       case 'ghost':start(bestGhost());break;
       case 'clip':exportRun();break;
       case 'watch':watch();break;
@@ -1164,6 +1205,7 @@ export function mount(root,house){
   on(window,'resize',resize);
   showSound();scene.resize();show('home');
   return ()=>{
+    cancelAnimationFrame(tripFrame);
     exportDialog?.close();
     lesson?.dispose();dresser?.dispose();book.close();autosave.reset();remember();report();restoring=false;cancelAnimationFrame(frame);
     for(const clear of cleanup)clear();

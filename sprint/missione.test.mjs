@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {LEG,Run} from './corsa.js';
-import {cityGoal} from './passaporto.js';
+import {cityGoal,nextTrip} from './passaporto.js';
+import {cities} from './citta.js';
 
 function setup(){
   const run=new Run(false,()=>.5,'ali');
@@ -78,5 +79,56 @@ test('tutti i consigli di viaggio hanno una traduzione per ogni lingua della sal
     if(code==='it')continue;
     const {messages}=file(code);
     for(const text of hints)assert.ok(messages[text]?.trim(),code+' '+text);
+  }
+});
+
+test('la prima cartolina cambia città e dopo un arco riparte dalla tappa raggiunta',()=>{
+  const n=cities.length;
+  assert.equal(n,24);
+  for(let start=0;start<n;start++){
+    for(const leg of [0,1,2,23,24,49]){
+      const city=(start+Math.max(1,leg))%n;
+      assert.deepEqual(nextTrip('','',start,leg),{city,goal:'stamp',done:0});
+    }
+  }
+  assert.deepEqual(nextTrip('2'.repeat(n-1),'x'.repeat(n),23,0),{city:0,goal:'stamp',done:0});
+});
+
+test('completa i timbri prima degli ori e delle corone, anche facendo il giro del passaporto',()=>{
+  const n=cities.length,gold='2'.repeat(n),crowns='1'.repeat(n);
+  for(let city=0;city<n;city++){
+    const change=(s,grade)=>s.slice(0,city)+grade+s.slice(city+1);
+    const start=(city+n-7)%n,won=change(crowns,0);
+    for(const [marks,goal] of [[change(crowns,0),'stamp'],[change(gold,1),'gold'],[gold,'crown']]){
+      assert.deepEqual(nextTrip(marks,won,start,8),{city,goal,done:n-1});
+    }
+    assert.deepEqual(nextTrip(gold,crowns,start,0),{goal:'complete',done:n});
+  }
+});
+
+test('la cartolina apre una corsa normale senza metri, premi o vantaggi iniziali',()=>{
+  const normal=new Run(false,()=>.5,'accordi');
+  for(let city=0;city<cities.length;city++){
+    const trip=nextTrip('',null,city,0);
+    const run=new Run(false,()=>.5,'accordi',trip.city);
+    assert.equal(run.startCity,trip.city);
+    for(const prop of ['leg','distance','score','stars','crowns','stamps','golds','notes'])assert.equal(run[prop],0);
+    assert.equal(run.speed,normal.speed);
+    assert.equal(run.starValue,normal.starValue);
+    assert.equal(run.multiplier,1);
+    assert.equal(run.ward,false);
+  }
+});
+
+test('le cartoline traducono le 24 città e tutti gli obiettivi mantenendo il posto per il nome',()=>{
+  const file=locale=>JSON.parse(readFileSync(new URL('../locales/giochi/'+locale+'.json',import.meta.url)));
+  const texts=['Parti da {city}','Timbri','Timbri d’oro','Corone','Passaporto completo!',
+    'Prendi il cristallo e supera l’arco.','Prendi il cristallo e 3 note. Supera l’arco senza urti.',
+    'Prendi il cristallo azzurro per il timbro.',...new Set(cities.flatMap(c=>[c.name,c.country]))];
+  for(const {code} of file('manifest').languages){
+    if(code==='it')continue;
+    const {messages}=file(code);
+    for(const text of texts)assert.ok(messages[text]?.trim(),code+' '+text);
+    assert.equal(messages[texts[0]].split('{city}').length,2);
   }
 });
