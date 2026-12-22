@@ -8,34 +8,47 @@ window.Cantieri=(()=>{
     const count=i=>neighbors[i].filter(j=>sites.has(j)).length;
     const opened=i=>cells[i]===2||clues.has(i);
     const won=()=>ids.every(i=>sites.has(i)||opened(i));
-    function progress(marked){
-      if(marked<sites.size||state.done)return null;
-      if(marked>sites.size)return {title:'Troppi segni',detail:'Hai segnato '+marked+' caselle per '+sites.size+' bombe. Togli i segni in più.'};
-      if(flowers.every(i=>cells[i]===1)){
-        const left=ids.filter(i=>!opened(i)&&!sites.has(i)).length;
-        return {ok:true,title:'Bombe tutte corrette!',detail:left===1?'Apri l’ultima casella libera per vincere.':'Apri le '+left+' caselle libere per vincere.'};
+    // Inspection and warnings share the same visible numbers. A flag never
+    // becomes a fact, even when the counter at the top reaches its limit.
+    const total=board.rows.reduce((a,b)=>a+b,0);
+    const readings=new Map();
+    function add(key,area,limit){readings.set(key,{key,area,limit});}
+    for(const i of ids){
+      if(clues.has(i))add('numero'+i,neighbors[i],clues.get(i));
+      else if(cells[i]===2)add('numero'+i,neighbors[i],count(i));
+    }
+    for(let k=0;k<n;k++){
+      add('Riga'+k,ids.slice(k*n,k*n+n),board.rows[k]);
+      add('Colonna'+k,ids.filter(i=>i%n===k),board.cols[k]);
+    }
+    function progress(marked,last){
+      if(!marked||state.done)return null;
+      let conflict,priority=-1;
+      for(const rule of readings.values()){
+        const {key,area,limit}=rule;
+        let found=0,locked=0;
+        for(const i of area)if(cells[i]===1){
+          found++;
+          if(logic.fixed.has(i))locked++;
+        }
+        // Below the total, a shortage is normal. Once all flags are used
+        // a shortage can still be the only visible contradiction.
+        const excess=found>limit;
+        if(!excess&&(marked!==total||found===limit))continue;
+        // Prefer a surplus involving the last flag, then a definite
+        // removal, then a nearby clue over a whole row or column.
+        const rank=(excess?8:0)+(area.includes(last)?4:0)+(locked===limit?2:0)+(key.startsWith('numero')?1:0);
+        if(rank<=priority)continue;
+        priority=rank;
+        conflict={focus:key,found,limit,
+          marks:area.filter(i=>excess?cells[i]===1&&!logic.fixed.has(i):!opened(i)&&!cells[i]),
+          detail:!excess?'Qui servono più bombe. Rivedi i segni.':
+            locked!==limit?'Controlla i segni tratteggiati.':
+            found-locked===1?'Togli il segno tratteggiato.':'Togli i segni tratteggiati.'};
       }
-      // Point to a visible contradiction without giving away the solution.
-      const title='Partita aperta · C’è un errore';
-      for(const [name,totals,index] of [['Riga',board.rows,i=>Math.floor(i/n)],['Colonna',board.cols,i=>i%n]]){
-        const counts=totals.map(()=>0);
-        for(const i of ids)if(cells[i]===1)counts[index(i)]++;
-        const k=counts.findIndex((v,j)=>v>totals[j]);
-        if(k>=0)return {
-          title,focus:name+k,marks:ids.filter(i=>cells[i]===1&&index(i)===k),
-          detail:'Controlla la '+name.toLowerCase()+' evidenziata. Hai segnato '+counts[k]+' bombe e il totale è '+totals[k]+'.'
-        };
-      }
-      for(const i of ids)if(opened(i)){
-        const marks=neighbors[i].filter(j=>cells[j]===1);
-        const limit=count(i);
-        if(marks.length>limit)return {
-          title,focus:'numero'+i,marks,
-          detail:'Attorno al numero '+limit+' evidenziato '+(marks.length===1?'hai messo un segno':'hai messo '+marks.length+' segni')+
-            (limit===0?', ma non ci sono bombe.':'. '+(limit===1?'Ci può essere solo una bomba.':'Le bombe sono '+limit+'.'))
-        };
-      }
-      return {title,detail:'Hai segnato almeno una casella sicura. Ricontrolla i numeri o usa “Spiega una mossa”.'};
+      if(conflict||marked!==total)return conflict||null;
+      const left=ids.filter(i=>!opened(i)&&!cells[i]).length;
+      return {ok:true,title:'I conti tornano!',detail:left===1?'Apri l’ultima casella libera per vincere.':'Apri le '+left+' caselle libere per vincere.'};
     }
     function move(slot,mark){
       if(state.done||logic.fixed.has(slot)||opened(slot))return '';
@@ -54,7 +67,9 @@ window.Cantieri=(()=>{
       for(const i of queue){
         if(cells[i]||clues.has(i))continue;
         cells[i]=2;
-        if(!count(i))for(const j of neighbors[i])queue.add(j);
+        const number=count(i);
+        add('numero'+i,neighbors[i],number);
+        if(!number)for(const j of neighbors[i])queue.add(j);
       }
       return count(slot)===0?'Nessuna bomba vicina. Ho aperto anche le caselle sicure collegate.':'Il numero indica quante bombe circondano la casella, anche in diagonale.';
     }
@@ -125,7 +140,7 @@ window.Cantieri=(()=>{
         (steps.length>1?'<div class="proof-nav"><button type="button" data-proof="-1">← Indietro</button><b></b><button type="button" data-proof="1">Avanti →</button></div>':'');
       return {steps,html};
     }
-    return {move,hint,loss,explain,won,count,progress};
+    return {move,hint,loss,explain,won,count,progress,reading:key=>readings.get(key)};
   }
   return {create};
 })();

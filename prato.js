@@ -235,7 +235,8 @@ window.Prato=(()=>{
       if(!city)return '<p><b>Apri tutte le caselle sicure.</b> Se apri una bomba perdi subito.</p>'+
         '<p>Due tocchi rapidi aprono una casella. Un tocco mette o toglie un segno. Prima di aprire togli il segno.</p>'+
         '<p>Tocca un numero per vedere le caselle che conta. In alto leggi quante bombe ci sono sotto. A sinistra leggi quante ce ne sono a destra. I numeri su fondo bianco contano le bombe vicine, anche in diagonale.</p>'+
-        '<p>Se apri uno 0 si aprono anche le caselle vicine. Le bombe col lucchetto sono certe. Quando raggiungi il totale, il gioco controlla i tuoi segni.</p>'+
+        '<p>Se apri uno 0 si aprono anche le caselle vicine. Le bombe col lucchetto sono certe.</p>'+
+        '<p>Se i conti non tornano, guarda il numero cerchiato. Il tratteggio indica le caselle da controllare.</p>'+
         '<p>Da tastiera usa Spazio per segnare e Invio per aprire.</p>'+helpRule;
       return '<p>'+districtRule()+'</p><p>'+controls+'</p>'+
         '<p>Se vedi posti numerati, la casa è solo una prova. Cambia posto e guarda quali × restano sempre vicine. Premi “Ora tocca a te” per segnarle sulla griglia.</p>'+
@@ -274,21 +275,44 @@ window.Prato=(()=>{
         '<p class="note">Conta il totale dei punti. A parità prevalgono le EXP.</p>'+btn('play','← Torna alla partita','wide');
     }
     let progressTimer;
-    function checkMarks(){
+    function clearProgress(){
       clearTimeout(progressTimer);
       const box=root.querySelector('.mine-progress');
-      const result=field.progress(state.cells.filter(v=>v===1).length);
-      if(!result)return;
+      if(!box.firstChild)return;
+      box.className='mine-progress';box.textContent='';
+      for(const item of root.querySelectorAll('.check-mark,.check-number')){
+        item.classList.remove('check-mark','check-number');
+        item.removeAttribute('aria-describedby');
+      }
+    }
+    function checkMarks(last){
+      clearTimeout(progressTimer);
+      const box=root.querySelector('.mine-progress');
       const show=()=>{
-        if(!root.contains(box))return;
-        if(result.focus){
-          const target=root.querySelector('[data-check="'+result.focus+'"]');
-          target.classList.add('check-number');
-          for(const i of result.marks)root.querySelector('[data-cell="'+i+'"]').classList.add('check-mark');
-          box.setAttribute('aria-label',result.title+'. '+target.getAttribute('aria-label')+'. '+result.detail);
+        if(!root.contains(box)||inspecting)return;
+        const result=field.progress(state.cells.filter(v=>v===1).length,last);
+        if(!result)return;
+        if(result.ok){
+          box.classList.add('correct');
+          box.innerHTML='<strong>'+result.title+'</strong> '+result.detail;
+          return;
         }
-        box.classList.add(result.ok?'correct':'incorrect');
-        box.innerHTML='<strong>'+result.title+'</strong> '+result.detail;
+        const target=root.querySelector('[data-check="'+result.focus+'"]');
+        target.classList.add('check-number');
+        target.setAttribute('aria-describedby',box.id);
+        for(const i of result.marks){
+          const tile=root.querySelector('[data-cell="'+i+'"]');
+          tile.classList.add('check-mark');
+          tile.setAttribute('aria-describedby',box.id);
+        }
+        box.classList.add('incorrect');
+        box.innerHTML='<div class="mine-tally"><b><span>Segni</span> '+result.found+'</b><b><span>Bombe</span> '+result.limit+'</b></div>'+
+          '<span>'+result.detail+'</span>';
+        // A screen reader also needs the location of the circled clue.
+        const source=document.createElement('span');
+        source.className='mine-location';
+        source.textContent=target.getAttribute('aria-label');
+        box.prepend(source);
       };
       // A double tap temporarily adds a mark. Wait for the second tap.
       if(lastTap)progressTimer=setTimeout(show,410);
@@ -306,7 +330,7 @@ window.Prato=(()=>{
       return menu('<b aria-label="Bombe segnate sul totale">'+icon+' '+marked+' / '+board.flowers.length+'</b>')+
         status+'<div class="meadow-board advanced" style="--n:'+(board.n+1)+'">'+siteCells(board,state,field)+'</div>'+
         (state.done?finish():
-        '<div class="mine-progress" role="status" aria-atomic="true"></div>'+
+        '<div id="mine-progress" class="mine-progress" role="status" aria-atomic="true"></div>'+
         '<div class="meadow-msg'+(step?' hint-active':'')+'" role="status">'+
           (step?advice(step.action,step.why):
             message||start)+'</div>'+
@@ -457,6 +481,7 @@ window.Prato=(()=>{
     }
     function render(focus){
       if(reviewTimer)stopReview();
+      clearTimeout(progressTimer);inspecting=null;
       if(sky&&activeGame===state&&!state.done&&screen==='play'&&!temporary){
         field.play(advice,root.querySelector('.sky-map'));
         const built=state.cells.filter(Boolean).length;
@@ -603,14 +628,12 @@ window.Prato=(()=>{
         const el=root.querySelector('[data-cell="'+slot+'"]'),marked=state.cells[slot]===1;
         el.classList.toggle('occupied',marked);
         el.innerHTML=marked?icon:'';
-        el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (segno|coperta)$/,marked?', segno':', coperta'));
+        el.setAttribute('aria-label','Riga '+(1+Math.floor(slot/board.n))+', colonna '+(slot%board.n+1)+(marked?', segno':', coperta'));
         const count=state.cells.filter(v=>v===1).length;
         root.querySelector('.game-options summary b').lastChild.textContent=' '+count+' / '+board.flowers.length;
-        const status=root.querySelector('.mine-progress');
-        status.className='mine-progress';status.textContent='';status.removeAttribute('aria-label');
-        for(const item of root.querySelectorAll('.check-mark,.check-number'))item.classList.remove('check-mark','check-number');
+        clearProgress();
         root.querySelector('.meadow-msg').textContent=message;
-        checkMarks();
+        checkMarks(slot);
         return;
       }
       render('[data-cell="'+slot+'"]');
@@ -641,16 +664,15 @@ window.Prato=(()=>{
     function inspect(el){
       const same=inspecting===el;
       clearInspection();
-      if(same||step||state.done)return;
-      const key=el.dataset.check,index=Number(key.match(/\d+$/)[0]),n=board.n;
-      const ids=key.startsWith('numero')?board.neighbors[index]:board.ids.filter(i=>
-        key.startsWith('Riga')?Math.floor(i/n)===index:i%n===index);
+      if(step||state.done)return;
+      if(same){checkMarks();return;}
+      clearProgress();
+      const {area:ids,limit:total}=field.reading(el.dataset.check);
       const marked=ids.filter(i=>state.cells[i]===1).length;
       const box=root.querySelector('.meadow-msg');
       oldMessage=box.textContent;inspecting=el;
       el.setAttribute('aria-pressed','true');el.classList.add('mc-source');
       for(const i of ids)root.querySelector('[data-cell="'+i+'"],[data-check="numero'+i+'"]')?.classList.add('mc-counted');
-      const total=Number(el.textContent);
       box.textContent='Nelle caselle blu '+(total===0?'non ci sono bombe':total===1?'c’è 1 bomba':'ci sono '+total+' bombe')+
         '. '+(marked===0?'Nessun segno.':marked===1?'Hai messo 1 segno.':'Hai messo '+marked+' segni.');
       lastTap=null;
