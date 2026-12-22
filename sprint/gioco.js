@@ -1,10 +1,10 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,reconstruct,courses,nextStart} from './corsa.js?v=13';
+import {Run,LEG,MAGNET,reconstruct,courses,nextStart} from './corsa.js?v=14';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=18';
-import {styles} from './stile.js?v=16';
-import {pitchFor} from './musica.js?v=4';
+import {Scene} from './disegno.js?v=19';
+import {styles} from './stile.js?v=17';
+import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -19,7 +19,7 @@ const forks={safeLeft:safe+option,safeRight:option+safe,
   sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
-const reason={tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const reason={drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const number=new Intl.NumberFormat('it-IT');
 const points=value=>number.format(value);
 const rate=value=>'×'+number.format(value/100);
@@ -45,7 +45,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div>'+boost+
     '<div class="pr-ward" hidden><svg viewBox="0 0 32 34" aria-hidden="true"><path fill="#15c6ba" stroke="#fff5a8" stroke-width="2.2" d="M16 2Q23 6 29 6V15Q29 25 16 32Q3 25 3 15V6Q9 6 16 2Z"/><path fill="none" stroke="#2b1957" stroke-width="3.5" d="m9 15 5 5 9-10"/></svg><span>Scudo</span></div>'+
-    '<div class="pr-song" hidden role="status"><b>Prendi 3 note per uno scudo</b><div dir="ltr" aria-hidden="true"><i>♪</i><i>♪</i><i>♪</i></div></div>'+
+    '<div class="pr-song" hidden role="status"><b data-i18n-skip>Prendi 3 note per uno scudo</b><div dir="ltr" aria-hidden="true"><i>♪</i><i>♪</i><i>♪</i></div></div>'+
     '<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
@@ -89,7 +89,7 @@ export function mount(root,house){
   let best=Number(read(bestKey))||0,learn=!read('imparato'),enabled=MundoPlay.enabled&&read('audio')!=='0',audio;
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
-  let lastSong,lastStep=-1,lastLane;
+  let lastSong,lastStep=-1,lastLane,lastWarning;
   const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
     if(state==='home'){city=to;show('home');}
   });
@@ -152,7 +152,7 @@ export function mount(root,house){
       }
       ({seed,city,tick,learning,inputs}=savedRun);
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
-      previousOpening=run.opening||(course==='guida'?'left':null);
+      previousOpening=run.opening||(course==='guida'||course==='banda'?'left':null);
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
     }
@@ -188,6 +188,10 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='drum'){
+      note(at?196:147,.14);note(at?392:294,.075,.012);
+      return;
+    }
     if(event==='ticket'){
       const second=run.bridges[0].tickets===2;
       note(second?988:740,.16);note(second?1480:1109,.16,.065);
@@ -264,16 +268,23 @@ export function mount(root,house){
     const active=current.magnet>0;
     if(power.hidden===active)power.hidden=!active;
     if(ward.hidden===current.ward)ward.hidden=!current.ward;
-    const s=current.songs[0];
-    const visible=!!s&&s.step<3&&s.z-current.distance<current.speed*1.36;
+    const s=current.promptedSong;
+    const visible=!!s;
     if(song.hidden===visible)song.hidden=!visible;
-    if(visible&&(lastSong!==s||lastStep!==s.step||lastLane!==current.lane)){
-      if(lastSong!==s||lastStep!==s.step){
+    if(visible){
+      const drum=s.drum;
+      const warning=!!drum&&!drum.done&&current.lane===drum.x;
+      if(lastSong!==s||lastStep!==s.step||lastWarning!==warning){
+        song.classList.toggle('pr-dodge',warning);
         const label=song.querySelector('b');
-        if(s.hits<s.step){
+        if(warning){
+          label.dir='auto';
+          const alert='Schiva il tamburo';
+          label.textContent=window.GameI18n?.t(alert)??alert;
+        }else if(s.hits<s.step){
           label.dir='ltr';
           label.textContent='♪ = ★ +'+current.starValue*current.multiplier;
-        }else if(s!==lastSong){
+        }else if(s!==lastSong||lastWarning){
           label.dir='auto';
           const goal=current.ward?'Prendi 3 note per 5 stelle extra':'Prendi 3 note per uno scudo';
           label.textContent=window.GameI18n?.t(goal)??goal;
@@ -284,10 +295,14 @@ export function mount(root,house){
           beats[i].textContent=picked?'✓':i<s.step?'×':'♪';
         }
       }
-      // Respond to the requested lane immediately, even during a sidestep.
-      const dir=s.lanes[s.step]-current.lane;
-      beats[s.step].innerHTML=dir?arrows[dir<0?'left':'right']:'♪';
-      lastSong=s;lastStep=s.step;lastLane=current.lane;
+      if(lastSong!==s||lastStep!==s.step||lastLane!==current.lane||lastWarning!==warning){
+        // Never send someone across a central drum from the far side.
+        // They can rejoin on the next beat without making a double swipe.
+        const dir=s.lanes[s.step]-current.lane;
+        const across=drum&&!s.step&&Math.abs(dir)>1;
+        beats[s.step].innerHTML=dir&&!across?arrows[dir<0?'left':'right']:'♪';
+        lastSong=s;lastStep=s.step;lastLane=current.lane;lastWarning=warning;
+      }
     }
     if(active)charge.style.transform='scaleX('+(current.magnet/MAGNET)+')';
   }
@@ -421,11 +436,11 @@ export function mount(root,house){
     });
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'guida':'incroci';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'banda':'sfilata';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='incroci'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='sfilata'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -453,7 +468,7 @@ export function mount(root,house){
       el('stat').textContent=run.stars+(run.stars===1?' stella':' stelle')+' · Punteggio '+points(run.score);
       el('records').textContent='Record '+points(best)+' m · '+points(highScore)+' punti';
       showMission();
-      el('info').textContent=reason[run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
+      el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.fruit?'market':run.dead]||'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
       if(!ended&&run.rails)el('info').textContent+='\nSotto il portico puoi restare al centro. Se prendi le due stelle sui binari e torni al centro prima del tram, guadagni 3 stelle extra.';
       resume.textContent=ended?'Riprova':'Riprendi';
       el('share').replaceChildren();
@@ -500,14 +515,14 @@ export function mount(root,house){
     const invite=history.state?.invite;
     const mode=ghost||invite;
     course=courseFor(mode);
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci';tick=acc=0;trace=[];inputs=[];budget.clear();
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci'&&course!=='sfilata';tick=acc=0;trace=[];inputs=[];budget.clear();
     if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
       run.learn=learning;
     }else{
       seed=mode?.seed??localSeed(course);
       run=new Run(learning,MundoPlay.random(seed),course,city);
     }
-    if(!mode)previousOpening=run.opening||(course==='guida'?'left':null);
+    if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'?'left':null);
     previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;

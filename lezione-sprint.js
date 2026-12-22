@@ -2,8 +2,8 @@
 Impara.register('sprint',()=>{
   const film=Impara.story(0,step=>step+1);
   // The first upward gesture starts the run. Only subsequent ones jump.
-  const stops=[0,20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,163];
-  const gestures=[null,'left','up','down','right','up','left','right','up'];
+  const stops=[0,20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,166,179,187,198];
+  const gestures=[null,'left','up','down','right','up','left','right','up','right','left','left'];
   const action=(text,swipe,gesture,hold)=>({text,key:'strada',swipe,gesture,hold});
   film.scene('Parti e cambia corsia',0,
     action('*Scorri in su* per partire. Segui le stelle!','up','Su',1830),
@@ -19,13 +19,24 @@ Impara.register('sprint',()=>{
     action('C’è una cassetta. *Scorri in su* per saltarla.','up','Su',1250));
   film.scene('Il portico',0,
     action('Puoi passare sotto. Per salire, *scorri a sinistra*.','left','Sinistra',1940),
-    action('Ora *scorri a destra*. Il cristallo vale due stelle.','right','Destra',1270));
+    action('Ora *scorri a destra*. Il cristallo vale due stelle.','right','Destra',1270),
+    action('Salta la cassetta e prendi il *cristallo*.','up','Su',1720));
+  film.scene('La sfilata',0,
+    action('Schiva il tamburo. *Scorri a destra* per la prima nota.','right','Destra',1470),
+    action('La seconda nota è al centro. *Scorri a sinistra*.','left','Sinistra',1230));
   let Run,scene,run,container,observer,disposed=false,at=0,started,goal=0;
-  let finalFrame=0;
+  let finalFrame=0,notes,lastNotes=-1;
   function paint(){
     if(!scene||!run||disposed)return;
     scene.resize();
     scene.draw(run,0,run.clock,false);
+    const count=run.distance>=162?run.notes:-1;
+    if(count!==lastNotes){
+      notes.hidden=count<0;
+      for(let i=0;i<3;i++)notes.children[i].textContent=i<count?'✓':'♪';
+      notes.classList.toggle('earned',run.ward);
+      lastNotes=count;
+    }
   }
   function advance(distance){
     while(!run.dead&&run.distance<distance-.0001)
@@ -34,7 +45,7 @@ Impara.register('sprint',()=>{
   function seek(step){
     if(!scene)return;
     if(finalFrame){cancelAnimationFrame(finalFrame);finalFrame=0;}
-    run=new Run(false,()=>.2,'musica');
+    run=new Run(false,()=>.2,'banda');
     goal=stops[step];started=null;
     for(let i=1;i<step;i++){advance(stops[i]);run.input(gestures[i]);}
     advance(goal);
@@ -45,7 +56,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=13'),import('./sprint/disegno.js?v=18')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=14'),import('./sprint/disegno.js?v=19')]);
       if(disposed)return;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
       seek(at);
@@ -57,15 +68,14 @@ Impara.register('sprint',()=>{
   function draw(stage,controls,state){
     if(run&&at===state&&(finalFrame||run.distance>=goal-.0001))return;
     if(scene&&at===film.end&&state===film.end+1&&!scene.reduced){
-      // A real upward swipe completes the same live run. Keep the final
-      // jump in motion so the player sees why the crystal was earned.
+      // Show the third note lighting up as the player's swipe earns the shield.
       seek(film.end);
-      run.input('up');at=state;goal=stops[state];
+      run.input(gestures[film.end]);at=state;goal=stops[state];
       const start=performance.now(),from=stops[film.end];
       const finish=now=>{
         finalFrame=0;
         if(disposed||at!==state)return;
-        const t=Math.min(1,(now-start)/1340);
+        const t=Math.min(1,(now-start)/930);
         advance(from+(goal-from)*t);paint();
         if(t<1)finalFrame=requestAnimationFrame(finish);
       };
@@ -76,7 +86,10 @@ Impara.register('sprint',()=>{
       container=document.createElement('div');container.className='tutorial-road';
       container.dataset.key='strada';container.setAttribute('aria-label','Scorri sulla strada per provare il gesto.');
       const canvas=document.createElement('canvas');container.append(canvas);stage.append(container);
-      load(canvas);
+      notes=document.createElement('div');notes.className='tutorial-notes';notes.hidden=true;
+      notes.dir='ltr';notes.setAttribute('aria-hidden','true');
+      notes.innerHTML='<i>♪</i><i>♪</i><i>♪</i><svg viewBox="0 0 32 34" width="23" height="24"><path fill="#15c6ba" stroke="#fff5a8" stroke-width="2" d="M16 2Q23 6 29 6V15Q29 25 16 32Q3 25 3 15V6Q9 6 16 2Z"/><path fill="none" stroke="#2b1957" stroke-width="3.5" d="m9 15 5 5 9-10"/></svg>';
+      container.append(notes);load(canvas);
     }
     seek(state);
   }
@@ -92,22 +105,23 @@ Impara.register('sprint',()=>{
     advance(from+(goal-from)*progress);paint();
   }
   function practice(){
-    const task='Salta la cassetta e prendi il *cristallo*.';
+    const task='Prendi la *terza nota* per lo scudo. È a sinistra.';
     return {state:film.end,task,
       play([dir]){
-        if(dir!=='up')return {wrong:'Per saltare, scorri dal basso verso l’alto.'};
+        if(dir!==gestures[film.end])return {wrong:'Scorri a sinistra verso la nota.'};
         this.state=stops.length-1;return {won:true};
       },
-      hint:()=>({key:'strada',swipe:'up',gesture:'Su',text:'Appoggia il dito sulla strada e scorri verso l’alto.'})};
+      hint:()=>({key:'strada',swipe:'left',gesture:'Sinistra',text:'Scorri a sinistra verso la nota.'})};
   }
   return {name:'Mundo Sprint',theme:'race',icon:'race-icon',swipes:true,scenes:film.scenes,draw,practice,onContact,animate,
     dispose(){disposed=true;if(finalFrame)cancelAnimationFrame(finalFrame);observer?.disconnect();scene?.dispose();},
     tips:['Di lato · cambia corsia','In su · salta','In giù · scivola'],
-    win:'*Cristallo preso!* Hai superato il portico.',
+    win:'*Scudo preso!* Ti protegge da un urto.',
     rules:[
       ['Partenza','Scorri di lato per cambiare città. Scorri in su per partire.'],
       ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti un ostacolo, la corsa finisce.'],
       ['Il portico','La rampa porta sul tetto. Puoi anche restare in strada. Sul tetto il cristallo vale due stelle e ti fa guadagnare due metri.'],
+      ['La sfilata','Se il tamburo è nella tua corsia, scorri nella direzione della freccia. La prima nota è lì.'],
       ['Scudo','Segui le tre note cambiando corsia. Se le prendi tutte, lo scudo assorbe un urto. Se hai già lo scudo, guadagni 5 stelle extra.'],
       ['Calamita','Per 3,5 secondi attiri le stelle e ricevi una stella extra al secondo. I cristalli li prendi solo nella loro corsia.'],
       ['Passaporto','Prendi un cristallo per il timbro. Supera l’arco nella stessa corsa per farlo diventare d’oro.'],

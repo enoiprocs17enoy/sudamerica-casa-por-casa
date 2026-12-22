@@ -64,3 +64,78 @@ test('Passi · il treno in arrivo ha precedenza sul suggerimento del ghiaccio',(
     assert.match(game.info(s),/Ghiaccio/);
   }
 });
+
+function track(offset=-12){
+  const s=game.create(seeded(73));
+  s.reduced=true;s.top=s.row=8;s.lanes[9].offset=offset;
+  return s;
+}
+
+test('Passi · due tocchi col via libera attraversano il binario in entrambe le direzioni del treno',()=>{
+  let clear=0;
+  for(const speed of [8.16,-8.16,10.61,-10.61])for(let n=0;n<156;n++)for(let x=-3;x<=3;x++){
+    const s=track(n/4);
+    s.x=x;s.lanes[9].speed=speed;
+    if(game.alarm(s)){
+      assert.match(game.info(s),/Aspetta/);
+      continue;
+    }
+    clear++;
+    assert.match(game.info(s),/Attraversa/);
+    advance(s,12);
+    game.act(s);
+    assert.match(game.info(s),/Tocca/);
+    advance(s,7);
+    game.act(s);
+    advance(s,16);
+    assert.equal(s.over,'');
+    assert.equal(s.row,10);
+    assert.equal(s.x,x);
+  }
+  assert.ok(clear>1400);
+});
+
+test('Passi · sul binario il messaggio cambia prima del treno, un solo allarme per passaggio',()=>{
+  const s=track(12);
+  s.lanes[7].type='park';
+  assert.equal(game.alarm(s),null);
+  game.act(s);advance(s,11);
+  assert.equal(game.info(s),'Tocca per uscire dai binari');
+  const rail=s.lanes[s.row-s.lanes[0].i];
+  rail.offset=-16;
+  const first=game.alarm(s);
+  assert.equal(first,rail);
+  assert.equal(game.info(s),'Treno! Tocca subito');
+  game.act(s,0,0,0,60);advance(s,11);
+  assert.equal(s.row,8);
+  assert.equal(game.info(s),'Treno in arrivo · Aspetta');
+  game.act(s,0,0,0,60);advance(s,11);
+  assert.equal(game.alarm(s,first),first);
+  let prev=first,count=0;
+  game.act(s);advance(s,11);
+  assert.equal(s.row,8);
+  for(let i=0;i<320;i++){
+    const next=game.alarm(s,prev);
+    if(next&&next!==prev)count++;
+    prev=next;advance(s,1);
+  }
+  assert.equal(count,1);
+});
+
+test('Passi · tornando sui binari non si invita a saltare nel ghiaccio rotto o oltre il limite',()=>{
+  const s=track(12);
+  s.row=s.top=10;s.lanes[10].ice=true;
+  game.act(s,0,0,0,60);
+  assert.deepEqual(s.lanes[10].broken,[0]);
+  assert.match(game.info(s),/Scorri indietro/);
+  advance(s,11);
+  s.top=12;
+  assert.equal(game.info(s),'Esci dai binari');
+  s.top=10;s.lanes[8].broken=[0];
+  assert.equal(game.info(s),'Esci dai binari');
+  s.lanes[8].broken=[1];
+  assert.match(game.info(s),/Scorri indietro/);
+  game.act(s,0,0,0,60);advance(s,11);
+  assert.equal(s.row,8);
+  assert.equal(s.over,'');
+});

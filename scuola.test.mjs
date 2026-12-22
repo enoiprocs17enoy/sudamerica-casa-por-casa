@@ -109,23 +109,29 @@ test('Ai Mondiali contano le altre case, nel torneo personale decide solo il gio
     assert.equal(course.practice().state.pick,undefined);
   }
 });
-test('La corsa guidata segue le stelle dalla prima strada al cristallo sul portico',()=>{
-  const run=new Run(false,()=>.2,'scuola');
+test('La corsa guidata segue le stelle fino al cristallo sul portico e allo scudo',()=>{
+  const run=new Run(false,()=>.2,'banda');
   const guide=guides.get('sprint')(),exam=guide.practice();
   const steps=guide.scenes.flatMap(s=>s.beats).map(b=>b.swipe).filter(Boolean);
-  assert.ok(exam.play(['left']).wrong);
-  assert.ok(exam.play(['right']).wrong);
-  assert.ok(exam.play(['up']).won);
+  for(const dir of ['up','right','down'])assert.ok(exam.play([dir]).wrong);
+  assert.equal(exam.hint().swipe,'left');
+  assert.ok(exam.play(['left']).won);
   assert.equal(steps.shift(),'up'); // Start running
-  const stops=[20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,163];
-  steps.push('up');
+  const stops=[20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,166,179,187,198];
+  steps.push('left');
+  assert.equal(steps.length,stops.length-1);
   let gems=0;
   for(const [i,d] of stops.entries()){
-    while(!run.dead&&run.distance<d-.0001)run.tick(1/120,event=>{if(event==='gem')gems++;});
+    while(!run.dead&&run.distance<d-.0001)run.tick(Math.min(1/120,(d-run.distance)/run.speed),event=>{if(event==='gem')gems++;});
     assert.equal(run.dead,'');
+    if(d===166)assert.equal(run.promptedSong.drum.dir,1);
+    if(d===187){
+      assert.equal(run.notes,2);assert.equal(run.ward,false);
+    }
     if(steps[i])run.input(steps[i]);
   }
   assert.equal(gems,1);assert.equal(run.roofs,1);assert.equal(run.elevation,0);
+  assert.equal(run.notes,3);assert.equal(run.ward,true);
 });
 function audioDevice(){
   const local={lang:'it-IT',localService:true};

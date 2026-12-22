@@ -120,6 +120,51 @@ function glyph(m,c,k,y,z){
   m.quad(c,point(-.029,-.163),point(.06,-.163),point(.06,.301),point(-.029,.301));
   m.quad(c,point(.05,.301),point(.239,.212),point(.239,.065),point(.05,.162));
 }
+// A parade bass drum, seen head-on. Reflecting the model in X reverses
+// the arrow as well, so every city shares a single vertex/index buffer.
+export function paradeDrum(contrast=false){
+  const m=new Mesh(),navy='#23163a',brass='#ffb82e',sun='#fff194',red='#dd2343';
+  const face=(c,x,y,w,h,z)=>m.quad(c,[x-w,y-h,z],[x+w,y-h,z],[x+w,y+h,z],[x-w,y+h,z]);
+  const ring=(r,k,z)=>[r*Math.cos(k*Math.PI/8),1.285+r*Math.sin(k*Math.PI/8),z];
+  m.disc('#533d55',0,.022,.38,.69,.62,8);
+  m.box(navy,0,.255,.37,1.28,.21,.78);
+  m.box(red,0,.525,.36,1.18,.43,.68);
+  face(navy,0,.51,.603,.175,-.018);
+  face(red,0,.51,.587,.142,-.034);
+  for(let i=-1;i<=1;i++){
+    const x=i*.362;
+    m.quad(sun,[x-.16,.373,-.049],[x,.373,-.049],[x+.16,.648,-.049],[x,.648,-.049]);
+  }
+  face(brass,0,.307,.635,.032,-.032);
+  for(const s of [-1,1]){
+    m.box(navy,s*.458,.122,.42,.202,.24,.39);
+    m.box(brass,s*.482,.83,.42,.098,.89,.16);
+    const x=s*.48;
+    m.quad(navy,[-s*.20,1.615,.4],[-s*.085,1.615,.4],[x+s*.055,2.24,.4],[x-s*.06,2.24,.4]);
+    m.quad(brass,[-s*.15,1.615,.36],[-s*.08,1.615,.36],[x+s*.036,2.24,.36],[x-s*.03,2.24,.36]);
+    m.orb(red,x,2.24,.385,.157,.157,.157,7,4);
+    face(sun,x-.035,2.30,.046,.026,.23);
+    for(let i=0;i<3;i++){
+      const a=s*(.10+i*.18);
+      m.triangle(i===1?'#36ecdd':sun,[a-.073,.235,-.043],[a+.073,.235,-.043],[a,.109,-.043]);
+    }
+  }
+  for(let i=0;i<16;i++){
+    const band=(color,r,t,z,k)=>m.quad(color,ring(r,i,z),ring(t,i,k),ring(t,i+1,k),ring(r,i+1,z));
+    band(navy,.651,.663,.845,.76);
+    band(i%2?'#ec2f50':'#a71647',.623,.623,.76,.116);
+    m.triangle(brass,ring(.635,i,.716),ring(.635,i+.84,.121),ring(.635,i+1.02,.121));
+    band(navy,.667,.667,.144,.045);
+    band(i<8?sun:brass,.667,.602,.044,-.021);
+    band(contrast?'#fff':red,.602,.503,-.021,-.021);
+    m.triangle(contrast?'#0c0918':'#7b1131',[0,1.285,-.021],ring(.503,i,-.021),ring(.503,i+1,-.021));
+  }
+  const yellow=contrast?'#fff': '#ffdf35';
+  face(yellow,-.141,1.285,.238,.116,-.036);
+  m.triangle(yellow,[.42,1.285,-.037],[.012,1.665,-.037],[.012,.905,-.037]);
+  return m;
+}
+
 export function token(){
   const m=new Mesh();
   const circle=(r,i,z)=>[r*Math.cos(i*Math.PI/8),r*Math.sin(i*Math.PI/8),z];

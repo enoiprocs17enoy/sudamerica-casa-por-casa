@@ -251,6 +251,8 @@ export const styles=`
   font-size:clamp(14px,4vw,18px);
 }
 .sprint-run .pr-song b{font-weight:900;max-width:15em}
+.sprint-run .pr-song.pr-dodge{background:#971c45;border-color:#ffe281}
+.sprint-run .pr-dodge .next{outline:2px solid #fff;outline-offset:1px}
 .sprint-run .pr-song div{display:flex;gap:4px}
 .sprint-run .pr-song i{
   display:grid;place-items:center;width:29px;height:29px;font-size:19px;

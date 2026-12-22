@@ -63,6 +63,44 @@ function trainWarning(a){
   const approach=distance(a,0)*Math.sign(a.speed);
   return approach>=-7.15&&approach<=7.15+Math.abs(a.speed)*1.15;
 }
+// A tap can already queue the landing jump while the penguin is airborne.
+// Give directions from the landing tile, including when returning over ice.
+function crossing(s){
+  const row=s.jump?.row??s.row;
+  const i=row-s.lanes[0].i;
+  const rail=s.lanes[i];
+  if(rail?.type!=='rail')return '';
+  const x=s.jump?.x??s.x;
+  if(s.lanes[i+1]?.broken?.includes(x)){
+    const behind=s.lanes[i-1];
+    if(behind&&row-1>=Math.max(0,s.top-3)&&!behind.broken?.includes(x))return 'back';
+    return 'side';
+  }
+  return trainWarning(rail)?'urgent':'exit';
+}
+// Keep the previous warning through a step back or a resize. A different
+// crossing or a new red phase is allowed to sound again.
+export function alarm(s,previous){
+  const i=s.row-s.lanes[0].i;
+  const here=s.lanes[i];
+  const rail=here?.type==='rail'?here:s.jump&&s.jump.row<s.row?s.lanes[i-1]:s.lanes[i+1];
+  if(rail?.type==='rail'&&trainWarning(rail))return rail;
+  if(previous&&s.lanes[previous.i-s.lanes[0].i]===previous&&trainWarning(previous))return previous;
+  return null;
+}
+export function alarmSound(context){
+  // Two short, soft whistle notes from the existing effects bus.
+  const now=context.currentTime;
+  for(let i=0;i<2;i++){
+    const t=now+i*.165,osc=context.createOscillator(),gain=context.createGain();
+    osc.type='triangle';osc.frequency.value=i?466:370;
+    osc.frequency.exponentialRampToValueAtTime(i?440:349,t+.135);
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(.065,t+.018);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.16);
+    osc.connect(gain);gain.connect(context.destination);osc.start(t);osc.stop(t+.165);
+  }
+}
 export function create(rng){
   const s=scene({lanes:[],row:0,top:0,x:0,cam:0,pan:0,jump:null,queue:null,tracks:[],stars:0},rng);
   for(let i=0;i<20;i++)s.lanes.push(lane(s,i));
@@ -88,6 +126,12 @@ export function act(s,x,y,dx=0,dy=0){
   s.jump={from:s.x,start:s.row,x:Math.round(s.x)+side,row,t:0};s.tone=1;
 }
 export function info(s){
+  switch(crossing(s)){
+    case 'urgent':return 'Treno! Tocca subito';
+    case 'exit':return 'Tocca per uscire dai binari';
+    case 'back':return 'Ghiaccio rotto · Scorri indietro';
+    case 'side':return 'Esci dai binari';
+  }
   const next=s.lanes[s.row+1-s.lanes[0].i];
   if(next?.bridge){
     const status=bridgeSignal(next,s.time);
@@ -647,7 +691,7 @@ export function draw(c,s,tile){
           }
           c.fillStyle='#ff3039';c.fill();c.strokeStyle='#ffe0c4';c.lineWidth=1;c.stroke();
         }
-        if(red&&(s.contrast||i===s.row+1&&!s.jump)){
+        if(red&&s.contrast&&i!==s.row+1&&i!==s.row){
           const col=clamp(Math.round((180-x)/dx),-3,3);
           badge(c,tile,x+dx*col+10,y+dy*tilt*col-4,'!',28);
         }
@@ -715,6 +759,26 @@ export function draw(c,s,tile){
       const feet=a?.type==='water'&&!a.held?9:0;
       oval(c,px,py-feet+1,17-4*air,10-3*air,'#25285152');
       sprite(c,tile,'penguin',j?j.row>=j.start:s.top>0,px,py-26*air-feet,air>.66?2:air>.1?1:0);
+    }
+  }
+  // Keep the crossing symbol visible on top of the train even at the
+  // edges, where both traffic lights can be outside the phone viewport.
+  if(!j&&!s.over){
+    const exit=crossing(s),next=laneAt(s.row+1);
+    if(exit){
+      if(exit==='back'){
+        c.save();c.translate(px-28,py+37);c.rotate(Math.PI);
+        badge(c,tile,0,0,'right',30);c.restore();
+      }else if(exit==='side')badge(c,tile,px,py-67,'!',30);
+      else{
+        const bx=px+37,by=py-44;
+        if(exit==='urgent')dot(c,bx,by,18,'#d91c48','#ffffff',2);
+        badge(c,tile,bx,by,'right',30);
+      }
+    }else if(next?.type==='rail'){
+      const red=trainWarning(next);
+      if(!red)dot(c,px+31,py-44,17,'#078459','#ffffff',2);
+      badge(c,tile,px+31,py-44,red?'!':'check',29);
     }
   }
   tile(c,'fog',0,-s.pad,360,122,t=>rect(t,0,0,360,122,grad(t,0,122,'#669ad684','#b9efff00')));

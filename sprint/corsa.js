@@ -10,10 +10,10 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata'];
 export const TRAM=26.8;
 export function isMusical(course){
-  return course==='musica'||course==='ritmo'||course==='guida'||course==='binari'||course==='incroci';
+  return course==='musica'||course==='ritmo'||course==='guida'||course==='binari'||course==='incroci'||course==='banda'||course==='sfilata';
 }
 const FIRST_ROW=24;
 const openings=['up','left','right','down'];
@@ -39,7 +39,8 @@ export class Run {
     this.course=course;
     // Keep the original route identifiers replayable with their own scoring.
     this.music=isMusical(course);
-    this.rails=course==='guida'||course==='binari'||course==='incroci';
+    this.rails=course==='guida'||course==='binari'||course==='incroci'||course==='banda'||course==='sfilata';
+    this.parade=course==='banda'||course==='sfilata';
     this.passes=0;
     this.travel=this.music||course==='passo'||course==='viaggio';
     this.startCity=city;
@@ -64,7 +65,7 @@ export class Run {
     this.dead='';
     this.items=(course?[4.5,8,11.5]:[8,15]).map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
-    this.next=course==='incroci'||course==='binari'||course==='ritmo'||course==='viaggio'||course==='festa'||course==='portici'?FIRST_ROW:29;
+    this.next=course==='sfilata'||course==='incroci'||course==='binari'||course==='ritmo'||course==='viaggio'||course==='festa'||course==='portici'?FIRST_ROW:29;
     this.route=0;
     this.cue='';
     this.fill();
@@ -130,7 +131,7 @@ export class Run {
         this.nextBridge=i+8+Math.floor(rand()*5);
         return;
       }
-      const ready=this.nextSong===0?i>=((this.course==='musica'||this.course==='guida')?6:2):d%LEG>=35;
+      const ready=this.nextSong===0?i>=((this.course==='musica'||this.course==='guida'||this.course==='banda')?6:2):d%LEG>=35;
       if(ready){
         this.addMusic(d,prev);return;
       }
@@ -146,12 +147,12 @@ export class Run {
         return;
       }
     }
-    const guide=(this.course==='debutto'||this.course==='scuola'||this.course==='passo'||this.course==='musica'||this.course==='guida')&&i<3?cues[i]:'';
+    const guide=(this.course==='debutto'||this.course==='scuola'||this.course==='passo'||this.course==='musica'||this.course==='guida'||this.course==='banda')&&i<3?cues[i]:'';
     const row=['','',''];
     let lane=prev,alternate=-1;
     const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
     let move;
-    if(!i&&this.course==='incroci'){
+    if(!i&&(this.course==='incroci'||this.course==='sfilata')){
       this.opening=firstGesture(rand);
       move=this.opening==='up'?'jump':this.opening==='down'?'slide':'turn';
     }
@@ -213,8 +214,8 @@ export class Run {
     const leg=Math.floor(d/LEG);
     this.next+=guide?23:speedForLeg(leg)*(1.07+.42*Math.pow(.79,leg)+rand()*.23);
   }
-  // Three notes replace an obstacle row once per city. All three
-  // lanes are safe. The next hazard always follows a full reaction window.
+  // The parade leaves the whole three-note path free, including the
+  // step from the first to the second note. Historic routes stay open.
   addMusic(z,prev){
     const leg=Math.floor(z/LEG),city=(this.startCity+leg)%24;
     const speed=speedForLeg(leg),spacing=speed*(.64+.26*Math.pow(.82,leg));
@@ -228,12 +229,31 @@ export class Run {
     // The pair of beats is long-short, even or short-long. The two
     // endpoints stay fixed, so the following obstacle is never too close.
     const swing=(city%3-1)*.14;
-    this.songs.push({city,z,spacing,step:0,hits:0,mask:0,lanes:[x,middle,end],
-      at:[z,z+spacing*(1+swing),z+spacing*2]});
+    const song={city,z,spacing,step:0,hits:0,mask:0,lanes:[x,middle,end],
+      at:[z,z+spacing*(1+swing),z+spacing*2]};
+    if(this.parade){
+      // The drum is passed before the first note becomes collectible.
+      // Moving on the first chime cannot lead back into the obstacle.
+      song.drum={kind:'barrier',x:prev,dir:x-prev,z:z-speed*.1,drum:true};
+      // At top speed the previous row can still be in the way when
+      // the sign comes into range. Never ask for a turn before it clears.
+      song.readyAfter=0;
+      for(let i=this.items.length-1;i>=0;i--){
+        const o=this.items[i];
+        if(o.kind!=='star'){song.readyAfter=o.z;break;}
+      }
+      song.beats=0;
+      this.items.push(song.drum);
+    }
+    this.songs.push(song);
     this.nextSong=leg+1;
     this.next=z+spacing*2+speed*(1.35+.32*Math.pow(.8,leg));
     this.route=end;
     this.lastMove='music';
+  }
+  get promptedSong(){
+    const s=this.songs[0];
+    if(s&&s.step<3&&s.z-this.distance<this.speed*1.36&&(!s.drum||this.distance>=s.readyAfter))return s;
   }
   playMusic(signal){
     const song=this.songs[0],n=song.step;
@@ -242,6 +262,10 @@ export class Run {
       return;
     }
     const dt=(song.at[n]-this.distance)/this.speed;
+    if(song.drum&&song.beats<2&&dt<=(song.beats ? .57:1.04)){
+      song.drum.beatAt=this.clock;
+      signal('drum',song.beats++);
+    }
     if(dt>.075)return;
     if(dt<-.095){song.step++;this.missedNote=true;return;}
     if(Math.abs(this.x-song.lanes[n])>.54)return;
@@ -527,6 +551,7 @@ export class Run {
           }
           signal('save',o.x);break;
         }
+        this.drum=!!o.drum;
         this.tram=!!o.tram;
         this.fruit=o.festival&&o.kind==='pot';
         this.dead=o.kind;

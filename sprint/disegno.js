@@ -1,10 +1,10 @@
 import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {street,LENGTH,LANE} from './strada.js?v=8';
-import {props,express,track,ticket} from './pezzi.js?v=16';
-import {monument,token,melodyPath} from './musica.js?v=4';
+import {props,express,track,ticket} from './pezzi.js?v=17';
+import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
 import {Athlete} from './atleta.js?v=9';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=13';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=14';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -344,6 +344,15 @@ export class Scene {
         g.draw(o.ticket?(a.ticket??=g.add(ticket())):o.gem?a.gem:a.star,item);
         if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(lateral+.288,high+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
+        if(o.drum){
+          const drum=pose(x,0,z);
+          const age=r.clock-o.beatAt;
+          const kick=!this.reduced&&age>=0&&age<.22?Math.sin(age*Math.PI/.22):0;
+          drum[0]=o.dir*(1+.035*kick);
+          drum[5]=1-.06*kick;
+          g.draw(a.drum??=g.add(paradeDrum(!!globalThis.Salone?.settings.contrast)),drum);
+          continue;
+        }
         if(o.tram){
           // Approach slightly faster than the street. At z=0 the front
           // reaches the player on exactly the simulated collision tick.

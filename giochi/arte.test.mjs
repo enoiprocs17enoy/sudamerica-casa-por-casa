@@ -161,7 +161,14 @@ test('Contrasto alto · segnali distinti per pericolo, direzione, allineamento e
           marks.clear();
           s.lanes[1].offset=12;
           g.draw(ctx,s,tile);
+          assert.deepEqual(warnings(),['badge-check']);
+          marks.clear();s.row=s.cam=1;
+          g.draw(ctx,s,tile);
+          assert.deepEqual(warnings(),['badge-right']);
+          marks.clear();s.row=s.cam=2;
+          g.draw(ctx,s,tile);
           assert.deepEqual(warnings(),[]);
+          s.row=s.cam=0;
           s.lanes[1].offset=-3;
         }
         continue;

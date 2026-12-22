@@ -79,7 +79,7 @@ export function mount(root,g,game,{house,houses,leave}){
   let height=600,pad=0,dirty=true,lastScore=-1,lastBest=-1,gestureBounds,lastArch=0;
   let scale=light ? .84:slow?1:1.75,tiles,mounted=true,frame=0,last,acc=0;
   const localized=text=>window.GameI18n?.t(text)??text;
-  let lastDesc,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
+  let lastDesc,lastAlarm,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
   const call=$('.mc-call');
   const firstKey='mc.gesto.'+id;
   let first=!history.state?.invite&&!record.best;
@@ -308,7 +308,7 @@ export function mount(root,g,game,{house,houses,leave}){
     paused=false;resetClock();schedule();
   }
   function restart(){
-    autosave.reset();oldBest=record.best;earned=false;active=false;budget.clear();
+    autosave.reset();oldBest=record.best;earned=false;active=false;lastAlarm=null;budget.clear();
     stage.classList.remove('live');
     seed=history.state?.invite?.seed??MundoPlay.seed();
     cupDay=Circuito.day();
@@ -384,6 +384,14 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     const best=guide?null:record.best;
     if(lastBest!==best){lastBest=best;stats.textContent=guide?'Impara a giocare':'Record '+fmt(best);}
+    if(!guide&&active&&!paused&&game.alarm&&!a.over&&!document.hidden){
+      const warning=game.alarm(a,lastAlarm);
+      if(warning&&warning!==lastAlarm){
+        MundoPlay.music(0,game.alarmSound);
+        MundoPlay.pulse([14,54,14]);
+      }
+      lastAlarm=warning;
+    }
     if(!guide&&active&&game.music&&!a.over){
       const beat=Math.floor((a.n+a.z)*4);
       if(beat!==a.beat){a.beat=beat;MundoPlay.music(beat,game.music);}
