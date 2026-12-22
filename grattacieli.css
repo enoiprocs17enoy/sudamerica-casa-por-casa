@@ -70,7 +70,7 @@
  position:relative;display:grid;place-items:center;width:100%;height:100%;
  pointer-events:none;isolation:isolate
 }
-.sky-home svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.sky-home :is(svg,img){position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .sky-home b{
  color:#30105b;font-size:.95em;-webkit-text-stroke:.16em #fffdf6;paint-order:stroke fill;
  text-shadow:0 .07em .05em #34155855;position:absolute;top:var(--middle);left:50%;transform:translate(-50%,-50%)
@@ -196,8 +196,60 @@
  .towers .sky-press{animation:key-cue .5s ease-out 2}
  @keyframes key-cue{50%{transform:translateY(-3px)}}
 }
-.sky-map .sky-visible::before{content:'✓';position:absolute;bottom:2px;left:2px;width:1.26em;height:1.26em;line-height:1.26em;background:#105a63;color:white;border:1.4px solid white;border-radius:50%;font-weight:1000;font-size:clamp(10px,2.7vw,15px);z-index:2}
+/* Show the view directly on the street. The house, pencil marks and the
+   lock stay in place. Each tap replaces at most one street of markers. */
+#sim .sky-map .sky-lot.sky-visible{background:#ffdf71;box-shadow:inset 0 0 0 2px #e59109}
+#sim .sky-map .sky-lot.sky-behind{background:repeating-linear-gradient(130deg,#d9d3e8 0 5px,#e6e1ef 5px 9px);opacity:1}
+.sky-behind .sky-home>:is(svg,img){opacity:.52}
+.mc-contrast .sky-behind .sky-home>:is(svg,img){opacity:.82}
+.sky-map .sky-lot{contain:layout paint style}
+.sky-map .sky-lot>.sky-beam{
+ position:absolute;inset:0;pointer-events:none;z-index:2;
+ display:block;overflow:hidden;border-radius:inherit
+}
+.sky-beam i{position:absolute;inset:0;transform:rotate(var(--turn))}
+.sky-beam b{
+ position:absolute;left:2%;top:2%;width:clamp(14px,32%,28px);aspect-ratio:1;
+ display:grid;place-items:center;background:#006656;box-shadow:0 0 0 1px white;
+ border-radius:50%;padding:2%
+}
+.sky-beam svg{width:100%;height:100%}
+.sky-behind .sky-beam b{background:#513b66}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.mc-still) .sky-beam:not(.sky-counted) i::before{
+  content:"";position:absolute;top:15%;left:0;width:100%;height:4px;
+  background:#ffdf52;box-shadow:0 0 0 1px #974100;
+  animation:sky-ray 300ms linear var(--delay) both
+ }
+ html:not(.mc-still) .sky-beam:not(.sky-counted) b{animation:sky-signal .24s ease-out calc(var(--delay) + 60ms) backwards}
+}
+@keyframes sky-ray{
+ from{transform:translateX(-104%);opacity:0}
+ 12%,78%{opacity:1}
+ to{transform:translateX(104%);opacity:0}
+}
+@keyframes sky-signal{from{transform:scale(.6);opacity:0}70%{transform:scale(1.09)}}
+.sky-note.sky-looking{padding:1px 2px}
+.sky-read{line-height:1.26;width:100%;text-align:center}
+.sky-read>div{display:flex;align-items:center;justify-content:center;gap:.72em;white-space:nowrap}
+.sky-read strong{background:#075e55;color:#fff;padding:1px 8px;border-radius:18px;font-weight:900}
+.sky-read>b{font-weight:850}
+@media(max-width:365px),(orientation:landscape) and (max-height:540px){
+ .sky-read{font-size:clamp(12px,3.8vw,13px)}
+ .sky-read>div{gap:.42em}
+ .sky-read strong{padding-inline:6px}
+}
 @media(prefers-reduced-motion:no-preference){
  .sky-lot.rising .sky-storey{animation:raise-floor .13s ease-out backwards;animation-delay:calc(var(--floor)*45ms)}
 }
 @keyframes raise-floor{from{opacity:0;transform:translateY(8px)}}
+
+/* One active rule fits longer translations. Give its space and the unused
+   demonstration button back to the board in the hands-on round. */
+.tutor .towers .tutor-rules>div:not(.active){display:none}
+.tutor .towers .tutor-page.practice .tutor-rules{display:none}
+.tutor .towers .tutor-page.practice{--intro:42px;--foot:0px}
+.tutor .towers .tutor-page.manual{--foot:0px}
+@container(max-height:575px){
+ .tutor .towers .tutor-page.practice{--intro:36px}
+}

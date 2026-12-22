@@ -128,7 +128,15 @@ window.Impara=(()=>{
     let pending,stroke,frame,previous,elapsed,plan,lastContact,answers,marked,currentText,depart;
     let origin,pose;
     const targets=new Map();
-    const resize=new ResizeObserver(()=>targets.clear());
+    const resize=new ResizeObserver(()=>{
+      targets.clear();
+      // A paused demonstration has no animation frame to reposition the
+      // pointer after rotation. Reuse its exact time without replaying taps.
+      if(modal.open&&list.hidden&&paused&&!finger.hidden&&beat?.path.length){
+        origin=null;
+        gesture();
+      }
+    });
     resize.observe(stage);resize.observe(page);resize.observe(modal);
     function say(text,kind=''){
       currentText=text;
@@ -171,9 +179,9 @@ window.Impara=(()=>{
       else nav('back').innerHTML=icons.back;
       showProgress();
     }
-    function render(state,focus){
+    function render(state,focus,contactIndex=-1){
       targets.clear();
-      course.draw(stage,controls,state,focus);
+      course.draw(stage,controls,state,focus,contactIndex);
       for(const el of page.querySelectorAll('[data-cell],[data-check]')){
         el.dataset.key=el.dataset.cell??el.dataset.check;
         if(el.classList.contains('clue'))el.dataset.key=el.dataset.check.slice(6);
@@ -285,8 +293,8 @@ window.Impara=(()=>{
       if(course.onContact){
         course.onContact(stage,beat,i);
         targets.delete(key);
-      }else render(beat.frames[i],beat);
-      if(!beat.swipe){
+      }else render(beat.frames[i],beat,i);
+      if(!beat.swipe&&!beat.trace){
         if(!reduced.matches)find(key)?.classList.add('tutor-pop');
         if(!beat.drag||!i)pulse(key);
       }
@@ -302,7 +310,9 @@ window.Impara=(()=>{
         else find(path[0])?.classList.add('tutor-wait');
         pulse(path[0]);
       }
-      if(hasAction(beat)){
+      // A tour can reveal a detail as the finger reaches each cell without
+      // imitating a tap or asking the player to enter a move.
+      if(hasAction(beat)||beat.trace){
         for(let i=Math.floor(lastContact+1);i<=lastStep&&elapsed>=first+repeat+i*gap;i++)contact(i);
       }
       const step=Math.min(lastStep,Math.max(0,Math.ceil((elapsed-first)/gap)));

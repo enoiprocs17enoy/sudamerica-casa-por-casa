@@ -10,9 +10,10 @@ window.Viale=(()=>{
   // Orthographic camera. All vertices use the same local axes (width, height,
   // depth). Cache the six possible models per board size, including the eaves.
   const buildings=new Map();
-  function home(h,n){
+  function home(h,n,rising=true){
     const id=n+'-'+h;
-    if(buildings.has(id))return buildings.get(id);
+    const type=rising?'animated':'still';
+    if(buildings.has(id))return buildings.get(id)[type];
     const project=([x,y,z])=>[+(40+x+z*.6).toFixed(2),+(89+x*.12-y-z*.32).toFixed(2)].join(',');
     const face=(color,points,stroke=0)=>
       '<polygon fill="'+color+'" points="'+points.map(project).join(' ')+'"'+
@@ -20,7 +21,7 @@ window.Viale=(()=>{
     const height=26+40*(h-1)/(n-1),rise=height/h;
     const rect=(x1,y1,x2,y2,z)=>[[x1,y1,z],[x2,y1,z],[x2,y2,z],[x1,y2,z]];
     const side=(x,y1,y2,z1,z2)=>[[x,y1,z1],[x,y1,z2],[x,y2,z2],[x,y2,z1]];
-    let svg='<svg viewBox="0 0 100 100" stroke-linejoin="round" fill="none">'+
+    let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" fill="none">'+
       '<ellipse cx="52" cy="88" rx="43" ry="8" fill="#341351" opacity=".19"/>'+
       face('#fffcdf',rect(-28,0,28,height,0),2.6)+
       face('#b599e5',side(28,0,height,0,31),2.6);
@@ -44,18 +45,69 @@ window.Viale=(()=>{
       face('#ffbe23',[[-32,height,0],[-32,height,31],[0,ridge,31],[0,ridge,0]],2.5)+
       face('#ffdc56',[[-33,height,0],[0,ridge+2,0],[33,height,0],[33,height-5,0],[0,ridge-3,0],[-33,height-5,0]],2)+'</svg>';
     const html='<span class="sky-home" style="--middle:'+(84-height/2)+'%" aria-hidden="true">'+svg+'<b>'+h+'</b></span>';
-    buildings.set(id,html);
-    return html;
+    // Static lots share the same vector image at each height. Only a
+    // newly built house needs separate DOM elements for moving floors.
+    const picture='<img alt="" src="data:image/svg+xml,'+encodeURIComponent(svg)+'">';
+    const versions={animated:html,still:html.replace(svg,picture)};
+    buildings.set(id,versions);
+    return versions[type];
+  }
+  const t=text=>window.GameI18n?.t(text)??text;
+  // Read only what has actually been built. A blank or a pencil mark is
+  // transparent. A house of equal height stays behind the nearer one.
+  function sight(b,cells,edge,limit=b.n){
+    const steps=[],groups=[];
+    let high=0;
+    for(const i of b.road(edge).slice(0,limit)){
+      const h=cells[i];
+      if(!h){steps.push({i});continue;}
+      const visible=h>high;
+      if(visible){high=h;groups.push({h,behind:[]});}
+      else groups[groups.length-1].behind.push(h);
+      steps.push({i,visible,order:groups.length,blocker:visible?0:high});
+    }
+    return {steps,groups,edge};
+  }
+  function explain(view,notes){
+    const blocks=view.groups.filter(group=>group.behind.length);
+    if(blocks.length===1&&blocks[0].behind.length===1){
+      return t('La casa da {a} copre quella da {b}.').replace('{a}',blocks[0].h).replace('{b}',blocks[0].behind[0]);
+    }
+    if(blocks.length&&view.groups.length===1)return t('La prima casa copre tutte le altre.');
+    if(blocks.length)return blocks.map(({h,behind})=>t('{a} copre {b}').replace('{a}',h).replace('{b}',behind.join(', '))).join(' · ');
+    if(view.steps.some(s=>notes?.[s.i]))return t('Gli appunti non sono case.');
+    if(!view.groups.length)return t('Qui non ci sono ancora case.');
+    if(view.groups.length===1)return t('Vedi la prima casa.');
+    return t('Ogni casa supera le precedenti.');
+  }
+  function eye(visible){
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round">'+
+      '<path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3" fill="white"/>'+
+      (visible?'':'<path d="M3 2L21 22"/>')+'</svg>';
+  }
+  function beam(b,view,step){
+    if(!step)return '';
+    const turn=(view.edge<b.n*2?0:90)+(view.edge%2)*180;
+    const pos=view.steps.indexOf(step),held=view.held||0;
+    return '<span class="sky-beam'+(pos<held?' sky-counted':'')+'" aria-hidden="true" style="--turn:'+turn+'deg;--delay:'+
+      155*Math.max(0,pos-held)+'ms"><i></i>'+
+      (step.visible===undefined?'':'<b>'+eye(step.visible)+'</b>')+'</span>';
+  }
+  function reading(b,view,notes){
+    const goal=b.edges[view.edge],count=view.groups.length;
+    return '<div class="sky-read" data-i18n-skip><div><span>'+t(from(b,view.edge))+'</span>'+
+      '<strong>'+t('Vedi ora')+' '+count+'</strong><span>'+(goal?t('Obiettivo')+' '+goal:t('senza indizio'))+
+      '</span></div><b>'+explain(view,notes)+'</b></div>';
   }
   function map(b,v,grid){
     const {n,edges}=b,{cells,edge,pick,errors,cross}=v;
     const line=b.road(edge);
     const corner='<span aria-hidden="true"></span>';
     function flag(e){
-      const target=edges[e],axis=e<n*2?'riga':'colonna',num=Math.floor(e/2)%n+1;
+      const target=edges[e],axis=e<n*2?'Riga':'Colonna',num=Math.floor(e/2)%n+1;
       const active=e===edge;
-      const label=from(b,e)+', '+axis+' '+num+(target?', devi vedere '+target+(target===1?' casa':' case'):', senza indizio');
-      return '<button type="button" class="sky-edge side-'+(e<n*2?'h':'v')+(e%2?' reverse':'')+(active?' watching':'')+
+      const label=t(from(b,e))+', '+t(axis)+' '+num+', '+(target?t('Obiettivo')+' '+target:t('senza indizio'));
+      return '<button type="button" data-i18n-skip class="sky-edge side-'+(e<n*2?'h':'v')+(e%2?' reverse':'')+(active?' watching':'')+
         '" data-check="vista'+e+'" data-edge="'+e+'" aria-label="'+label+'" aria-pressed="'+active+'">'+
         '<b>'+(target||'')+'</b><i style="--turn:'+((e<n*2?0:90)+(e%2)*180)+'deg"></i></button>';
     }
@@ -64,21 +116,29 @@ window.Viale=(()=>{
     function lot(i,el){
       const h=cells[i],selected=pick===i,err=errors?.includes(i),mask=v.notes?.[i],given=v.given?.[i];
       const watched=line.includes(i)||cross&&i%n===pick%n;
+      const step=v.sight?.steps.find(s=>s.i===i);
+      const mark=step?.visible===undefined?'':step.visible?' sky-visible':' sky-behind';
       const style=(v.hint===i?' sky-target':'')+(watched?' in-view':'')+(selected?' chosen':'')+(err?' invalid':'')+
-        (given?' sky-fixed':'')+(v.last===i?' rising':'');
-      const label='Riga '+(1+Math.floor(i/n))+', colonna '+(1+i%n)+', '+(h?floors(h):mask?'appunti '+candidates(mask,n).filter(Boolean).join(', '):'terreno libero')+(given?', casa iniziale fissa':'')+(err?', altezza errata':'');
-      const content=h?home(h,n):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'';
+        (given?' sky-fixed':'')+(v.last===i?' rising':'')+mark;
+      const label=t('Riga')+' '+(1+Math.floor(i/n))+', '+t('Colonna')+' '+(1+i%n)+', '+
+        (h?t(floors(h)):mask?t('Appunti')+' '+candidates(mask,n).filter(Boolean).join(', '):t('terreno libero'))+
+        (given?', '+t('Casa fissa'):'')+(err?', '+t('Altezza errata'):'')+
+        (step?.visible?', '+t('Visibile')+' '+step.order:step?.blocker?', '+t('Coperta dalla casa da {a}').replace('{a}',step.blocker):'');
+      const content=()=>h?home(h,n,v.last===i):mask?notesHTML(mask,n):selected?'<span aria-hidden="true">+</span>':'';
+      const face=h?(v.last===i?'new':'')+h:mask?String(-mask):selected?'+':'0';
       if(el){
         if(el.className!=='sky-lot'+style)el.className='sky-lot'+style;
         if(el.getAttribute('aria-pressed')!==String(selected))el.setAttribute('aria-pressed',selected);
-        if(el.getAttribute('aria-label')!==label){
-          el.setAttribute('aria-label',label);
-          el.innerHTML=content;
-        }else if(!h&&!mask&&selected!==!!el.firstChild)el.innerHTML=content;
+        if(el.getAttribute('aria-label')!==label)el.setAttribute('aria-label',label);
+        // Keep the 3D building, its floors and keyboard focus intact while
+        // inspecting another street. Removing a beam cancels its motion.
+        if(el.dataset.face!==face){el.dataset.face=face;el.innerHTML=content();}
+        else if(el.lastElementChild?.classList.contains('sky-beam'))el.lastElementChild.remove();
+        if(step)el.insertAdjacentHTML('beforeend',beam(b,v.sight,step));
         return;
       }
-      return '<button type="button" class="sky-lot'+style+'" data-cell="'+i+'" aria-pressed="'+selected+'" aria-label="'+label+'">'+
-        content+'</button>';
+      return '<button type="button" class="sky-lot'+style+'" data-i18n-skip data-cell="'+i+'" data-face="'+face+
+        '" aria-pressed="'+selected+'" aria-label="'+label+'">'+content()+beam(b,v.sight,step)+'</button>';
     }
     if(grid){
       for(const el of grid.querySelectorAll('[data-cell]'))lot(Number(el.dataset.cell),el);
@@ -136,22 +196,9 @@ window.Viale=(()=>{
         action('check',help?.check?'Chiudi':'Controlla',!cells.some((v,i)=>v&&!b.given[i]))+
         '<button type="button" data-meadow="explain" aria-label="'+(help&&!help.check?'Chiudi aiuto':'Spiega una mossa')+'">'+(help&&!help.check?'Chiudi':'Aiuto')+'</button></div>';
     }
-    function lineOfSight(){
-      let tallest=0;
-      const seen=new Set();
-      for(const i of b.road(edge)){
-        if(cells[i]>tallest){tallest=cells[i];seen.add(i);}
-      }
-      return seen;
-    }
-    function status(){
+    function status(view){
       if(help)return help.why;
-      if(looking){
-        const clue=edges[edge];
-        const t=text=>window.GameI18n?.t(text)??text;
-        const goal=clue?(clue===1?'una casa':clue+' case'):'senza indizio';
-        return t(from(b,edge))+' → '+t(goal)+'. '+t('Case visibili adesso in giallo: '+lineOfSight().size+'.');
-      }
+      if(view)return reading(b,view,notes);
       if(fixed)return 'È una casa iniziale. Puoi cambiare solo quelle senza lucchetto.';
       if(!cells.includes(0))return 'Griglia piena, ma qualcosa non torna. Tocca una casa per correggerla.';
       if(pencil&&pick===undefined)return 'Matita attiva. Tocca un terreno per prendere appunti.';
@@ -160,41 +207,32 @@ window.Viale=(()=>{
       if(pick===undefined)return 'Tocca un terreno vuoto. Poi scegli quanti piani costruire.';
       return cells[pick]?'Scegli un’altra altezza o usa la gomma.':'Scegli un numero che manca sia in riga sia in colonna.';
     }
-    let controls;
+    let controls,notice;
     function play(advice,existing){
-      const view={cells,edge,pick,last,notes,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
+      const view={cells,edge,pick,last,notes,sight:looking?sight(b,cells,edge):null,given:b.given,errors:help?.errors,cross:help?.cross,hint:help?.i};
       const grid=existing?'':'<div class="meadow-board sky-map" style="--n:'+n+'">'+map(b,view)+'</div>';
-      if(existing){
-        map(b,view,existing);
-        if(looking){
-          let order=0;
-          const seen=lineOfSight(),animate=window.Salone?.settings.moves!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-          // Trace the actual sight line. Blank lots stay blank, even on an incorrect board.
-          b.road(edge).forEach((i,j)=>{
-            const tile=existing.querySelector('[data-cell="'+i+'"]');
-            if(cells[i])tile.classList.add(seen.has(i)?'sky-visible':'sky-behind');
-            if(seen.has(i)){
-              tile.dataset.seen='✓';order++;
-              tile.setAttribute('aria-label',tile.getAttribute('aria-label')+', '+(window.GameI18n?.t('Visibile')??'Visibile')+' '+order);
-            }
-            if(animate)tile.animate?.([{outline:'3px solid transparent',outlineOffset:'-4px'},{outline:'3px solid #ec7300',outlineOffset:'-4px'},{outline:'3px solid transparent',outlineOffset:'-4px'}],{duration:380,delay:j*85});
-          });
-        }
-      }
+      if(existing)map(b,view,existing);
       if(state.done)return grid;
-      const style=help?' sky-help':!cells.includes(0)?' sky-error':'';
+      const style=help?' sky-help':looking?' sky-looking':!cells.includes(0)?' sky-error':'';
       const action=help?.h?'Premi '+help.h+' per costruire nel cerchio.':help?.erase?'Premi la gomma per toglierla.':'';
-      const text=action&&advice?advice(action,status()):status();
+      const text=action&&advice?advice(action,status()):status(view.sight);
       // A new selection often changes only the highlighted row and lot.
       // Keep the keyboard and its focus when the available actions are identical.
-      const next='<div role="status" class="sky-note'+style+'">'+text+'</div>'+
-        keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h})+tools();
-      if(existing&&controls!==next){
-        for(const el of existing.parentElement.querySelectorAll('.sky-note,.sky-keys,.tower-tools'))el.remove();
-        existing.insertAdjacentHTML('afterend',next);
+      const message='<div role="status" class="sky-note'+style+'">'+text+'</div>';
+      const next=keys(n,!editable(pick)||pencil&&!!cells[pick],{pencil,h:cells[pick],notes:notes[pick],suggest:help?.erase?'erase':help?.h})+tools();
+      if(existing){
+        const note=existing.nextElementSibling;
+        if(controls!==next){
+          for(const el of existing.parentElement.querySelectorAll('.sky-keys,.tower-tools'))el.remove();
+          note.insertAdjacentHTML('afterend',next);
+        }
+        if(notice!==message){
+          note.className='sky-note'+style;
+          note.innerHTML=text;
+        }
       }
-      controls=next;
-      return grid+controls;
+      controls=next;notice=message;
+      return grid+message+controls;
     }
     // A snapshot stores only the edited lot. Redo never repeats a scoring event.
     const snapshot=i=>[i,cells[i],notes[i]];
@@ -285,5 +323,5 @@ window.Viale=(()=>{
     }
     return {play,move,won};
   }
-  return {create,map,keys,rules,home};
+  return {create,map,keys,rules,home,sight,explain};
 })();

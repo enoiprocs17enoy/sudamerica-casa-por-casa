@@ -729,11 +729,11 @@ const logic=['sfide-logiche.js?v=2','deduzioni.js?v=4','partite-logiche.js?v=4']
 const engines={
   prato:[...logic,'cantieri.js?v=9'],
   quartieri:[...logic,'quartieri.js?v=6'],
-  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=14']
+  grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=15']
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=4',
-  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=28',
+  grattacieli:'lezione-grattacieli.js?v=8',sprint:'lezione-sprint.js?v=28',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
 const readyPuzzles=new Set();

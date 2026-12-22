@@ -23,12 +23,12 @@ Impara.register('grattacieli',()=>{
     {text:'Ora premi *1*. Ecco la casa!',key:'piano1',taps:1,focus:top});
   film.scene('Guarda da sinistra',1,
     {text:'Guarda dalla *freccia*. Quante case vedi?',key:'vista0',focus:['vista0',...top]},
-    {text:'La casa da *2 piani* nasconde quella da 1.',path:[0,1],gap:1150,eyes:2,focus:['vista0',...top]},
-    {text:'Il 3 spunta dietro. Vedi *due case*!',key:2,eyes:3,focus:['vista0',...top]});
+    {text:'La casa da *2 piani* nasconde quella da 1.',path:[0,1],gap:1150,trace:true,eyes:2,focus:['vista0',...top]},
+    {text:'Il 3 spunta dietro. Vedi *due case*!',key:2,trace:true,eyes:3,focus:['vista0',...top]});
   film.scene('Cambia lato',1,
     {text:'Tocca la *freccia a destra*.',key:'vista1',taps:1,focus:['vista1',...top]},
     {text:'Il 3 copre le altre due. Vedi *una sola casa*.',
-      path:[2,1,0],eyes:3,focus:['vista1',...top]});
+      path:[2,1,0],trace:true,eyes:3,focus:['vista1',...top]});
   film.scene('La più alta davanti',1,
     {text:'Qui a sinistra c’è *1*.',key:'vista2',taps:1,focus:['vista2',...mid]},
     {text:'Una sola casa visibile? La più alta va *davanti*.',key:3,taps:1,focus:['vista2',...mid]},
@@ -39,26 +39,19 @@ Impara.register('grattacieli',()=>{
     {text:'Tocca il *3 in alto*. Guarda in giù.',key:'vista8',taps:1,focus:['vista8',...col]},
     {text:'Anche in colonna servono *1, 2 e 3*. Chi manca?',
       path:[1,4,7],focus:['vista8',...col],box:[1,7]});
-  function eyes(stage,edge,values,count){
-    const road=town.road(edge).slice(0,count);
-    Grattacieli.visible(road.map(i=>values[i])).forEach((visible,j)=>{
-      const el=stage.querySelector('[data-cell="'+road[j]+'"]');
-      if(el.querySelector('.tutor-eye'))return;
-      el.classList.add(visible?'tutor-visible':'tutor-hidden');
-      el.setAttribute('aria-label',el.getAttribute('aria-label')+(visible?', visibile':', nascosta'));
-      el.insertAdjacentHTML('beforeend','<span aria-hidden="true" class="tutor-eye"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3" fill="white"/>'+
-        (visible?'':'<path d="M3 2L21 22"/>')+'</svg></span>');
-    });
-  }
-  function draw(stage,controls,state,b){
-    stage.innerHTML='<div class="meadow-board sky-map little-town" style="--n:3">'+Viale.map(town,{given,...state})+'</div>';
+  function draw(stage,controls,state,b,contact=-1){
+    // During the film follow the finger. Already counted roofs stay lit.
+    const limit=b?.eyes?b.eyes-b.path.length+contact+1:state.looking?town.n:0;
+    const sight=limit?Viale.sight(town,state.cells,state.edge,limit):null;
+    if(sight&&b?.eyes)sight.held=limit-(contact>=0?1:0);
+    stage.innerHTML='<div class="meadow-board sky-map little-town" style="--n:3">'+Viale.map(town,{given,...state,sight})+'</div>';
     controls.innerHTML=Viale.keys(3,state.pick===undefined);
-    if(b?.eyes)eyes(stage,state.edge,state.cells,b.eyes);
   }
   function practice(){
     const state={...film.end,cells:film.end.cells.slice()};
     const task='Completa le *ultime due case*. Tocca un terreno, poi il numero di piani.';
     function play([key]){
+      state.looking=false;
       if(typeof key==='number'){
         if(state.cells[key])return {wrong:'Questa casa è già al suo posto. Tocca un terreno libero.'};
         state.pick=key;state.edge=key===7?8:4;state.last=undefined;
@@ -66,8 +59,12 @@ Impara.register('grattacieli',()=>{
       }
       if(key.startsWith('vista')){
         state.edge=Number(key.slice(5));state.pick=undefined;
-        const n=town.edges[state.edge];
-        return {text:'Da qui devi vedere '+(n===1?'una casa sola.':n+' case.')+' Scegli un terreno libero.'};
+        state.looking=true;
+        const view=Viale.sight(town,state.cells,state.edge);
+        const t=text=>window.GameI18n?.t(text)??text;
+        const why=Viale.explain(view);
+        return {text:t('Vedi ora')+' *'+view.groups.length+'* · '+t('Obiettivo')+' '+town.edges[state.edge]+
+          '. '+why+(/[.。]$/.test(why)?' ':'. ')+t('Scegli un terreno libero.')};
       }
       if(state.pick===undefined)return {wrong:task};
       const h=Number(key.slice(5));
