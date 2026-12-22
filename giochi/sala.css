@@ -95,6 +95,7 @@
 .arc-kicker{font-size:13px;font-weight:900;color:#6b34b2;letter-spacing:.08em;text-transform:uppercase}
 #sim .arc-sheet h2{margin:6px 0 12px;font-size:26px;font-weight:1000}
 .arc-count{display:flex;align-items:center;justify-content:space-around;gap:9px;font-size:24px;color:#ffdc4c;background:#531d96;border-radius:15px;font-weight:950;padding:10px}
+.arc-sheet .arc-result-art{display:block;width:100%;height:auto;max-width:320px;margin:12px auto 0;border-radius:14px;touch-action:pan-y}
 .arc-count span{font-size:16px;color:white}
 .arc-sheet p{font-weight:750;line-height:1.3;margin:13px 0}
 #sim .arc-sheet .arc-go{width:100%;min-height:50px}

@@ -235,10 +235,21 @@ export function mount(root,g,game,{house,houses,leave}){
       '<div class="mc-results"></div>'+MundoPlay.settings()+
       btn('help','Come si gioca')+
       '<div class="arc-row">'+(end?'':btn('again','Nuova partita'))+btn('exit','Esci')+'</div>'+leaderboard()+'</div></div>';
+    const resultArt=end&&game.resultArt?.(s);
+    if(resultArt){
+      const picture=document.createElement('canvas');
+      picture.width=640;picture.height=264;picture.className='arc-result-art';
+      picture.setAttribute('aria-hidden','true');
+      const ctx=picture.getContext('2d');
+      if(ctx){
+        ctx.scale(2,2);resultArt(ctx);
+        box.querySelector('.arc-count').after(picture);
+      }
+    }
     if(end||g.goal){
       const combo=s.bestMultiplier>1?' · Combo ×'+s.bestMultiplier:'';
       MundoPlay.actions($('.mc-results'),{id,title:g.title,team:house.number,rank:!!g.goal,
-        mission:s.mission,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score,revision:2}:null,
+        mission:s.mission,resultArt,race:race&&end&&events&&s.score&&cupDay===Circuito.day()?{id,seed,events,end:tick,score:s.score,revision:2}:null,
         value:end?s.score:0,noMedal:!end,date:s.endedOn,result:end?fmt(s.score)+' ★':'',
         detail:(s.won?'Vittoria':'Record '+fmt(record.best))+combo,path:MundoPlay.link(id,seed,edition())+MundoPlay.splitLink(split||[])});
     }

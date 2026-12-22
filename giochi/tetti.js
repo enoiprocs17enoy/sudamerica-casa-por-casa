@@ -1,6 +1,6 @@
 import {ramp,scene,badge,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=10';
 export const hint='Tocca per partire. Ritocca per girare';
-export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.';
+export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.\nPrima di un salto, gira un po’ dopo il centro. Prendi le tre stelline sul bordo per una scia dorata.';
 export const demo=[
  {text:'Un tocco fa partire la sfera.',x:135,y:398,after:1},
  {text:'Ora gira. La sfera cambia direzione proprio qui.',x:206,y:395,wait:.72,after:.7},
@@ -17,18 +17,20 @@ function extend(s){
     // Keep at least two tiles between turns, even at full speed.
     if(from.i>=24&&len>3&&s.rng()<ramp(from.i-24,60))len-=2;
     if(Math.abs(from.x+s.turn*len)>4)len=Math.max(2,4-from.x*s.turn);
-    for(let i=1;i<=len;i++)s.tiles.push({i:from.i+i,x:from.x+i*s.turn,turn:i===len,gap:from.i>=8&&len>=4&&i===2,star:len>2&&i===len-1});
+    for(let i=1;i<=len;i++)s.tiles.push({i:from.i+i,x:from.x+i*s.turn,turn:i===len,gap:from.i>=8&&len>=4&&i===2,side:s.turn,star:len>2&&i===len-1});
     s.turn*=-1;
   }
 }
 export function create(rng){
-  const s=scene({tiles:[{i:0,x:0}],turn:1,camera:2.6,dir:1,x:0,i:0,steps:0,moving:false,trail:[],fall:0},rng);
+  const s=scene({tiles:[{i:0,x:0}],turn:1,camera:2.6,dir:1,x:0,i:0,steps:0,moving:false,trail:[],taps:[],fall:0},rng);
   extend(s);return s;
 }
 export function act(s){
   if(s.fall)return;
   if(!s.moving){s.moving=true;return;}
   // A turn only changes the velocity. Never move the centre onto a waypoint.
+  if(s.taps.length===3)s.taps.shift();
+  s.taps.push({i:s.i,x:s.x});
   s.dir*=-1;s.tone=2;s.turnedAt=s.time;
   for(const t of s.tiles){
     if(!t.turn||t.done||Math.abs(t.i-s.i)+Math.abs(t.x-s.x)>.999)continue;
@@ -40,11 +42,44 @@ export function act(s){
 }
 export const info=s=>s.steps+(s.steps===1?' tetto':' tetti');
 export const pace=s=>1+1.5*ramp(Math.max(0,s.steps-6),48);
+const approach=[1.11,.63,.15];
+// Lateral error stays constant on a straight run. Keep an optional line
+// on the outside of the bend, clear of the normal star and jump arrows.
+function checkLights(s,t){
+  const n=t.light||0;
+  if(n===3||t.i-s.i>approach[n])return;
+  t.light=n+1;
+  const offset=(t.x-s.x)*t.side-(t.i-s.i);
+  if(offset<.50||offset>1+1e-8||s.dir!==t.side)return;
+  t.hits=(t.hits||0)+1;
+  if(t.hits===3){
+    s.goldUntil=s.time+4;s.arcs=(s.arcs||0)+1;
+    s.ttl=.86;s.tip='Scia dorata!';s.tone=5;
+  }else s.tone=3;
+}
+function bead(b,x,y){
+  dot(b,x,y,8,'#542073','#fff9da',1.2);
+  star(b,x,y,6.6,'#ffe352');
+}
+function lights(c,tile,t,u,v){
+  const x=u-t.side*(approach[1]+.73)*X,y=v+approach[1]*Y;
+  if(!t.light){
+    // All distant triples use just one stamp in either direction.
+    tile(c,t.side>0?'stars-r':'stars-l',x-27,y-20,54,40,b=>{
+      for(let j=-1;j<=1;j++)bead(b,27-t.side*j*.48*X,20+j*.48*Y);
+    });
+    return;
+  }
+  for(let n=t.light;n<3;n++){
+    const offset=approach[n]-approach[1];
+    tile(c,'edge-star',x-9-t.side*offset*X,y-9+offset*Y,18,18,b=>bead(b,9,9));
+  }
+}
 export function update(s,d){
   if(!s.moving)return;
   if(s.fall){
     s.fall+=d;
-    if(s.fall>.43)s.over='La sfera ha superato il bordo. Tocca quando arrivi al centro della curva.';
+    if(s.fall>.43)s.over=reasons[s.miss.reason];
     return;
   }
   const delta=d*2.28*pace(s);
@@ -56,12 +91,21 @@ export function update(s,d){
   const look=s.i+2.6,k=Math.floor(look)-s.tiles[0].i;
   const aim=s.tiles[k].x+(s.tiles[k+1].x-s.tiles[k].x)*(look%1);
   s.camera+=(aim-s.x-s.camera)*Math.min(1,d*5);
-  s.trail.push({x:s.x,i:s.i});if(s.trail.length>10)s.trail.shift();
+  s.lift=0;
   let on=false;
-  for(const t of s.tiles){
+  // A roof reaches one tile either side. The jump and its lights
+  // extend a little farther, so only check the four nearest roofs.
+  const near=Math.floor(s.i)-s.tiles[0].i;
+  for(let j=Math.max(0,near-1);j<=near+2;j++){
+    const t=s.tiles[j];
+    if(t.gap){
+      const left=t.i-s.i;
+      if(left<=approach[0]&&left>=0)checkLights(s,t);
+      if(Math.abs(left)<1.1)s.lift=1-(left/1.1)**2;
+    }
     // Exact diamond footprint in the same isometric coordinates as the renderer.
-    if(Math.abs(s.i-t.i)+Math.abs(s.x-t.x)>1+1e-8)continue;
-    on=true;
+    if(!inside(s,t))continue;
+    on=true;s.support=t;
     if(t.i>s.steps&&s.i>=t.i-.45){
       s.steps=t.i;
       const bonus=t.star&&Math.abs(t.x-s.x)<.51;
@@ -69,7 +113,71 @@ export function update(s,d){
       if(bonus){t.star=false;burst(s,center(s),H-12,'#ffc752',6);}
     }
   }
-  if(!on){s.fall=d;s.tone=1;}
+  if(!s.reduced){
+    // Sample by distance, keeping the trail attached to the arc of a jump.
+    // Recycle points even during long runs at full speed.
+    if(!s.trail.length||s.i-s.trail.at(-1).i>=.144){
+      const p=s.trail.length<10?{}:s.trail.shift();
+      p.x=s.x;p.i=s.i;p.lift=s.lift;s.trail.push(p);
+    }
+  }
+  if(!on){s.fall=d;s.tone=1;s.miss=miss(s);}
+}
+
+// A missed corner and a premature turn can both end one tile from the
+// target. Use the last roof in contact, not the nearest corner by distance.
+const inside=(p,t)=>Math.abs(t.i-p.i)+Math.abs(t.x-p.x)<=1+1e-8;
+const reasons={
+  early:'Hai girato troppo presto. Aspetta che la sfera arrivi sul cerchio.',
+  late:'Hai superato la curva. Tocca quando la sfera è sul cerchio.',
+  twice:'Hai toccato di nuovo nella stessa curva. Basta un tocco per girare.'
+};
+function miss(s){
+  const last=s.support??s.tiles[0];
+  const corner=s.tiles.find(t=>t.turn&&t.i>=last.i);
+  const two=s.taps.length>=2&&inside(s.taps.at(-1),corner)&&inside(s.taps.at(-2),corner);
+  return {corner,reason:two?'twice':last.turn?'late':'early'};
+}
+
+// Retain only the little map. No game state, input log or identifiers are
+// needed to draw the result in the panel or on an optional scorecard.
+export function resultArt(s){
+  if(!s.miss||s.won)return;
+  const {corner}=s.miss;
+  const midX=(corner.x+s.x)/2,midY=(corner.i+s.i)/2;
+  const unit=Math.min(53,155/(1+Math.abs(corner.i-s.i)));
+  const at=t=>[160+(t.x-midX)*unit,66-(t.i-midY)*unit*.58];
+  const road=s.tiles.filter(t=>Math.abs(t.i-midY)<7).map(at);
+  const track=s.taps.map(at);
+  track.push(at(s));
+  const first=s.taps[0]??s;
+  track.unshift(at({x:first.x-(s.taps.length%2?-1:1)*s.dir*6,i:first.i-6}));
+  return drawTurn.bind(null,{road,track,target:at(corner),unit});
+}
+function drawTurn({road,track,target,unit},c){
+  c.save();
+  c.beginPath();c.rect(0,0,320,132);c.clip();c.lineJoin=c.lineCap='round';
+  rect(c,0,0,320,132,grad(c,0,132,'#f77c77','#694087','#26164d'));
+  for(let i=0;i<16;i++){
+    const x=i*21-5,y=17+(i*29+12)%72;
+    rect(c,x,y,20,132,'#35275f');
+    rect(c,x+3,y-4,9,4,'#35275f');
+    for(let n=0;n<9;n++)if((i+n)%3)
+      rect(c,x+4+n%2*8,y+5+(n>>1)*9,4,5,(n+i)%5?'#7763a5':'#ffd489');
+  }
+  c.save();c.scale(1,.58);
+  const line=(points,color,width,drop=0)=>path(c,points.flatMap(([x,y])=>[x,(y+drop)/.58]),color,width);
+  const width=unit*Math.SQRT2;
+  line(road,navy,width+6,10);line(road,'#685084',width,9);
+  line(road,navy,width+5);line(road,'#acfff6',width);line(road,'#1995a4',width-9);
+  line(track,'#4e224b',8);line(track,'#fff6bb',4);
+  c.restore();
+  const [x,y]=target,[u,v]=track.at(-1);
+  oval(c,x,y,14,9,'#432077','#fffdf2',2);
+  oval(c,x,y,9,5.6,'#ffcb32','#ffe499',1.5);
+  dot(c,u,v,11,'#bc2143','#fff',2);
+  for(const a of [-1,1])path(c,[u-4.1,v-a*4.1,u+4.1,v+a*4.1],'#fff',3.3);
+  c.restore();
 }
 const center=s=>180-clamp(s.camera*19,-59,59);
 const navy='#181c47',rim='#79f9ed';
@@ -183,19 +291,36 @@ export function draw(c,s,tile){
         if(after)badge(c,tile,u,v,after.x<t.x?'left':'right',26);
       }else oval(c,u,v,6,3.8,'#ffb32b','#884726',1.2);
     }
+    if(t.gap)lights(c,tile,t,u,v);
     if(t.star){
-      tile(c,'prize',u-14,v-24+Math.sin(s.time*4)*2,28,37,t=>{
+      tile(c,'prize',u-14,v-24+(s.reduced?0:Math.sin(s.time*4)*2),28,37,t=>{
         oval(t,14,27,10,5,'#28386063');star(t,14,14,11,'#ffca4e','#803635',1.7);
       });
     }
   }
-  if(!s.reduced)s.trail.forEach((v,i)=>dot(c,x(v),y(v)-6,1+i*.7,'#fffada77'));
-  const jump=s.reduced||s.fall?0:s.tiles.find(t=>t.gap&&Math.abs(t.i-s.i)<1.1);
-  const lift=jump?Math.max(0,1-((jump.i-s.i)/1.1)**2):0;
+  const gold=s.goldUntil>s.time;
+  const lift=s.reduced||s.fall?0:s.lift||0;
+  if(!s.reduced&&!s.fall){
+    const trail=s.trail;
+    for(let i=0;i<trail.length;i++){
+      const p=trail[i],u=x(p),v=y(p)-14-29*p.lift;
+      if(gold){
+        if(i===1||i===4)star(c,u,v,3+i,'#fffabb','#f69315',1.7);
+        else dot(c,u,v,1+i,'#ffb913','#fff396',1.5);
+      }else if(i>4)dot(c,u,v,i*.53,'#fffada88');
+    }
+  }
   if(!s.fall)oval(c,cx+3,H+1,15-6*lift,7-3*lift,'#19094899');
   const f=s.fall;
   c.save();c.translate(cx+s.dir*55*f,H-14-29*lift+f*f*880);
-  c.scale(1-f,1-f);c.globalAlpha=clamp(1.6-f*3.7,0,1);tile(c,'ball',-20,-20,40,40,marble);
+  c.scale(1-f,1-f);c.globalAlpha=clamp(1.6-f*3.7,0,1);
+  if(gold){
+    tile(c,'comet',-29,-21,58,42,b=>{
+      dot(b,29,21,19,'#ffb627','#fffcce',2);
+      for(const sign of [-1,1])star(b,29+sign*22,12,5,'#ffeb52',navy,1.3);
+      b.translate(9,1);marble(b);
+    });
+  }else tile(c,'ball',-20,-20,40,40,marble);
   if(!s.reduced){
     c.rotate(.49*s.dir);
     const bend=Math.sin(s.roll||0)*13;

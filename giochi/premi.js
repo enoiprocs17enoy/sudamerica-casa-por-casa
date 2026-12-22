@@ -33,18 +33,25 @@ function card(info,team){
     c.fillStyle=color;c.textAlign='center';c.font='900 '+size+'px system-ui, sans-serif';
     c.fillText(globalThis.GameI18n?.t(value)??value,450,y,810);
   }
-  c.save();c.translate(450,441);
-  for(let i=0;i<18;i++){
-    c.rotate(Math.PI/9);c.fillStyle='#ffefb61b';c.beginPath();c.moveTo(0,0);c.lineTo(-28,250);c.lineTo(28,250);c.fill();
+  if(info.resultArt){
+    c.save();c.translate(66,277);c.scale(2.4,2.4);
+    c.fillStyle='#ffdc54';c.fillRect(-3,-3,326,138);
+    info.resultArt(c);
+    c.restore();
+  }else{
+    c.save();c.translate(450,441);
+    for(let i=0;i<18;i++){
+      c.rotate(Math.PI/9);c.fillStyle='#ffefb61b';c.beginPath();c.moveTo(0,0);c.lineTo(-28,250);c.lineTo(28,250);c.fill();
+    }
+    for(const [r,color] of [[169,'#350459'],[157,'#ffb828'],[149,'#fff0a8'],[137,'#6a21b2']]){
+      c.fillStyle=color;c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.fill();
+    }
+    c.fillStyle='#ffdc54';c.beginPath();
+    for(let i=0;i<10;i++){
+      const r=i%2?54:113,a=i*Math.PI/5;c.lineTo(r*Math.sin(a),-r*Math.cos(a));
+    }
+    c.fill();c.restore();
   }
-  for(const [r,color] of [[169,'#350459'],[157,'#ffb828'],[149,'#fff0a8'],[137,'#6a21b2']]){
-    c.fillStyle=color;c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.fill();
-  }
-  c.fillStyle='#ffdc54';c.beginPath();
-  for(let i=0;i<10;i++){
-    const r=i%2?54:113,a=i*Math.PI/5;c.lineTo(r*Math.sin(a),-r*Math.cos(a));
-  }
-  c.fill();c.restore();
   line('MundoCity',160,74,'#ffde42');line(info.title,766,54,'#ffffff');
   line(info.result,918,110,'#ffde42');
   line(info.detail||'Giochi di MundoCity',1030,36,'#fff9e6');
