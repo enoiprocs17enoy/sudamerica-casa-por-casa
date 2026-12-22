@@ -100,7 +100,7 @@ test('Every games catalogue has valid translated labels and preserves variable s
 });
 
 test('Sprint · gli inviti distinguono la prima corsa, le nuove strade e i percorsi salvati',()=>{
-  for(const course of ['debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida']){
+  for(const course of ['debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida']){
     const code=play.link('sprint',901,23,course)+play.splitLink([0,12,24]);
     const v=play.invite(code);
     assert.equal(v.course,course);

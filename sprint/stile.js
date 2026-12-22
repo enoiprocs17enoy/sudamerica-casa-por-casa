@@ -273,6 +273,15 @@ export const styles=`
 .sprint-run .pr-tip:is([data-cue=wingLeft],[data-cue=wingRight],[data-cue=safeLeft],[data-cue=safeRight],[data-cue=sideLeft],[data-cue=sideRight],[data-cue=exitLeft],[data-cue=exitRight]){
   direction:ltr;gap:0;pointer-events:none;padding:0;overflow:hidden;font-size:clamp(14px,4vw,17px)
 }
+.sprint-run .pr-tip[data-cue^=ramp]{
+  direction:ltr;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;pointer-events:none;
+  padding:0;width:min(94%,365px);overflow:hidden;font-size:clamp(14px,4vw,16px)
+}
+.sprint-run .pr-tip[data-cue^=ramp] b{height:100%;justify-content:center;padding:8px 2px;gap:3px}
+.sprint-run .pr-tip[data-cue^=ramp] .pr-closed{background:repeating-linear-gradient(130deg,#782440 0 9px,#9c2a43 9px 18px)}
+.sprint-run .pr-tip[data-cue^=roof]{
+  direction:ltr;background:#084c67;color:white;border-color:#85fbff;gap:8px;padding:7px 13px
+}
 .sprint-run .pr-tip[data-cue^=rail]{
   direction:ltr;font-size:clamp(14px,4vw,17px);gap:7px;line-height:1.12;padding:7px 12px;
   color:#fff;background:#084c67;border-color:#ffe98e

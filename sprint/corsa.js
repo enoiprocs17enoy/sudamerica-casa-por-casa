@@ -10,12 +10,13 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida'];
-// The same seeds still build exactly the same street. Only new courses
-// offer the optional precision bonus on the clear side of a musical fork.
-const layout=course=>course==='ali'?'sfilata':course==='ali-guida'?'banda':course;
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida'];
+// Old invitations, records and saved runs retain their exact timings.
+const layout=course=>course==='ali'||course==='ponti'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'?'banda':course;
 export const WING_BONUS=5;
 export const TRAM=26.8;
+const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
 export function isMusical(course){
   course=layout(course);
   return course==='musica'||course==='ritmo'||course==='guida'||course==='binari'||course==='incroci'||course==='banda'||course==='sfilata';
@@ -42,6 +43,7 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
+    this.viaducts=course==='ponti'||course==='ponti-guida';
     course=layout(course);
     this.layout=course;
     this.wings=0;this.wingAt=-1;
@@ -60,6 +62,7 @@ export class Run {
     this.bumped=this.missedNote=false;
     this.magnet=this.golds=this.stamps=this.pulled=this.bonus=this.pulse=0;
     this.bridges=[];
+    this.nextBridgeLeg=0;
     this.nextBridge=this.travel||course==='scuola'||course==='portici'?5:Infinity;
     this.elevation=this.slope=this.drop=this.roofs=this.bridgeIndex=0;
     this.chain=this.longest=0;this.multiplier=1;
@@ -108,6 +111,26 @@ export class Run {
     }
     return f.safe<f.x?'safeLeft':'safeRight';
   }
+  get bridgeHint(){
+    if(!this.viaducts)return '';
+    const b=this.bridges[0];
+    if(!b)return '';
+    const t=(this.distance-b.z)/b.size;
+    if(t<0){
+      // Don't invite a lane change while the preceding row is in play.
+      if(t< -15||t> -2||this.distance<=b.readyAfter)return '';
+      return b.side===1?'rampRight':'rampLeft';
+    }
+    if(!b.up||t<5)return '';
+    // A lateral swipe during the climb is held until the crest. Stop
+    // suggesting it before the jump/slide window or if already queued.
+    if(this.lane!==b.prize){
+      if(t>13||Math.abs(this.lane-b.prize)>1&&t>10)return '';
+      return this.lane<b.prize?'roofRight':'roofLeft';
+    }
+    if(t<14.5||t>19.2||this.jump||this.duck)return '';
+    return b.slide?'roofDown':'roofUp';
+  }
   get railHint(){
     if(!this.rails)return '';
     const b=this.bridges[0];
@@ -141,6 +164,21 @@ export class Run {
     return w.x<w.partner?'wingLeft':'wingRight';
   }
   get starValue(){return Math.round(this.speed*10);}
+  scheduleBridge(i,leg){
+    const roll=this.random();
+    if(!this.viaducts||leg<14){
+      this.nextBridge=i+8+Math.floor(roll*5);
+      return;
+    }
+    // A wave spans more metres at higher speed. Reserve whole legs
+    // instead, with at most two repetitions of the same interval.
+    let gap=roll<.5?2:3;
+    if(gap===this.bridgeGap&&this.repeatedGap)gap=5-gap;
+    this.repeatedGap=gap===this.bridgeGap;
+    this.bridgeGap=gap;
+    this.nextBridgeLeg=leg+gap;
+    this.nextBridge=Infinity;
+  }
   // One reachable line per wave. A fork offers a more demanding second
   // line with a crystal AFTER the obstacle. Its lane is always adjacent.
   festivalWave(){
@@ -152,10 +190,18 @@ export class Run {
       // At high speed a bridge no longer fits after the song. Use an
       // early ramp if the landing and all three notes fit in this city.
       const size=speedForLeg(this.nextSong)/10;
-      if(this.nextSong>=4&&i>=this.nextBridge&&d%LEG>16&&d%LEG+56*size<LEG-3){
-        this.addBridge(d,size,prev||(rand()<.5?-1:1));
-        this.next=d+41*size;
-        this.nextBridge=i+8+Math.floor(rand()*5);
+      // A late-game viaduct takes 4.1 s including the landing. Keep
+      // the entire song before the exit, even on the fastest course.
+      const leg=this.nextSong;
+      const start=this.nextBridgeLeg?Math.max(d,leg*LEG+17):d;
+      const canPlace=this.nextBridgeLeg?
+        leg>=this.nextBridgeLeg&&this.lastMove!=='music'&&
+          start+(41+20*beatSpan(leg))*size<(leg+1)*LEG-1:
+        leg>=4&&i>=this.nextBridge&&d%LEG>16&&d%LEG+56*size<LEG-3;
+      if(canPlace){
+        this.addBridge(start,size,prev||(rand()<.5?-1:1));
+        this.next=start+41*size;
+        this.scheduleBridge(i,leg);
         return;
       }
       const ready=this.nextSong===0?i>=((this.layout==='musica'||this.layout==='guida'||this.layout==='banda')?6:2):d%LEG>=35;
@@ -170,7 +216,7 @@ export class Run {
       const size=speedForLeg(Math.floor(d/LEG))/10;
       if(d%LEG>16&&d%LEG+(EDGE+8)*size<LEG-5){
         this.addBridge(d,size,prev|| (rand()<.5?-1:1));
-        this.nextBridge=i+8+Math.floor(rand()*5);
+        this.scheduleBridge(i,Math.floor(d/LEG));
         return;
       }
     }
@@ -225,7 +271,7 @@ export class Run {
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
     this.items.push({z:d+2.6,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
-    if(encore&&alternate>=0&&(this.course==='ali'||this.course==='ali-guida')){
+    if(encore&&alternate>=0&&(this.viaducts||this.course==='ali'||this.course==='ali-guida')){
       // The clear lane is still playable without a gesture. Its last star
       // is paired with the crystal, so the two prizes cannot stack.
       this.wingStar=this.items.at(-1);
@@ -253,7 +299,7 @@ export class Run {
   // step from the first to the second note. Historic routes stay open.
   addMusic(z,prev){
     const leg=Math.floor(z/LEG),city=(this.startCity+leg)%24;
-    const speed=speedForLeg(leg),spacing=speed*(.64+.26*Math.pow(.82,leg));
+    const speed=speedForLeg(leg),spacing=speed*beatSpan(leg);
     const turn=this.random()<.5?1:-1;
     const side=city%2===0?turn:-turn;
     // After a fork either exit must be able to reach the first beat
@@ -322,6 +368,12 @@ export class Run {
     const slide=!first&&this.random()<.5;
     const prize=!first&&this.random()<.45?side:0;
     const b={z,size,side,prize,slide,up:null,first,tickets:0};
+    if(this.viaducts){
+      b.readyAfter=0;
+      for(let j=this.items.length-1;j>=0;j--){
+        if(this.items[j].kind!=='star'){b.readyAfter=this.items[j].z;break;}
+      }
+    }
     this.bridges.push(b);
     // One timing per pair. Collecting either side keeps the same chain.
     const pair=(t,x,extra={},street=0)=>{

@@ -1,21 +1,26 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,WING_BONUS,reconstruct,courses,nextStart} from './corsa.js?v=15';
-import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=4';
+import {Run,LEG,MAGNET,WING_BONUS,reconstruct,courses,nextStart} from './corsa.js?v=16';
+import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=5';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=22';
-import {styles} from './stile.js?v=19';
+import {Scene} from './disegno.js?v=23';
+import {styles} from './stile.js?v=20';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
 const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
 const diamond='<svg aria-hidden="true" viewBox="0 0 28 32"><path fill="#88fff9" stroke="#25114c" stroke-width="2" d="M14 1 27 16 14 31 1 16Z"/><path fill="#3ba8ff" d="m3 16 11 13 11-13Z"/><path fill="#fff" d="M3 16 14 3v13Z"/><path fill="#5636dd" d="M25 16 14 29V16Z"/></svg>';
+const arch=icon('<path fill="#fcb338" stroke="#351253" stroke-width="2" d="M2 21V4h20v17h-4v-8a6 6 0 0 0-12 0v8Z"/><path stroke="#fff9ce" stroke-width="1.5" d="M5 6h14"/>');
+const closed='<b class="pr-closed" aria-hidden="true">'+icon('<path stroke="white" stroke-width="4" d="M5 5l14 14M19 5 5 19"/>')+'</b>';
+const porch='<b>'+arch+'<bdi>Portico</bdi></b>';
+const ramp='<b class="pr-prize">'+diamond+'<bdi>Rampa</bdi></b>';
 const option='<b class="pr-prize">'+diamond+'<bdi>Calamita</bdi></b>';
 const safe='<b>'+star+'<bdi>Strada libera</bdi></b>';
 const bypass=side=>'<b>'+arrows[side]+'<bdi>Strada libera</bdi></b>';
 const trio='<b class="pr-prize">'+star.repeat(3)+'</b>';
 const wings='<b class="pr-wings">'+star+'+'+WING_BONUS+'</b>';
-const forks={wingLeft:wings+option,wingRight:option+wings,safeLeft:safe+option,safeRight:option+safe,
+const forks={rampLeft:ramp+porch+closed,rampRight:closed+porch+ramp,
+  wingLeft:wings+option,wingRight:option+wings,safeLeft:safe+option,safeRight:option+safe,
   exitLeft:bypass('left'),exitRight:bypass('right'),
   sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
@@ -163,7 +168,7 @@ export function mount(root,house){
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
       const savedGhost=savedRun.match&&bestGhost();
       setTarget(savedGhost&&savedGhost.seed===seed&&savedGhost.city===city&&(savedGhost.course||'')===course?savedGhost:null);
-      previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'?'left':null);
+      previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'||course==='ponti-guida'?'left':null);
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
     }
@@ -411,7 +416,7 @@ export function mount(root,house){
       setText(count,points(run.score));
     }
     const b=run.bridges[0],approach=b&&(b.z-run.distance)/b.size;
-    const hint=b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
+    const hint=run.viaducts?run.bridgeHint:b?.first&&approach>0&&approach<16?'Sali sulla rampa per il cristallo':
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
     const fork=run.leg===0?run.forkHint:'';
     const saved=run.saves&&run.clock-run.saving<1.12;
@@ -420,7 +425,12 @@ export function mount(root,house){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
       if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
-      else if(cue==='wingUp'||cue==='wingDown'){
+      else if(cue.startsWith('roof')){
+        const direction=cue.slice(4).toLowerCase();
+        const text=direction==='up'?'In su · salta':direction==='down'?'In giù · scivola':'Cristallo';
+        tip.innerHTML=arrows[direction]+'<bdi data-i18n-skip></bdi>'+diamond;
+        tip.querySelector('bdi').textContent=translate(text);
+      }else if(cue==='wingUp'||cue==='wingDown'){
         const up=cue==='wingUp';
         tip.innerHTML=arrows[up?'up':'down']+'<bdi data-i18n-skip></bdi>'+wings;
         tip.querySelector('bdi').textContent=translate(up?'In su · salta':'In giù · scivola');
@@ -512,11 +522,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'ali-guida':'ali';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'ponti-guida':'ponti';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='ali'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='ponti'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -600,14 +610,14 @@ export function mount(root,house){
     const invite=history.state?.invite;
     const mode=ghost||invite;
     course=courseFor(mode);
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci'&&course!=='sfilata'&&course!=='ali';tick=acc=0;trace=[];inputs=[];budget.clear();
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci'&&course!=='sfilata'&&course!=='ali'&&course!=='ponti';tick=acc=0;trace=[];inputs=[];budget.clear();
     if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
       run.learn=learning;
     }else{
       seed=mode?.seed??localSeed(course);
       run=new Run(learning,MundoPlay.random(seed),course,city);
     }
-    if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'?'left':null);
+    if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'||course==='ponti-guida'?'left':null);
     previousLeg=-1;lastCue=null;lastChain=-1;
     setTarget(ghost,invite);
     scene.reset();

@@ -83,6 +83,14 @@ In pausa il consiglio segue la partita. Con tre note, un cristallo e zero urti r
 
 Il controllo avviene solo all’apertura del pannello, usando gli oggetti già generati. Non anticipa la sequenza casuale e non modifica i punti.
 
+### La scelta della rampa · 40.1
+
+Il cartello ripete l’ordine delle tre corsie, anche con una lingua che si legge da destra verso sinistra. La X indica la barriera, il portico è al centro e il cristallo indica il lato della rampa. Sul tetto una freccia laterale aiuta a raggiungere la corsia del cristallo. Quando serve saltare o scivolare compare il gesto corrispondente. Il suggerimento sparisce se il gesto è già iniziato. I segnali non muovono il personaggio.
+
+Le vecchie corse misuravano la distanza fra i portici contando i gruppi di ostacoli. Alle alte velocità ogni gruppo occupa più metri, e in certe città finiva lo spazio per la salita, la discesa e le tre note. Nelle nuove corse la disposizione dei primi quindici tratti rimane uguale. Dal primo portico della quindicesima tappa o di una successiva il gioco riserva una rampa ogni due o tre città. Lo stesso intervallo si può ripetere due volte di seguito. Salvataggi, inviti e record esistenti conservano la sequenza originale.
+
+In una prova su 256 percorsi normali e 256 guidati da 256 tappe ciascuno, il massimo di città consecutive senza una rampa è passato da sette a due. Ho controllato la presenza delle melodie e dei cristalli e simulato sedici corse da mezz’ora senza grafica con ricostruzione dei gesti. I test aiutano a trovare tratti impossibili. Restano da verificare la comprensione dei segnali e il divertimento sul telefono.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |
