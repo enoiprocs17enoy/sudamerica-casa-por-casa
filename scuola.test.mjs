@@ -234,3 +234,21 @@ test('Le sfide aperte e i nomi dei turni del tabellone sono disponibili in ogni 
     }
   }
 });
+
+test('Le istruzioni di accesso e le parole evidenziate delle cinque guide restano leggibili in ogni lingua',()=>{
+  const keys=['Scegli una casa di prova','Tocca un codice di prova. Non inserire il tuo codice reale.',
+    'Codice non riconosciuto. Tocca un codice di prova.','Riprendi una partita','Un tocco per segnare'];
+  for(const create of guides.values()){
+    for(const scene of create().scenes)for(const beat of scene.beats)keys.push(beat.text);
+  }
+  for(const {code} of JSON.parse(read('locales/giochi/manifest.json')).languages){
+    const messages=code==='it'?null:JSON.parse(read('locales/giochi/'+code+'.json')).messages;
+    for(const key of keys){
+      const text=messages?messages[key]:key,label=code+' · '+key;
+      assert.ok(text?.trim(),label);
+      const parts=text.split('*');
+      assert.equal(parts.length,key.split('*').length,label);
+      for(let i=1;i<parts.length;i+=2)assert.ok(parts[i].trim(),label);
+    }
+  }
+});

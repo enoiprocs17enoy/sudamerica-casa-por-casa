@@ -888,8 +888,8 @@ function houseLogin(){
   const intro=challenge&&puzzles[mode]?
     '<div class="invite">Sfida tra amici · <span data-level>'+(window.Prato?.levels[challenge.level]||'Livello '+(challenge.level+1))+'</span></div>':'';
   return intro+(invited?(Circuito.daily(mode,invited.seed)?'<div class="invite">Sfida di oggi · Fino a 90 secondi. Stessa partenza per tutti.</div>':'<div class="invite">Sfida tra amici · Stessa partenza</div>'):'')+(returning?'':quickStart(mode))+(lessons[mode]?Impara.button:'')+
-    (returning?'<h2 class="mc-return-title">Riprendi una partita</h2>':'<h2>Entra con la tua casa</h2>')+
-    '<p class="hint">Scegli una casa di prova. Il tuo codice reale resta privato.</p>'+
+    (returning?'<h2 class="mc-return-title">Riprendi una partita</h2>':'<h2>Scegli una casa di prova</h2>')+
+    '<p class="hint">Tocca un codice di prova. Non inserire il tuo codice reale.</p>'+
     samples(ordered.slice(0,3))+(ordered.length>3?'<details class="other-teams"'+(saved.length>3?' open':'')+'><summary>Altre città</summary>'+samples(ordered.slice(3))+'</details>':'')+
     '<label for="demoCode">Codice casa simulato</label>'+
     '<input id="demoCode" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Codice di prova" aria-describedby="codeError">'+
@@ -1511,7 +1511,7 @@ app.addEventListener('click',async e=>{
       const key=$('demoCode').value.trim().toUpperCase();
       const house=houses.find(h=>h.key===key);
       if(!house||(mode==='preview'&&game.house&&game.house!==house)){
-        $('codeError').textContent='Codice non riconosciuto. Scegli una casa di prova.';
+        $('codeError').textContent='Codice non riconosciuto. Tocca un codice di prova.';
         $('demoCode').select();
         return;
       }
