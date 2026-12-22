@@ -763,7 +763,7 @@ function loadScript(src){
 const logic=['sfide-logiche.js?v=2','deduzioni.js?v=4','partite-logiche.js?v=4'];
 const engines={
   prato:[...logic,'cantieri.js?v=9'],
-  quartieri:[...logic,'quartieri.js?v=7'],
+  quartieri:[...logic,'quartieri.js?v=8'],
   grattacieli:['grattacieli.js?v=2','grattacieli-ui.js?v=16']
 };
 const lessons={
@@ -773,7 +773,7 @@ const lessons={
 };
 const readyLessons=new Set();
 function preparePuzzle(id){
-  return Promise.all(['prato.js?v=32',...engines[id]].map(loadScript));
+  return Promise.all(['prato.js?v=33',...engines[id]].map(loadScript));
 }
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},

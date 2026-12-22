@@ -21,16 +21,16 @@ window.Prato=(()=>{
   const icon='<span class="site-icon" aria-hidden="true"></span>';
   function siteCells(board,state,field){
     const {n,ids,clues,rows,cols}=board;
-    const quota=(v,label,key)=>'<span data-check="'+key+'" class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
+    const quota=(v,label,key)=>'<span role="img" data-check="'+key+'" class="quota" aria-label="'+label+', '+v+(v===1?' bomba':' bombe')+'">'+v+'</span>';
     const top='<span class="road-corner" aria-hidden="true"></span>'+cols.map((v,x)=>quota(v,'Colonna '+(x+1),'Colonna'+x)).join('');
     return top+ids.map(i=>{
       const prefix=i%n===0?quota(rows[i/n],'Riga '+(1+i/n),'Riga'+i/n):'';
       const position='Riga '+(1+Math.floor(i/n))+', colonna '+(i%n+1);
-      if(clues.has(i))return prefix+'<span data-check="numero'+i+'" class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
+      if(clues.has(i))return prefix+'<span role="img" data-check="numero'+i+'" class="clue" aria-label="'+position+', indizio '+clues.get(i)+'">'+clues.get(i)+'</span>';
       const v=state.cells[i],site=board.flowers.includes(i);
       if(v===2){
         const number=field.count(i);
-        return prefix+'<span data-check="numero'+i+'" class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
+        return prefix+'<span role="img" data-check="numero'+i+'" class="clue opened" aria-label="'+position+', aperta, '+number+'">'+number+'</span>';
       }
       const hit=state.hit===i,wrong=state.done&&v===1&&!site;
       const show=state.done?site:v===1;
@@ -282,7 +282,7 @@ window.Prato=(()=>{
         '<p>Le × sono gratuite. Ogni casa sbagliata costa 10 punti, fino a un minimo di 10. Puoi continuare. Trova tutte le case per vincere.</p>'+helpRule;
     }
     function advice(action,why){
-      return '<div class="game-tip"><div><strong>'+action+'</strong>'+
+      return '<div class="game-tip"><div><strong id="meadow-action">'+action+'</strong>'+
         '<button type="button" data-why aria-expanded="false">Perché?</button></div>'+
         '<span hidden>'+why+'</span></div>';
     }
@@ -399,6 +399,11 @@ window.Prato=(()=>{
         '<div class="meadow-tools reasoning">'+btn('explain','Spiega una mossa')+btn('undo','Annulla ×')+'</div>'+
         '<p class="note">'+reward()+'</p><details><summary>Come si gioca</summary>'+Impara.button+rules()+'</details>');
     }
+    // The DOM may already be translated. Rebuild the source label from play state.
+    function updatePlotLabel(tile){
+      const i=Number(tile.dataset.cell);
+      tile.setAttribute('aria-label',Quartieri.cellLabel(board,state,i)+(logic.fixed.has(i)?', indizio iniziale':''));
+    }
     function mark(path,value,tap=false){
       const simple=!step&&!temporary;
       const changed=path.filter(i=>state.cells[i]!==value&&state.cells[i]!==1);
@@ -415,7 +420,7 @@ window.Prato=(()=>{
         for(const i of changed){
           const tile=root.querySelector('[data-cell="'+i+'"]');
           tile.querySelector('.mark').textContent=value?'×':'';
-          tile.setAttribute('aria-label',tile.getAttribute('aria-label').replace(/, (libera|esclusa)$/,value?', esclusa':', libera'));
+          updatePlotLabel(tile);
         }
         root.querySelector('[data-meadow=undo]').disabled=false;
         root.querySelector('.meadow-msg').textContent='Tocca di nuovo una × per toglierla.';
@@ -424,12 +429,14 @@ window.Prato=(()=>{
       if(!tap){render();return;}
       // Preserve pointer handlers between the two taps.
       const el=root.querySelector('[data-cell="'+path[0]+'"]');
-      el.setAttribute('aria-label',el.getAttribute('aria-label').replace(/, (libera|esclusa)(, mossa suggerita|, errore)?$/,value?', esclusa':', libera'));
+      updatePlotLabel(el);
       root.querySelector('[data-meadow=undo]').disabled=false;
       root.querySelector('.meadow-msg').textContent=message||'Tocca di nuovo una × per toglierla.';
       if(step){el.classList.remove('deduced','trial-cross');return;}
-      root.querySelectorAll('.premise,.deduced,.bad-choice').forEach(b=>b.classList.remove('premise','deduced','bad-choice','trial-cross'));
-      root.querySelectorAll('.plot[aria-label]').forEach(tile=>tile.setAttribute('aria-label',tile.getAttribute('aria-label').replace(/, (mossa suggerita|errore)$/,'')));
+      root.querySelectorAll('.premise,.deduced,.bad-choice').forEach(b=>{
+        if(b!==el&&b.matches('.plot.deduced,.plot.bad-choice'))updatePlotLabel(b);
+        b.classList.remove('premise','deduced','bad-choice','trial-cross');
+      });
       root.querySelector('[data-meadow=explain]').textContent='Spiega una mossa';
     }
     function place(i,double=false){
@@ -611,7 +618,7 @@ window.Prato=(()=>{
             }
             const target=grid.querySelector('.deduced');
             target.classList.add(step.open?'mine-open':step.remove?'mine-remove':'mine-flag');
-            target.setAttribute('aria-label',target.getAttribute('aria-label')+'. '+step.action);
+            target.setAttribute('aria-describedby','meadow-action');
           }else checkMarks();
         }
         if(!city)root.querySelector('.meadow-board').onkeydown=e=>{

@@ -252,3 +252,47 @@ test('Le istruzioni di accesso e le parole evidenziate delle cinque guide restan
     }
   }
 });
+
+test('Quartieri ricava il nome accessibile dal tabellone anche dopo una × e il suo annullamento',()=>{
+  const scope={window:{}};
+  runInNewContext(read('quartieri.js'),scope);
+  const {cellLabel,cells}=scope.window.Quartieri;
+  const board={n:2,ids:[0,1,2,3],zones:[0,1,0,1],flowers:[1]},state={cells:[0,0,0,0]};
+  for(const [value,status] of [[0,'libera'],[2,'esclusa'],[0,'libera'],[1,'casa']]){
+    state.cells[1]=value;
+    const label='Riga 1, colonna 2, quartiere B, '+status;
+    assert.equal(cellLabel(board,state,1),label);
+    assert.ok(cells(board,state).includes('data-cell="1" aria-label="'+label+'"'));
+  }
+  state.cells[1]=0;
+  state.hit=2;
+  assert.equal(cellLabel(board,state,1),'Riga 1, colonna 2, quartiere B, casa da trovare');
+  assert.equal(cellLabel(board,state,2),'Riga 2, colonna 1, quartiere A, errore');
+});
+
+test('Le griglie traducono posizione, stato e aiuto insieme nelle lingue della sala',()=>{
+  const core=read('locale-runtime.js').split('/* Translate UI text')[0];
+  const create=runInNewContext(core+'return createTranslator;})()');
+  const excluded={en:'ruled out',ar:'خانة مستبعدة',fr:'écartée',es:'descartada',de:'ausgeschlossen',
+    'pt-BR':'descartada',id:'dicoret',ja:'候補から除外','zh-Hans':'已排除'};
+  for(const {code} of JSON.parse(read('locales/giochi/manifest.json')).languages){
+    if(code==='it')continue;
+    const {translate:t}=create(code,JSON.parse(read('locales/giochi/'+code+'.json')));
+    const pos='Riga 3, colonna 2',district=pos+', quartiere C, ';
+    const marked=t(district+'esclusa');
+    assert.ok(marked.includes(excluded[code])&&marked.includes('C'),code+' '+marked);
+    assert.notEqual(marked,t(district+'libera'));
+    assert.ok(t(district+'esclusa, mossa suggerita').includes(marked));
+    const labels=[
+      'Riga 3','Colonna 2','Riga 3, 1 bomba','Colonna 2, 4 bombe',
+      ...['casa','casa, indizio iniziale','casa da trovare','libera','libera, errore','esclusa, errore','errore','esclusa, mossa suggerita'].map(s=>district+s),
+      ...['segno','coperta','bomba','bomba esplosa','segno errato','indizio 6','aperta, 0','coperta, mossa suggerita'].map(s=>pos+', '+s),
+      'C’è già un 3 nella stessa riga. Prova un altro numero.','Fino a 100 punti e 10 EXP','Invia 150 per Madrid'
+    ];
+    for(const text of labels)assert.doesNotMatch(t(text),/\b(Riga|Colonna|colonna|quartiere|libera|esclusa|suggerita|coperta|esplosa|segno|errato|aperta|indizio|nella|Fino|Invia)\b|ريغا|[{}]/u,code+' '+t(text));
+    if(code==='en'){
+      assert.equal(t('Riga 3, 1 bomba'),'Row 3, 1 bomb');
+      assert.equal(t(pos+', aperta, 0'),'Row 3, column 2, revealed, 0');
+    }
+  }
+});

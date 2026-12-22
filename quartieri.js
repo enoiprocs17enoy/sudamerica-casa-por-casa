@@ -222,14 +222,19 @@ window.Quartieri=(()=>{
     }
     return {n,ids,zones,conflict,flowers:solve([])};
   }
+  function cellLabel(board,state,i){
+    const {n,zones}=board,v=state.cells[i];
+    const missed=state.hit!==undefined&&v!==1&&board.flowers.includes(i);
+    return 'Riga '+(Math.floor(i/n)+1)+', colonna '+(i%n+1)+', quartiere '+'ABCDEFGHIJ'[zones[i]]+
+      (state.hit===i?', errore':missed?', casa da trovare':v===1?', casa':v===2?', esclusa':', libera');
+  }
   function cells(board,state){
     const {n,ids,zones}=board;
     return ids.map(i=>{
       const zone=zones[i],label='ABCDEFGHIJ'[zone],v=state.cells[i];
       const edge=[i-n,i%n===n-1?-1:i+1,i+n,i%n===0?-1:i-1].map(j=>zones[j]===zone?'1px':'2.5px').join(' ');
       const missed=state.hit!==undefined&&v!==1&&board.flowers.includes(i);
-      const desc='Riga '+(Math.floor(i/n)+1)+', colonna '+(i%n+1)+', quartiere '+label+
-        (state.hit===i?', errore':missed?', casa da trovare':v===1?', casa':v===2?', esclusa':', libera');
+      const desc=cellLabel(board,state,i);
       return '<button type="button" class="plot z'+zone+(state.hit===i?' clash':missed?' missed':'')+'" style="border-width:'+edge+'" data-cell="'+i+'" aria-label="'+desc+'" '+(state.done||v===1?'disabled':'')+'>'+
         '<small>'+label+'</small><span class="mark">'+(v===1||missed?'<span class="villa"></span>':v===2?'×':'')+'</span></button>';
     }).join('');
@@ -396,5 +401,5 @@ window.Quartieri=(()=>{
     };
     step.trial.show(index);
   }
-  return {puzzle,cells,gestures,comparison,overlay,preview};
+  return {puzzle,cells,cellLabel,gestures,comparison,overlay,preview};
 })();
