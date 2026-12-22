@@ -65,7 +65,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=19'),import('./sprint/disegno.js?v=28')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=20'),import('./sprint/disegno.js?v=29')]);
       if(disposed)return;
       bonuses=logic;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
@@ -136,6 +136,7 @@ Impara.register('sprint',()=>{
       ['Nastro','Scorri in su per saltare il nastro e prendere 4 stelle. Oppure scorri in giù per passarci sotto e attivare la calamita.'],
       ['Il portico','La rampa porta sul tetto. Puoi anche restare in strada. Sul tetto il cristallo vale due stelle e ti fa guadagnare due metri.'],
       ['Segui gli anelli','Attraversa il primo anello. Poi cambia corsia e salta o scivola per prendere il cristallo nel secondo. Guadagni 6 stelle in più.'],
+      ['Tram lampo','Prendi le due stelle sui binari. Torna al centro per 3 stelle extra. Se aspetti il fulmine prima di rientrare, ne ottieni 9.'],
       ['La sfilata','Se il tamburo è nella tua corsia, scorri nella direzione della freccia. La prima nota è lì.'],
       ['Scudo','Segui le tre note cambiando corsia. Se le prendi tutte, lo scudo assorbe un urto. Se hai già lo scudo, guadagni 5 stelle extra.'],
       ['Calamita','Per 3,5 secondi attiri le stelle e ricevi una stella extra al secondo. I cristalli li prendi solo nella loro corsia.'],

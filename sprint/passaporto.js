@@ -1,5 +1,5 @@
 import {cities,paintSky} from './citta.js?v=4';
-import {LEG,TRAM} from './corsa.js?v=19';
+import {LEG,TRAM} from './corsa.js?v=20';
 
 // Evaluate only when the panel opens. Looking ahead never fills the
 // generator, consumes a random number or changes a replay.
@@ -17,7 +17,9 @@ export function cityGoal(run){
     if(run.leg===0&&(run.distance<24||run.learn)){
       hint='Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';
     }else if(run.rails&&bridge?.up===false&&run.distance<bridge.z+TRAM*bridge.size){
-      hint=run.distance>=bridge.z+15*bridge.size?'Al centro sei al sicuro dal tram.':
+      hint=run.lightning&&run.distance<bridge.z+18*bridge.size?
+        'Prendi le due stelle sui binari. Torna al centro per 3 stelle extra. Se aspetti il fulmine prima di rientrare, ne ottieni 9.':
+        run.distance>=bridge.z+15*bridge.size?'Al centro sei al sicuro dal tram.':
         'Sotto il portico puoi restare al centro. Se prendi le due stelle sui binari e torni al centro prima del tram, guadagni 3 stelle extra.';
     }else if(run.cleanSweep){
       hint='Supera l’arco senza urti per la corona.';

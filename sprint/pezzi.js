@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=7';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=19';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=20';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -115,6 +115,30 @@ export function track(){
       const x=.1,w=.32;
       m.quad('#fff27b',[x-w,.058,z+s*.47],[x,.058,z+s*.47],[x+.4,.058,z],[x+.4-w,.058,z]);
     }
+  }
+  return m;
+}
+// A faceted lightning bolt inside a hollow diamond. A single mesh at all
+// detail levels, with the same silhouette as the choice below the road.
+export function railBolt(contrast=false){
+  const m=new Mesh(),navy=contrast?'#09051c':'#2e114c';
+  const diamond=(r,z)=>[[0,r,z],[r*.79,0,z],[0,-r,z],[-r*.79,0,z]];
+  const edge=(c,ra,rb,a,b)=>{
+    const outer=diamond(ra,a),inner=diamond(rb,b);
+    for(let i=0;i<4;i++){
+      const n=(i+1)%4;
+      m.quad(c,outer[i],outer[n],inner[n],inner[i]);
+    }
+  };
+  edge(navy,.758,.758,.085,0);
+  edge(navy,.758,.612,0,0);
+  edge('#85fff3',.714,.656,-.01,-.01);
+  const corners=[[-.01,.57],[.28,.57],[.062,.116],[.31,.116],[-.26,-.59],[-.044,-.075],[-.303,-.075]];
+  for(const [scale,z,top,bottom] of [[1.14,-.024,navy,navy],[1,-.052,'#fff686','#ffb019']]){
+    const p=corners.map(([x,y])=>[x*scale,y*scale,z]);
+    m.quad(top,p[0],p[1],p[2],p[6]);
+    m.quad('#ffdd18',p[6],p[2],p[3],p[5]);
+    m.triangle(bottom,p[3],p[4],p[5]);
   }
   return m;
 }

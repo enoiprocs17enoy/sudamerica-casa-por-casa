@@ -336,11 +336,18 @@ export const styles=`
   direction:ltr;font-size:clamp(14px,4vw,17px);gap:7px;line-height:1.12;padding:7px 12px;
   color:#fff;background:#084c67;border-color:#ffe98e
 }
-.sprint-run .pr-tip[data-cue=railOffer] strong{
+.sprint-run .pr-tip[data-cue^=rail] strong{
   display:flex;gap:3px;align-items:center;font-size:18px;color:#ffef83
 }
 .sprint-run .pr-tip[data-cue^=rail] svg{flex-shrink:0;color:#ffef57}
-.sprint-run .pr-tip:is([data-cue=railLeft],[data-cue=railRight]){background:#8c1f3b}
+.sprint-run .pr-tip:is([data-cue=railLeft],[data-cue=railRight],[data-cue^=railFlash]){background:#8c1f3b}
+.sprint-run .pr-tip:is([data-cue=railPreview],[data-cue^=railChoice]){padding:5px 9px;gap:6px}
+.sprint-run .pr-tip:is([data-cue=railPreview],[data-cue^=railChoice]) strong{font-size:16px;gap:1px;color:white}
+.sprint-run .pr-tip:is([data-cue=railPreview],[data-cue^=railChoice]) svg{width:21px;height:24px}
+.sprint-run .pr-tip:is([data-cue=railPreview],[data-cue^=railChoice]) strong+strong{
+ background:#43107a;box-shadow:inset 0 0 0 1.5px #83fff2;border-radius:12px;padding:2px 6px 2px 3px
+}
+.sprint-run .pr-tip[data-cue=railWon]{background:#43107a;border-color:#83fff2}
 .sprint-run .pr-tip b{display:flex;align-items:center;gap:5px;padding:8px 11px;font-weight:900}
 .sprint-run .pr-tip:is([data-cue=wingUp],[data-cue=wingDown]){
   direction:ltr;padding:3px 4px 3px 10px;line-height:1.1;font-size:clamp(14px,4vw,17px)

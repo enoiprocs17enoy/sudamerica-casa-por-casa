@@ -1,14 +1,15 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=19';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=9';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=20';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=10';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=28';
-import {styles} from './stile.js?v=24';
+import {Scene} from './disegno.js?v=29';
+import {styles} from './stile.js?v=25';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
 const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" fill="#ffcb1a" stroke="#fff195" stroke-width="1.5"/>');
+const bolt=icon('<path d="M12 2h6l-5 8h6L6 23l4-9H5Z" fill="#ffdf24" stroke="#fff9cd" stroke-width="1.3"/>');
 const ring=icon('<circle cx="12" cy="12" r="9" stroke="#ffdc44" stroke-width="4"/><path stroke="#fff" d="M6 6l2-1"/>');
 const diamond='<svg aria-hidden="true" viewBox="0 0 28 32"><path fill="#88fff9" stroke="#25114c" stroke-width="2" d="M14 1 27 16 14 31 1 16Z"/><path fill="#3ba8ff" d="m3 16 11 13 11-13Z"/><path fill="#fff" d="M3 16 14 3v13Z"/><path fill="#5636dd" d="M25 16 14 29V16Z"/></svg>';
 const arch=icon('<path fill="#fcb338" stroke="#351253" stroke-width="2" d="M2 21V4h20v17h-4v-8a6 6 0 0 0-12 0v8Z"/><path stroke="#fff9ce" stroke-width="1.5" d="M5 6h14"/>');
@@ -298,6 +299,15 @@ export function mount(root,house){
       note(second?988:740,.16);note(second?1480:1109,.16,.065);
       MundoPlay.pulse(second?[14,32,14]:12);scene.burst(run);return;
     }
+    if(event==='charge'){
+      note(1175,.075);note(1568,.085,.042);MundoPlay.pulse(14);
+      return;
+    }
+    if(event==='flash'){
+      message('railWon',1.18);
+      note(988,.11);note(1319,.13,.06);note(1760,.16,.12);note(2349,.17,.19);
+      MundoPlay.pulse([14,30,12,30,23]);scene.burst(run);return;
+    }
     if(event==='express'){
       const text='Tram superato · +3 stelle';
       message(window.GameI18n?.t(text)??text,1.18);
@@ -494,6 +504,19 @@ export function mount(root,house){
         const up=cue==='wingUp';
         tip.innerHTML=arrows[up?'up':'down']+'<bdi data-i18n-skip></bdi>'+wings;
         tip.querySelector('bdi').textContent=translate(up?'In su · salta':'In giù · scivola');
+      }else if(cue==='railWon'){
+        tip.innerHTML=bolt+'<bdi data-i18n-skip></bdi><strong>+'+FLASH_BONUS+star+'</strong>';
+        tip.querySelector('bdi').textContent=translate('Tram lampo');
+      }else if(cue==='railPreview'||cue.startsWith('railChoice')){
+        const preview=cue==='railPreview';
+        const dir=cue==='railChoiceRight'?'right':'left';
+        const normal=preview?star+star:arrows[dir];
+        tip.innerHTML='<strong>'+normal+' +3</strong><strong>'+bolt+' +'+FLASH_BONUS+'</strong><bdi data-i18n-skip></bdi>';
+        tip.lastChild.textContent=translate(preview?'Poi al centro':'Al centro');
+        tip.setAttribute('aria-label',translate('Prendi le due stelle sui binari. Torna al centro per 3 stelle extra. Se aspetti il fulmine prima di rientrare, ne ottieni 9.'));
+      }else if(cue.startsWith('railFlash')){
+        tip.innerHTML=bolt+arrows[cue==='railFlashRight'?'right':'left']+'<bdi data-i18n-skip></bdi>';
+        tip.lastChild.textContent=translate('Torna al centro!');
       }else if(cue==='railOffer'||cue==='railLeft'||cue==='railRight'){
         const text=cue==='railOffer'?'Due stelle sui binari, poi al centro':'Torna al centro!';
         const symbol=cue==='railOffer'?'<strong dir="ltr">+3'+star+'</strong>':cue==='railLeft'?arrows.left:arrows.right;
@@ -582,11 +605,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'anelli-guida':'anelli';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'lampo-guida':'lampo';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='anelli'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='lampo'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

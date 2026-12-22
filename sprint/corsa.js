@@ -10,16 +10,16 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'?'banda':course;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
 export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
 export const FIRST_RING=13.5;
-export const TRAM=26.8;
+export const TRAM=26.8, BOLT=21.4, FLASH_BONUS=9;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
 export function isMusical(course){
   course=layout(course);
@@ -47,7 +47,9 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.hoops=course==='anelli'||course==='anelli-guida';
+    this.lightning=course==='lampo'||course==='lampo-guida';
+    this.flashes=0;
+    this.hoops=this.lightning||course==='anelli'||course==='anelli-guida';
     this.pairs=0;
     if(this.hoops||course==='nastri'||course==='nastri-guida'){
       this.bands=[];this.nextBandLeg=this.leaps=this.slides=0;
@@ -164,12 +166,19 @@ export class Run {
     if(!b||b.up!==false)return '';
     const t=(this.distance-b.z)/b.size;
     if(t>=TRAM)return '';
+    if(this.lightning&&b.tickets===2&&this.lane===-b.side){
+      if(b.charged)return b.side===1?'railFlashRight':'railFlashLeft';
+      if(t<BOLT)return b.side===1?'railChoiceRight':'railChoiceLeft';
+    }
     // Never ask for a late dive into the tram lane. Give the exit priority
     // even when a player has missed the pair or changed lanes late.
     if(b.tickets===2||t>=18||t>16&&!b.tickets){
       return this.lane===-b.side?(b.side===1?'railRight':'railLeft'):'';
     }
-    return b.first&&(t<13||this.lane===-b.side||b.tickets)?'railOffer':'';
+    if((b.first||this.lightning&&this.lane===-b.side)&&(t<13||this.lane===-b.side||b.tickets)){
+      return this.lightning?'railPreview':'railOffer';
+    }
+    return '';
   }
   get wingHint(){
     const w=this.wingStar;
@@ -464,7 +473,12 @@ export class Run {
     }else pair(15,prize,{},-side);
     pair(18,b.prize,{rise:!b.slide,low:b.slide},-side);
     this.items.push({z:z+21*size,kind:b.slide?'awning':'pot',x:b.prize,festival:true,level:true,bridge:b});
-    pair(23.6,b.prize,{rise:!b.slide,low:b.slide,gem:true,shortcut:true});
+    if(this.lightning){
+      // The centre star marks the actual return line. Both early and late
+      // returners can keep the chain. The roof retains its original timing.
+      this.items.push({kind:'star',z:z+23.6*size,x:b.prize,level:true,bridge:b,option:true,rise:!b.slide,low:b.slide,gem:true,shortcut:true});
+      this.items.push({kind:'star',z:z+TRAM*size,x:0,level:false,bridge:b,route:true});
+    }else pair(23.6,b.prize,{rise:!b.slide,low:b.slide,gem:true,shortcut:true});
     if(this.rails){
       // A streetcar in the outside lane only. At all speeds the player
       // has 0.88 s from the second ticket to the collision line.
@@ -497,6 +511,12 @@ export class Run {
           if(!this.jump)this.landing=1;
         }
       }
+    }
+    if(this.lightning&&!b.up&&t>=BOLT&&b.charged===undefined){
+      // Sample once at the bolt. The magnet and a return to the rails
+      // after crossing it cannot earn the bonus. Pay only at the tram.
+      b.charged=b.tickets===2&&this.lane===-b.side&&Math.abs(this.x+b.side)<.49;
+      if(b.charged)signal('charge',b.side);
     }
     if(t>EDGE+8)this.bridges.shift();
   }
@@ -754,9 +774,11 @@ export class Run {
       }else if(gap<=0){
         o.done=true;
         if(o.underpass&&o.bridge.tickets===2&&Math.abs(this.x)<.49){
-          this.passes++;this.stars+=3;
-          this.score+=3*this.starValue*this.multiplier;
-          signal('express',o.x);
+          const value=o.bridge.charged?FLASH_BONUS:3;
+          this.passes++;this.stars+=value;
+          if(o.bridge.charged)this.flashes++;
+          this.score+=value*this.starValue*this.multiplier;
+          signal(o.bridge.charged?'flash':'express',o.x);
         }
         if(this.precision&&this.checkDodge(o,signal))continue;
         if(Math.abs(this.x-o.x)>.51)continue;

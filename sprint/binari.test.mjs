@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run,TRAM,LEG,reconstruct} from './corsa.js';
-import {express,ticket,track} from './pezzi.js';
+import {Run,TRAM,BOLT,FLASH_BONUS,LEG,reconstruct} from './corsa.js';
+import {express,ticket,track,railBolt} from './pezzi.js';
 import {LANE} from './strada.js';
 
 const rng=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -132,4 +132,121 @@ test('Tram · la ripresa fra le due stelle conserva il binario e assegna il prem
   assert.equal(saved.passes,1);assert.equal(saved.score,6700);
   assert.equal(replay('binari',1830).score,saved.score);
   assert.equal(replay('ritmo',1830).score,5800);
+});
+
+test('Tram lampo · rientro anticipato o dopo il fulmine, entrambi mantengono la serie',()=>{
+  for(const size of [1,1.2,2,3.396])for(const side of [-1,1]){
+    for(const mode of ['lampo','lampo-guida'])for(const wait of [false,true]){
+      const {r,b,events,to,enter,leave}=crossing(side,size,mode);
+      to(10);
+      assert.equal(r.railHint,'railPreview');
+      r.input(enter);to(18.5);
+      assert.equal(b.tickets,2);
+      assert.equal(r.railHint,side>0?'railChoiceRight':'railChoiceLeft');
+      if(!wait)r.input(leave);
+      to(BOLT+.2);
+      assert.equal(!!b.charged,wait);
+      assert.equal(r.railHint,wait?(side>0?'railFlashRight':'railFlashLeft'):'');
+      assert.equal(r.passes,0);
+      if(wait){to(24.6);r.input(leave);}
+      to(TRAM-.15);
+      const old=r.score,stars=r.stars,chain=r.chain;
+      to(36);
+      const reward=wait?FLASH_BONUS:3;
+      assert.equal(r.score,old+reward*r.multiplier*r.starValue);
+      assert.equal(r.stars,stars+reward);
+      assert.equal(r.flashes,+wait);
+      assert.equal(r.passes,1);
+      assert.equal(events.filter(x=>x==='charge').length,+wait);
+      assert.equal(events.filter(x=>x==='flash').length,+wait);
+      assert.equal(events.filter(x=>x==='express').length,+!wait);
+      assert.equal(r.chain,chain);
+      assert.equal(r.dead,'');
+    }
+  }
+});
+
+test('Tram lampo · chi resta al centro, manca una stella o risale sui binari tardi non si carica',()=>{
+  for(const size of [1,3.396])for(const side of [-1,1]){
+    for(const pick of ['none','second','late']){
+      const {r,b,to,events,enter,leave}=crossing(side,size,'lampo');
+      r.magnet=3.5;
+      if(pick==='second'){to(16);r.input(enter);}
+      if(pick==='late'){to(10);r.input(enter);to(18.2);r.input(leave);}
+      to(BOLT+.1);
+      if(pick==='late')r.input(enter);
+      to(23.7);
+      if(pick!=='none')r.input(leave);
+      to(36);
+      assert.equal(b.tickets,pick==='late'?2:pick==='second'?1:0);
+      assert.equal(r.passes,Number(pick==='late'));
+      assert(!events.includes('charge')&&!r.dead&&!r.flashes);
+    }
+  }
+});
+
+test('Tram lampo · lo scudo e la seconda corsia esterna non sostituiscono il rientro',()=>{
+  for(const outcome of ['save','hit','other']){
+    const {r,b,to,enter,leave,events}=crossing(1,1,'lampo');
+    r.ward=outcome==='save';
+    to(10);r.input(enter);to(22);assert(b.charged);
+    if(outcome==='other'){r.input(leave);r.input(leave);}
+    else r.input('up');
+    to(36);
+    assert.equal(r.flashes+r.passes,0);
+    assert.equal(r.saves,Number(outcome==='save'));
+    assert.equal(r.dead,outcome==='hit'?'barrier':'');
+    assert.equal(events.includes('flash'),false);
+  }
+});
+
+test('Tram lampo · la finestra utile per uscire dura almeno 450 ms, con lo stesso rischio in ogni città',()=>{
+  for(const side of [-1,1])for(const size of [1,1.2,1.6,2,2.4,3.396]){
+    for(const delay of [0,18,36,54,60]){
+      const {r,to,b,enter,leave}=crossing(side,size,'lampo');
+      to(10);r.input(enter);to(BOLT);
+      assert(b.charged);
+      for(let j=0;j<delay;j++)r.tick(1/120,()=>{});
+      r.input(leave);to(30);
+      assert.equal(r.flashes,Number(delay<=54));
+      assert.equal(!!r.dead,delay===60);
+    }
+  }
+});
+
+test('Tram lampo · sagoma entro il binario e un solo oggetto da disegnare',()=>{
+  for(const contrast of [false,true]){
+    const bolt=railBolt(contrast);
+    assert.ok(bolt.indices.length/3<=36);
+    assert(bolt.data.every(Number.isFinite));
+    for(let i=0;i<bolt.data.length;i+=6)assert.ok(Math.abs(bolt.data[i])<LANE/2);
+  }
+});
+
+test('Tram lampo · la ripresa davanti al tram conserva la carica e paga una sola volta',()=>{
+  const moves=[[144,'left'],[348,'right'],[646,'left'],[954,'right'],[1254,'down'],[1631,'left'],[1793,'right']];
+  const replay=(course,tick)=>{
+    const inputs=moves.filter(([n])=>n<tick);
+    const job=reconstruct({learning:false,seed:73,city:0,course,tick,inputs},rng);
+    while(!job.advance()){}
+    assert.equal(job.run.dead,'');
+    return job.run;
+  };
+  const expected=replay('lampo',1830);
+  assert.equal(expected.flashes,1);
+  assert.equal(expected.score,10700);
+  for(const start of [1755,1756,1794,1821]){
+    const r=replay('lampo',start);
+    assert.equal(!!r.bridges[0].charged,start>1755);
+    for(let i=start;i<1830;i++){
+      if(i===1793)r.input('right');
+      r.tick(1/120,()=>{});
+    }
+    for(const k of ['stars','score','passes','flashes','chain','distance','speed','x']){
+      assert.equal(r[k],expected[k]);
+    }
+  }
+  const old=replay('anelli',1830);
+  assert.equal(old.flashes,0);
+  assert.equal(old.passes,1);
 });

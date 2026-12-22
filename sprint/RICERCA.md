@@ -137,6 +137,14 @@ Nella 46.1 la prima salita di ogni città portava al centro e richiedeva un salt
 
 Si può anche puntare subito al cristallo o rimanere in strada e prendere i due biglietti del tram. Nei primi 30 secondi di 480 corse simulate in strada ho verificato che gli stessi gesti della versione precedente danno lo stesso punteggio. I salvataggi e gli inviti precedenti conservano i loro percorsi.
 
+### Tram lampo · 50.1
+
+Sul [percorso di Parigi](https://mundo.city/mondiali.html#gara-1-sprint-00000049-0-lampo) il primo portico offre tre scelte in strada. Puoi restare al centro e lasciare passare il tram. Se prendi le due stelle sui binari a sinistra e torni al centro, ottieni 3 stelle extra. Se invece aspetti il fulmine e poi scorri subito a destra, il rientro vale 9 stelle extra in totale. Quando i binari sono a destra, il gesto è verso sinistra.
+
+Il fulmine si prende di persona. Lo scudo assorbe un urto, ma in quel caso perdi il bonus. Fra il fulmine e il tram passano 0,54 secondi. Una parte del tempo serve al cambio di corsia. La distanza in metri aumenta con la velocità. La stella al centro coincide con il punto di passaggio del tram, così entrambe le uscite permettono di mantenere la serie.
+
+Le partite salvate e gli inviti precedenti conservano percorso, regole e punteggio. Il test di ripresa si interrompe anche dopo il fulmine, prima del premio. Il disegno aggiunge soltanto un oggetto di 34 triangoli mentre il fulmine è raggiungibile. I collaudi automatici non misurano il tempo di reazione di una persona.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |

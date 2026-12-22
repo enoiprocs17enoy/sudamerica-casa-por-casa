@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
-import {props,express,track,ticket,finishLine,wingStar,ribbonPanel,roofRing} from './pezzi.js?v=23';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing} from './pezzi.js?v=24';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
 import {Athlete} from './atleta.js?v=13';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=19';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=20';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -290,6 +290,17 @@ export class Scene {
         const lane=pose(-b.side*LANE,0,base);
         lane[0]=b.side;lane[10]=scale;
         g.draw(a.track??=g.add(track()),lane);
+        if(r.lightning&&b.up===false){
+          const t=-base/scale;
+          // The bolt is a choice only while both tickets are still in reach.
+          // Keep the trolley visible through the open frame.
+          const reachable=b.tickets===2?r.lane===-b.side:t<(b.tickets?18:15)+.65/b.size;
+          if(t>=3&&t<BOLT&&reachable){
+            const height=1.36+(this.reduced?0:.055*Math.sin(clock*6));
+            const sign=pose(-b.side*LANE,height,base+BOLT*scale);
+            g.draw(a.bolt??=g.add(railBolt(!!globalThis.Salone?.settings.contrast)),sign);
+          }
+        }
       }
       const upper=a.upper[gatewayStyle(city+Math.floor(b.z/LEG))];
       let lip=entry;
