@@ -1270,7 +1270,7 @@ function arcadeScreen(g){
 }
 let stopSprint,sprintModule;
 function loadSprint(){
-  return sprintModule??=import('./sprint/gioco.js?v=40').catch(()=>{sprintModule=null;return null;});
+  return sprintModule??=import('./sprint/gioco.js?v=41').catch(()=>{sprintModule=null;return null;});
 }
 // Picking a valid demo house signals intent. Never mount the renderer or
 // start audio here, and keep loading on demand for constrained networks.

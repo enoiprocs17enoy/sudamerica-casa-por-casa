@@ -157,9 +157,19 @@ export const styles=`
   border-radius:28px;padding:22px;box-shadow:0 6px 0 var(--plum);display:grid;gap:14px;
 }
 .sprint-run .pr-share:empty{display:none}
-.sprint-run .pr-restart{display:flex;gap:8px}
-#sim .sprint-run .pr-restart button{flex:1;height:auto;min-width:0;min-height:50px;padding:7px;overflow-wrap:anywhere}
+#sim .sprint-run .pr-cover button{touch-action:pan-y}
+.sprint-run .pr-restart{display:flex;flex-wrap:wrap;gap:9px}
+#sim .sprint-run .pr-restart button{flex:1 1 43%;height:auto;min-width:0;min-height:50px;padding:7px;overflow-wrap:anywhere}
 #sim .sprint-run .pr-restart .pr-go{font-size:clamp(18px,5vw,22px)}
+#sim .sprint-run .pr-restart [data-pr=rematch]{
+  flex-direction:column;gap:3px;letter-spacing:0;font-size:16px;line-height:1.13
+}
+#sim .sprint-run [data-pr=rematch] strong{
+  display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:12px;
+  background:#39136d;color:#fff;font-size:14px;font-variant-numeric:tabular-nums
+}
+#sim .sprint-run [data-pr=rematch] svg{width:17px;height:17px}
+#sim .sprint-run .pr-restart [data-pr=again]:not(.pr-go){background:#e8ddff}
 #sim .sprint-run [data-pr=drill]{font-size:16px;background:#5724ad;color:white;box-shadow:inset 0 2px 0 #9c64ff,0 3px 0 var(--plum)}
 .sprint-run .pr-cover{overscroll-behavior:contain}
 .sprint-run .pr-head{font-size:18px;color:#7526bc}
