@@ -65,7 +65,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=22'),import('./sprint/disegno.js?v=32')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=23'),import('./sprint/disegno.js?v=33')]);
       if(disposed)return;
       bonuses=logic;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
@@ -140,6 +140,7 @@ Impara.register('sprint',()=>{
       ['Tram lampo','Prendi le due stelle sui binari. Torna al centro per 3 stelle extra. Se aspetti il fulmine prima di rientrare, ne ottieni 9.'],
       ['La sfilata','Se il tamburo è nella tua corsia, scorri nella direzione della freccia. La prima nota è lì.'],
       ['Scudo','Segui le tre note cambiando corsia. Se le prendi tutte, lo scudo assorbe un urto. Se hai già lo scudo, guadagni 5 stelle extra.'],
+      ['Nota doppia','Al bivio scegli una nota. Prendi quella viola come sempre, oppure scivola sulla nota doppia per 6 stelle extra. Se la manchi, perdi solo la nota. Poi torna al centro.'],
       ['Bis','Hai già lo scudo? Prendi tutte le note. Sulla terza resta a terra per 5 stelle o salta per il Bis. Ogni fila raccolta di seguito ti dà una stella extra, fino a 10. Se manchi una fila o urti un ostacolo, il Bis finisce.'],
       ['Calamita','Per 3,5 secondi attiri le stelle e ricevi una stella extra al secondo. I cristalli li prendi solo nella loro corsia.'],
       ['Passaporto','Prendi un cristallo per il timbro. Supera l’arco nella stessa corsa per farlo diventare d’oro.'],

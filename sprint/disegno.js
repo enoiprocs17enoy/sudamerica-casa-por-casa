@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=8';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=10';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=27';
-import {monument,token,melodyPath,paradeDrum} from './musica.js?v=7';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=28';
+import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=8';
 import {Athlete} from './atleta.js?v=14';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=22';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=23';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -159,6 +159,14 @@ export class Scene {
     if(music&&!this.path){this.path=this.stage.add(melodyPath());return;}
     if(distance%LEG>145)this.warm(wrap(index+1),music);
   }
+  // Shear the unit strip to meet the next pad. Raise the second
+  // colour slightly so the two trails do not flicker at their ends.
+  trail(from,to,depth,length,gold){
+    const lane=pose(from,gold ? .01:0,depth-length);
+    lane[8]=to-from;lane[10]=length;
+    const g=this.stage;
+    g.draw(gold?(this.chordPath??=g.add(melodyPath(true))):(this.path??=g.add(melodyPath())),lane);
+  }
   music(r){
     const g=this.stage;
     for(const song of r.songs){
@@ -174,14 +182,20 @@ export class Scene {
         const depth=(song.at[j]-r.distance)*metres;
         if(depth>maxDepth)break;
         const x=song.lanes[j]*LANE;
-        if(depth<26){
-          if(!this.path)this.path=g.add(melodyPath());
+        if(depth<26||song.chord&&depth<36){
           const from=j?song.lanes[j-1]*LANE:x;
           const length=j?(song.at[j]-song.at[j-1])*metres:5.6;
-          // Shear the unit strip in X so it meets the next pad exactly.
-          const lane=pose(from,0,depth-length);
-          lane[8]=x-from;lane[10]=length;
-          g.draw(this.path,lane);
+          // Show both ways back to the middle until the second beat.
+          // Afterwards keep the player's side, even on a missed slide.
+          const back=j===2&&song.chord;
+          const gold=back&&(song.played||song.missedChord);
+          if(!gold)this.trail(from,x,depth,length,false);
+          if(back&&(song.step<2||gold))this.trail(song.chord*LANE,x,depth,length,true);
+          if(j===1&&song.chord){
+            const other=song.chord*LANE;
+            this.trail(from,other,depth,length,true);
+            g.draw(this.doubleNote??=g.add(doubleNote()),pose(other,.69,depth));
+          }
         }
         const offer=j===2&&song===r.songs[0]&&r.bisOffer;
         g.draw(offer?(this.bisToken??=g.add(token(true))):this.token,pose(x,.967,depth));

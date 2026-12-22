@@ -1,10 +1,10 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=22';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=12';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=23';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=13';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=32';
-import {styles} from './stile.js?v=29';
-import {pitchFor} from './musica.js?v=7';
+import {Scene} from './disegno.js?v=33';
+import {styles} from './stile.js?v=30';
+import {pitchFor} from './musica.js?v=8';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -60,7 +60,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
     '<div class="pr-tip" role="status" hidden></div>'+
     '</div>'+
   '<div class="pr-cover" hidden><div class="pr-sheet">'+
-    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-duel" data-i18n-skip hidden>'+flag+'<strong></strong><bdi dir="ltr"></bdi></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div><div hidden class="pr-bis-result" data-i18n-skip></div></div>'+
+    '<div aria-live="polite"><div class="pr-head"></div><div class="pr-score"></div><div class="pr-duel" data-i18n-skip hidden>'+flag+'<strong></strong><bdi dir="ltr"></bdi></div><div class="pr-stat"></div><div class="pr-earned" hidden>'+crownIcon+'<span>Corone</span> <b></b></div><div class="pr-records"></div><div hidden class="pr-bis-result" data-i18n-skip></div> <div hidden class="pr-chord-result" data-i18n-skip></div></div>'+
     '<div hidden class="pr-mission"><div>'+crownIcon+'<span></span><b dir="ltr"></b></div>'+
       '<div><span><i></i>1 cristallo</span><span><i></i>3 note</span><span><i></i>Zero urti</span><span><i></i>Supera l’arco</span></div></div>'+
     '<div class="pr-info"></div><div class="result-menu"><div><div class="pr-restart"><button class="pr-go" data-pr="again"></button>'+
@@ -114,7 +114,7 @@ export function mount(root,house){
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
   const skill=el('skill'),seal=el('seal');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
-  let lastSong,lastStep=-1,lastLane,lastWarning,lastOffer,lastBis=-1,lastEnding=false;
+  let lastSong,lastStep=-1,lastLane,lastWarning,lastOffer,lastChord,lastBis=-1,lastEnding=false;
   let trace,inputs,tick,learning,acc=0,lastChain=-1,course='';
   const ghostKey='traccia.'+house.number;
   const progressKey='continua2.'+house.number;
@@ -330,7 +330,13 @@ export function mount(root,house){
     if(event==='note'){
       const hz=pitchFor(run.songs[0].city,at);
       note(hz,.24);note(hz*2,.09,.028);
-      MundoPlay.pulse(12);scene.burst(run);return;
+      if(at!==1||!run.songs[0].played)MundoPlay.pulse(12);
+      scene.burst(run);return;
+    }
+    if(event==='chord'){
+      const hz=pitchFor(at,1);
+      note(hz*1.25,.25,.035);note(hz*1.5,.28,.065);
+      MundoPlay.pulse([12,38,18]);return;
     }
     if(event==='bis'){
       message(translate('Bis · Una stella extra per fila'),1.25);
@@ -446,11 +452,19 @@ export function mount(root,house){
       const drum=s.drum;
       const warning=!!drum&&!drum.done&&current.lane===drum.x;
       const eta=(s.at[2]-current.distance)/current.speed;
-      const offer=!warning&&current.bisOffer?
+      // Present the two exits in their actual left/right order. The
+      // second beat can be taken from either side. Keep the centre
+      // drum warning and third-beat Encore directions independent.
+      const fork=s.chord&&!warning&&s.step<2;
+      const chord=fork?(s.step===0?'preview':!current.lane?'both':
+        current.lane!==s.chord?'single':current.duck>0?'sliding':
+        s.at[1]-current.distance<=current.speed*.68?'down':'wait'):'';
+      const offer=!fork&&!warning&&current.bisOffer?
         (s.step===2&&eta<=.66&&eta>=.19&&!current.jump?'jump':'choice'):'';
-      const changed=lastSong!==s||lastStep!==s.step||lastWarning!==warning||offer!==lastOffer;
+      const changed=lastSong!==s||lastStep!==s.step||lastWarning!==warning||offer!==lastOffer||chord!==lastChord;
       if(changed){
-        lastOffer=offer;
+        lastOffer=offer;lastChord=chord;
+        song.classList.toggle('pr-chord',!!chord);
         song.classList.toggle('pr-bis',!!offer);
         song.classList.toggle('pr-dodge',warning);
         const label=song.querySelector('b');
@@ -458,14 +472,26 @@ export function mount(root,house){
           label.dir='auto';
           const alert='Schiva il tamburo';
           label.textContent=window.GameI18n?.t(alert)??alert;
+        }else if(chord){
+          label.dir='ltr';
+          const left=s.chord===-1;
+          const choose=chord==='both';
+          const plain='<span data-note="plain">'+(!left&&choose?arrows.left:'')+'♪'+(left&&choose?arrows.right:'')+'</span>';
+          const extra='<span data-note="gold">'+(left&&choose?arrows.left:'')+'♫ <bdi></bdi> +'+CHORD_BONUS+' ★'+(!left&&choose?arrows.right:'')+'</span>';
+          label.innerHTML=left?extra+plain:plain+extra;
+          label.querySelector('bdi').textContent=translate('Scivola');
+          label.firstElementChild.toggleAttribute('data-selected',s.step===1&&current.lane===-1);
+          label.lastElementChild.toggleAttribute('data-selected',s.step===1&&current.lane===1);
         }else if(offer){
           label.dir='auto';
           label.textContent=translate('Terza nota · +5 ★')+'\n'+
             (offer==='jump'?'↑ '+translate('Salta per il Bis'):translate('Salto · fino a 10 ★'));
+        }else if(s.chord&&s.step===2&&!(s.mask&2)){
+          label.dir='auto';label.textContent=translate('Nota persa');
         }else if(s.hits<s.step){
           label.dir='ltr';
           label.textContent='♪ = ★ +'+current.starValue*current.multiplier;
-        }else if(s!==lastSong||lastWarning||s.step===0){
+        }else{
           label.dir='auto';
           const goal=current.ward?'Prendi 3 note per 5 stelle extra':'Prendi 3 note per uno scudo';
           label.textContent=window.GameI18n?.t(goal)??goal;
@@ -473,7 +499,9 @@ export function mount(root,house){
         for(let i=0;i<3;i++){
           const picked=!!(s.mask&(1<<i));
           beats[i].className=picked?'caught':i<s.step?'miss':i===s.step?'next':'';
-          beats[i].textContent=picked?'✓':i<s.step?'×':'♪';
+          const prize=i===1&&s.played;
+          beats[i].classList.toggle('pr-double',!!prize);
+          beats[i].textContent=prize?'+'+CHORD_BONUS+'★':picked?'✓':i<s.step?'×':'♪';
         }
       }
       if(changed||lastLane!==current.lane){
@@ -481,7 +509,9 @@ export function mount(root,house){
         // They can rejoin on the next beat without making a double swipe.
         const dir=s.lanes[s.step]-current.lane;
         const across=drum&&!s.step&&Math.abs(dir)>1;
-        beats[s.step].innerHTML=dir&&!across?arrows[dir<0?'left':'right']:'♪';
+        beats[s.step].innerHTML=chord&&s.step===1?
+          (chord==='down'?arrows.down:chord==='single'?'♪':'♫'):
+          dir&&!across?arrows[dir<0?'left':'right']:'♪';
         lastSong=s;lastStep=s.step;lastLane=current.lane;lastWarning=warning;
       }
     }
@@ -668,11 +698,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'mercati-guida':'mercati';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'accordi';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='mercati'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='accordi'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -707,6 +737,9 @@ export function mount(root,house){
       extra.hidden=!run.bisStarts;
       if(!extra.hidden)extra.textContent=translate('Bis')+' +'+points(run.bisStars)+' ★';
       get('.pr-sheet [data-pr=style]').hidden=!ended||!book.newLook;
+      const chords=el('chord-result');
+      chords.hidden=!run.chords;
+      if(!chords.hidden)chords.textContent='♫ '+translate('Nota doppia')+' \u2066+'+points(run.chords*CHORD_BONUS)+' ★\u2069';
       const hint=showMission();
       el('info').textContent=reason[run.drum?'drum':run.tram?'tram':run.stallHit?'stall':run.fruit?'market':run.dead]||hint||
         'Scorri di lato per spostarti, in su per saltare, in giù per scivolare.';

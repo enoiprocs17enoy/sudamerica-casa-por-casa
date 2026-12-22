@@ -305,6 +305,16 @@ export const styles=`
   font-size:clamp(14px,4vw,18px);
 }
 .sprint-run .pr-song b{font-weight:900;max-width:15em}
+.sprint-run .pr-song.pr-chord{direction:ltr;gap:6px;padding:5px 8px 5px 5px}
+.sprint-run .pr-song.pr-chord b{display:flex;align-items:center;gap:3px}
+.sprint-run .pr-song [data-note]{
+  display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;
+  min-height:32px;padding:2px 6px;border-radius:13px;font-weight:1000;
+  background:#772cba;color:white
+}
+.sprint-run .pr-song [data-note=gold]{background:#ffd842;color:#25123a}
+.sprint-run .pr-song [data-note] svg{width:18px;height:18px;stroke-width:4}
+.sprint-run .pr-song [data-selected]{outline:2px solid white;outline-offset:1px}
 .sprint-run .pr-song.pr-bis{color:#fffadd;background:#083f52;border-color:#76fff2}
 .sprint-run .pr-song.pr-bis b{white-space:pre-line;line-height:1.26}
 .sprint-run .pr-song.pr-bis i:last-child{outline:2px solid #6afff2;outline-offset:1px}
@@ -312,7 +322,8 @@ export const styles=`
 .sprint-run .pr-stars[data-bis] .pr-value{color:#fff492;font-size:13px;font-weight:1000}
 .sprint-run .pr-stars[data-bis] .pr-chain{background:#ffdf49}
 .sprint-run .pr-stars[data-bis-miss]{background:#73204a;outline-color:#ffb99e}
-.sprint-run .pr-bis-result{display:inline-block;margin-top:5px;border-radius:14px;padding:4px 10px;background:#064455;color:#ffef86;font-size:14px}
+.sprint-run .pr-bis-result,.sprint-run .pr-chord-result{display:inline-block;margin-top:5px;border-radius:14px;padding:4px 10px;background:#064455;color:#ffef86;font-size:14px}
+.sprint-run .pr-chord-result{background:#ffdf60;color:#351456}
 .sprint-run .pr-song.pr-dodge{background:#971c45;border-color:#ffe281}
 .sprint-run .pr-dodge .next{outline:2px solid #fff;outline-offset:1px}
 .sprint-run .pr-song div{display:flex;gap:4px}
@@ -323,6 +334,13 @@ export const styles=`
 .sprint-run .pr-song .next{color:#351456;background:#fff9e5;border-color:#ffc82f}
 .sprint-run .pr-song .next svg{width:93%;height:93%;stroke-width:3.6}
 .sprint-run .pr-song .caught{background:#ffde51;border-color:#fff8ce;color:#321059}
+.sprint-run .pr-song .pr-double{width:auto;min-width:36px;border-radius:12px;padding:0 3px;font-size:14px}
+@media(max-width:390px){
+  .sprint-run .pr-song.pr-chord{font-size:13px}
+  .sprint-run .pr-song.pr-chord i{width:23px;height:23px;font-size:16px}
+  .sprint-run .pr-song.pr-chord div{gap:2px}
+  .sprint-run .pr-song [data-note]{padding-inline:4px}
+}
 .sprint-run .pr-song .miss{background:#322643;color:#fee3dd;border-color:#ccaecc}
 @media(max-height:680px){
   .sprint-run .pr-ward{top:calc(max(6px,env(safe-area-inset-top)) + 54px)}

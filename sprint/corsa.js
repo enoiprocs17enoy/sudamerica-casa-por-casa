@@ -10,15 +10,15 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'?'banda':course;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'||course==='accordi-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
 export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4, RING_BONUS=6;
-export const BIS_ROWS=10, MARKET_BONUS=3;
+export const BIS_ROWS=10, MARKET_BONUS=3, CHORD_BONUS=6;
 export const FIRST_RING=13.5;
 export const TRAM=26.8, BOLT=21.4, FLASH_BONUS=9;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
@@ -48,7 +48,9 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    if(course==='mercati'||course==='mercati-guida'){
+    this.nextChordLeg=course==='accordi'||course==='accordi-guida'?1:Infinity;
+    this.chords=0;
+    if(this.nextChordLeg===1||course==='mercati'||course==='mercati-guida'){
       this.markets=[];this.stalls=0;
     }
     this.bisRoute=!!this.markets||course==='bis'||course==='bis-guida';
@@ -410,6 +412,12 @@ export class Run {
     const swing=(city%3-1)*.14;
     const song={city,z,spacing,step:0,hits:0,mask:0,lanes:[x,middle,end],
       at:[z,z+spacing*(1+swing),z+spacing*2]};
+    // At a centre-side-centre passage both paths use one lateral swipe
+    // per beat. Skip a city between duets and keep the opening unchanged.
+    if(leg>=this.nextChordLeg&&middle&&x===0&&end===0){
+      song.chord=-middle;
+      this.nextChordLeg=leg+2;
+    }
     if(this.parade){
       // The drum is passed before the first note becomes collectible.
       // Moving on the first chime cannot lead back into the obstacle.
@@ -450,11 +458,23 @@ export class Run {
       signal('drum',song.beats++);
     }
     if(dt>.075)return;
-    if(dt<-.095){song.step++;this.missedNote=true;return;}
-    if(Math.abs(this.x-song.lanes[n])>.54)return;
+    if(dt<-.095){
+      if(n===1&&song.chord&&this.lane===song.chord)song.missedChord=true;
+      song.step++;this.missedNote=true;return;
+    }
+    // One beat, two exits. Sliding on the double note substitutes for
+    // the regular note. Missing it has no collision or shield cost.
+    const chord=n===1&&song.chord&&this.duck>0&&Math.abs(this.x-song.chord)<=.54;
+    if(!chord&&Math.abs(this.x-song.lanes[n])>.54)return;
     song.step++;song.hits++;song.mask|=1<<n;this.notes++;this.legNotes++;this.stars++;
     this.score+=this.starValue*this.multiplier;
+    if(chord){
+      song.played=true;this.chords++;
+      this.stars+=CHORD_BONUS;
+      this.score+=CHORD_BONUS*this.starValue*this.multiplier;
+    }
     signal('note',n);
+    if(chord)signal('chord',song.city);
     if(song.hits===3){
       this.perfect++;
       if(this.ward){

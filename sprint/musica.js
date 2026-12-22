@@ -191,13 +191,42 @@ export function token(bis=false){
   return m;
 }
 
+// A low, octagonal brass medallion. The joined notes and down arrow
+// stay readable even without colour. One mesh for all cities.
+export function doubleNote(){
+  const m=new Mesh(),ink='#28133f';
+  const point=(r,i,z)=>[r*Math.cos((i+.5)*Math.PI/4),r*Math.sin((i+.5)*Math.PI/4),z];
+  for(let i=0;i<8;i++){
+    const band=(c,r,z,k,d)=>m.quad(c,point(r,i,z),point(k,i,d),point(k,i+1,d),point(r,i+1,z));
+    band(ink,.61,.09,.61,-.08);
+    band(i<4?'#fffbd7':'#ffa111',.61,-.08,.54,-.13);
+    band(ink,.54,-.13,.48,-.13);
+    m.triangle(gold,[0,0,-.13],point(.48,i,-.13),point(.48,i+1,-.13));
+  }
+  const p=(x,y)=>[x,y,-.15];
+  for(const a of [-.135,.24]){
+    const y=a<0?-.195:-.12;
+    const ring=i=>p(a-.105+.149*Math.cos(i*Math.PI/5),y+.116*Math.sin(i*Math.PI/5)+.028*Math.cos(i*Math.PI/5));
+    for(let i=0;i<10;i++)m.triangle(ink,p(a-.105,y),ring(i),ring(i+1));
+    m.quad(ink,p(a-.065,y),p(a+.043,y),p(a+.043,y+.42),p(a-.065,y+.42));
+  }
+  m.quad(ink,p(-.2,.09),p(.283,.165),p(.283,.303),p(-.2,.228));
+  for(const s of [-1,1]){
+    m.quad(ink,p(0,.52),p(s*.46,.84),p(s*.46,1.22),p(0,.92));
+    m.quad('#fff473',[0,.62,-.166],[s*.38,.89,-.166],[s*.38,1.08,-.166],[0,.82,-.166]);
+  }
+  m.disc(ink,0,-.648,0,.62,.6,10);
+  m.disc(gold,0,-.638,0,.52,.5,10);
+  return m;
+}
+
 // One unit of road. The renderer stretches the same strip between
 // successive beats, including the uneven rhythms in later cities.
-export function melodyPath(){
+export function melodyPath(chord=false){
   const m=new Mesh();
   const strip=(a,b,c)=>m.quad(c,[a,.019,0],[b,.019,0],[b,.019,1],[a,.019,1]);
   // Adjacent faces instead of decals to avoid flicker at low depth precision.
-  const violet='#56218a';
+  const violet=chord?'#ffb608':'#56218a';
   strip(-.395,-.32,gold);
   strip(-.32,-.235,violet);
   strip(.235,.32,violet);
@@ -210,7 +239,7 @@ export function melodyPath(){
     }
     for(const z of [.24,.49,.74]){
       segment(violet,z,z-.08);
-      segment('#fff694',z+.065,z-.015);
+      segment(chord?dark:'#fff694',z+.065,z-.015);
     }
     segment(violet,1,1);
   }
