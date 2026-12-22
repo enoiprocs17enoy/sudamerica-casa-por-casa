@@ -1,8 +1,8 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
 import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=23';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=13';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=14';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=33';
+import {Scene} from './disegno.js?v=34';
 import {styles} from './stile.js?v=32';
 import {pitchFor} from './musica.js?v=8';
 
@@ -420,7 +420,7 @@ export function mount(root,house){
     if(event==='gold'){
       // An exit belongs to the city we just crossed, not the incoming one.
       const place=(city+at)%cities.length;
-      book.award(place,2,run.clock,scene.backdrop(place),run.cleanSweep);
+      book.award(place,2,run.cleanSweep);
       note(1319,.18,.165);
       if(run.cleanSweep){
         note(1568,.17,.27);note(2093,.28,.39);
@@ -430,7 +430,7 @@ export function mount(root,house){
     }
     if(event==='gem'&&run.travel){
       const place=(city+run.leg)%cities.length;
-      book.award(place,1,run.clock,scene.backdrop(place));
+      book.award(place,1);
       note(1568,.16,.15);
       MundoPlay.pulse([12,36,26]);
     }
@@ -572,7 +572,7 @@ export function mount(root,house){
     if(active)charge.style.transform='scaleX('+(current.magnet/MAGNET)+')';
   }
   function updateHud(){
-    book.update(run.clock);showPower(run);
+    book.update(run,(city+run.leg)%cities.length);showPower(run);
     if(run.leg!==previousLeg){
       const place=cities[(city+run.leg)%cities.length];
       previousLeg=run.leg;

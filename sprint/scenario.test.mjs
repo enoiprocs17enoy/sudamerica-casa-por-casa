@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {cities,paintSky} from './citta.js';
 import {street} from './strada.js';
 import {Scene} from './disegno.js';
+import {stampArt} from './passaporto.js';
 
 // Record painting commands without depending on a graphics driver.
 function sceneFor(t){
@@ -26,7 +27,7 @@ function sceneFor(t){
       };},
       set(_,name,value){calls.push([name,typeof value==='object'?'gradient':value]);return true;}
     });
-    return {calls,getContext:()=>context};
+    return {calls,getContext:()=>context,setAttribute(k,v){this[k]=v;}};
   }};
   const loaded=new Set();
   const scene=Object.assign(Object.create(Scene.prototype),{
@@ -40,16 +41,50 @@ function sceneFor(t){
   return scene;
 }
 
+test('i timbri si preparano in cinque strati e riutilizzano la stessa miniatura per l’oro',t=>{
+  sceneFor(t);
+  const draw=stampArt();
+  for(let i=0;i<cities.length;i++){
+    for(let n=0;n<4;n++)assert.equal(draw(i),undefined);
+    const art=draw(i);
+    assert.equal(art.width,92);
+    assert.equal(art.height,80);
+    assert.equal(art['aria-hidden'],'true');
+    assert.deepEqual(art.calls,paintSky(i,92,80).calls);
+    if(i===0)assert.notDeepEqual(art.calls,paintSky(i,92,80,true).calls);
+    assert.equal(draw(i),art);
+  }
+});
+
+test('la ripartenza in un’altra città interrompe il timbro incompleto',t=>{
+  sceneFor(t);
+  for(let stop=1;stop<5;stop++){
+    const draw=stampArt();
+    for(let i=0;i<stop;i++)assert.equal(draw(0),undefined);
+    for(let i=0;i<4;i++)assert.equal(draw(1),undefined);
+    assert.deepEqual(draw(1).calls,paintSky(1,92,80).calls);
+  }
+});
+
+test('un percorso senza musica prepara la Parigi tradizionale e un solo panorama',t=>{
+  const scene=sceneFor(t);
+  for(let i=0;i<21;i++)scene.warm(0,false,true);
+  const entry=scene.district(0);
+  assert.deepEqual(entry.sky.calls,paintSky(0,375,398).calls);
+  assert.equal(entry.paris,undefined);
+  assert.equal(entry.blocks.filter(Boolean).length,8);
+});
+
 test('la prossima città si prepara a tappe, senza esporre risorse parziali',t=>{
   const scene=sceneFor(t);
   for(let i=0;i<cities.length;i++){
     scene.visibleCity=(i+cities.length-1)%cities.length;
     const d=scene.district(i);
-    const skies=i===0?10:5,steps=skies+4+12+1;
+    const skies=5,steps=skies+4+12+1;
     for(let step=1;step<=steps;step++){
       scene.warm(i,true,true);
       assert.equal(!!d.paris,i===0&&step>=5);
-      assert.equal(!!d.sky,step>=skies);
+      assert.equal(!!d.sky,i!==0&&step>=skies);
       const built=Math.max(0,step-skies);
       const distant=Math.min(4,built);
       const near=Math.max(0,Math.floor((built-4)/3));

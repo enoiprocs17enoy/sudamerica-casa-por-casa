@@ -110,12 +110,12 @@ export class Scene {
     d[task]=null;
     return d[key]=sky;
   }
-  // At most 27 small steps, including the two Paris skylines. Start with
-  // distant buildings, which the camera reaches before the detailed set.
+  // At most 22 small steps. Prepare only the skyline used by the
+  // camera, followed by distant buildings and finally the near ones.
   warm(i,music=false,split=false){
     const d=this.district(i);
-    if(music&&i===0&&!d.paris){this.backdrop(i,true,split);return;}
-    if(!d.sky){this.backdrop(i,false,split);return;}
+    const near=music&&i===0;
+    if(!(near?d.paris:d.sky)){this.backdrop(i,near,split);return;}
     for(let j=0;j<8;j++){
       const n=(j+4)%8;
       if(!d.blocks[n]){this.block(i,n,split);return;}

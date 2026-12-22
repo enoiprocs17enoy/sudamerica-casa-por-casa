@@ -1,4 +1,4 @@
-import {cities,paintSky} from './citta.js?v=4';
+import {cities,paintSky,skyLayers} from './citta.js?v=4';
 import {LEG,TRAM} from './corsa.js?v=23';
 
 // Evaluate only when the panel opens. Looking ahead never fills the
@@ -66,11 +66,33 @@ export const bookButton='<button data-pr="book" aria-haspopup="dialog">'+bookIco
 export const boost='<div class="pr-power" hidden>'+powerIcon+'<span>Calamita</span><i></i></div>'+
   '<div class="pr-seal" hidden role="status"><canvas aria-hidden="true" width="92" height="80"></canvas><div><strong></strong><span></span></div></div>';
 
+// A stamp uses its own small drawing, independent of screen size and
+// camera. In Paris the street sees Montmartre, the stamp shows the tower.
+// Advance at most one layer per frame and reuse the result for gold.
+export function stampArt(){
+  let city=-1,job,art;
+  return i=>{
+    if(city!==i){
+      city=i;art=null;
+      job=skyLayers(i,92,80);
+    }
+    if(!art){
+      const layer=job.next();
+      if(!layer.done)return;
+      art=layer.value;
+      art.setAttribute('aria-hidden','true');
+      job=null;
+    }
+    return art;
+  };
+}
+
 export function passport(root,read,save,select){
   // Separate keys keep stamps readable in tabs opened before the update.
   const stampsKey='passaporto',crownsKey='corone';
   const button=root.querySelector('[data-pr=book]');
-  const seal=root.querySelector('.pr-seal');
+  const seal=root.querySelector('.pr-seal'),picture=stampArt();
+  let pending=null;
   const dialog=document.createElement('dialog');
   dialog.className='pr-album';
   dialog.setAttribute('aria-labelledby','pr-book-title');
@@ -145,7 +167,7 @@ export function passport(root,read,save,select){
     show(city){
       page=Math.floor(city/group);draw();dialog.showModal();dialog.scrollTop=0;
     },
-    award(city,grade,time,sky,crowned=false){
+    award(city,grade,crowned=false){
       const updated=collect(book,read(stampsKey),city,grade);
       const earned=updated[city]>book[city];
       book=updated;
@@ -157,19 +179,34 @@ export function passport(root,read,save,select){
       }else if(!earned)return;
       const unlocked=wardrobeLevel(book,crowns);
       if(unlocked>level)newLook=level=unlocked;
-      seal.dataset.grade=crowned?'crown':grade;
+      // Saving and unlocks above are immediate even if the player pauses,
+      // leaves, or resumes just a few metres before collecting the crystal.
+      pending={city,grade,crowned};
+    },
+    update(run,place){
+      if(!seal.hidden&&run.clock>=expires)seal.hidden=true;
+      if(!pending){
+        // Leave the opening frames to the street. Once a stamp is owned,
+        // wait for a real chance to upgrade it before preparing another.
+        if(run.travel&&run.distance%LEG>=17&&(book[place]==='0'||
+          run.crystalLeg===run.leg&&(book[place]==='1'||run.cleanSweep)))picture(place);
+        return;
+      }
+      const {city,grade,crowned}=pending;
+      const art=picture(city);
+      if(!art)return;
+      pending=null;
       const canvas=seal.querySelector('canvas');
-      const side=Math.min(sky.width,sky.height);
-      canvas.getContext('2d').drawImage(sky,(sky.width-side)/2,0,side,sky.height,0,0,92,80);
+      if(canvas!==art)canvas.replaceWith(art);
+      seal.dataset.grade=crowned?'crown':grade;
       const label=seal.querySelector('strong');
       if(crowned)label.innerHTML=crownIcon+'Corona';
       else label.textContent=(grade===2?'★ ':'✓ ')+badge[grade];
       seal.querySelector('span').textContent=cities[city].name;
       seal.hidden=false;
-      expires=time+2.2;
+      expires=run.clock+2.2;
     },
-    update(time){if(!seal.hidden&&time>=expires)seal.hidden=true;},
-    reset(){seal.hidden=true;expires=0;},
+    reset(){pending=null;seal.hidden=true;expires=0;},
     close(){if(dialog.open)dialog.close();}
   };
 }
