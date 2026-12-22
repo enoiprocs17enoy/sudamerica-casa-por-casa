@@ -10,9 +10,9 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio','portale','rilancio','risposta'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'||course==='rilancio'?'sfilata':
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'||course==='portale'||course==='rilancio'||course==='risposta'?'sfilata':
   course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'||course==='accordi-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
@@ -49,7 +49,7 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.relay=course==='rilancio';
+    this.relay=course==='rilancio'||course==='risposta';
     this.portico=this.relay||course==='portale';
     this.nextChordLeg=this.portico||course==='accordi'||course==='accordi-guida'||course==='slancio'?1:Infinity;
     this.chords=0;
@@ -458,11 +458,15 @@ export class Run {
     // After a fork either exit must be able to reach the first beat
     // with at most one swipe. A player on the lower road can join too.
     const x=prev?0:(this.lastMove==='fork'?this.forkLane:side);
-    const middle=x?0:(city%3===0?prev:-prev);
-    const end=middle?0:city%3===1?x:-x;
+    // On the return trip the second city answers the first. Keep the
+    // drum and entrance, then change the turn at the centre of the road.
+    const reply=this.course==='risposta'&&city>=12;
+    const turnSign=reply?-1:1;
+    const middle=x?0:turnSign*(city%3===0?prev:-prev);
+    const end=middle?0:turnSign*(city%3===1?x:-x);
     // The pair of beats is long-short, even or short-long. The two
     // endpoints stay fixed, so the following obstacle is never too close.
-    const swing=(city%3-1)*.14;
+    const swing=((city+(reply?1:0))%3-1)*.14;
     const song={city,z,spacing,step:0,hits:0,mask:0,lanes:[x,middle,end],
       at:[z,z+spacing*(1+swing),z+spacing*2]};
     // At a centre-side-centre passage both paths use one lateral swipe

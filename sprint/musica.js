@@ -4,7 +4,10 @@ const dark='#34204c',gold='#ffd352',ivory='#fff6cd',sea='#13b9c3';
 const styles=[0,1,2,3,4,3,1,4,2,5,5,0,2,1,5,3,4,3,1,4,0,2,5,0];
 // The three beats share a rhythm and a key with their city. No audio files.
 const phrases=[[0,4,7],[0,2,7],[7,4,9],[0,3,7],[7,2,4],[0,5,9]];
-export function pitchFor(city,n){
+export function pitchFor(city,n,course){
+  // Echo the first stop in reverse. The middle note stays in key even
+  // when the player takes the alternate chord, with no extra oscillators.
+  if(course==='risposta'&&city>=12){city-=12;n=2-n;}
   return 523.25*Math.pow(2,(phrases[styles[city]][n]+city%4-2)/12);
 }
 // Each city gets one small model in the same three-city cache as the street.

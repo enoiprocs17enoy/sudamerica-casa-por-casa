@@ -1,10 +1,10 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=26';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=18';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=27';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=19';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=38';
+import {Scene} from './disegno.js?v=39';
 import {styles} from './stile.js?v=35';
-import {pitchFor} from './musica.js?v=9';
+import {pitchFor} from './musica.js?v=10';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const arrows=Object.fromEntries(['left','up','right','down'].map((dir,i)=>[dir,icon('<path transform="rotate('+90*i+' 12 12)" d="M20 12H4m7-7-7 7 7 7"/>')]));
@@ -401,13 +401,13 @@ export function mount(root,house){
       MundoPlay.pulse([12,36,22]);scene.burst(run);return;
     }
     if(event==='note'){
-      const hz=pitchFor(run.songs[0].city,at);
+      const hz=pitchFor(run.songs[0].city,at,run.course);
       note(hz,.24);note(hz*2,.09,.028);
       if(at!==1||!run.songs[0].played)MundoPlay.pulse(12);
       scene.burst(run);return;
     }
     if(event==='chord'){
-      const hz=pitchFor(at,1);
+      const hz=pitchFor(at,1,run.course);
       note(hz*1.25,.25,.035);note(hz*1.5,.28,.065);
       MundoPlay.pulse([12,38,18]);return;
     }
@@ -823,11 +823,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'rilancio';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'risposta';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='rilancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='risposta'||route==='rilancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

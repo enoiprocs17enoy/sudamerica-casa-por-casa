@@ -1,5 +1,5 @@
 import {cities,paintSky,skyLayers} from './citta.js?v=4';
-import {LEG,TRAM} from './corsa.js?v=26';
+import {LEG,TRAM} from './corsa.js?v=27';
 
 // Evaluate only when the panel opens. Looking ahead never fills the
 // generator, consumes a random number or changes a replay.

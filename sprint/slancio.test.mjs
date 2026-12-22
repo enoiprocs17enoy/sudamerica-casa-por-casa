@@ -30,7 +30,7 @@ test('la stella alata indica sempre una corsia aperta e non cambia i primi ostac
     assert.equal(r.wings,1);assert.equal(r.chain,6);assert.equal(r.multiplier,2);
   }
   assert.equal(ways.size,4);
-  for(const course of courses)if(course!=='slancio'&&course!=='portale'&&course!=='rilancio'){
+  for(const course of courses)if(course!=='slancio'&&course!=='portale'&&course!=='rilancio'&&course!=='risposta'){
     const run=new Run(true,rng(73),course);
     assert.equal(run.launch,undefined);assert.equal(run.launchHint,'');
   }

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sheet,seeded} from './arte.js';
+import * as plaza from './vortice.js';
 import * as tower from './attico.js';
 import * as glass from './prismi.js';
 import {step} from './traccia.js';
@@ -439,4 +440,58 @@ test('Passi · barche e tronchi condividono un modello per tipo anche se cambia 
   }
   assert.equal(seen.size,2);
   assert.deepEqual([...seen.values()],[1,1]);
+});
+
+function districtMap(t){
+  const {ctx}=setup(t),tile=sheet(1);
+  const s=plaza.districts(seeded(46));
+  s.bins.forEach(cell=>cell.length=0);
+  s.low=true;s.pad=s.tail=0;s.cars=[];
+  const add=(x,y,k)=>s.bins[Math.floor(y/104)*16+Math.floor(x/104)].push({x,y,k});
+  let clips,items;
+  ctx.clip=()=>clips++;
+  ctx.drawImage=image=>{if(image===s.sprites.sheet)items++;};
+  function render(){
+    clips=items=0;
+    plaza.draw(ctx,s,tile);
+    return {clips,items,blocks:s.map.filter(Boolean).length};
+  }
+  return {s,add,render};
+}
+
+test('Vortice · il cambio di livello aggiorna solo gli aloni sbloccati',t=>{
+  const {s,add,render}=districtMap(t);
+  add(936,936,1);add(1038,1080,2);add(640,663,3);
+  assert.deepEqual(render(),{clips:0,items:3,blocks:4});
+  s.rank=1;
+  assert.deepEqual(render(),{clips:1,items:1,blocks:4});
+  assert.equal(render().items,0);
+  s.rank=4;
+  assert.deepEqual(render(),{clips:2,items:2,blocks:4});
+  s.rank=5;
+  assert.equal(render().clips,0);
+});
+
+test('Vortice · due raccolte sul confine ripuliscono i quattro isolati',t=>{
+  const {s,add,render}=districtMap(t);
+  add(828,829,0);add(836,829,0);add(943,945,2);
+  render();plaza.steer(s,0,0);step(plaza,s,1/60);
+  assert.equal(s.score,2);
+  // Only the two falling stars are redrawn. The distant kiosk stays cached.
+  assert.deepEqual(render(),{clips:4,items:2,blocks:4});
+  assert.equal(render().clips,0);
+});
+
+test('Vortice · anticipa un solo isolato per fotogramma libero',t=>{
+  const {s,render}=districtMap(t);
+  s.x=645;s.pad=s.tail=90;s.vx=-185;s.active=true;
+  assert.equal(render().blocks,8);
+  assert.equal(render().blocks,9);
+  s.rank=1;
+  assert.equal(render().blocks,9);
+  assert.equal(render().blocks,10);
+  s.vx=0;
+  assert.equal(render().blocks,10);
+  s.x=601;
+  assert.equal(render().blocks,12);
 });

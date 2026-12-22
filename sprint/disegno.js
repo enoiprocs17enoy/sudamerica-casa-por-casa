@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=9';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=11';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=32';
-import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=9';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=33';
+import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=10';
 import {Athlete} from './atleta.js?v=15';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=26';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=27';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;

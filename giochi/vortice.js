@@ -1,4 +1,4 @@
-import {ramp,scene,badge,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=11';
+import {sheet,ramp,scene,badge,mix,clamp,rect,oval,dot,poly,ink,milk,gold,burst,reward,pick,text,tree,house,jewel,star} from './arte.js?v=11';
 export const hint='Trascina verso le stelle. Evita chi ha più punti.';
 export const rules='Resta l’ultimo vortice. Raccogli stelle e oggetti sempre più grandi. Insegui i verdi con il + e scappa dai rossi con il punto esclamativo. Con lo stesso punteggio rimbalzate. Col tempo i rivali diventano più veloci e ti inseguono da più lontano. Per scattare trascina più lontano quando il cerchio dorato è pieno.';
 const boostThreshold=88;
@@ -572,6 +572,7 @@ function sprites(low){
   }
   return {sheet,ratio,low};
 }
+const widths=[22,38,80,80,80,80],heights=[16,44,44,96,96,96];
 function drawItem(c,s,a){
   const k=a.fall||1;
   if(a.fall){
@@ -579,7 +580,7 @@ function drawItem(c,s,a){
     c.rotate((1-k)*(a.k>=3?2.5:1.6));c.scale(k,a.k>=3?k*k:k);c.translate(-a.x,-a.y);
   }
   const ring=a.k<=s.rank&&a.k&&!a.fall;
-  const w=a.k>1?80:a.k?38:22,h=a.k>2?96:a.k?44:16,total=h+(ring?19:8);
+  const w=widths[a.k],h=heights[a.k],total=h+(ring?19:8);
   const {sheet,ratio}=s.sprites;
   c.drawImage(sheet,(a.k*84+42-w/2)*ratio,((ring?120:0)+98-h)*ratio,w*ratio,total*ratio,
     a.x-w/2,a.y-h,w,total);
@@ -601,44 +602,78 @@ function invalidate(map,a){
   const top=Math.max(0,Math.floor((a.y-96)/chunk)),bottom=Math.min(side-1,Math.floor((a.y+19)/chunk));
   for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++)map[j*side+i]?.changes.push(a);
 }
-function skyline(s,c,tile,x,y){
+// The cached map runs at 7/8 or 3/4 scale. Align the clip with physical
+// pixels in both modes. Keep one flat list per block, even on a busy street.
+function patch(block,a,ring){
+  const half=ring?13+4*a.k:widths[a.k]/2;
+  const left=Math.max(block.x,Math.floor((a.x-half)/8)*8);
+  const right=Math.min(block.x+chunk,Math.ceil((a.x+half)/8)*8);
+  const top=Math.max(block.y,Math.floor((a.y-(ring?20:heights[a.k]))/8)*8);
+  const bottom=Math.min(block.y+chunk,Math.ceil((a.y+(a.k?19:8))/8)*8);
+  if(left<right&&top<bottom)block.cuts.push(left,top,right,bottom);
+}
+function crosses(cuts,a){
+  const half=widths[a.k]/2;
+  for(let i=0;i<cuts.length;i+=4){
+    if(a.x+half>cuts[i]&&a.x-half<cuts[i+2]&&
+      a.y+19>cuts[i+1]&&a.y-heights[a.k]<cuts[i+3])return true;
+  }
+  return false;
+}
+function skyline(s,c,x,y){
+  const ratio=s.zoned?.875:.75;
+  // Always rasterize pavement at the block's own pixel density, even when
+  // the screen changes resolution halfway through a pickup.
+  const tile=s.mapTiles??=sheet(ratio);
   s.map??=[];
   const i=x/chunk,j=y/chunk,key=j*side+i;
   let block=s.map[key];
   if(!block){
     const map=document.createElement('canvas');
-    const ratio=s.zoned?.875:.75;
     map.width=map.height=chunk*ratio;
     const ctx=map.getContext('2d',{alpha:false});
     ctx.scale(ratio,ratio);ctx.translate(-x,-y);
     const pieces=[];
     for(let b=Math.max(0,j*4-1);b<Math.min(N,j*4+5);b++)for(let a=Math.max(0,i*4-1);a<Math.min(N,i*4+5);a++)
       for(const obj of s.bins[b*N+a]){
-        if(obj.x+40>=x&&obj.x-40<=x+chunk&&obj.y+19>=y&&obj.y-96<=y+chunk)pieces.push(obj);
+        const half=widths[obj.k]/2;
+        if(obj.x+half>x&&obj.x-half<x+chunk&&obj.y+19>y&&obj.y-heights[obj.k]<y+chunk)pieces.push(obj);
       }
-    block=s.map[key]={ctx,pieces,changes:[],rank:-1};
+    block=s.map[key]={ctx,x,y,pieces,changes:[],cuts:[],rank:-1};
   }
-  const {ctx,pieces,changes}=block;
-  if(block.rank!==s.rank||changes.length){
-    const partial=block.rank===s.rank&&changes.length===1;
-    const a=changes[0];
-    if(partial){
-      ctx.save();ctx.beginPath();
-      // Align clip edges to physical pixels at both supported resolutions.
-      ctx.rect(Math.floor((a.x-44)/8)*8,Math.floor((a.y-100)/8)*8,96,128);
-      ctx.clip();
+  const {ctx,pieces,changes,cuts}=block;
+  const dirty=block.rank!==s.rank||changes.length>0;
+  if(dirty){
+    const fresh=block.rank<0;
+    if(!fresh){
+      cuts.length=0;
+      for(const a of changes)patch(block,a,false);
+      // A promotion changes only the halo at the base of each new target.
+      // Include skipped levels when the camera returns to an old district.
+      if(block.rank!==s.rank)for(const a of pieces){
+        if(!a.fall&&!a.gone&&a.k>block.rank&&a.k<=s.rank)patch(block,a,true);
+      }
     }
-    tile(ctx,'district',x,y,chunk,chunk,district);
-    scenery(ctx,s,tile,x,y);
-    if((i===1||i===2)&&(j===1||j===2))tile(ctx,'square',mid-208,mid-208,416,416,square);
-    for(const obj of pieces){
-      if(obj.fall||obj.gone||partial&&(Math.abs(obj.x-a.x)>96||Math.abs(obj.y-a.y)>132))continue;
-      drawItem(ctx,s,obj);
+    if(fresh||cuts.length){
+      const partial=!fresh&&cuts.length<=4*32;
+      if(partial){
+        ctx.save();ctx.beginPath();
+        for(let n=0;n<cuts.length;n+=4)ctx.rect(cuts[n],cuts[n+1],cuts[n+2]-cuts[n],cuts[n+3]-cuts[n+1]);
+        ctx.clip();
+      }
+      tile(ctx,'district',x,y,chunk,chunk,district);
+      scenery(ctx,s,tile,x,y);
+      if((i===1||i===2)&&(j===1||j===2))tile(ctx,'square',mid-208,mid-208,416,416,square);
+      for(const obj of pieces){
+        if(obj.fall||obj.gone||partial&&!crosses(cuts,obj))continue;
+        drawItem(ctx,s,obj);
+      }
+      if(partial)ctx.restore();
     }
-    if(partial)ctx.restore();
     block.rank=s.rank;changes.length=0;
   }
-  c.drawImage(ctx.canvas,x,y,chunk+.5,chunk+.5);
+  if(c)c.drawImage(ctx.canvas,x,y,chunk+.5,chunk+.5);
+  return dirty;
 }
 function threat(c,b,scale,reduced){
   c.save();c.translate(b.x,b.y);
@@ -757,14 +792,28 @@ export function draw(c,s,tile){
   // Build the visible blocks before the first drag on compact devices.
   // Markets contain many small stars even at level one.
   const cached=s.low&&(s.zoned||s.rank>=2);
+  // A turn near the canal can expose a whole row of districts at once.
+  // Prepare at most one on a quiet frame, looking 0.2 s ahead.
+  let busy=false,nextX=-1,nextY=0;
+  const ahead=cached&&s.zoned&&s.active&&!s.dead&&!s.over;
+  const px=s.x+s.vx*.2,py=s.y+s.vy*.2;
   for(let x=0;x<edge;x+=chunk)for(let y=0;y<edge;y+=chunk){
-    if(x>=s.x+vw||x+chunk<=s.x-vw||y>=s.y+vh||y+chunk<=s.y-vh)continue;
-    if(cached)skyline(s,c,tile,x,y);
+    if(x>=s.x+vw||x+chunk<=s.x-vw||y>=s.y+vh||y+chunk<=s.y-vh){
+      if(ahead&&!busy&&nextX<0&&x<px+vw&&x+chunk>px-vw&&y<py+vh&&y+chunk>py-vh&&
+        !s.map?.[y/chunk*side+x/chunk]){
+        nextX=x;nextY=y;
+      }
+      continue;
+    }
+    if(cached){
+      if(skyline(s,c,x,y))busy=true;
+    }
     else{
       tile(c,'district',x,y,chunk+.4,chunk+.4,district);
       scenery(c,s,tile,x,y);
     }
   }
+  if(!busy&&nextX>=0)skyline(s,null,nextX,nextY);
   if(!cached){
     if(Math.abs(s.x-mid)<vw+208&&Math.abs(s.y-mid)<vh+208)
       tile(c,'square',mid-208,mid-208,416,416,square);
