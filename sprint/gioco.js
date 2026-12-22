@@ -1,8 +1,8 @@
-import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
+import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
 import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=17';
 import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=6';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=24';
+import {Scene} from './disegno.js?v=25';
 import {styles} from './stile.js?v=21';
 import {pitchFor} from './musica.js?v=5';
 

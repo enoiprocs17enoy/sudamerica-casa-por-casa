@@ -23,41 +23,61 @@ export class FrameBudget{
   get scale(){return this.scales[this.level];}
   clear(){
     this.total=this.frames=this.gaps=this.longest=0;
+    this.recovery=4;this.probe=0;
     this.reset();
   }
   reset(){
     this.next=0;this.last=null;
     this.span=this.samples=this.slow=this.good=this.strain=0;
+    this.streak=this.pressure=this.cooldown=0;
   }
   sample(ms){
     // Use real animation callbacks, not gaps between intentionally skipped draws.
     if(!(ms>0)||ms>=1000)return;
     this.span+=ms;
     this.samples++;
-    if(ms>23)this.slow++;
-    if(this.span<1000)return;
+    this.probe=Math.max(0,this.probe-ms);
+    this.cooldown=Math.max(0,this.cooldown-ms);
+    // One long task or two missed callbacks are not a reason to resize.
+    // A sustained run of slow frames can lower the pixel budget early.
+    // A phone already delivering the requested 30 Hz needs no downgrade.
+    if(ms>(this.battery?36:23)){
+      this.slow++;this.streak++;this.pressure+=ms;
+    }else this.streak=this.pressure=0;
+    const sustained=this.streak>=6&&this.pressure>=250&&!this.cooldown&&this.level+1<this.scales.length;
+    if(!sustained&&this.span<1000)return;
     const slow=this.slow/this.samples,rate=this.samples*1000/this.span;
     this.samples=this.slow=this.span=0;
-    if(slow>.24){
+    this.streak=this.pressure=0;
+    if(sustained||slow>.24){
       this.good=0;
       if(this.level+1<this.scales.length){
         this.level++;
+        this.cooldown=1000;
         this.strain=0;
         return;
       }
       // At the minimum resolution, only cap after two poor measurement windows.
       if(rate<40){
-        if(++this.strain>=2)this.half=true;
+        if(!this.half&&++this.strain>=2){
+          // A phone that slows down again as soon as the cap is lifted
+          // needs a longer cooling period before the next attempt.
+          if(this.probe)this.recovery=Math.min(32,this.recovery*2);
+          this.half=true;this.probe=this.next=0;
+        }
       }else this.strain=0;
     }else{
       this.strain=0;
       if(slow>.05||rate<55){this.good=0;return;}
       this.good++;
       if(this.half){
-        if(!this.battery&&this.good>=8){this.half=false;this.next=this.good=0;}
-      }else if(this.level&&this.good>=20){
-        // Recovery is deliberately much slower than downscaling.
-        this.level--;this.good=0;
+        if(!this.battery&&this.good>=this.recovery){
+          this.half=false;this.next=this.good=0;this.probe=8000;
+        }
+      }else if(this.good>=20){
+        // Increase resolution only after a longer stable period.
+        if(this.level)this.level--;
+        this.good=0;this.recovery=4;
       }
     }
   }

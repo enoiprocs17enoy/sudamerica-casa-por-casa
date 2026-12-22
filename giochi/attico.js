@@ -1,4 +1,4 @@
-import {ramp,scene,badge,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=10';
+import {ramp,scene,badge,clamp,rect,poly,path,sky,clouds,balloon,star,ink,milk,burst,reward} from './arte.js?v=11';
 export const hint='Tocca quando i piani combaciano';
 export const rules='Tocca quando vedi la spunta ✓. La parte a righe cade. Se tocchi con la ✕, la partita finisce. Più sali, più il piano corre. Ogni centro accende una stella. Tre di fila allargano il terrazzo fino alla larghezza massima.';
 export const demo=[

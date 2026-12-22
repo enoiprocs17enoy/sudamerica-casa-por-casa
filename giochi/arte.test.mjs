@@ -32,6 +32,75 @@ test('A changed revision clears the backing image and reuses the same canvas',t=
   assert.equal(canvases[0].width,114);
 });
 
+test('Il cambio di risoluzione mantiene le immagini e ne aggiorna una per fotogramma, senza duplicarle',t=>{
+  const {ctx,canvases}=setup(t);
+  const tile=sheet(1),keys=['sky',{},'tree',{}];
+  let paints=0;
+  function paint(scale,revision=1){
+    const initial=paints;
+    tile.frame(scale);
+    for(const [i,key] of keys.entries()){
+      for(let j=0;j<3;j++)tile(ctx,key,10,5,100,60,()=>paints++,i<2?revision:1);
+    }
+    return paints-initial;
+  }
+  assert.equal(paint(1),4);assert.equal(paint(1),0);
+  for(const scale of [.7,1.75,1]){
+    assert.equal(paint(scale),0);
+    for(let i=1;i<=keys.length;i++){
+      assert.equal(paint(scale),1);
+      assert.equal(canvases.filter(c=>c.width===100*scale).length,i);
+    }
+    assert.equal(paint(scale),0);assert.equal(canvases.length,4);
+  }
+  // Real content changes may never wait for the adaptive refresh.
+  assert.equal(paint(.84,2),2);
+  assert.equal(canvases[0].width,84);assert.equal(canvases[1].width,84);
+  assert.equal(paint(.84,2),1);assert.equal(paint(.84,2),1);
+  assert.equal(paint(.84,2),0);assert.equal(canvases.length,4);
+});
+
+test('Oggetti nidificati e ritorni di qualità conservano il limite di un solo aggiornamento',t=>{
+  const {ctx,canvases}=setup(t);
+  const tile=sheet(1);
+  let count=0;
+  const roof=()=>tile(ctx,'roof',0,0,50,30,()=>count++);
+  function city(scale){
+    const old=count;tile.frame(scale);
+    tile(ctx,'block',0,0,100,100,()=>{count++;roof();});roof();
+    return count-old;
+  }
+  assert.equal(city(1),2);assert.equal(city(.7),0);
+  assert.equal(city(.7),1);
+  assert.deepEqual(canvases.map(c=>c.width),[100,35]);
+  assert.equal(city(.7),1);assert.equal(city(.7),0);
+  assert.deepEqual(canvases.map(c=>c.width),[70,35]);
+  assert.equal(city(1),0);assert.equal(city(1),1);
+  assert.deepEqual(canvases.map(c=>c.width),[70,50]);
+  assert.equal(city(1),1);assert.equal(city(1),0);
+  assert.deepEqual(canvases.map(c=>c.width),[100,50]);
+});
+
+test('Durante il cambio un nuovo quartiere è subito visibile e poi recupera i dettagli interni',t=>{
+  const {ctx,canvases}=setup(t);
+  const tile=sheet(1),layer={},seen=[];
+  function render(scale,revision){
+    tile.frame(scale);
+    tile(ctx,layer,0,0,120,90,()=>{
+      seen.push('street-'+revision);
+      for(const child of ['snow','tree'])tile(ctx,child,0,0,40,30,()=>seen.push(child));
+    },revision);
+    return seen.splice(0);
+  }
+  assert.deepEqual(render(1,1),['street-1','snow','tree']);
+  assert.deepEqual(render(1.5,2),['street-2']);
+  assert.deepEqual(render(1.5,2),['snow']);
+  assert.deepEqual(render(1.5,2),['tree']);
+  assert.deepEqual(render(1.5,2),['street-2']);
+  assert.deepEqual(render(1.5,2),[]);
+  assert.deepEqual(canvases.map(c=>c.width),[180,60,60]);
+});
+
 test('Even after 300 floors, the tower keeps 15 detailed floors, one moving layer and a bounded overview',t=>{
   const {ctx,canvases}=setup(t);
   const s=tower.create(seeded(73)),tile=sheet(1.75);

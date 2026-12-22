@@ -23,6 +23,42 @@ test('Sustained pressure lowers resolution before pacing, with gradual recovery'
   sample(clock,16,63*20);assert.equal(clock.scale,.84);
   sample(clock,16,63*20);assert.equal(clock.scale,1);
 });
+test('Una raffica prolungata riduce prima i pixel, senza reagire a pochi scatti isolati',()=>{
+  const b=new FrameBudget([1,.83,.67,.58]);
+  sample(b,50,5);assert.equal(b.level,0);
+  b.sample(50);assert.equal(b.level,1);
+  sample(b,50,19);assert.equal(b.level,1);
+  b.sample(50);assert.equal(b.level,2);
+  assert.equal(b.half,false);
+  const c=new FrameBudget([1,.8]);
+  for(let i=0;i<20;i++){
+    sample(c,16,50);sample(c,100,2);
+    assert.equal(c.level,0);
+  }
+  c.sample(2000);assert.equal(c.level,0);
+});
+
+test('Il primo recupero richiede quattro finestre sane, i tentativi falliti allungano la pausa',()=>{
+  const b=new FrameBudget([.67]);
+  for(const wait of [4,8,16,32,32]){
+    sample(b,50,40);assert.equal(b.half,true);
+    sample(b,16,63*(wait-1));assert.equal(b.half,true);
+    sample(b,16,63);assert.equal(b.half,false);
+  }
+  // Twenty healthy windows remove the penalty for a short-lived slowdown.
+  sample(b,16,63*20);sample(b,50,40);
+  assert.equal(b.half,true);sample(b,16,63*4);assert.equal(b.half,false);
+});
+
+test('Un telefono a 30 Hz con risparmio scelto non perde risoluzione e continua a reagire ai tocchi',()=>{
+  const b=new FrameBudget([.84,.7],true);
+  sample(b,1000/30,30*90);
+  assert.equal(b.level,0);assert.equal(b.half,true);
+  sample(b,1000/20,30);assert.equal(b.level,1);
+  sample(b,1000/60,60*90);assert.equal(b.level,1);assert.equal(b.half,true);
+  assert.equal(b.due(500),true);assert.equal(b.due(510),false);assert.equal(b.due(510,true),true);
+});
+
 test('User settings win after long runs and input redraws immediately',()=>{
   const clock=new FrameBudget([.84,.7],true);
   sample(clock,16,120000);

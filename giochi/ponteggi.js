@@ -1,4 +1,4 @@
-import {ramp,scene,badge,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=10';
+import {ramp,scene,badge,rect,poly,oval,dot,path,sky,ink,milk,gold,burst,reward,pick,robot,progress,at,grad} from './arte.js?v=11';
 export const hint='Tocca il lato senza vaso';
 export const rules='Tocca il lato con la spunta nella fascia gialla. Ogni tocco toglie un piano e ti dà tempo. La barra in alto si svuota sempre più in fretta. In basso gareggi per 20 piani. Il fulmine sul percorso del rivale indica lo scatto. Arriva prima del robot per ricaricare il tempo e ricevere un bonus. Se arriva prima lui, continua!';
 export const demo=[

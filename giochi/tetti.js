@@ -1,4 +1,4 @@
-import {ramp,scene,badge,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=10';
+import {ramp,scene,badge,clamp,poly,oval,dot,path,rect,grad,star,burst,reward,pick,seeded,mod} from './arte.js?v=11';
 export const hint='Tocca per partire. Ritocca per girare';
 export const rules='Ogni tocco cambia direzione nel punto esatto in cui si trova la sfera. Le curve si avvicinano e la sfera accelera. Mira al centro della curva illuminata. Se sei sul bordo, puoi correggere la traiettoria con due tocchi ravvicinati.\nPrima di un salto, gira un po’ dopo il centro. Prendi le tre stelline sul bordo per una scia dorata.';
 export const demo=[

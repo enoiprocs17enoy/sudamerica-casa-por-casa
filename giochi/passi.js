@@ -1,4 +1,4 @@
-import {ramp,scene,badge,clamp,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=10';
+import {ramp,scene,badge,clamp,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=11';
 export const hint='Tocca per saltare in avanti';
 export const rules='Tocca per saltare in avanti. Scorri di lato o indietro per saltare in quella direzione. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Ai binari aspetta il verde. Sul fiume salta su un tronco o una barca e raggiungi la neve prima del bordo. Il ponte è al centro. Salta sulla spunta verde. Se vedi la clessidra, aspetta. Sul ghiaccio azzurro scivoli di due caselle di lato. Il ghiaccio si rompe quando salti via.';
 export const demo=[

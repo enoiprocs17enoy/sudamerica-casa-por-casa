@@ -74,6 +74,28 @@ test('la ripresa completa subito qualsiasi strato del cielo già in preparazione
   }
 });
 
+test('La riduzione dei pixel 3D conserva il cielo e il lavoro già fatto per la prossima città',t=>{
+  const scene=sceneFor(t);
+  const sky=scene.backdrop(0,true);
+  const next=scene.district(1);
+  scene.backdrop(1,false,true);
+  const pending=next.skyTask;
+  for(const [w,h] of [[311,674],[252,545],[218,471],[375,812]]){
+    scene.size(w,h,375,812);
+    assert.equal(scene.backdrop(0,true),sky);
+    assert.equal(scene.sky.width,375);assert.equal(scene.sky.height,447);
+    assert.equal(scene.w,w);assert.equal(scene.h,h);
+    assert.equal(next.skyTask,pending);
+  }
+  assert.deepEqual(scene.backdrop(1).calls,paintSky(1,375,398,false).calls);
+  // A clip has its own output extent even if WebGL already has that size.
+  scene.size(360,534,375,812);scene.size(360,534);
+  const clip=scene.backdrop(0,true);
+  assert.equal(clip.width,360);assert.equal(clip.height,262);
+  scene.size(360,534,375,812);
+  assert.deepEqual(scene.backdrop(0,true).calls,sky.calls);
+});
+
 test('una rotazione annulla i cieli incompleti e aggiorna quelli già pronti',t=>{
   const scene=sceneFor(t);
   const old=scene.backdrop(1);

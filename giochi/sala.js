@@ -1,6 +1,6 @@
-import {FrameBudget,idleSave,stepsDue,progressSlot} from './fluidita.js?v=5';
-import {step,gesture,apply,watch,playback} from './traccia.js?v=4';
-import {clamp,sheet,seeded,confetti} from './arte.js?v=10';
+import {FrameBudget,idleSave,stepsDue,progressSlot} from './fluidita.js?v=6';
+import {step,gesture,apply,watch,playback} from './traccia.js?v=5';
+import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
 const number=new Intl.NumberFormat('it');
 const fmt=n=>number.format(n);
@@ -408,18 +408,24 @@ export function mount(root,g,game,{house,houses,leave}){
     if(!w||!h)return;
     const px=Math.min(scale,devicePixelRatio||1,750/w,1270/h);
     const width=Math.round(w*px),pixels=Math.round(h*px);
-    if(tiles&&canvas.width===width&&canvas.height===pixels)return;
-    canvas.width=width;canvas.height=pixels;
     // Subtitles take height on small phones. In the two centred games
     // crop the scene instead of flattening the targets and the vortices.
-    height=clamp(360*h/w,guide&&(id==='prismi'||id==='vortice')?350:600,860);
+    const nextHeight=clamp(360*h/w,guide&&(id==='prismi'||id==='vortice')?350:600,860);
+    const recrop=height!==nextHeight;
+    if(tiles&&!recrop&&canvas.width===width&&canvas.height===pixels)return;
+    canvas.width=width;canvas.height=pixels;
+    height=nextHeight;
     pad=(height-600)*(game.anchor??.65);
     if(guide?.waiting){
       const move=game.demo[guide.index];
       finger.style.top=(pad+(move.y??0)+(move.dy??0))*100/height+'%';
     }
     c.setTransform(canvas.width/360,0,0,canvas.height/height,0,pad*canvas.height/height);
-    c.lineJoin=c.lineCap='round';tiles=sheet(canvas.width/360);prompt();if(redraw)paint();else dirty=true;
+    c.lineJoin=c.lineCap='round';
+    // An adaptive scale change keeps the same playfield. A viewport
+    // change can alter the crop and requires new composition instead.
+    if(redraw||!tiles||recrop)tiles=sheet(canvas.width/360);
+    prompt();if(redraw)paint();else dirty=true;
   }
   function paint(){
     if(!tiles)return;
@@ -430,6 +436,7 @@ export function mount(root,g,game,{house,houses,leave}){
       if(on!==trainer.classList.contains('aligned'))trainer.classList.toggle('aligned',on);
     }
     a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;a.contrast=contrast;
+    tiles.frame(canvas.width/360);
     c.save();game.draw(c,a,tiles);if(!reduced||a.ttl>0)confetti(c,a,reduced);c.restore();
     dirty=false;
     const desc=game.info(a);

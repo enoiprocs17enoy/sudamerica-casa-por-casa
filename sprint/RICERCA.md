@@ -99,6 +99,14 @@ Si parte da una corsia stabile e si mira a quella libera accanto. La simulazione
 
 Ho confrontato le tre scelte al tamburo su 512 partenze. Con i gesti anticipati le due versioni hanno restituito gli stessi punteggi. Le prove con un contatto di lato deliberato isolano il nuovo margine di recupero. I vecchi percorsi conservano la risposta, i punti e le regole originali anche nei replay.
 
+### Tornare al ritmo normale · 42.1
+
+Il gioco può ridurre i pixel della strada quando il telefono rallenta. I profili della città sullo sfondo conservano la risoluzione di partenza, comprese le parti della città successiva che il gioco ha già preparato. La rotazione del telefono aggiorna anche lo sfondo. Ho verificato in Chromium tutti e 24 gli scenari e la seconda vista di Parigi.
+
+Quando il gioco deve limitarsi a 30 fotogrammi al secondo, riprova dopo quattro intervalli di circa un secondo con almeno 55 aggiornamenti al secondo e al massimo il 5% di ritardi. Se il telefono torna subito in difficoltà, l’attesa raddoppia fino a 32 intervalli. Il risparmio scelto nel menu rimane attivo.
+
+In due confronti da 30 secondi con gli stessi 17 gesti, ho limitato per cinque secondi gli aggiornamenti a circa 20 al secondo. Dal termine del rallentamento al ritorno al ritmo libero sono passati 8,78 secondi in entrambe le prove della 41.1 e 4,43 e 7,45 secondi con la 42.1. In una corsa senza rallentamento forzato la media è passata da 59,14 a 58,70 fps. Si tratta di Chromium con CPU rallentata quattro volte e WebGL software. Durata della batteria, calore e fluidità sui telefoni fisici richiedono prove separate.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |

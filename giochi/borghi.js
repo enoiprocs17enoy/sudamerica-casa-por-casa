@@ -1,4 +1,4 @@
-import {ramp,scene,badge,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=10';
+import {ramp,scene,badge,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,burst,reward,pick,text,star} from './arte.js?v=11';
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='Trascina e rilascia. La sagoma mostra il primo contatto. La spunta indica una coppia uguale. Due case uguali si uniscono, due cupole spariscono. Le stelle numerate collegano le fusioni in cascata. Le bolle cadono sempre più veloci. Se superi la linea per due secondi, il borgo è pieno.';

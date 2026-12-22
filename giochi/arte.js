@@ -71,10 +71,25 @@ export function sheet(scale){
   const shared=new Map(),temporary=new WeakMap();
   // A revision lets frequently replaced images reuse one backing canvas.
   // Immutable images still take a single lookup and one draw per frame.
-  return (ctx,key,x,y,w,h,fn,revision)=>{
-    const cache=typeof key==='object'?temporary:shared;
+  let migrate=false,parent=null;
+  const store=key=>typeof key==='object'?temporary:shared;
+  function tileAt(ctx,key,x,y,w,h,fn,revision){
+    const cache=store(key);
     let entry=cache.get(key);
-    if(!entry||entry.revision!==revision){
+    // Warm the components of a street or a roof before resampling the
+    // composite. Otherwise the new surface bakes in low-resolution tiles.
+    if(migrate&&entry?.parts&&entry.scale!==scale&&entry.revision===revision){
+      for(const [k,part] of entry.parts){
+        const child=store(k).get(k);
+        if(child?.scale===scale||child?.revision!==part.revision)continue;
+        tileAt(null,k,0,0,part.w,part.h,part.fn,part.revision);
+        break;
+      }
+    }
+    if(!entry||entry.revision!==revision||migrate&&entry.scale!==scale){
+      // Always paint new content immediately. Re-rasterize at most one
+      // unchanged texture per frame, even when tiles contain other tiles.
+      migrate=false;
       const tile=entry?.tile||document.createElement('canvas');
       const width=Math.ceil(w*scale),height=Math.ceil(h*scale);
       if(tile.width!==width)tile.width=width;
@@ -83,13 +98,26 @@ export function sheet(scale){
       if(entry)c.clearRect(0,0,width,height);
       c.save();
       c.scale(width/w,height/h);
-      c.lineJoin=c.lineCap='round';fn(c);
-      c.restore();
-      entry={tile,revision};
+      entry={tile,revision,scale,parts:null};
+      const outer=parent;parent=entry;
+      try{c.lineJoin=c.lineCap='round';fn(c);}
+      finally{parent=outer;c.restore();}
       cache.set(key,entry);
     }
-    ctx.drawImage(entry.tile,x,y,w,h);
+    if(parent){
+      (parent.parts??=new Map()).set(key,{w,h,fn,revision});
+      // A new revision may have needed immediate drawing during a resize.
+      if(entry.scale!==scale)parent.scale=null;
+    }
+    if(ctx)ctx.drawImage(entry.tile,x,y,w,h);
+  }
+  tileAt.frame=next=>{
+    // On the resize frame reuse the old images. Keep a single canvas per
+    // key and adapt visible ones first, without a queue or a second atlas.
+    migrate=scale===next;
+    scale=next;
   };
+  return tileAt;
 }
 // A small, fixed set of symbols. The dark keyline and white rim work on
 // snow as well as dark streets. Reuse a single bitmap per shape and scale.

@@ -1,4 +1,4 @@
-import {seeded,effects} from './arte.js?v=10';
+import {seeded,effects} from './arte.js?v=11';
 
 // Replay normalized gestures on the fixed 60 Hz simulation. No video, audio,
 // house identifier or browser coordinates are recorded.

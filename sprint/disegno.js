@@ -40,6 +40,9 @@ export class Scene {
     this.particles=Array.from({length:18},()=>({life:0}));
     const modest=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3||navigator.connection?.saveData;
     this.quality=globalThis.Salone?.settings.light ? .67:modest ? .83:1;
+    // The static skyline keeps its device budget. A temporary drop in
+    // WebGL resolution must not rebuild this city and the next one.
+    this.skyQuality=this.quality;
     this.athlete=new Athlete(this.stage,this.quality<.9);
     this.reduced=globalThis.Salone?.settings.moves===false||matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset();
@@ -52,13 +55,18 @@ export class Scene {
   resize(){
     const a=this.canvas.clientWidth,b=this.canvas.clientHeight;
     if(!a||!b)return;
-    const ratio=Math.min(1.6,devicePixelRatio||1,Math.sqrt(470000/(a*b)))*this.quality;
-    this.size(Math.ceil(a*ratio),Math.ceil(b*ratio));
+    const base=Math.min(1.6,devicePixelRatio||1,Math.sqrt(470000/(a*b)));
+    const ratio=base*this.quality,sky=base*this.skyQuality;
+    this.size(Math.ceil(a*ratio),Math.ceil(b*ratio),Math.ceil(a*sky),Math.ceil(b*sky));
   }
-  size(w,h){
-    if(w===this.w&&h===this.h)return;
-    this.w=this.canvas.width=w;this.h=this.canvas.height=h;
-    this.sky.width=w;this.sky.height=Math.ceil(h*.55);
+  // Clip export sets both surfaces explicitly. A rotation or return from
+  // a clip also invalidates any partially painted sky at the old aspect.
+  size(w,h,skyW=w,skyH=h){
+    if(w!==this.w)this.w=this.canvas.width=w;
+    if(h!==this.h)this.h=this.canvas.height=h;
+    if(this.sky.width===skyW&&this.skyH===skyH)return;
+    this.skyH=skyH;
+    this.sky.width=skyW;this.sky.height=Math.ceil(skyH*.55);
     this.sky.style.height='55%';
     this.lastSky=-1;
     for(const entry of this.cache.values()){
@@ -95,7 +103,7 @@ export class Scene {
     const d=this.district(i),paris=near&&i===0;
     const key=paris?'paris':'sky',task=paris?'parisTask':'skyTask';
     if(d[key])return d[key];
-    const job=d[task]??=skyLayers(i,this.w,Math.ceil(this.h*.49),paris);
+    const job=d[task]??=skyLayers(i,this.sky.width,Math.ceil(this.skyH*.49),paris);
     const sky=advance(job,split);
     if(!sky)return;
     d[task]=null;
@@ -194,7 +202,7 @@ export class Scene {
     const progress=r.distance%LEG,fade=Math.max(0,1-(LEG-progress)/30);
     const sky=this.backdrop(index,r.music);
     if(this.lastSky!==sky||fade||this.faded){
-      this.ctx.fillStyle=cities[index].sky[2];this.ctx.fillRect(0,0,w,this.sky.height);
+      this.ctx.fillStyle=cities[index].sky[2];this.ctx.fillRect(0,0,this.sky.width,this.sky.height);
       this.ctx.drawImage(sky,0,0);
       if(fade){
         this.ctx.globalAlpha=fade;
