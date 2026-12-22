@@ -1,5 +1,4 @@
-.tower-icon{display:inline-block;width:100%;aspect-ratio:1;background:url(grattacieli.svg) center/contain no-repeat}
-.tower-cover,.towers .cup-body:has(#demoCode)::before{
+.towers .cup-body:has(#demoCode)::before{
  width:100%;aspect-ratio:1.55;border-radius:22px;border:3px solid white;box-shadow:0 4px #ffb426;
  background:url(grattacieli.svg) center/auto 91% no-repeat,url(arcade-city.svg) center bottom/auto 88% repeat-x,
  linear-gradient(#ea94ca,#ffe5a0)

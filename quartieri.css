@@ -1,10 +1,3 @@
-.district-cover,.districts .meadow-banner{
- background:linear-gradient(125deg,#4d138fbd,#5f19b361),url(assets/brand/city.svg) center bottom/auto 84px repeat-x,#5c26be;
- color:white;border-radius:20px;box-shadow:0 4px 0 #f7b50c
-}
-.district-cover{width:100%;aspect-ratio:1.55;display:grid;place-items:center}
-.villa{display:block;width:70%;aspect-ratio:1;background:url(quartieri-casa.svg) center/contain no-repeat;pointer-events:none}
-.district-cover .villa{width:48%;filter:drop-shadow(0 3px 4px #2c065c77)}
 .districts .meadow-banner::before,.districts .meadow-banner::after{content:none}
 .districts .meadow-board{gap:0;padding:3px;background:#321057;border-radius:14px;overflow:hidden;box-shadow:0 4px 0 #1c0736}
 .districts .z0{--plot:#ffcf70}

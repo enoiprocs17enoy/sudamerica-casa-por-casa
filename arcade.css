@@ -58,10 +58,6 @@
 .cup-page.playing #sim .districts .plot.bad-choice{outline:3px dashed #aa0038;outline-offset:-5px;color:#a00031}
 .cup-page.playing #sim .districts .plot.premise{box-shadow:inset 0 0 0 3px #fff}
 .districts .meadow-board:has(.bad-choice)~.meadow-msg{color:#a30839}
-#sim .meadow button.daily-game,.invite{
- background:linear-gradient(110deg,#3b0f7de8,#7b26cbbc),url(assets/brand/city.svg) center bottom/auto 80px repeat-x,#461071;
- color:white;padding:15px 12px;border-radius:18px;border:0;box-shadow:0 4px #371268;width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;font-size:19px;margin:12px 0
-}
 .daily-game small{color:white;font-size:13px;font-weight:600;margin:3px 0 0}
 .daily-game b{color:#35116d;background:#ffcd3c;border-radius:14px;padding:9px;font-size:14px}
 .social-tools,.finish-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:center}

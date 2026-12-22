@@ -603,3 +603,35 @@ body:has(.tree-dialog[open]){overflow:hidden}
 .tree-node.tree-spot{outline:5px solid #ffbd00;outline-offset:4px;box-shadow:0 0 0 12px var(--night)}
 .tree-node.tree-spot .tree-caption{color:#ffde72}
 .mc-contrast .cup-page #sim .cup-leg{outline:2px solid #321259;outline-offset:-2px}
+
+/* Covers, short examples and invitations must work without the game boards. */
+.meadow-cover,.meadow-banner{
+ display:grid;place-content:center;text-align:center;border-radius:22px;border:3px solid #fff;
+ background:linear-gradient(115deg,#341071cc,#6722ae80),url(assets/brand/city.svg) center bottom/auto 80px repeat-x,#522199;
+ box-shadow:0 4px 0 #f6ab00;color:white
+}
+.site-icon{display:inline-block;width:1.55em;aspect-ratio:1;vertical-align:middle;background:url(miccia-corta.svg) center/contain no-repeat}
+.meadow-cover{width:100%;aspect-ratio:1.55;place-items:center;place-content:stretch}
+.meadow-cover .site-icon{width:50%;filter:drop-shadow(0 3px 4px #39106777)}
+.district-cover,.districts .meadow-banner{
+ background:linear-gradient(125deg,#4d138fbd,#5f19b361),url(assets/brand/city.svg) center bottom/auto 84px repeat-x,#5c26be;
+ color:white;border-radius:20px;box-shadow:0 4px 0 #f7b50c
+}
+.district-cover{width:100%;aspect-ratio:1.55;display:grid;place-items:center}
+.villa{display:block;width:70%;aspect-ratio:1;background:url(quartieri-casa.svg) center/contain no-repeat;pointer-events:none}
+.district-cover .villa{width:48%;filter:drop-shadow(0 3px 4px #2c065c77)}
+.tower-icon{display:inline-block;width:100%;aspect-ratio:1;background:url(grattacieli.svg) center/contain no-repeat}
+.tower-cover{
+ width:100%;aspect-ratio:1.55;border-radius:22px;border:3px solid white;box-shadow:0 4px #ffb426;
+ background:url(grattacieli.svg) center/auto 91% no-repeat,url(arcade-city.svg) center bottom/auto 88% repeat-x,
+ linear-gradient(#ea94ca,#ffe5a0)
+}
+#sim .meadow button.daily-game,.invite{
+ background:linear-gradient(110deg,#3b0f7de8,#7b26cbbc),url(assets/brand/city.svg) center bottom/auto 80px repeat-x,#461071;
+ color:white;padding:15px 12px;border-radius:18px;border:0;box-shadow:0 4px #371268;width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;font-size:19px;margin:12px 0
+}
+#sim .learn-link{
+ display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto;
+ min-height:46px;color:#4a128c;background:#fff9e9;border:2px solid #6c26b0;box-shadow:0 3px #4a128c;border-radius:16px
+}
+#sim .learn-link span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#6021af;color:#ffdc47;font-size:12px}

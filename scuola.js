@@ -2,8 +2,9 @@
 // Tutorials own all their state. The live game and its reward handlers stay
 // outside the dialog, even if the player goes back or replays a scene.
 window.Impara=(()=>{
-  const courses=new Map();
-  const button='<button type="button" class="learn-link" data-do="learn"><span aria-hidden="true">▶</span> Impara a giocare</button>';
+  // A small lesson can finish downloading before its player.
+  const courses=window.Impara?.courses??new Map();
+  const button=window.Impara?.button;
   const svg=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
   const icons={
     leave:svg('<path d="M5 5l14 14M5 19 19 5"/>'),

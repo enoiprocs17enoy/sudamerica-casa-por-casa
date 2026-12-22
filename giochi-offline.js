@@ -1,6 +1,6 @@
 'use strict';
 // Deliberately narrow scope. This worker never handles accounts, RPCs or the city map.
-const prefix='mundocity-games-',version='78.1',release=prefix+version;
+const prefix='mundocity-games-',version='79.1',release=prefix+version;
 const marker='name="mc-games-release" content="'+version+'"';
 const page='mondiali.html';
 const prefixURL=new URL('./',self.location.href);
@@ -22,11 +22,16 @@ const packs={
   quartieri:[...logic,'lezione-quartieri.js','quartieri.js'],
   grattacieli:['prato.js','grattacieli.js','grattacieli-ui.js','lezione-grattacieli.js'],
 };
+// The seven canvas games have a built-in guide. Keep the board lesson
+// player only for installed puzzles and tournaments, including shared files.
+for(const id of Object.keys(packs))packs[id].push('prato.css','arcade.css','scuola.js','scuola.css');
+packs.quartieri.push('quartieri.css');
+packs.grattacieli.push('grattacieli.css');
 for(const id of arcade)packs[id]=['giochi/fluidita.js','giochi/arte.js','giochi/sala.js','giochi/traccia.js','giochi/clip.js','giochi/'+id+'.js'];
 packs.attico.push('giochi/torre.js');
 const meta=url('giochi/saved-packs');
-const baseAssets=['owner-access.css','mondiali.css','prato.css','quartieri.css','arcade.css','grattacieli.css','scuola.css',
-  'giochi/sala.css','assets/brand/mundocity.css','locale-runtime.js','voce-guida.js','scuola.js','mondiali.js',
+const baseAssets=['owner-access.css','mondiali.css',
+  'giochi/sala.css','assets/brand/mundocity.css','locale-runtime.js','voce-guida.js','mondiali.js',
   ...['fine-partita','circuito','catalogo','festa','salone'].map(id=>'giochi/'+id+'.js')];
 const allow=new Set([...shell,...baseAssets,...Object.values(packs).flat(),...languages.map(langFile)].map(url));
 const cache=()=>caches.open(release);

@@ -1,11 +1,3 @@
-.meadow-cover,.meadow-banner{
- display:grid;place-content:center;text-align:center;border-radius:22px;border:3px solid #fff;
- background:linear-gradient(115deg,#341071cc,#6722ae80),url(assets/brand/city.svg) center bottom/auto 80px repeat-x,#522199;
- box-shadow:0 4px 0 #f6ab00;color:white
-}
-.site-icon{display:inline-block;width:1.55em;aspect-ratio:1;vertical-align:middle;background:url(miccia-corta.svg) center/contain no-repeat}
-.meadow-cover{width:100%;aspect-ratio:1.55;place-items:center;place-content:stretch}
-.meadow-cover .site-icon{width:50%;filter:drop-shadow(0 3px 4px #39106777)}
 .meadow-banner{position:relative;padding:16px;margin-bottom:18px}
 .meadow-banner small{margin:0;font-weight:900;color:#ffef95;letter-spacing:.08em}
 .cup-page.playing #sim .meadow-banner h2{color:white;font-size:clamp(21px,6vw,30px);margin:4px}

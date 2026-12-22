@@ -718,8 +718,34 @@ function origin(d){
 function dishLabel(d,lazy=false){
   return photo(d,lazy)+'<span class="dish-label"><strong data-i18n-skip>'+d.name+'</strong>'+origin(d)+'</span>';
 }
-// I motori si preparano mentre si sceglie la casa. Una richiesta fallita
-// non rimane in memoria e si può riprovare senza perdere la partita.
+// The lobby and the game menus only need the button. A lesson can
+// register while its player and styles are downloading in parallel.
+const courses=new Map();
+window.Impara={
+  button:'<button type="button" class="learn-link" data-do="learn"><span aria-hidden="true">▶</span> Impara a giocare</button>',
+  courses,register:(id,create)=>courses.set(id,create)
+};
+// Keep the stylesheet slots in document order. Failed loads can be retried.
+const sheets=new Map();
+function loadStyle(id){
+  if(!sheets.has(id)){
+    const loading=new Promise((resolve,reject)=>{
+      const link=document.querySelector('link[data-style="'+id+'"]');
+      link.onload=resolve;
+      link.onerror=()=>{
+        sheets.delete(id);link.removeAttribute('href');reject(new Error(link.dataset.file));
+      };
+      link.href=link.dataset.file;
+    });
+    sheets.set(id,loading);
+  }
+  return sheets.get(id);
+}
+function boardStyles(id){
+  const files=['prato','arcade'];
+  if(id==='quartieri'||id==='grattacieli')files.push(id);
+  return Promise.all(files.map(loadStyle));
+}
 const scripts=new Map();
 function loadScript(src){
   if(!scripts.has(src)){
@@ -745,9 +771,9 @@ const lessons={
   grattacieli:'lezione-grattacieli.js?v=8',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
-const readyPuzzles=new Set();
+const readyLessons=new Set();
 function preparePuzzle(id){
-  return Promise.all(['prato.js?v=32',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
+  return Promise.all(['prato.js?v=32',...engines[id]].map(loadScript));
 }
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
@@ -1284,19 +1310,28 @@ function draw(){
   document.body.classList.toggle('playing',mode==='guest'||mode==='preview'||mode==='solo'||!!puzzle||!!arcade);
   if(arcade)return arcadeScreen(arcade);
   if(puzzle){
-    app.innerHTML='<div class="cup-window meadow '+puzzle.theme+'"><div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+puzzle.icon+'"></span></span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+puzzle.title+'</strong></div>'+
-      button('back','Esci','exit')+'</div><div class="cup-body">'+(signedIn?'':houseLogin())+'</div></div>';
+    const id=mode;
+    app.innerHTML='<div class="cup-window"><div class="cup-head"><span class="bloom-icon" aria-hidden="true"><span class="'+puzzle.icon+'"></span></span><div><small>GIOCHI COMPETITIVI · DEMO</small><strong>'+puzzle.title+'</strong></div>'+
+      button('back','Esci','exit')+'</div><div class="cup-body"><p role="status">Preparo la griglia…</p></div></div>';
     const body=app.querySelector('.cup-body'),challenge=history.state?.challenge;
-    if(signedIn)body.innerHTML='<p role="status">Preparo la griglia…</p>';
-    preparePuzzle(mode).then(()=>{
+    // Keep the first gesture stable while the board sheets arrive. Start
+    // the engine in parallel so the sign-in form never waits for it.
+    const styled=boardStyles(id).then(()=>{
       if(!body.isConnected)return;
-      if(signedIn)Prato.mount(body,game.house,houses,mode,challenge);
-      else if(challenge)body.querySelector('[data-level]').textContent=Prato.levels[challenge.level];
-    }).catch(error=>{
-      if(!body.isConnected||!signedIn)return;
+      body.parentElement.classList.add('meadow',puzzle.theme);
+      if(!signedIn)body.innerHTML=houseLogin();
+    });
+    function failed(error){
+      if(!body.isConnected)return;
       console.warn('Griglia non disponibile',error);
       body.innerHTML='<p role="alert">Non riesco ad aprire la griglia.</p>'+button('retryPuzzle','Riprova','primary');
-    });
+    }
+    if(!signedIn)styled.catch(failed);
+    Promise.all([styled,preparePuzzle(id)]).then(()=>{
+      if(!body.isConnected)return;
+      if(signedIn)Prato.mount(body,game.house,houses,id,challenge);
+      else if(challenge)body.querySelector('[data-level]').textContent=Prato.levels[challenge.level];
+    }).catch(error=>{if(signedIn)failed(error);});
     return;
   }
   if(mode==='solo')return soloScreen();
@@ -1577,8 +1612,7 @@ function showLesson(){
   const menu=app.querySelector('.game-options[open]');
   if(menu){menu.open=false;menu.querySelector('summary').focus({preventScroll:true});}
   const id=mode;
-  // The tutorial script can arrive before its grid, even after cancellation.
-  if(Impara.has(id)&&(!puzzles[id]||readyPuzzles.has(id))){
+  if(readyLessons.has(id)){
     lesson=Impara.open(app,id,signedIn,()=>history.back());
     return;
   }
@@ -1594,9 +1628,11 @@ function showLesson(){
   };
   app.append(pending);pending.showModal();
   const ticket=lesson={close(){pending.close();pending.remove();}};
-  Promise.all([loadScript(lessons[id]),puzzles[id]&&preparePuzzle(id)]).then(()=>{
+  Promise.all([boardStyles(id),loadStyle('scuola'),loadScript('scuola.js?v=18'),
+    loadScript(lessons[id]),puzzles[id]&&preparePuzzle(id)]).then(()=>{
     if(lesson!==ticket)return;
     if(id==='guest'||id==='solo')GuidaSapori(catalog,dishLabel);
+    readyLessons.add(id);
     lesson=Impara.open(app,id,signedIn,()=>history.back());
     ticket.close();
   }).catch(()=>{
@@ -1617,7 +1653,12 @@ function openLessonLink(){
 window.addEventListener('popstate',()=>{
   if(lesson){
     lesson.close();lesson=null;
-    if(history.state?.gameEntry===mode&&!history.state.lesson)return;
+    if(history.state?.gameEntry===mode&&!history.state.lesson){
+      // A retry from a direct tutorial can also restore the failed board
+      // styles. Show the login again, without ever rebuilding an active game.
+      if(!signedIn&&readyLessons.has(mode)&&app.querySelector('[data-do=retryPuzzle]'))draw();
+      return;
+    }
   }
   if(history.state?.lesson&&history.state.gameEntry===mode){showLesson();return;}
   if(openLessonLink())return;

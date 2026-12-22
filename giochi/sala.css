@@ -1,3 +1,10 @@
+#sim .meadow .cup-body>.learn-link{margin:0 auto 16px}
+#sim .meadow .cup-body:has(>.learn-link)::before{margin-bottom:14px;height:clamp(90px,13dvh,140px)}
+@media(max-height:740px){
+ #sim .meadow .cup-body:has(>.learn-link)::before{display:none}
+ #sim .meadow .cup-body:has(>.learn-link){padding-block:12px}
+}
+
 /* The playing field uses its own viewport. No document gestures during play. */
 .arc-cover{display:block;width:100%;max-width:216px;height:auto;border-radius:15px;box-shadow:0 3px 0 #41176a}
 .arc-intro{display:flex;align-items:center;gap:16px;margin:0 auto 15px;max-width:470px}

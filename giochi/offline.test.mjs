@@ -52,3 +52,33 @@ test('Il ritiro dell’unico gioco scaricato non installa altri giochi al suo po
   assert.equal(saved,undefined);
   assert.deepEqual(requests,[]);
 });
+
+test('Sala · gli stili delle griglie e il lettore delle lezioni restano fuori dal primo caricamento',()=>{
+  const entry=[...page.matchAll(/<(?:script|link)\b[^>]*\s(?:href|src)="([^"?]+)/g)].map(m=>m[1]);
+  for(const name of ['mondiali.js','mondiali.css','giochi/sala.css','voce-guida.js'])assert.ok(entry.includes(name));
+  for(const name of ['prato.css','quartieri.css','grattacieli.css','scuola.js','scuola.css','arcade.css'])
+    assert.ok(!entry.includes(name),name);
+  assert.deepEqual([...page.matchAll(/data-style="([^"]+)"/g)].map(m=>m[1]),
+    ['prato','quartieri','arcade','grattacieli','scuola']);
+});
+
+test('Offline · scaricare un arcade conserva la voce senza scaricare il lettore delle griglie',async()=>{
+  for(const id of ['passi','attico','prismi','ponteggi','tetti','borghi','vortice']){
+    const {requests}=await upgrade([id]);
+    assert.ok(requests.includes('/voce-guida.js'));
+    assert.ok(requests.includes('/giochi/'+id+'.js'));
+    assert.ok(!requests.some(r=>/^\/(scuola\.|lezione-|(?:quartieri|prato|arcade|grattacieli)\.css)/.test(r)),id);
+  }
+});
+
+test('Offline · ogni griglia e torneo include il proprio tutorial anche scaricato da solo',async()=>{
+  for(const [id,lesson] of Object.entries({prato:'miccia',quartieri:'quartieri',grattacieli:'grattacieli',guest:'sapori',solo:'sapori'})){
+    const {requests}=await upgrade([id]);
+    for(const file of ['scuola.js','scuola.css','voce-guida.js','prato.css','arcade.css','lezione-'+lesson+'.js'])
+      assert.ok(requests.includes('/'+file),id+' / '+file);
+    for(const game of ['quartieri','grattacieli'])assert.equal(requests.includes('/'+game+'.css'),game===id);
+    assert.ok(!requests.includes('/giochi/sala.js'));
+  }
+  const {requests}=await upgrade(['prato','quartieri','grattacieli','guest','solo','passi']);
+  assert.equal(new Set(requests).size,requests.length);
+});
