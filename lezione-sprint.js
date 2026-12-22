@@ -2,7 +2,7 @@
 Impara.register('sprint',()=>{
   const film=Impara.story(0,step=>step+1);
   // The first upward gesture starts the run. Only subsequent ones jump.
-  const stops=[0,20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,166,179,187,198];
+  const stops=[0,20.8,47.8,70.8,95.8,109.2,119.5,138.9,145.8,166,179,187,198];
   const gestures=[null,'left','up','down','right','up','left','right','up','right','left','left'];
   const action=(text,swipe,gesture,hold)=>({text,key:'strada',swipe,gesture,hold});
   film.scene('Parti e cambia corsia',0,
@@ -14,8 +14,8 @@ Impara.register('sprint',()=>{
     action('Sotto la tenda c’è spazio. *Scorri in giù*!','down','Giù',1690));
   // Rehearse the same opening route with the game's own camera, movement
   // and collisions. A fixed sequence of inputs makes each scene seekable.
-  film.scene('Segui le stelle',0,
-    action('La via libera è al centro. *Scorri a destra*.','right','Destra',1840),
+  film.scene('All’ultimo!',0,
+    action('Puoi spostarti prima. *Scorri a destra* ora per 4 stelle!','right','Destra',2030),
     action('C’è una cassetta. *Scorri in su* per saltarla.','up','Su',1250));
   film.scene('Il portico',0,
     action('Puoi passare sotto. Per salire, *scorri a sinistra*.','left','Sinistra',1940),
@@ -25,11 +25,15 @@ Impara.register('sprint',()=>{
     action('Schiva il tamburo. *Scorri a destra* per la prima nota.','right','Destra',1470),
     action('La seconda nota è al centro. *Scorri a sinistra*.','left','Sinistra',1230));
   let Run,scene,run,container,observer,disposed=false,at=0,started,goal=0;
-  let finalFrame=0,notes,lastNotes=-1;
+  let finalFrame=0,notes,lastNotes=-1,bonus;
   function paint(){
     if(!scene||!run||disposed)return;
     scene.resize();
     scene.draw(run,0,run.clock,false);
+    // Show the actual reward during the swerve and keep it visible
+    // when the learner pauses on the next gesture or tries it by hand.
+    const showBonus=run.dodges>0&&run.clock-run.dodgeAt<1.2;
+    if(bonus.hidden===showBonus)bonus.hidden=!showBonus;
     const count=run.distance>=162?run.notes:-1;
     if(count!==lastNotes){
       notes.hidden=count<0;
@@ -45,7 +49,7 @@ Impara.register('sprint',()=>{
   function seek(step){
     if(!scene)return;
     if(finalFrame){cancelAnimationFrame(finalFrame);finalFrame=0;}
-    run=new Run(false,()=>.2,'banda');
+    run=new Run(false,()=>.2,'scatto-guida');
     goal=stops[step];started=null;
     for(let i=1;i<step;i++){advance(stops[i]);run.input(gestures[i]);}
     advance(goal);
@@ -56,8 +60,9 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=16'),import('./sprint/disegno.js?v=23')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=17'),import('./sprint/disegno.js?v=24')]);
       if(disposed)return;
+      bonus.textContent='+'+logic.DODGE_BONUS+' ★';
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
       seek(at);
       observer=new ResizeObserver(paint);observer.observe(container);
@@ -89,7 +94,9 @@ Impara.register('sprint',()=>{
       notes=document.createElement('div');notes.className='tutorial-notes';notes.hidden=true;
       notes.dir='ltr';notes.setAttribute('aria-hidden','true');
       notes.innerHTML='<i>♪</i><i>♪</i><i>♪</i><svg viewBox="0 0 32 34" width="23" height="24"><path fill="#15c6ba" stroke="#fff5a8" stroke-width="2" d="M16 2Q23 6 29 6V15Q29 25 16 32Q3 25 3 15V6Q9 6 16 2Z"/><path fill="none" stroke="#2b1957" stroke-width="3.5" d="m9 15 5 5 9-10"/></svg>';
-      container.append(notes);load(canvas);
+      bonus=document.createElement('div');bonus.className='tutorial-dodge';bonus.hidden=true;
+      bonus.dir='ltr';bonus.setAttribute('aria-hidden','true');
+      container.append(notes,bonus);load(canvas);
     }
     seek(state);
   }
@@ -119,7 +126,8 @@ Impara.register('sprint',()=>{
     win:'*Scudo preso!* Ti protegge da un urto.',
     rules:[
       ['Partenza','Scorri di lato per cambiare città. Scorri in su per partire.'],
-      ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti un ostacolo, la corsa finisce.'],
+      ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti in pieno un ostacolo senza scudo, la corsa finisce.'],
+      ['All’ultimo!','Fuori dai portici, cambia corsia all’ultimo per evitare un tram, una barriera o un tamburo e prendi 4 stelle che contano per la serie. Se lo sfiori, continui ma perdi la serie e la corona di questa città.'],
       ['Il portico','La rampa porta sul tetto. Puoi anche restare in strada. Sul tetto il cristallo vale due stelle e ti fa guadagnare due metri.'],
       ['La sfilata','Se il tamburo è nella tua corsia, scorri nella direzione della freccia. La prima nota è lì.'],
       ['Scudo','Segui le tre note cambiando corsia. Se le prendi tutte, lo scudo assorbe un urto. Se hai già lo scudo, guadagni 5 stelle extra.'],

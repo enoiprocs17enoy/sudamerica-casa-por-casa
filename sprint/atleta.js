@@ -107,7 +107,7 @@ export class Athlete {
     this.stage=stage;
     for(const [name,mesh] of Object.entries(kit(light?LightMesh:Mesh)))this[name]=stage.add(mesh);
   }
-  draw(run,clock){
+  draw(run,clock,reduced=false){
     const g=this.stage,phase=run.stride;
     const slide=ease(run.slide);
     const jump=ease(run.height*2.35+(run.drop?sin(pi*Math.min(1,run.drop/.56)):0));
@@ -142,13 +142,18 @@ export class Athlete {
       g.draw(this.thigh,thigh);g.draw(this.calf,shin);g.draw(this.foot,shoe);
     }
     const absorb=sin(pi*(run.landing||0));
-    const bank=-run.lean*.32+.042*sin(phase)*stride+.037*sin(run.distance/29)*move;
+    // A clipped shoulder dips and the outside arm braces for one step.
+    // Keep feet, camera and the collision path independent of this pose.
+    const side=run.brushSide||0, age=run.clock-run.dodgeAt;
+    const flinch=!reduced&&side&&age>=0&&age<.45?
+      sin(pi*age/.45)*(1-slide)*(1-jump):0;
+    const bank=-run.lean*.32-.21*flinch*side+.042*sin(phase)*stride+.037*sin(run.distance/29)*move;
     // The shoulders settle after the feet on landing.
-    const chest=pose(x+sway,y+rise,0,.21*grade+.19*move+.095*jump-slide*1.28+.135*absorb+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank);
+    const chest=pose(x+sway,y+rise,0,.21*grade+.19*move+.095*jump-slide*1.28+.135*absorb+.32*flinch+.018*stride*sin(phase*2-.48),-.225*swing+.17*run.lean,bank);
     g.draw(this.body,chest);
     for(const s of [-1,1]){
       const angle=.19+.36*move-.99*s*swing+(.64*s-.4)*jump+.84*slide+breathing*3;
-      const arm=pose(.207*s,.41,0,angle,0,s*(.164+.25*jump+.56*slide),chest);
+      const arm=pose(.207*s,.41,0,angle,0,s*(.164+.25*jump+.56*slide+flinch*(s===side ? .88 : .2)),chest);
       g.draw(this.arm,arm);
       const wrist=pose(0,-.28,0,-.64-.76*move+.15*s*swing+.68*slide,0,-.18*s,arm);
       g.draw(this.wrist,wrist);

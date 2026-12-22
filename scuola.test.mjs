@@ -110,20 +110,25 @@ test('Ai Mondiali contano le altre case, nel torneo personale decide solo il gio
   }
 });
 test('La corsa guidata segue le stelle fino al cristallo sul portico e allo scudo',()=>{
-  const run=new Run(false,()=>.2,'banda');
+  const run=new Run(false,()=>.2,'scatto-guida');
   const guide=guides.get('sprint')(),exam=guide.practice();
   const steps=guide.scenes.flatMap(s=>s.beats).map(b=>b.swipe).filter(Boolean);
   for(const dir of ['up','right','down'])assert.ok(exam.play([dir]).wrong);
   assert.equal(exam.hint().swipe,'left');
   assert.ok(exam.play(['left']).won);
   assert.equal(steps.shift(),'up'); // Start running
-  const stops=[20.8,47.8,70.8,86.8,109.2,119.5,138.9,145.8,166,179,187,198];
+  const stops=[20.8,47.8,70.8,95.8,109.2,119.5,138.9,145.8,166,179,187,198];
   steps.push('left');
   assert.equal(steps.length,stops.length-1);
   let gems=0;
   for(const [i,d] of stops.entries()){
     while(!run.dead&&run.distance<d-.0001)run.tick(Math.min(1/120,(d-run.distance)/run.speed),event=>{if(event==='gem')gems++;});
     assert.equal(run.dead,'');
+    if(d===95.8)assert.equal(run.dodges,0);
+    if(d===109.2){
+      assert.equal(run.dodges,1);assert.equal(run.grazes,0);
+      assert.ok(run.clock-run.dodgeAt<1.2);
+    }
     if(d===166)assert.equal(run.promptedSong.drum.dir,1);
     if(d===187){
       assert.equal(run.notes,2);assert.equal(run.ward,false);
@@ -262,7 +267,7 @@ test('Le sfide aperte e i nomi dei turni del tabellone sono disponibili in ogni 
 
 test('Sprint · le dieci lingue includono gli inviti alla rampa e tutti i gesti della guida',()=>{
   const guide=guides.get('sprint')(),exam=guide.practice();
-  const keys=['Sali sulla rampa per il cristallo','Al centro, poi salta',...guide.tips,
+  const keys=['Di striscio!','Sali sulla rampa per il cristallo','Al centro, poi salta',...guide.tips,
     ...guide.rules.flat(),guide.win,exam.task,exam.hint().text,exam.play(['down']).wrong];
   for(const scene of guide.scenes){
     keys.push(scene.title);

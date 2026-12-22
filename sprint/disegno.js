@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
-import {props,express,track,ticket,finishLine,wingStar} from './pezzi.js?v=20';
+import {props,express,track,ticket,finishLine,wingStar} from './pezzi.js?v=21';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
-import {Athlete} from './atleta.js?v=11';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=16';
+import {Athlete} from './atleta.js?v=12';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=17';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -351,7 +351,7 @@ export class Scene {
         g.draw(a.trace,pose(x,y+.046,z,-Math.atan(grade)));
       }
     }
-    this.athlete.draw(r,clock);
+    this.athlete.draw(r,clock,this.reduced);
     // At distance, show the entrance of each trail and its prize. The
     // intervening stars come into view well before the swipe, even at speed.
     const light=this.quality<.8;

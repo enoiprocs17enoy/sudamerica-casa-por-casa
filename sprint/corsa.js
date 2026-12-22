@@ -10,11 +10,14 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'?'banda':course;
-export const WING_BONUS=5;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'?'banda':course;
+export function hasGuidedStart(course){
+  return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
+}
+export const WING_BONUS=5, DODGE_BONUS=4;
 export const TRAM=26.8;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
 export function isMusical(course){
@@ -43,7 +46,10 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.viaducts=course==='ponti'||course==='ponti-guida';
+    this.precision=course==='scatto'||course==='scatto-guida';
+    this.viaducts=this.precision||course==='ponti'||course==='ponti-guida';
+    this.dodges=this.grazes=this.brushSide=0;
+    this.swipeAt=this.changedAt=this.dodgeAt=-2;
     course=layout(course);
     this.layout=course;
     this.wings=0;this.wingAt=-1;
@@ -80,6 +86,9 @@ export class Run {
     this.route=0;
     this.cue='';
     this.fill();
+  }
+  get firstMove(){
+    return this.opening||(this.layout==='guida'||this.layout==='banda'?'left':null);
   }
   get cleanSweep(){
     return this.music&&this.crystalLeg===this.leg&&this.legNotes===3&&!this.bumped;
@@ -489,12 +498,61 @@ export class Run {
   input(dir){
     if(this.dead)return;
     if(dir==='left'||dir==='right'){
-      this.lane=clamp(this.lane+(dir==='left'?-1:1),-1,1);
+      const dest=clamp(this.lane+(dir==='left'?-1:1),-1,1);
+      if(this.precision&&dest!==this.lane){
+        // Only a deliberate departure from a settled lane counts. A
+        // reversal in transit must never turn a head-on hit into a save.
+        this.swipeAt=this.clock-this.changedAt>=.32&&Math.abs(this.x-this.lane)<.02?this.clock:-2;
+        this.changedAt=this.clock;
+        this.fromLane=this.lane;
+      }
+      this.lane=dest;
     }else if(dir==='up'&&this.jump<=0&&!this.drop){
       this.jump=JUMP;this.duck=0;
     }else if(dir==='down'&&this.duck<=0){
       this.settle=this.height;this.duck=DUCK;this.jump=0;
     }
+  }
+  addToChain(n){
+    this.chain+=n;
+    this.longest=Math.max(this.longest,this.chain);
+    this.multiplier=this.chain>=10?3:this.chain>=5?2:1;
+  }
+  // Resolve only the obstacle we were actually running towards. At
+  // 120 Hz a lateral step takes nine ticks to clear its collision box.
+  // Ticks 4–8 skim the corner, 9–33 are a clean last-second dodge.
+  checkDodge(o,signal){
+    if(this.learn||o.guide||o.entry||o.underpass||o.kind!=='barrier'||
+      o.x!==this.fromLane||this.clock-this.swipeAt>.2750001)return false;
+    const side=this.lane-o.x,offset=(this.x-o.x)*side;
+    if(offset<.22)return false;
+    // The destination has to be clear at this exact row, even when
+    // the other obstacle was evaluated first in the collision loop.
+    for(const next of this.items){
+      if(next.z>o.z)break;
+      if(next.z===o.z&&next.x===this.lane&&next.kind!=='star')return false;
+    }
+    this.swipeAt=-2;
+    this.dodgeAt=this.clock;
+    if(offset>.51){
+      this.brushSide=0;
+      // A late turn can forgo both stars leading into the clear lane.
+      // Let the four earned stars rebuild that streak immediately.
+      this.dodges++;
+      this.addToChain(DODGE_BONUS);
+      this.stars+=DODGE_BONUS;
+      this.score+=DODGE_BONUS*this.starValue*this.multiplier;
+      signal('dodge',side);
+    }else{
+      // Keep the shield for a full impact, but lose the city's clean
+      // run and the multiplier. Do not move or teleport the player.
+      this.brushSide=side;
+      this.grazes++;
+      this.bumped=true;
+      this.chain=0;this.multiplier=1;
+      signal('graze',side);
+    }
+    return true;
   }
   get height(){
     const t=this.jump/JUMP;
@@ -604,9 +662,7 @@ export class Run {
           // Two stars abreast are one choice. Neither the unchosen prize nor
           // crossing the lane boundary can change the chain a second time.
           for(const other of this.items)if(other.kind==='star'&&other.z===o.z)other.done=true;
-          this.chain++;
-          this.longest=Math.max(this.longest,this.chain);
-          this.multiplier=this.chain>=10?3:this.chain>=5?2:1;
+          this.addToChain(1);
         }
         this.stars++;
         this.score+=this.starValue*(o.gem?2:1)*this.multiplier;
@@ -631,6 +687,7 @@ export class Run {
           this.score+=3*this.starValue*this.multiplier;
           signal('express',o.x);
         }
+        if(this.precision&&this.checkDodge(o,signal))continue;
         if(Math.abs(this.x-o.x)>.51)continue;
         if(o.kind==='pot'&&this.jump>.055&&this.jump<JUMP-.025)continue;
         if(o.kind==='awning'&&this.duck>0)continue;

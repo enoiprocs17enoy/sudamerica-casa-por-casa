@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,WING_BONUS,reconstruct,courses,nextStart} from './corsa.js?v=16';
-import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=5';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=17';
+import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=6';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=23';
-import {styles} from './stile.js?v=20';
+import {Scene} from './disegno.js?v=24';
+import {styles} from './stile.js?v=21';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -53,6 +53,7 @@ const markup='<style>'+styles+'</style><div class="sprint-run">'+
   '<div class="pr-weather" hidden></div><div class="pr-game" hidden><div class="pr-bar">'+
     '<div class="pr-pill pr-meter"><span class="pr-name"></span><span class="pr-distance" data-i18n-skip></span><span class="pr-speed"></span><div class="pr-track"></div><div class="pr-race" hidden data-i18n-skip dir="ltr">'+flag+'<bdi></bdi></div></div>'+
     '<div class="pr-pill pr-stars">'+star+'<span class="pr-total" data-i18n-skip></span><span class="pr-value"></span><i class="pr-chain" aria-hidden="true"></i></div>'+
+    '<div class="pr-skill" hidden role="status" data-i18n-skip><bdi></bdi><i aria-hidden="true">'+crownIcon+'</i><strong dir="ltr">+'+DODGE_BONUS+star+'</strong></div>'+
     '<button data-pr="pause" class="pr-icon" aria-label="Pausa">'+icon('<path d="M8 5v14m8-14v14" stroke-width="5"/>')+'</button>'+
     '</div>'+boost+
     '<div class="pr-ward" hidden><svg viewBox="0 0 32 34" aria-hidden="true"><path fill="#15c6ba" stroke="#fff5a8" stroke-width="2.2" d="M16 2Q23 6 29 6V15Q29 25 16 32Q3 25 3 15V6Q9 6 16 2Z"/><path fill="none" stroke="#2b1957" stroke-width="3.5" d="m9 15 5 5 9-10"/></svg><span>Scudo</span></div>'+
@@ -101,6 +102,7 @@ export function mount(root,house){
   const storedBest=Number(read(bestKey));
   let best=eligible(storedBest)?storedBest:0,learn=!read('imparato'),enabled=MundoPlay.sprintEnabled(),audio,output;
   const chain=el('chain'),power=el('power'),charge=power.querySelector('i');
+  const skill=el('skill'),seal=el('seal');
   const ward=el('ward'),song=el('song'),beats=song.querySelectorAll('i');
   let lastSong,lastStep=-1,lastLane,lastWarning;
   const book=passport(root,k=>read(k+'.'+house.number),(k,s)=>save(k+'.'+house.number,s),to=>{
@@ -168,7 +170,7 @@ export function mount(root,house){
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
       const savedGhost=savedRun.match&&bestGhost();
       setTarget(savedGhost&&savedGhost.seed===seed&&savedGhost.city===city&&(savedGhost.course||'')===course?savedGhost:null);
-      previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'||course==='ponti-guida'?'left':null);
+      previousOpening=run.firstMove;
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
     }
@@ -257,6 +259,14 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='dodge'){
+      note(1175,.09);note(1568,.11,.056);note(2349,.17,.112);
+      MundoPlay.pulse([9,22,15]);scene.burst(run);return;
+    }
+    if(event==='graze'){
+      note(294,.08);note(196,.17,.055);
+      MundoPlay.pulse([24,25,9]);return;
+    }
     if(event==='wing'){
       message('★ +'+WING_BONUS+'   ·   '+translate('Punti')+' +'+points(WING_BONUS*run.starValue*run.multiplier),1.1);
       note(1319,.12);note(1661,.12,.064);note(1976,.18,.128);
@@ -342,6 +352,18 @@ export function mount(root,house){
     const active=current.magnet>0;
     if(power.hidden===active)power.hidden=!active;
     if(ward.hidden===current.ward)ward.hidden=!current.ward;
+    const showSkill=current.clock-current.dodgeAt<1;
+    if(skill.hidden===showSkill)skill.hidden=!showSkill;
+    if(showSkill){
+      const brushed=!!current.brushSide;
+      if(skill.hasAttribute('data-contact')!==brushed||!skill.firstChild.textContent){
+        skill.toggleAttribute('data-contact',brushed);
+        setText(skill.firstChild,translate(brushed?'Di striscio!':'All’ultimo!'));
+      }
+      // A stamp and shield can occupy two rows just after the arch.
+      const level=!seal.hidden&&current.ward?'2':active||current.ward||!seal.hidden?'1':'0';
+      if(skill.dataset.level!==level)skill.dataset.level=level;
+    }
     const s=current.promptedSong;
     const visible=!!s;
     if(song.hidden===visible)song.hidden=!visible;
@@ -522,11 +544,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'ponti-guida':'ponti';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'scatto-guida':'scatto';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='ponti'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='scatto'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -610,14 +632,15 @@ export function mount(root,house){
     const invite=history.state?.invite;
     const mode=ghost||invite;
     course=courseFor(mode);
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci'&&course!=='sfilata'&&course!=='ali'&&course!=='ponti';tick=acc=0;trace=[];inputs=[];budget.clear();
+    learning=learn&&hasGuidedStart(course);
+    tick=acc=0;trace=[];inputs=[];budget.clear();
     if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
       run.learn=learning;
     }else{
       seed=mode?.seed??localSeed(course);
       run=new Run(learning,MundoPlay.random(seed),course,city);
     }
-    if(!mode)previousOpening=run.opening||(course==='guida'||course==='banda'||course==='ali-guida'||course==='ponti-guida'?'left':null);
+    if(!mode)previousOpening=run.firstMove;
     previousLeg=-1;lastCue=null;lastChain=-1;
     setTarget(ghost,invite);
     scene.reset();

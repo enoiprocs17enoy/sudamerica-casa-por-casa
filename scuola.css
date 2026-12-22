@@ -279,7 +279,12 @@
 .tutor .tutorial-road{height:100%;position:relative;border-radius:20px;overflow:hidden;border:3px solid #41116e;background:#bce5ff;touch-action:none}
 .tutor .tutorial-road canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .tutor .tutorial-notes{position:absolute;z-index:2;left:50%;transform:translateX(-50%);top:6px;display:flex;align-items:center;gap:6px;padding:2px 9px;border-radius:20px;background:#28124c;color:#fff4a8;border:2px solid #fff;pointer-events:none}
-.tutor .tutorial-notes[hidden]{display:none}
+.tutor .tutorial-dodge{
+  position:absolute;z-index:2;left:50%;transform:translateX(-50%);top:6px;pointer-events:none;
+  color:#291047;background:#ffda46;border:2px solid #fff9d1;border-radius:20px;
+  padding:4px 12px;font:900 18px/22px system-ui;box-shadow:0 3px 0 #361661;
+}
+.tutor .tutorial-notes[hidden],.tutor .tutorial-dodge[hidden]{display:none}
 .tutor .tutorial-notes i{font:900 19px/24px system-ui;width:16px;text-align:center}
 .tutor .tutorial-notes:not(.earned) svg{opacity:.42}
 .tutor .tutorial-notes.earned{background:#07574c;color:#fff}

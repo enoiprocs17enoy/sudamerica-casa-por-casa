@@ -91,6 +91,14 @@ Le vecchie corse misuravano la distanza fra i portici contando i gruppi di ostac
 
 In una prova su 256 percorsi normali e 256 guidati da 256 tappe ciascuno, il massimo di città consecutive senza una rampa è passato da sette a due. Ho controllato la presenza delle melodie e dei cristalli e simulato sedici corse da mezz’ora senza grafica con ricostruzione dei gesti. I test aiutano a trovare tratti impossibili. Restano da verificare la comprensione dei segnali e il divertimento sul telefono.
 
+### Una schivata di precisione · 41.1
+
+Nelle nuove corse, fuori dal portico, un cambio di corsia può evitare all’ultimo un tram, una barriera o un tamburo. Si può sempre uscire in anticipo seguendo le stelle. Chi aspetta e schiva appena in tempo riceve quattro stelle che contano anche per la serie. Così il premio compensa le stelle a cui si rinuncia aspettando. La lezione mostra la barriera al metro 98 e consente di ripetere il gesto a strada ferma.
+
+Si parte da una corsia stabile e si mira a quella libera accanto. La simulazione a 120 passi al secondo distingue tre esiti. Fino a tre passi fra il gesto e la collisione c’è un impatto pieno. Fra quattro e otto passi si urta di lato, si perde la serie e si rinuncia alla corona della città. Lo scudo rimane disponibile. Fra nove e trentatré passi si schiva e si ottiene il bonus. Salti, scivolate, cambi ripetuti in rapida successione, vie di uscita occupate, primi gesti obbligatori, rampa e tram sotto il portico mantengono le regole precedenti. Il primo movimento è valutato sulla posizione simulata, indipendentemente da quanti fotogrammi disegna il telefono.
+
+Ho confrontato le tre scelte al tamburo su 512 partenze. Con i gesti anticipati le due versioni hanno restituito gli stessi punteggi. Le prove con un contatto di lato deliberato isolano il nuovo margine di recupero. I vecchi percorsi conservano la risposta, i punti e le regole originali anche nei replay.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |
@@ -99,7 +107,7 @@ In una prova su 256 percorsi normali e 256 guidati da 256 tappe ciascuno, il mas
 | Scorrere in su | Salta la fioriera |
 | Scorrere in giù | Scivola sotto la tenda |
 
-La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto termina la partita e la schermata finale spiega come evitare l'ostacolo. Dopo l’apprendimento, la prima schivata può richiedere un cambio di corsia, un salto o una scivolata. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
+La prima corsa si ferma prima dei tre ostacoli finché il giocatore non prova il gesto. In seguito un urto pieno senza scudo termina la partita e la schermata finale spiega come evitare l’ostacolo. Dopo l’apprendimento, la prima schivata può richiedere un cambio di corsia, un salto o una scivolata. Il tram si avvicina più rapidamente della strada e la freccia suggerisce il lato libero.
 
 ## Disegno e movimento
 
