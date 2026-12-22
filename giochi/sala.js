@@ -627,14 +627,15 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     // At 30 fps keep each tap tied to the last position on screen. Defer
     // fixed steps until the next draw, retaining all elapsed time in acc.
-    // The joystick samples continuously and does not use a discrete tap.
-    const paired=active&&!guide&&budget.half&&!game.steer;
-    if(paired&&!budget.due(now,inputFrame||dirty||!!s.over)){schedule();return;}
+    // Only the live joystick samples continuously. The lesson and the
+    // opening tower sweep can group steps just like a tap-controlled run.
+    const paired=budget.half&&(!!guide||!game.steer&&(active||game.ambient&&!race));
+    if(paired&&!budget.due(now,dirty||!guide&&(inputFrame||!!s.over))){schedule();return;}
     // On 90/120 Hz displays, don't redraw identical fixed-step frames.
     // Always display fresh input, even before the next simulation tick.
     for(let n=stepsDue(acc,paired?acc:elapsed,60);n>0&&(guide||!s.over);n--){
       acc-=1/60;
-      if(guide)teach(1/60);
+      if(guide)teach(1/60,n===1);
       else if(active||game.ambient&&!race&&!resting()){
         dirty=true;
         advance(game,s,1/60);tick++;
@@ -697,7 +698,7 @@ export function mount(root,g,game,{house,houses,leave}){
     }else caption.textContent=(guide.index+1)+' / '+game.demo.length+' · '+a.text;
     voice.say(localized(a?.text||game.hint));
   }
-  function teach(dt){
+  function teach(dt,lastStep){
     if(guide.done||guide.waiting)return;
     const a=game.demo[guide.index],b=guide.board;
     const {x=0,y=0,dx=0,dy=0,wait=0,after=.5,hold=0}=a;
@@ -705,13 +706,18 @@ export function mount(root,g,game,{house,houses,leave}){
     const hit=wait+.48,slide=(dx||dy) ? .4 : 0;
     const fraction=clamp((t-hit+slide)/.4,0,1);
     const u=x+dx*fraction,v=y+dy*fraction;
-    finger.style.left=u/3.6+'%';finger.style.top=(v+pad)*100/height+'%';
-    finger.style.opacity=a.skip?0:clamp((t-.05)*5,0,1)*clamp((hit+hold+.53-t)*4,0,1);
-    finger.classList.toggle('press',t>hit-.1&&t<hit+hold+.14);
+    const ask=t>=hit&&!guide.pressed&&guide.manual&&!guide.matched&&!a.skip;
+    const finished=t>=hit+hold+Math.max(after,.53);
+    // Write the hand position once per frame, including a stop mid-pair.
+    if(lastStep||ask||finished){
+      finger.style.left=u/3.6+'%';finger.style.top=(v+pad)*100/height+'%';
+      finger.style.opacity=a.skip?0:clamp((t-.05)*5,0,1)*clamp((hit+hold+.53-t)*4,0,1);
+      finger.classList.toggle('press',t>hit-.1&&t<hit+hold+.14);
+    }
     if(t<hit&&t>=.48){advance(game,b,dt);dirty=true;}
     if(slide&&t>hit-slide&&t<hit&&game.aim){game.aim(b,u);dirty=true;}
     if(t>=hit&&!guide.pressed){
-      if(guide.manual&&!guide.matched&&!a.skip){
+      if(ask){
         guide.waiting=true;guide.touch=null;
         stage.classList.add('arc-await-gesture');
         showTrace(a,finger);
@@ -724,7 +730,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(t>=hit+hold&&!guide.released){guide.released=true;game.steer?.(b,0,0);dirty=true;}
     if(t>=hit&&t<hit+hold+after){advance(game,b,dt);dirty=true;}
     // Wait until both the real game motion and the finger fade are over.
-    if(t>=hit+hold+Math.max(after,.53)){
+    if(finished){
       const until=Math.max(2.4,a.text.length*.05,hit+hold+after+.12);
       reading.start((until-t)*1000);
     }
