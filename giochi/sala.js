@@ -35,6 +35,39 @@ export function follows(id,move,x,y,dx=0,dy=0){
 export function advance(game,s,dt){
   step(game,s,dt);
 }
+// Reconstruct from gestures only. Work in short tasks so that a large
+// restore can use the time between frames without monopolising input.
+export function recoverRun(run,end,progress,done,host=globalThis){
+  const samples=[];
+  const channel=host.MessageChannel?new host.MessageChannel():null;
+  let stopped=false,timer;
+  function cancel(){
+    if(stopped)return;
+    stopped=true;
+    if(channel){channel.port1.close();channel.port2.close();}
+    else host.clearTimeout(timer);
+  }
+  function queue(){
+    if(channel)channel.port2.postMessage(0);
+    else timer=host.setTimeout(chunk,0);
+  }
+  function chunk(){
+    if(stopped)return;
+    const until=host.performance.now()+4;
+    do{
+      run.play(Math.min(end,run.tick+12));
+      if(run.tick>0&&run.tick%60===0&&samples.length<180)samples.push(run.s.score);
+    }while(run.tick<end&&!run.s.over&&host.performance.now()<until);
+    if(run.tick===end||run.s.over){
+      cancel();done(samples);return;
+    }
+    progress(Math.floor(100*run.tick/end));
+    if(!stopped)queue();
+  }
+  if(channel)channel.port1.onmessage=chunk;
+  queue();
+  return cancel;
+}
 export function mount(root,g,game,{house,houses,leave}){
   const id=g.action;
   // Old links, saved runs and the verified daily event retain their own
@@ -123,6 +156,12 @@ export function mount(root,g,game,{house,houses,leave}){
       }
     }catch{}
   }
+  let cancelRecovery=null;
+  function refreshOffer(){
+    progress.refresh();
+    $('.arc-continue')?.remove();
+    offer();
+  }
   function offer(){
     if(!key&&!session)return;
     const saved=session?.saved;
@@ -148,28 +187,58 @@ export function mount(root,g,game,{house,houses,leave}){
       view.append(button);
     }
     button.onclick=()=>{
-      if(active||paused!==!!saved||guide||button.disabled)return;
+      if(active||paused!==!!saved||guide||button.disabled||cancelRecovery)return;
+      if(!saved&&!progress.current()){refreshOffer();return;}
       const previous=s,slot=session;
       const selected=version(saved?0:data.extra);
       const run=playback(selected,id,data.seed,data.events);
       run.s.reduced=true;
-      button.disabled=true;button.textContent=localized('Preparo il replay…');
-      const samples=[];
-      function seek(){
-        if(!mounted||s!==previous||active||paused!==!!saved||guide){button.remove();return;}
-        const start=performance.now();
-        do{
-          run.play(Math.min(data.tick,run.tick+12));
-          if(run.tick>0&&run.tick%60===0&&samples.length<180)samples.push(run.s.score);
-        }while(run.tick<data.tick&&!run.s.over&&performance.now()-start<4);
-        if(run.tick<data.tick&&!run.s.over){requestAnimationFrame(seek);return;}
+      const start=performance.now();
+      let mask,percent=-1;
+      const head=$('.arc-head');
+      release();cancelAnimationFrame(frame);frame=0;
+      view.inert=head.inert=modal.inert=true;
+      button.disabled=true;button.setAttribute('aria-busy','true');
+      function update(n){
+        if(!mounted||document.hidden){cancelRecovery();return;}
+        if(n===percent||performance.now()-start<160)return;
+        if(!mask){
+          mask=document.createElement('div');
+          mask.className='arc-restore';mask.setAttribute('data-i18n-skip','');
+          mask.setAttribute('role','dialog');mask.setAttribute('aria-modal','true');
+          mask.setAttribute('aria-label',localized('Riprendi')+' · '+localized(g.title));
+          mask.innerHTML='<div><b dir="ltr">★ '+fmt(data.score)+'</b>'+
+            '<strong></strong><progress max="100"></progress>'+
+            '<span dir="ltr"></span>'+btn('cancelRestore','')+'</div>';
+          mask.querySelector('strong').textContent=localized('Caricamento…');
+          mask.querySelector('button').textContent=localized('Annulla');
+          mask.querySelector('progress').setAttribute('aria-label',localized('Caricamento…'));
+          stage.append(mask);
+          mask.querySelector('button').focus({preventScroll:true});
+        }
+        percent=n;
+        mask.querySelector('progress').value=n;
+        mask.querySelector('span').textContent=n+'%';
+      }
+      function finish(){
+        cancelRecovery=null;
+        mask?.remove();
+        modal.inert=false;view.inert=head.inert=!!saved;
+        button.disabled=false;button.removeAttribute('aria-busy');
+      }
+      const stop=recoverRun(run,data.tick,update,samples=>{
+        if(!mounted||document.hidden||s!==previous||active||paused!==!!saved||guide){
+          cancelRecovery();return;
+        }
+        finish();
+        if(!saved&&!progress.current()){refreshOffer();return;}
         button.remove();
         if(run.s.over||run.index!==data.events.length||run.s.score!==data.score||
            saved&&(!slot.current()||run.s.fall||run.s.dead)){
           if(saved){
             slot.clear();
             box.querySelector('[role=status]').textContent='Questa sfida non è più disponibile.';
-          }
+          }else schedule();
           return;
         }
         game=selected;
@@ -177,8 +246,13 @@ export function mount(root,g,game,{house,houses,leave}){
         s=run.s;s.tone=0;events=data.events;tick=data.tick;seed=data.seed;
         active=true;race=!!saved;split=samples;hint.hidden=true;stage.classList.add('live');
         prompt();closePanel();paint();
-      }
-      requestAnimationFrame(seek);
+      });
+      cancelRecovery=()=>{
+        stop();finish();
+        if(!mounted)return;
+        if(!document.hidden)button.focus({preventScroll:true});
+        if(!paused){resetClock();schedule();}
+      };
     };
   }
   let race,events,tick,ghost,split,duel,cupDay,session;
@@ -577,7 +651,7 @@ export function mount(root,g,game,{house,houses,leave}){
     return [(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*height/r.height-pad];
   }
   listen(canvas,'pointerdown',e=>{
-    if(!e.isPrimary||e.button!==0||paused||pointer)return;
+    if(cancelRecovery||!e.isPrimary||e.button!==0||paused||pointer)return;
     if(guide){
       if(!guide.waiting||guide.touch)return;
       e.preventDefault();canvas.setPointerCapture(e.pointerId);
@@ -621,6 +695,10 @@ export function mount(root,g,game,{house,houses,leave}){
   });
   listen(canvas,'contextmenu',e=>e.preventDefault());
   listen(window,'keydown',e=>{
+    if(cancelRecovery){
+      if(e.key==='Escape'){e.preventDefault();cancelRecovery();}
+      return;
+    }
     if(e.target.closest?.('.mc-dialog'))return;
     if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
     if(e.key==='Escape'){
@@ -659,6 +737,10 @@ export function mount(root,g,game,{house,houses,leave}){
   listen(root,'click',e=>{
     const action=e.target.closest('button')?.dataset.arc;
     if(!action)return;
+    if(cancelRecovery){
+      if(action==='cancelRestore')cancelRecovery();
+      return;
+    }
     if(action==='exit'){save();leave();}
     else if(action==='pause'&&!paused)panel(false);
     else if(action==='resume')closePanel();
@@ -678,6 +760,7 @@ export function mount(root,g,game,{house,houses,leave}){
   });
   listen(document,'visibilitychange',()=>{
     if(document.hidden){
+      cancelRecovery?.();
       if(guide)voice.stop();else if(!paused&&active)panel(false);
     }else{
       resetClock();if(guide&&!guide.done)voice.say(localized(game.demo[guide.index].text));
@@ -685,17 +768,16 @@ export function mount(root,g,game,{house,houses,leave}){
     }
   });
   const observer=new ResizeObserver(resize);observer.observe(view);
-  listen(window,'pagehide',checkpoint);
+  listen(window,'pagehide',()=>{cancelRecovery?.();checkpoint();});
   listen(window,'storage',e=>{
     if(!key||race||active||guide||paused||e.key!==key&&e.key!==null)return;
-    const button=$('.arc-continue');
-    if(button?.disabled||progress.current())return;
-    progress.refresh();button?.remove();offer();
+    if(progress.current())return;
+    cancelRecovery?.();refreshOffer();
   });
   if(house){restart();offer();}else lesson();
   resize();
   return ()=>{
-    mounted=false;autosave.reset();save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
+    mounted=false;cancelRecovery?.();autosave.reset();save();report();cancelAnimationFrame(frame);observer.disconnect();voice?.close();
     listeners.forEach(remove=>remove());
   };
 }

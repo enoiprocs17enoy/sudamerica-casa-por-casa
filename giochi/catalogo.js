@@ -14,7 +14,7 @@ window.ArcadeCity=(()=>{
   const art=g=>'<img alt="" loading="lazy" decoding="async" class="arc-cover" width="216" height="138" src="giochi/'+g.action+'.webp?v='+coverVersion(g)+'">';
   async function load(g){
     if(!games.includes(g))throw Error('Gioco sconosciuto');
-    const [screen,game]=await Promise.all([import('./sala.js?v=32'),import('./'+g.action+'.js?v='+(['ponteggi','borghi'].includes(g.action)?26:g.action==='passi'?34:g.action==='vortice'?22:g.action==='prismi'?21:g.action==='tetti'?30:g.action==='attico'?31:17))]);
+    const [screen,game]=await Promise.all([import('./sala.js?v=33'),import('./'+g.action+'.js?v='+(['ponteggi','borghi'].includes(g.action)?26:g.action==='passi'?34:g.action==='vortice'?22:g.action==='prismi'?21:g.action==='tetti'?30:g.action==='attico'?31:17))]);
     return (root,options)=>screen.mount(root,g,game,options);
   }
   return {games,get,art,load};

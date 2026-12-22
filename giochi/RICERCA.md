@@ -72,4 +72,6 @@ I primi cinque giochi confrontano le case di prova sullo stesso browser. Le sogl
 
 Il menu usa copertine WebP e carica il codice di una partita solo quando si entra o si apre la guida. Simulazione a intervalli di 1/60 di secondo, risoluzione limitata e adattiva, elementi ripetuti riutilizzati, pausa quando la pagina viene nascosta. I suoni sono sintetizzati sul dispositivo.
 
-Per verificare le regole, eseguire `node --test giochi/giochi.test.mjs scuola.test.mjs sprint/corsa.test.mjs` dalla radice del progetto. Le prove con tocchi simulati e processore rallentato in Chromium vanno completate con prove su telefoni fisici per valutare memoria, temperatura, fluidità prolungata e disponibilità della voce locale.
+Nei sette arcade, «Riprendi» ricostruisce la partita dai gesti salvati. Se l’attesa si prolunga, una barra mostra l’avanzamento. Si può annullare e tornare alla schermata iniziale senza perdere il salvataggio. I tocchi sul campo durante il recupero vengono ignorati. Per le partite libere valgono i limiti di 30 minuti di simulazione e 12.000 gesti. Le sfide giornaliere seguono il loro limite di 90 secondi e cambiano a mezzanotte UTC.
+
+Per verificare le regole, eseguire `node --test giochi/giochi.test.mjs giochi/ripresa.test.mjs scuola.test.mjs sprint/corsa.test.mjs` dalla radice del progetto. Le prove con tocchi simulati e processore rallentato in Chromium vanno completate con prove su telefoni fisici per valutare memoria, temperatura, fluidità prolungata e disponibilità della voce locale.
