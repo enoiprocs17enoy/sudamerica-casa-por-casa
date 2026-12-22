@@ -119,24 +119,43 @@ function walls(p){
   if(p.x+p.r>R){p.x=R-p.r;wall(p,1,0);}
   if(p.y+p.r>B){p.y=B-p.r;wall(p,0,1);}
 }
-function resolve(a,b,dx,dy,dist,span){
-  const nx=dist?dx/dist:1,ny=dist?dy/dist:0;
-  const alpha=b.r*b.r/(b.r*b.r+a.r*a.r),beta=1-alpha;
-  const overlap=span-dist;
-  a.x-=nx*overlap*alpha;a.y-=ny*overlap*alpha;
-  b.x+=nx*overlap*beta;b.y+=ny*overlap*beta;
-  const vx=b.vx-a.vx,vy=b.vy-a.vy;
-  const closing=-(vx*nx+vy*ny);
-  if(closing<=0)return;
-  compression(a,closing,nx,ny);compression(b,closing,nx,ny);
-  const normal=closing*(closing>48?1.23:1);
-  // Static friction couples lateral motion and spin until the surfaces slide.
-  const slip=-ny*vx+nx*vy-a.omega*a.r-b.omega*b.r;
-  const tangent=clamp(-slip/3,-.36*normal,.36*normal);
-  const ix=nx*normal-ny*tangent,iy=ny*normal+nx*tangent;
-  a.vx-=ix*alpha;a.vy-=iy*alpha;
-  b.vx+=ix*beta;b.vy+=iy*beta;
-  a.omega-=2*tangent*alpha/a.r;b.omega-=2*tangent*beta/b.r;
+// Process a full pass together. Passing separate coordinates, distance
+// and radii to a function for every contact creates short-lived numbers
+// on some engines. Keep the original pair order for saved replays.
+// A merged bubble enters only on the next pass.
+function contacts(s){
+  const list=s.pieces,n=list.length;
+  let changed=false;
+  for(let i=0;i<n;i++){
+    const a=list[i];if(a.gone)continue;
+    for(let j=i+1;j<n;j++){
+      const b=list[j];if(b.gone)continue;
+      const span=a.r+b.r,dy=b.y-a.y,dx=b.x-a.x;
+      if(Math.abs(dy)>=span||Math.abs(dx)>=span)continue;
+      const d2=dx*dx+dy*dy;
+      if(d2>=span*span)continue;
+      if(a.k===b.k){merge(s,a,b);changed=true;break;}
+      const dist=Math.sqrt(d2);
+      const nx=dist?dx/dist:1,ny=dist?dy/dist:0;
+      const alpha=b.r*b.r/(b.r*b.r+a.r*a.r),beta=1-alpha;
+      const overlap=span-dist;
+      a.x-=nx*overlap*alpha;a.y-=ny*overlap*alpha;
+      b.x+=nx*overlap*beta;b.y+=ny*overlap*beta;
+      const vx=b.vx-a.vx,vy=b.vy-a.vy;
+      const closing=-(vx*nx+vy*ny);
+      if(closing<=0)continue;
+      compression(a,closing,nx,ny);compression(b,closing,nx,ny);
+      const normal=closing*(closing>48?1.23:1);
+      // Static friction couples lateral motion and spin until the surfaces slide.
+      const slip=-ny*vx+nx*vy-a.omega*a.r-b.omega*b.r;
+      const tangent=clamp(-slip/3,-.36*normal,.36*normal);
+      const ix=nx*normal-ny*tangent,iy=ny*normal+nx*tangent;
+      a.vx-=ix*alpha;a.vy-=iy*alpha;
+      b.vx+=ix*beta;b.vy+=iy*beta;
+      a.omega-=2*tangent*alpha/a.r;b.omega-=2*tangent*beta/b.r;
+    }
+  }
+  if(changed)s.pieces=list.filter(p=>!p.gone);
 }
 function integrate(s,d){
   for(const p of s.pieces){
@@ -146,21 +165,7 @@ function integrate(s,d){
     walls(p);
   }
   for(let pass=0;pass<3;pass++){
-    const list=s.pieces,n=list.length;
-    let changed=false;
-    for(let i=0;i<n;i++){
-      const a=list[i];if(a.gone)continue;
-      for(let j=i+1;j<n;j++){
-        const b=list[j];if(b.gone)continue;
-        const span=a.r+b.r,dy=b.y-a.y,dx=b.x-a.x;
-        if(Math.abs(dy)>=span||Math.abs(dx)>=span)continue;
-        const d2=dx*dx+dy*dy;
-        if(d2>=span*span)continue;
-        if(a.k===b.k){merge(s,a,b);changed=true;break;}
-        resolve(a,b,dx,dy,Math.sqrt(d2),span);
-      }
-    }
-    if(changed)s.pieces=list.filter(p=>!p.gone);
+    contacts(s);
     for(const p of s.pieces)walls(p);
   }
 }

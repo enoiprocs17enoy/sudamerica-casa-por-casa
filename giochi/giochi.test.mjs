@@ -268,6 +268,22 @@ test('Tetti · il tocco cambia soltanto la direzione anche a filo del bordo',()=
   run(tetti,s,25);assert.ok(Math.abs(s.i+s.x-7.08)<1e-8);assert.ok(!s.fall);
   const b=tetti.create(seeded(4));tetti.act(b);b.i=b.x=3.47;tetti.act(b);run(tetti,b,60);assert.ok(b.over);
 });
+test('Borgo · una sequenza salvata conserva l’ordine delle fusioni successive',()=>{
+  // First three releases from a 91.1 session. A new bubble must join
+  // the following collision pass, never the one that created it.
+  const s=borghi.create(seeded(47));
+  s.reduced=true;
+  for(const x of [180,76]){
+    borghi.act(s,x);
+    run(borghi,s,480);
+  }
+  assert.equal(s.score,5);
+  borghi.act(s,284);
+  run(borghi,s,120);
+  assert.equal(s.score,19);
+  assert.deepEqual(s.pieces.map(p=>[p.k,Math.round(p.x),Math.round(p.y)]),
+    [[2,133,546],[0,179,557],[2,53,546],[3,248,539]]);
+});
 test('Borgo · un urto obliquo trasferisce rotazione, le bolle rallentano al suolo',()=>{
   const s=borghi.create(seeded(2));
   s.pieces=s.pieces.slice(0,1);
