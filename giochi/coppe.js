@@ -88,7 +88,7 @@ export function open(team,race,roster,recover=false){
     }
     if(index===2){
       main.textContent='Caricamento…';
-      import('./salvataggi.js?v=2').then(m=>{if(index===2&&d.open)m.mount(main,message);})
+      import('./salvataggi.js?v=3').then(m=>{if(index===2&&d.open)m.mount(main,message);})
         .catch(()=>{if(index===2)main.textContent='Riprova con la rete.';});
       return;
     }

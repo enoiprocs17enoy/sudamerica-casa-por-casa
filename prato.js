@@ -4,15 +4,20 @@ window.Prato=(()=>{
   const day=()=>new Date().toISOString().slice(0,10);
   const memory=new Map();
   let temporary=false;
-  function read(key){
+  function serialized(key){
     if(temporary&&memory.has(key))return memory.get(key);
-    try{return JSON.parse(localStorage.getItem(key))||memory.get(key);}
+    try{return localStorage.getItem(key)||memory.get(key);}
     catch{return memory.get(key);}
   }
-  function save(key,value){
-    memory.set(key,value);
-    try{localStorage.setItem(key,JSON.stringify(value));}catch{temporary=true;}
+  function read(key){
+    try{return JSON.parse(serialized(key)||'null');}
+    catch{return JSON.parse(memory.get(key)||'null');}
   }
+  function write(key,text){
+    memory.set(key,text);
+    try{localStorage.setItem(key,text);}catch{temporary=true;}
+  }
+  function save(key,value){write(key,JSON.stringify(value));}
   const icon='<span class="site-icon" aria-hidden="true"></span>';
   function siteCells(board,state,field){
     const {n,ids,clues,rows,cols}=board;
@@ -40,11 +45,12 @@ window.Prato=(()=>{
     const districtRule=()=>(board.advanced?'Due case':'Una casa')+' per riga, colonna e colore. Le case non si toccano, nemmeno per un angolo.';
     const controls='Tocca per mettere o togliere una ×. Trascina per segnare più caselle. Doppio tocco per una casa.';
     const key=keyFor(house);
-    let date=day(),level=0,board,state,lastTap,screen='play',message='',logic,step,field,review;
+    let date=day(),level=0,board,state,stored,lastTap,screen='play',message='',logic,step,field,review;
     const btn=(id,label,style='')=>'<button type="button" data-meadow="'+id+'" class="'+style+'">'+label+'</button>';
     const book=h=>read(keyFor(h))||{};
     const gamesKey=key+'-partite';
     const games=()=>read(gamesKey)||[];
+    let archive,historyTail;
     // Import games from the daily-only version without touching awarded scores.
     if(!sky&&!read(gamesKey)){
       const imported=[];
@@ -68,14 +74,16 @@ window.Prato=(()=>{
     }
     function openGame(index,resume,seed,version=revision(index)){
       const list=games();
-      message='';
+      message='';archive=historyTail=undefined;
       if(resume){
         state=list.find(s=>s.id===index);
         if(!state){render();return;}
+        stored=JSON.stringify(state);
         level=state.level;
         board=sky?Grattacieli.decode(state.layout):PartiteLogiche.decode(state.layout,city);
         if(!sky)logic=Deduzioni.prepare(board);
       }else{
+        stored=undefined;
         level=index;
         const seen=new Set(list.map(s=>s.layout)),invited=seed!==undefined;
         let game;
@@ -96,7 +104,8 @@ window.Prato=(()=>{
         state.undo=[];state.errors=0;state.gestures=true;
       }
       if(city&&!state.done&&board.flowers.every(i=>state.cells[i]===1)){
-        win();persist();
+        win();
+        if(!persist())return;
       }
       if(!state.done){
         state.replayOnly=!!book(house)[date+'/'+level]?.done;
@@ -111,11 +120,11 @@ window.Prato=(()=>{
         field=Cantieri.create(board,logic,state);
         if(!state.done&&field.won()){
           win();
-          persist();
+          if(!persist())return;
         }
       }
       screen='play';lastTap=null;step=null;
-      if(!state.done)persist();
+      if(!state.done&&!persist())return;
       root.scrollTop=0;render();
     }
     function scores(h,today){
@@ -126,20 +135,49 @@ window.Prato=(()=>{
       }
       return result;
     }
+    function restoreLatest(id){
+      activeGame=null;
+      openGame(id,true);
+      const notice=document.createElement('div');
+      notice.className='meadow-sync';
+      notice.setAttribute('role','status');
+      root.append(notice);
+      const text='Griglia aggiornata da un’altra scheda. L’ultimo tocco non è stato applicato.';
+      const close=document.createElement('button');
+      close.type='button';
+      close.setAttribute('aria-label',window.GameI18n?.t('Chiudi')??'Chiudi');
+      close.textContent='×';
+      notice.append(window.GameI18n?.t(text)??text,close);
+      // Keep taps off the menu behind the notice.
+      notice.onclick=e=>{e.stopPropagation();notice.remove();};
+      setTimeout(()=>notice.remove(),5000);
+      return false;
+    }
     function persist(){
-      const list=games(),previous=list.find(s=>s.id===state.id);
-      if(previous?.done){state=previous;if(sky)field=Viale.create(board,state);return;}
-      // A stale tab must not turn a training game back into a ranked win.
-      if(previous?.helps>0)state.helps=Math.max(previous.helps,state.helps||0);
-      if(state.done&&assisted(state))state.points=state.xp=0;
+      // Most moves change only the first entry. Reuse the serialized history
+      // only while the whole storage value still matches our last write.
+      if(archive===undefined||serialized(gamesKey)!==archive){
+        const list=games(),previous=list.find(s=>s.id===state.id);
+        // Compare the entire save, even when two writes shared a timestamp.
+        if(previous&&JSON.stringify(previous)!==stored)return restoreLatest(previous.id);
+        const others=list.filter(s=>s.id!==state.id);
+        historyTail=others.length?','+JSON.stringify(others).slice(1):']';
+      }
       const entries=book(house),id=date+'/'+level;
       state.replayOnly=!!entries[id]?.done;
-      if(state.done&&state.hit===undefined&&!assisted(state)&&!state.replayOnly){
+      if(state.done&&(assisted(state)||state.replayOnly))state.points=state.xp=0;
+      else if(state.done&&state.hit===undefined){
         entries[id]={done:true,points:state.points,xp:state.xp};
         save(key,entries);
       }
-      if(!previous||JSON.stringify(previous)!==JSON.stringify(state))state.updated=Date.now();
-      save(gamesKey,[state,...list.filter(s=>s.id!==state.id)]);
+      const next=JSON.stringify(state);
+      if(next!==stored){
+        state.updated=Date.now();
+        stored=JSON.stringify(state);
+      }
+      archive='['+stored+historyTail;
+      write(gamesKey,archive);
+      return true;
     }
     function savedGames(list){
       const active=list.filter(s=>!s.done&&s.id!==state.id);
@@ -372,7 +410,7 @@ window.Prato=(()=>{
       if(followed)step.targets=step.targets.filter(i=>!state.cells[i]);
       if(!followed||!step.targets.length)step=null;
       message=step?explain(step):followed?'Esatto! Nessuna casa può stare lì.':'';
-      persist();
+      if(!persist())return;
       if(simple&&!temporary){
         for(const i of changed){
           const tile=root.querySelector('[data-cell="'+i+'"]');
@@ -422,7 +460,8 @@ window.Prato=(()=>{
       for(const op of state.undo)op.changed=op.changed.filter(j=>j!==i);
       state.undo=state.undo.filter(op=>op.changed.length);
       if(state.done){delete state.undo;root.scrollTop=0;}
-      persist();render();
+      if(!persist())return;
+      render();
       if(!state.done)MundoPlay.cue(mode,step?.error?6:3,true);
       if(!step?.error)root.querySelector('[data-cell="'+i+'"] .villa')?.classList.add('mc-built');
     }
@@ -621,7 +660,7 @@ window.Prato=(()=>{
         win();
       }
       if(state.done){lastTap=null;root.scrollTop=0;}
-      persist();
+      if(!persist())return;
       // A single tap only toggles a mark. Keep the same target under the
       // finger for the second tap, including when a warning was visible.
       if(simple&&!open&&!state.done&&!temporary){
@@ -648,7 +687,7 @@ window.Prato=(()=>{
           win();root.scrollTop=0;focus=null;
           delete state.undo;delete state.redo;
         }
-        persist();
+        if(!persist())return;
       }
       render(focus);
     }
@@ -771,7 +810,10 @@ window.Prato=(()=>{
         if(Number.isInteger(slot))mineMove(slot,false,e.detail?e.timeStamp:undefined);
         else if(action==='explain'){
           step=step?null:field.hint();
-          if(step){state.helps=(state.helps||state.hints||0)+1;persist();}
+          if(step){
+            state.helps=(state.helps||state.hints||0)+1;
+            if(!persist())return;
+          }
           message=step?step.why:'';
           render('[data-meadow="explain"]');
         }
@@ -800,7 +842,7 @@ window.Prato=(()=>{
         const op=state.undo.pop();
         if(op)for(const i of op.changed)state.cells[i]=op.value?0:2;
       }else return;
-      persist();
+      if(!persist())return;
       render(step?.trial?'.trial-next':'[data-meadow="'+action+'"]');
     };
     const list=games(),current=list.find(s=>!s.done);

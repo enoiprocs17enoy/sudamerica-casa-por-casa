@@ -81,3 +81,17 @@ test('Se manca spazio durante il ripristino vengono ripristinati dati e collegam
     assert.equal(store.has('mc.vault.key'),false);
   }finally{globalThis.fetch=old;delete globalThis.localStorage;}
 });
+
+test('Sync retains previous mistakes and legacy hints on an unfinished board without adding them twice',()=>{
+  const key='mc-grattacieli-v1-27-partite';
+  const base={seed:42,layout:'A',level:0,id:1,version:2,updated:1,hints:2,errors:3,cells:[2,0],undo:[[0,0,0]]};
+  const move={...base,id:8,updated:2,errors:1,hints:0,helps:1,cells:[0,1],undo:[[1,0,0]]};
+  for(const [a,b] of [[base,move],[move,base]]){
+    const first=merge({[key]:[a]},{[key]:[b]});
+    assert.deepEqual(first[key],[{...move,id:a.id,helps:2,errors:3}]);
+    assert.deepEqual(merge(first,{[key]:[b]}),first);
+  }
+  const done={...move,done:true,points:90};
+  assert.equal(merge({[key]:[done]},{[key]:[base]})[key][0].errors,1);
+  assert.equal(merge({[key]:[base]},{[key]:[{...move,version:1}]})[key].length,2);
+});

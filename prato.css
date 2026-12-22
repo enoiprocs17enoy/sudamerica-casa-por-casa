@@ -201,3 +201,14 @@
 .worksites .hint-active strong{color:#124d42;display:block;font-weight:950}
 .worksites .tap-guide~.meadow-msg.hint-active{background:#fffcf4;line-height:1.17}
 #sim .worksites .proof-before:not(.proof-target,.proof-source){outline:2px dotted #7136a0;outline-offset:-4px}
+
+#sim .meadow-sync{
+  position:fixed;z-index:15;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:4px;width:min(94vw,440px);padding:8px;padding-inline-start:12px;box-sizing:border-box;
+  background:#382560;color:#fff;border:2px solid #ffdc72;border-radius:14px;
+  font-size:1rem;font-weight:800;line-height:1.3;text-align:center
+}
+.cup-page.playing #sim .meadow-sync button{
+  flex:0 0 44px;min-height:44px;background:transparent;color:#ffdc72;border:none;
+  padding:0;font-size:26px;box-shadow:none
+}

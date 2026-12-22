@@ -46,7 +46,11 @@ function mergeGames(a,b){
     if(index===undefined){positions.set(key,list.length);list.push({...entry,id:++next});continue;}
     const local=list[index];
     const latest=(local.done&&!entry.done||!!local.done===!!entry.done&&(local.updated||0)>=(entry.updated||0))?local:entry;
-    list[index]={...latest,id:local.id,helps:Math.max(entry.helps||0,local.helps||0)};
+    // Keep the latest board and its undo stack together. Counters on two
+    // devices may include the same events, so adding them would double-charge.
+    const merged={...latest,id:local.id,helps:Math.max(entry.helps||0,local.helps||0,entry.hints||0,local.hints||0)};
+    if(!latest.done&&(entry.errors||local.errors))merged.errors=Math.max(entry.errors||0,local.errors||0);
+    list[index]=merged;
   }
   return list.sort((a,b)=>(b.updated||0)-(a.updated||0));
 }

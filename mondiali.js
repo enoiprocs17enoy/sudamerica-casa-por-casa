@@ -738,7 +738,7 @@ const lessons={
 };
 const readyPuzzles=new Set();
 function preparePuzzle(id){
-  return Promise.all(['prato.js?v=31',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
+  return Promise.all(['prato.js?v=32',...engines[id]].map(loadScript)).then(()=>readyPuzzles.add(id));
 }
 const puzzles={
   quartieri:{title:'Quartieri di MundoCity',theme:'districts',icon:'villa',cover:'district-cover',login:'Entra nei quartieri'},
