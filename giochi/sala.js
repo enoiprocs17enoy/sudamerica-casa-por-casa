@@ -158,7 +158,7 @@ export function mount(root,g,game,{house,houses,leave}){
     sign.append(protection);
   }
   const firstKey='mc.gesto.'+id;
-  let first=!history.state?.invite&&!record.best;
+  let aiming=false,first=!history.state?.invite&&!record.best;
   try{if(localStorage.getItem(firstKey))first=false;}catch{}
   const trainer=document.createElement('div');
   trainer.className='arc-first';trainer.setAttribute('aria-hidden','true');
@@ -187,7 +187,7 @@ export function mount(root,g,game,{house,houses,leave}){
       if(!trainer.hidden)trainer.hidden=true;
       return;
     }
-    const point=id==='ponteggi'?{x:83,y:351}:id==='prismi'?game.target(s.gates[0].panes[0],1-s.z):game.demo[0];
+    const point=id==='ponteggi'?{x:83,y:351}:id==='prismi'?game.target(s.gates[0].panes[0],1-s.z):game.opening??game.demo[0];
     trainer.style.left=point.x/3.6+'%';
     trainer.style.top=(pad+point.y)*100/height+'%';
     trainer.classList.toggle('drag',!!(point.dx||point.dy));
@@ -506,7 +506,7 @@ export function mount(root,g,game,{house,houses,leave}){
     s=game.create(seeded(seed));
     // Only the competitive live run has a multiplier. Never change bot size, physics or training demos.
     s.comboWindow=Circuito.windows[id];
-    tick=0;events=[];split=[];journal=localJournal(progress);
+    aiming=false;tick=0;events=[];split=[];journal=localJournal(progress);
     session=race&&house?Circuito.session(house.number,cupDay):null;
     ghost=history.state?.invite?.ghost;duel=-1;
     clock.hidden=!race&&!ghost;
@@ -551,7 +551,8 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     a.pad=pad;a.tail=height-600-pad;a.reduced=reduced;a.low=scale<=1.12;a.contrast=contrast;
     tiles.frame(canvas.width/360);
-    c.save();game.draw(c,a,tiles);if(!reduced||a.ttl>0)confetti(c,a,reduced);c.restore();
+    const intro=!active&&!guide&&game.opening?(aiming?'aim':first?'opening':undefined):undefined;
+    c.save();game.draw(c,a,tiles,intro);if(!reduced||a.ttl>0)confetti(c,a,reduced);c.restore();
     dirty=false;
     const desc=game.info(a);
     if(lastDesc!==desc)info.textContent=lastDesc=desc;
@@ -792,9 +793,22 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     dirty=true;schedule();
   }
+  function aimAt(x){
+    game.aim(s,x);
+    if(!active&&!aiming){
+      aiming=true;hint.hidden=true;stage.classList.add('live');
+    }
+    dirty=true;schedule();
+  }
   function release(){
     pointer=null;keyStick=null;gestureBounds=null;
     if(s?.stick)s.stick=null;
+    if(aiming){
+      aiming=false;
+      // A cancelled first drag must restore the illustration and avoid
+      // leaving the drop line at the last accidental touch position.
+      if(!active&&!guide&&game.opening){game.aim(s,game.opening.x);schedule();}
+    }
     if(!active&&!guide&&s){stage.classList.remove('live');hint.hidden=false;}
     if(s&&active&&game.steer&&!s.dead){
       if(!s.over&&events&&(race||heldStick(events)))events.push([tick,0,0]);
@@ -821,7 +835,7 @@ export function mount(root,g,game,{house,houses,leave}){
     e.preventDefault();unlock();canvas.setPointerCapture(e.pointerId);
     gestureBounds=null;
     const [x,y]=coords(e);pointer={id:e.pointerId,x,y};
-    if(game.aim){game.aim(s,x);hint.hidden=true;stage.classList.add('live');paint();}
+    if(game.aim)aimAt(x);
     else if(game.steer){
       s.stick={x,y,dx:0,dy:0};
       dirty=true;schedule();
@@ -830,7 +844,7 @@ export function mount(root,g,game,{house,houses,leave}){
   listen(canvas,'pointermove',e=>{
     if(!pointer||pointer.id!==e.pointerId)return;
     const [x,y]=coords(e);
-    if(game.aim){game.aim(s,x);dirty=true;schedule();}
+    if(game.aim)aimAt(x);
     if(game.steer){
       const dx=x-pointer.x,dy=y-pointer.y;
       s.stick={...pointer,dx,dy};input(x,y,dx,dy);
@@ -880,7 +894,7 @@ export function mount(root,g,game,{house,houses,leave}){
     }
     e.preventDefault();unlock();
     const [dx,dy]=dir;
-    if(game.aim&&dx){game.aim(s,s.x+dx/3);dirty=true;schedule();return;}
+    if(game.aim&&dx){aimAt(s.x+dx/3);return;}
     if(game.steer)keyStick=e.key;
     input(game.aim?s.x:180+dx,285+dy,dx,dy);
   });

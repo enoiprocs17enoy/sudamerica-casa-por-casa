@@ -25,6 +25,28 @@ for(const [id,g] of Object.entries({passi,attico,prismi,ponteggi,tetti,borghi,vo
     assert.ok(s.score>0);assert.equal(other.score,0);
   });
 }
+test('Borgo · la prima freccia porta su una casa uguale anche se si rilascia poco prima o dopo',()=>{
+  const move=borghi.opening;
+  for(const delta of [-18,0,18]){
+    const s=borghi.create(seeded(7123));
+    const x=move.x+move.dx+delta;
+    borghi.aim(s,x);
+    assert.equal(borghi.landing(s).match,true);
+    assert.equal(s.drops,0);
+    assert.equal(s.score,0);
+    borghi.act(s,x);
+    run(borghi,s,100);
+    assert.equal(s.drops,1);
+    assert.ok(s.score>0);
+    assert.equal(s.over,'');
+  }
+  // Following the arrow is optional. Releasing in the middle must still
+  // put the first house there, without a free merge or any aim assist.
+  const center=borghi.create(seeded(7123));
+  borghi.act(center,180);
+  run(borghi,center,100);
+  assert.equal(center.score,0);
+});
 test('Passi · sul tram si perde, i tronchi trasportano, il terreno resta limitato',()=>{
   const s=passi.create(seeded(134));
   s.row=2;s.lanes[2].offset=0;

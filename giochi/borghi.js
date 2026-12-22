@@ -2,6 +2,10 @@ import {ramp,scene,badge,clamp,rect,poly,oval,dot,path,sky,house,ink,milk,gold,b
 export const anchor=.88;
 export const hint='Trascina e rilascia su una casa uguale';
 export const rules='Trascina e rilascia. La sagoma mostra il primo contatto. La spunta indica una coppia uguale. Due case uguali si uniscono, due cupole spariscono. Le stelle numerate collegano le fusioni in cascata. Le bolle cadono sempre più veloci. Se superi la linea per due secondi, il borgo è pieno.';
+// The lesson builds a pair in the middle over two moves. The opening
+// gesture instead lands on the matching house already on the right.
+const rightHouse=294;
+export const opening={x:180,y:193,dx:rightHouse-180};
 export const demo=[
  {text:'Trascina verso il centro e lascia la prima casa.',x:85,y:336,dx:90,wait:0,after:1.4},
  {text:'Fai cadere una casa uguale sulla prima. Ecco un nuovo edificio!',x:270,y:316,dx:-90,wait:0,after:1.65}
@@ -11,7 +15,7 @@ const colors=['#ffc32b','#59e5ca','#ff8570','#66b0ff','#ce8afa','#77ce59','#fd86
 const names=['Casetta','Villa','Palazzo','Torre','Castello','Giardino','Hotel','Museo','Cattedrale','Cupola'];
 const L=21,R=339,B=575,line=162;
 export function create(rng){
-  const pieces=[[1,45],[2,98],[2,262],[1,315],[0,66],[0,294]].map(([k,x],i)=>piece(k,x,B-radius[k]-(i>3?38:0)));
+  const pieces=[[1,45],[2,98],[2,262],[1,315],[0,66],[0,rightHouse]].map(([k,x],i)=>piece(k,x,B-radius[k]-(i>3?38:0)));
   return scene({pieces,x:180,current:0,next:0,cool:0,high:0,best:2,drops:0,chain:[]},rng);
 }
 export const info=s=>names[s.best]+' · Liv. '+(s.best+1)+'/10';
@@ -309,7 +313,7 @@ function summary(c,s,tile){
     text(c,x+15,y+1,'+'+s.chainPoints,17,'#ffe16a','');
   }
 }
-export function draw(c,s,tile){
+export function draw(c,s,tile,intro){
   tile(c,'bg',0,-s.pad,360,600+s.pad+s.tail,c=>{
     c.save();c.scale(1,(600+s.pad+s.tail)/600);sky(c,'dusk');c.restore();
     c.translate(0,s.pad);
@@ -324,7 +328,7 @@ export function draw(c,s,tile){
   c.setLineDash([6,5]);path(c,[21,line,339,line],s.contrast?'#fff':s.high?'#f80c3c':'#d74869',s.high?4:2);
   const target=landing(s);
   path(c,[s.x,115,s.x,target.y],'#38126078',2);c.setLineDash([]);
-  if(s.drops&&!s.cool&&target.y>145){
+  if((s.drops||intro==='aim')&&!s.cool&&target.y>145){
     dot(c,s.x,target.y,target.r-1,target.match?'#65f0ba5c':'#ffffff41',target.match?'#047455':'#4c337498',2);
     if(s.contrast&&target.match)badge(c,tile,s.x,target.y,'check',25);
     else if(target.match)path(c,[s.x-7,target.y,s.x-2,target.y+5,s.x+8,target.y-6],'#006953',3);
@@ -360,8 +364,16 @@ export function draw(c,s,tile){
   }
   connectors(c,s,tile);
   summary(c,s,tile);
-  if(!s.drops){
-    text(c,180,244,'Uguali si uniscono',18,ink,'');
+  if(intro==='opening'&&!s.drops){
+    const p=s.pieces.find(v=>v.k===s.current&&v.x===rightHouse);
+    if(p){
+      dot(c,p.x,p.y,p.r+5,null,ink,6);
+      dot(c,p.x,p.y,p.r+5,null,gold,3);
+      badge(c,tile,p.x,p.y-p.r-22,'check',26);
+    }
+  }
+  if(!s.drops&&intro!=='aim'){
+    text(c,180,253,'Uguali si uniscono',18,ink,'');
     for(const [x,k] of [[91,0],[176,0],[267,1]])show(c,tile,k,x,309,k?39:28,0,s.contrast);
     text(c,133,310,'+',22,ink,'');text(c,216,310,'=',22,ink,'');
   }
