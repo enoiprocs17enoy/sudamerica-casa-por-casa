@@ -268,7 +268,7 @@ export const styles=`
   .sprint-run .pr-song b{max-width:none}
   .sprint-run .pr-song i{width:24px;height:24px;font-size:16px}
 }
-.sprint-run .pr-tip:is([data-cue=safeLeft],[data-cue=safeRight]){
+.sprint-run .pr-tip:is([data-cue=safeLeft],[data-cue=safeRight],[data-cue=sideLeft],[data-cue=sideRight],[data-cue=exitLeft],[data-cue=exitRight]){
   direction:ltr;gap:0;pointer-events:none;padding:0;overflow:hidden;font-size:clamp(14px,4vw,17px)
 }
 .sprint-run .pr-tip[data-cue^=rail]{

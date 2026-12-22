@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=5';
-import {Run,LEG,MAGNET,reconstruct,courses} from './corsa.js?v=12';
+import {Run,LEG,MAGNET,reconstruct,courses,nextStart} from './corsa.js?v=13';
 import {passport,bookButton,boost,crownIcon} from './passaporto.js?v=3';
 import {cities} from './citta.js?v=3';
-import {Scene} from './disegno.js?v=17';
-import {styles} from './stile.js?v=15';
+import {Scene} from './disegno.js?v=18';
+import {styles} from './stile.js?v=16';
 import {pitchFor} from './musica.js?v=4';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -12,7 +12,11 @@ const star=icon('<path d="M12 1 15 8 23 9 17 15 19 23 12 19 5 23 7 15 1 9 9 8Z" 
 const diamond='<svg aria-hidden="true" viewBox="0 0 28 32"><path fill="#88fff9" stroke="#25114c" stroke-width="2" d="M14 1 27 16 14 31 1 16Z"/><path fill="#3ba8ff" d="m3 16 11 13 11-13Z"/><path fill="#fff" d="M3 16 14 3v13Z"/><path fill="#5636dd" d="M25 16 14 29V16Z"/></svg>';
 const option='<b class="pr-prize">'+diamond+'<bdi>Calamita</bdi></b>';
 const safe='<b>'+star+'<bdi>Strada libera</bdi></b>';
-const forks={safeLeft:safe+option,safeRight:option+safe};
+const bypass=side=>'<b>'+arrows[side]+'<bdi>Strada libera</bdi></b>';
+const trio='<b class="pr-prize">'+star.repeat(3)+'</b>';
+const forks={safeLeft:safe+option,safeRight:option+safe,
+  exitLeft:bypass('left'),exitRight:bypass('right'),
+  sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
 const reason={tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
@@ -78,6 +82,7 @@ export function mount(root,house){
     cleanup.push(()=>node.removeEventListener(type,callback));
   }
   let run,seed,city=history.state?.invite?.extra??0,state='home',startSwipe,frame,last=0,clock=0,idle=0,fresh=false;
+  let previousOpening,preview,playFrom=0;
   const budget=new FrameBudget([scene.quality,.83,.67,.58].filter((v,i,list)=>v<=scene.quality&&list.indexOf(v)===i),!!window.Salone?.settings.battery,
     window.Salone?.trial?.channel('sprint',window.Salone.settings));
   const report=()=>window.Salone?.measure?.('Mundo Sprint',budget.report());
@@ -147,6 +152,7 @@ export function mount(root,house){
       }
       ({seed,city,tick,learning,inputs}=savedRun);
       run=job.run;course=run.course;trace=job.trace;acc=0;budget.clear();
+      previousOpening=run.opening||(course==='guida'?'left':null);
       previousLeg=lastMeter=lastCount=-1;lastCue=null;scene.reset(run.distance);
       show('play');
     }
@@ -324,7 +330,7 @@ export function mount(root,house){
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
     const fork=run.leg===0?run.forkHint:'';
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.railHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -339,7 +345,14 @@ export function mount(root,house){
       lastCue=cue;
     }
   }
-  function paint(){scene.draw(run,city,clock,state==='home');}
+  function paint(){
+    // The preview has already drawn the street at tick zero. Only the DOM
+    // changes on the starting swipe, unless a ghost or a new street is shown.
+    const homeFrame=state==='home';
+    const reuse=state==='play'&&preview===run&&!tick&&!run.ghost;
+    preview=homeFrame?run:null;
+    if(!reuse)scene.draw(run,city,clock,homeFrame);
+  }
   // A tutorial cue can wait indefinitely. Once the runner settles, only the
   // short CSS hand gesture needs to remain visible. Input wakes the 3D scene.
   let waiting=false;
@@ -360,7 +373,11 @@ export function mount(root,house){
       if(now-idle>155&&now-idle<1100&&!continueButton.hidden)scene.prepareResume(savedRun);
     }
     const previous=tick;
-    const dt=Math.min(.085,elapsed*.001);
+    // A queued callback can be stamped before the swipe or even before
+    // audio setup. Keep raw frame times for diagnostics, but never charge
+    // the runner for time spent in the menu.
+    const active=state==='play'&&last&&last<playFrom?Math.max(0,now-playFrom):elapsed;
+    const dt=Math.min(.085,active*.001);
     last=now;clock+=dt;
     if(state==='play'){
       budget.sample(elapsed);
@@ -404,7 +421,11 @@ export function mount(root,house){
     });
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'guida':'binari';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'guida':'incroci';
+  }
+  function localSeed(route){
+    const candidate=MundoPlay.seed();
+    return route==='incroci'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -454,8 +475,9 @@ export function mount(root,house){
       // Preview the actual first street. No simulation ticks run in the
       // menu, so a swipe can use this exact layout and generator state.
       const invite=history.state?.invite;
-      seed=invite?.seed??MundoPlay.seed();
-      run=new Run(false,MundoPlay.random(seed),courseFor(invite),city);
+      const route=courseFor(invite);
+      seed=invite?.seed??localSeed(route);
+      run=new Run(false,MundoPlay.random(seed),route,city);
       scene.reset();
       offer();
       el('city').textContent=cities[city].name;
@@ -468,6 +490,7 @@ export function mount(root,house){
     // The first play frame is drawn by animate. Submitting the same full
     // scene twice on the starting swipe can stall a low-power GPU.
     if(next!=='play')paint();
+    else playFrom=performance.now();
     frame=requestAnimationFrame(animate);
   }
   function start(ghost){
@@ -477,13 +500,14 @@ export function mount(root,house){
     const invite=history.state?.invite;
     const mode=ghost||invite;
     course=courseFor(mode);
-    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari';tick=acc=0;trace=[];inputs=[];budget.clear();
+    learning=learn&&course!=='festa'&&course!=='portici'&&course!=='viaggio'&&course!=='ritmo'&&course!=='binari'&&course!=='incroci';tick=acc=0;trace=[];inputs=[];budget.clear();
     if(state==='home'&&!ghost&&run.course===course&&run.startCity===city){
       run.learn=learning;
     }else{
-      seed=mode?.seed??MundoPlay.seed();
+      seed=mode?.seed??localSeed(course);
       run=new Run(learning,MundoPlay.random(seed),course,city);
     }
+    if(!mode)previousOpening=run.opening||(course==='guida'?'left':null);
     previousLeg=-1;lastCue=null;lastChain=-1;
     const path=ghost?.path||(invite?.extra===city&&invite.ghost);
     if(path&&path.every(v=>Number.isInteger(v)&&v>=0&&v<=24))run.ghost=path;

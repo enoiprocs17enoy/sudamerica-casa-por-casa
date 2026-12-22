@@ -731,7 +731,7 @@ const engines={
 };
 const lessons={
   prato:'lezione-miccia.js?v=9',quartieri:'lezione-quartieri.js?v=4',
-  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=14',
+  grattacieli:'lezione-grattacieli.js?v=7',sprint:'lezione-sprint.js?v=15',
   solo:'lezione-sapori.js?v=2',guest:'lezione-sapori.js?v=2'
 };
 const readyPuzzles=new Set();
@@ -1198,7 +1198,7 @@ function sprintScreen(){
     button('back','Esci','exit')+'</div><div class="cup-body"><div style="text-align:center">'+sprintArt+'</div>'+houseLogin()+'</div>';
   app.innerHTML='<div class="cup-window sprint-window">'+(signedIn?'<div class="cup-body">Preparo la città… '+button('back','Esci')+'</div>':login)+'</div>';
   const root=app.firstElementChild;
-  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=21').catch(()=>{sprintModule=null;return null;});
+  if(!sprintModule&&signedIn)sprintModule=import('./sprint/gioco.js?v=22').catch(()=>{sprintModule=null;return null;});
   if(!signedIn)return;
   sprintModule.then(module=>{
     if(!root.isConnected)return;

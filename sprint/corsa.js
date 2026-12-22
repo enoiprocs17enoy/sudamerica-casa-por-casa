@@ -10,10 +10,22 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci'];
 export const TRAM=26.8;
 export function isMusical(course){
-  return course==='musica'||course==='ritmo'||course==='guida'||course==='binari';
+  return course==='musica'||course==='ritmo'||course==='guida'||course==='binari'||course==='incroci';
+}
+const FIRST_ROW=24;
+const openings=['up','left','right','down'];
+const firstGesture=rand=>openings[Math.floor(rand()*4)];
+
+// Only select fresh local runs. Links, previews, records and saved runs
+// always use the selected seed verbatim. MundoPlay's first draw multiplies
+// by 1664525 (1 mod 4). A quarter-turn of the seed thus moves the first
+// draw by the same fraction, keeping the other three openings available.
+export function nextStart(seed,previous,random){
+  if(!previous||firstGesture(random(seed))!==previous)return seed;
+  return (seed+(1+seed%3)*0x40000000)>>>0;
 }
 export const MAGNET=3.5;
 // Only the leg of this run matters, even when starting midway through the route.
@@ -27,7 +39,7 @@ export class Run {
     this.course=course;
     // Keep the original route identifiers replayable with their own scoring.
     this.music=isMusical(course);
-    this.rails=course==='guida'||course==='binari';
+    this.rails=course==='guida'||course==='binari'||course==='incroci';
     this.passes=0;
     this.travel=this.music||course==='passo'||course==='viaggio';
     this.startCity=city;
@@ -52,13 +64,28 @@ export class Run {
     this.dead='';
     this.items=(course?[4.5,8,11.5]:[8,15]).map(z=>({z,x:0,kind:'star'}));
     this.wave=0;
-    this.next=course==='binari'||course==='ritmo'||course==='viaggio'||course==='festa'||course==='portici'?24:29;
+    this.next=course==='incroci'||course==='binari'||course==='ritmo'||course==='viaggio'||course==='festa'||course==='portici'?FIRST_ROW:29;
     this.route=0;
     this.cue='';
     this.fill();
   }
   get cleanSweep(){
     return this.music&&this.crystalLeg===this.leg&&this.legNotes===3&&!this.bumped;
+  }
+  get openingHint(){
+    if(!this.exitLane||this.distance>=FIRST_ROW||this.lane===this.exitLane)return '';
+    const eta=(FIRST_ROW-this.distance)/this.speed;
+    if(eta>1.65)return '';
+    const jump=this.opening==='up',remaining=jump?this.jump:this.duck;
+    if(remaining>eta+(jump ? .055:0))return '';
+    // A very early swipe will expire before impact. A second identical
+    // swipe cannot restart an active move. Point at the reachable exit.
+    if(remaining>0)return !this.lane&&eta>.18?(this.exitLane===1?'exitRight':'exitLeft'):'';
+    if(eta<=.74)return this.opening;
+    // The sign shows the lateral exit from the middle. Do not send a
+    // player two lanes across after they have gone to the opposite edge.
+    if(this.lane)return '';
+    return this.exitLane===1?'sideRight':'sideLeft';
   }
   get forkHint(){
     const f=this.firstFork;
@@ -124,7 +151,11 @@ export class Run {
     let lane=prev,alternate=-1;
     const adjacent=()=>prev===0?(rand()<.5?-1:1):0;
     let move;
-    if(guide)move=['turn','jump','slide'][i];
+    if(!i&&this.course==='incroci'){
+      this.opening=firstGesture(rand);
+      move=this.opening==='up'?'jump':this.opening==='down'?'slide':'turn';
+    }
+    else if(guide)move=['turn','jump','slide'][i];
     else if(i===0)move='turn';
     else if(encore||i%4===1&&(!this.music||this.lastMove!=='fork'))move='fork';
     else{
@@ -134,18 +165,23 @@ export class Run {
     }
     this.lastMove=move;
     if(move==='turn'){
-      lane=guide?-1:adjacent();
+      lane=guide?-1:!i&&this.opening?(this.opening==='left'?-1:1):adjacent();
       row.fill('barrier');row[lane+1]='';
     }else if(move==='fork'){
       // The crystal is on the other side of a jump or slide, while the
       // regular lane is always open and needs no last-second lateral swipe.
-      lane=adjacent();
+      lane=i===1&&this.exitLane?this.exitLane:adjacent();
       alternate=prev+1;this.forkLane=prev;
       row[alternate]=rand()<.5?'pot':'awning';
       row[1-lane-prev]='barrier';
     }else{
       row.fill(move==='jump'?'pot':'awning');
-      if(!guide&&i>1&&rand()<.55)row[adjacent()+1]='';
+      if(!i&&this.opening){
+        // The bypass continues into the free lane of the first crystal
+        // fork. Both rewards remain reachable without a double sidestep.
+        this.exitLane=adjacent();
+        row[this.exitLane+1]='';
+      }else if(!guide&&i>1&&rand()<.55)row[adjacent()+1]='';
     }
     if(this.travel&&alternate>=0&&!this.firstFork){
       this.firstFork={z:d,x:prev,safe:lane,slide:row[alternate]==='awning'};
@@ -153,6 +189,7 @@ export class Run {
     for(let j=0;j<3;j++){
       const kind=row[j];if(!kind)continue;
       this.items.push({z:d,x:j-1,kind,guide,dir:Math.sign(lane-j+1),
+        firstJump:!!this.opening&&!i&&j===1&&move==='jump',
         crystalLane:this.travel&&j===alternate,
         tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
     }

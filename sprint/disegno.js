@@ -1,10 +1,10 @@
 import {cities,paintSky} from './citta.js?v=3';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {street,LENGTH,LANE} from './strada.js?v=8';
-import {props,express,track,ticket} from './pezzi.js?v=15';
+import {props,express,track,ticket} from './pezzi.js?v=16';
 import {monument,token,melodyPath} from './musica.js?v=4';
 import {Athlete} from './atleta.js?v=9';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=12';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=13';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -361,7 +361,7 @@ export class Scene {
         g.draw(shape,pose(x,y,z));
         const marked=o.crystalLane&&z>.25&&z<Math.max(14,r.speed*metres*1.12);
         if(marked)g.draw(a.fork,pose(x,0,z));
-        if((marked||o.level)&&o.kind==='pot'&&z>.25)g.draw(a.jumpSign,pose(x,y,z));
+        if((marked||o.level||o.firstJump&&z<14)&&o.kind==='pot'&&z>.25)g.draw(a.jumpSign,pose(x,y,z));
       }
     }
     for(const p of this.particles){
