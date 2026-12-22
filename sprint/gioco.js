@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=23';
-import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=15';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,FLASH_BONUS,BIS_ROWS,MARKET_BONUS,CHORD_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=24';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal,stampArt} from './passaporto.js?v=16';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=35';
-import {styles} from './stile.js?v=33';
+import {Scene} from './disegno.js?v=36';
+import {styles} from './stile.js?v=34';
 import {pitchFor} from './musica.js?v=9';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -452,7 +452,10 @@ export function mount(root,house){
       return;
     }
     if(run.chain===5||run.chain===10){
-      message('Combo ×'+run.multiplier,1);MundoPlay.pulse([12,36,18]);
+      // The fifth star follows the launch by just 0.37 s. Leave its
+      // reward readable. The multiplier also changes in the score pill.
+      if(!run.launch||run.distance>=24||run.clock-run.wingAt>=.7)message('Combo ×'+run.multiplier,1);
+      MundoPlay.pulse([12,36,18]);
       note(1047,.13,.06);note(1319,.14,.12);
     }
     if(event==='gem'){message((window.GameI18n?.t('Scorciatoia')??'Scorciatoia')+' · +2 m · ★ +'+run.starValue*run.multiplier*2,1.15);note(1047,.14,.08);}
@@ -619,7 +622,7 @@ export function mount(root,house){
     const fork=run.leg===0?run.forkHint:'';
     const market=run.marketHint;
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.launchHint||run.openingHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(market?'market':'')||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
@@ -656,6 +659,12 @@ export function mount(root,house){
         const text=direction==='up'?'In su · salta':direction==='down'?'In giù · scivola':'Cristallo';
         tip.innerHTML=(b?.hitRing?ring:'')+arrows[direction]+'<bdi data-i18n-skip></bdi>'+diamond;
         tip.querySelector('bdi').textContent=translate(text);
+      }else if(cue.startsWith('launch')){
+        const side=cue==='launchLeft'?'left':cue==='launchRight'?'right':'';
+        const title=translate('Stella alata');
+        tip.innerHTML=(side?arrows[side]:'')+'<bdi data-i18n-skip></bdi>'+(side?'':wings);
+        tip.querySelector('bdi').textContent=title;
+        if(side)tip.setAttribute('aria-label',title+' · '+translate(side==='left'?'Sinistra':'Destra'));
       }else if(cue==='wingUp'||cue==='wingDown'){
         const up=cue==='wingUp';
         tip.innerHTML=arrows[up?'up':'down']+'<bdi data-i18n-skip></bdi>'+wings;
@@ -788,11 +797,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'accordi';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'accordi-guida':'slancio';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='accordi'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='slancio'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);
@@ -916,7 +925,8 @@ export function mount(root,house){
     previousLeg=-1;lastCue=null;lastChain=-1;
     setTarget(ghost,invite,mark);
     scene.reset();
-    message(mark?'Supera le tue impronte azzurre e raggiungi la bandiera.':run.ghost?'Impronte azzurre · Traccia da battere':'Stelle +'+run.starValue+' · Cristalli +'+run.starValue*2,1.8);
+    if(run.launch&&!mark&&!run.ghost)message('',0);
+    else message(mark?'Supera le tue impronte azzurre e raggiungi la bandiera.':run.ghost?'Impronte azzurre · Traccia da battere':'Stelle +'+run.starValue+' · Cristalli +'+run.starValue*2,1.8);
     show('play');
   }
   function pause(){

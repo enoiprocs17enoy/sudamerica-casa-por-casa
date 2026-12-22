@@ -65,7 +65,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=23'),import('./sprint/disegno.js?v=35')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=24'),import('./sprint/disegno.js?v=36')]);
       if(disposed)return;
       bonuses=logic;
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
@@ -131,6 +131,7 @@ Impara.register('sprint',()=>{
     win:'*Scudo preso!* Ti protegge da un urto.',
     rules:[
       ['Partenza','Scorri di lato per cambiare città. Scorri in su per partire.'],
+      ['Stella alata','Dopo la prima lezione puoi partire sulla corsia dorata. Quando compare la freccia sotto la strada, salta o scivola per 5 stelle extra. Se manchi la stella, la corsa continua.'],
       ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti in pieno un ostacolo senza scudo, la corsa finisce.'],
       ['All’ultimo!','Fuori dai portici, cambia corsia all’ultimo per evitare un tram, una barriera o un tamburo e prendi 4 stelle che contano per la serie. Se lo sfiori, continui ma perdi la serie e la corona di questa città.'],
       ['Nastro','Scorri in su per saltare il nastro e prendere 4 stelle. Oppure scorri in giù per passarci sotto e attivare la calamita.'],

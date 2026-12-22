@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=9';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=23';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=24';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -204,6 +204,25 @@ export function ribbonPanel(contrast=false){
     }
     for(const q of [-1,1])m.quad(rim,tip(0,.15,-.096),tip(.226*q,.027,-.096),
       tip(.226*q,-.103,-.096),tip(0,.014,-.096));
+  }
+  return m;
+}
+
+// One strip of inlaid tiles on the open lane. Leave space between the
+// bands for the asphalt, the runner's shadow and the blue ghost marks.
+export function launchTiles(contrast=false){
+  const m=new Mesh(),rim=contrast?'#0c0622':'#4b236d';
+  for(let i=0;i<8;i++){
+    const z=-1.42*i;
+    for(const side of [-1,1]){
+      const x=side*.51;
+      m.floor(rim,x,.016,z,.163,1.34);
+      m.floor(contrast?'#ffeb33':i%2?'#ffbd26':'#ffee85',x,.02,z,.095,1.23);
+      m.floor('#fffde5',x,.023,z+.45,.095,.15);
+    }
+    const diamond=(color,y,w)=>m.quad(color,[0,y,z+.38],[w,y,z],[0,y,z-.38],[-w,y,z]);
+    diamond(rim,.018,.25);
+    diamond(contrast?'#fff':i%2?'#90fffa':'#ffce2d',.022,.15);
   }
   return m;
 }

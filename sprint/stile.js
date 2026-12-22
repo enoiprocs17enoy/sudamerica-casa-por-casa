@@ -452,9 +452,13 @@ export const styles=`
 }
 .sprint-run .pr-tip[data-cue=railWon]{background:#43107a;border-color:#83fff2}
 .sprint-run .pr-tip b{display:flex;align-items:center;gap:5px;padding:8px 11px;font-weight:900}
-.sprint-run .pr-tip:is([data-cue=wingUp],[data-cue=wingDown]){
+.sprint-run .pr-tip:is([data-cue=wingUp],[data-cue=wingDown],[data-cue^=launch]){
   direction:ltr;padding:3px 4px 3px 10px;line-height:1.1;font-size:clamp(14px,4vw,17px)
 }
+.sprint-run .pr-tip:is([data-cue=launchLeft],[data-cue=launchRight]){
+  background:#481674;border-color:#ffe376;color:white;padding:7px 15px 7px 10px
+}
+.sprint-run .pr-tip:is([data-cue=launchLeft],[data-cue=launchRight]) svg{color:#ffdc44}
 .sprint-run .pr-tip b.pr-wings{background:#571589;color:#fff4af;gap:3px}
 .sprint-run .pr-tip>bdi+.pr-wings{border-radius:15px}
 .sprint-run .pr-tip b.pr-prize{background:#084c67;color:white}

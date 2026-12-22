@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=9';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=11';
-import {props,express,track,ticket,railBolt,finishLine,wingStar,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=29';
+import {props,express,track,ticket,railBolt,finishLine,wingStar,launchTiles,ribbonPanel,roofRing,twinStar,prizeStall} from './pezzi.js?v=30';
 import {monument,token,melodyPath,paradeDrum,doubleNote} from './musica.js?v=9';
 import {Athlete} from './atleta.js?v=15';
-import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=23';
+import {LEG,CLIMB,EDGE,BOLT,rampHeight,isMusical} from './corsa.js?v=24';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -319,6 +319,10 @@ export class Scene {
       }
     }
     const a=this.assets;
+    if(r.launch&&r.distance<r.launch.z+6){
+      const road=a.launchTiles??=g.add(launchTiles(!!globalThis.Salone?.settings.contrast));
+      g.draw(road,pose(r.launch.x*LANE,0,r.launch.z*metres-travel));
+    }
     if(r.music)this.music(r);
     const gateZ=(LEG-progress)*metres;
     if(gateZ<maxDepth&&gateZ>1.3){

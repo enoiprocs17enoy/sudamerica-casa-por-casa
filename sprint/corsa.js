@@ -10,9 +10,9 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida','anelli','anelli-guida','lampo','lampo-guida','bis','bis-guida','mercati','mercati-guida','accordi','accordi-guida','slancio'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'?'sfilata':
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'||course==='anelli'||course==='lampo'||course==='bis'||course==='mercati'||course==='accordi'||course==='slancio'?'sfilata':
   course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'||course==='anelli-guida'||course==='lampo-guida'||course==='bis-guida'||course==='mercati-guida'||course==='accordi-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
@@ -48,7 +48,7 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.nextChordLeg=course==='accordi'||course==='accordi-guida'?1:Infinity;
+    this.nextChordLeg=course==='accordi'||course==='accordi-guida'||course==='slancio'?1:Infinity;
     this.chords=0;
     if(this.nextChordLeg===1||course==='mercati'||course==='mercati-guida'){
       this.markets=[];this.stalls=0;
@@ -103,6 +103,39 @@ export class Run {
     this.route=0;
     this.cue='';
     this.fill();
+    // Reuse the fork draw so later obstacles keep their original sequence.
+    if(this.launch)this.launch.wing=this.firstFork.slide?'down':'up';
+  }
+  // Run the bonus trail through the entire first row, including the
+  // landing. Each pair pays once, even mid-swipe. Only the original
+  // (obstructed) lane keeps its jump/slide arc.
+  addLaunch(side,lead){
+    const end=this.items.length;
+    for(let i=0;i<end;i++){
+      const o=this.items[i];
+      if(o.kind!=='star')continue;
+      let pick=o;
+      if(o.x!==side){
+        pick={z:o.z,x:side,kind:'star',option:true,paired:true,partner:o.x};
+        o.paired=true;o.partner=side;
+        this.items.push(pick);
+      }
+      if(o.z===lead)this.launch=pick;
+    }
+  }
+  get launchHint(){
+    const p=this.launch;
+    if(!p||p.done)return '';
+    const seconds=(p.z-.6-this.distance)/this.speed;
+    if(this.lane!==p.x){
+      if(this.lane||this.ghost||this.rematch||seconds<.63||this.jump||this.duck)return '';
+      return p.x===1?'launchRight':'launchLeft';
+    }
+    // Point up or down only when the pose will still be valid at
+    // contact. A missed bonus must never prompt a last-second turn.
+    const up=p.wing==='up';
+    if(seconds<.19||seconds>.61||(up?this.jump:this.duck))return 'launchReady';
+    return up?'wingUp':'wingDown';
   }
   get firstMove(){
     return this.opening||(this.layout==='guida'||this.layout==='banda'?'left':null);
@@ -364,6 +397,7 @@ export class Run {
     this.items.push({z:lead,x:lane,kind:'star',route:true});
     this.items.push({z:d-4.3,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
     this.items.push({z:d+2.6,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
+    if(!i&&this.course==='slancio')this.addLaunch(this.exitLane||lane,lead);
     if(market){
       for(let j=rewardStart;j<rewardStart+3;j++){
         const o=this.items[j],bend=j>rewardStart;
