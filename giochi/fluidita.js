@@ -129,22 +129,46 @@ export class FrameBudget{
 // A suspended tab may be killed before pagehide. Keep the existing pause/exit
 // saves, and occasionally save in idle time instead of writing on every gesture.
 export function idleSave(write,host=globalThis){
-  let next=2,job=null;
+  let next=2,job=null,lastRequest=null,lastMove=null;
   function reset(){
-    next=2;
-    if(job!==null){
-      if(host.requestIdleCallback)host.cancelIdleCallback?.(job);
-      else host.clearTimeout(job);
+    next=2;lastRequest=lastMove=null;
+    if(job){
+      if(host.requestIdleCallback)host.cancelIdleCallback?.(job.id);
+      else host.clearTimeout(job.id);
       job=null;
     }
   }
-  function tick(seconds,period=8){
-    if(seconds<next||job!==null)return;
-    next=seconds+period;
-    const run=()=>{job=null;write();};
-    job=host.requestIdleCallback?host.requestIdleCallback(run,{timeout:1500}):host.setTimeout(run,120);
+  function queue(seconds,timeout){
+    lastRequest=seconds;
+    const pending={};
+    job=pending;
+    const run=()=>{
+      // A late idle callback from the previous round must never save this one.
+      if(job!==pending)return;
+      job=null;lastMove=null;
+      write();
+    };
+    pending.id=host.requestIdleCallback?host.requestIdleCallback(run,{timeout}):host.setTimeout(run,120);
   }
-  return {tick,reset};
+  function move(seconds){
+    lastMove=seconds;
+    if(lastRequest!==null)return;
+    // The first real gesture should survive even a very short session.
+    // Timer checks are aligned to whole seconds, including in the daily tower.
+    next=Math.floor(seconds)+2;
+    queue(seconds,90);
+  }
+  function tick(seconds,period=8){
+    if(job)return;
+    // Once per second check for a pause in input. Continuous motion keeps
+    // the regular cadence. A burst needs no extra timer per gesture.
+    if(seconds<next){
+      if(lastMove===null||seconds-lastMove<1||seconds-lastRequest<2)return;
+    }
+    next=seconds+period;
+    queue(seconds,1500);
+  }
+  return {move,tick,reset};
 }
 
 // A second tab may already have saved a newer run. Compare only when

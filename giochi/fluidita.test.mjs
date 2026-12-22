@@ -217,3 +217,64 @@ test('Guide · rivedere, uscire o cambiare scheda annulla sia la lettura sia il 
   t.speak(false);t.wait.start(300);t.tick();
   assert.equal(t.steps,1);
 });
+
+test('Prima mossa · salvataggio differito, gesti ravvicinati riuniti e annullamento anche senza API idle',()=>{
+  for(const idle of [true,false]){
+    let moves=0,job,queued=0;
+    const writes=[];
+    const queue=(fn,options)=>{
+      queued++;
+      assert.equal(idle?options.timeout:options,idle?90:120);
+      job=fn;return 0;
+    };
+    const host=idle?{requestIdleCallback:queue}:{setTimeout:queue,clearTimeout(){}};
+    const save=idleSave(()=>writes.push(moves),host);
+    assert.equal(queued,0);
+    for(let i=0;i<30;i++){moves++;save.move(i/120);}
+    assert.deepEqual(writes,[]);
+    assert.equal(queued,1);
+    const late=job;
+    save.reset();moves=1;save.move(0);
+    late();
+    assert.deepEqual(writes,[]);
+    moves++;save.move(.1);job();
+    assert.deepEqual(writes,[2]);
+    assert.equal(queued,2);
+  }
+});
+
+test('Salvataggio · dopo una serie di mosse basta una pausa breve senza un timer per tocco',()=>{
+  let t=0,job;
+  const writes=[];
+  const save=idleSave(()=>writes.push(t),{requestIdleCallback(fn){assert(!job);job=fn;return 1;}});
+  function flush(){if(job){job();job=null;}}
+  save.move(0);flush();
+  for(t=1;t<=16;t++){
+    if(t===3||t===4)save.move(t-.1);
+    if(t===8)save.move(t-1);
+    save.tick(t);flush();
+  }
+  assert.deepEqual(writes,[0,2,5,8,16]);
+});
+
+test('Salvataggio · a 60 gesti al secondo una sola scrittura in più in mezz’ora e in una gara',()=>{
+  for(const [seconds,period,expected] of [[1800,8,226],[90,2,45]]){
+    let job,count=0;
+    const save=idleSave(()=>count++,{requestIdleCallback(fn){assert(!job);job=fn;return 1;}});
+    for(let tick=0;tick<seconds*60;tick++){
+      save.move(tick/60);
+      if(tick>0&&tick%60===0)save.tick(tick/60,period);
+      if(job){job();job=null;}
+    }
+    assert.equal(count,expected);
+  }
+});
+
+test('Prima mossa fra due secondi interi · la torre conserva il controllo al secondo 2',()=>{
+  let job,count=0;
+  const save=idleSave(()=>count++,{requestIdleCallback(fn){job=fn;return 0;}});
+  save.move(.6);job();job=null;
+  save.tick(1,2);assert.equal(job,null);
+  save.tick(2,2);job();job=null;
+  assert.equal(count,2);
+});

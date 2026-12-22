@@ -1,4 +1,4 @@
-import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=8';
+import {FrameBudget,idleSave,stepsDue,progressSlot,localJournal,maxLocalTicks,maxLocalMoves,heldStick,captionWait} from './fluidita.js?v=9';
 import {step,gesture,apply,watch,playback} from './traccia.js?v=6';
 import {clamp,sheet,seeded,confetti} from './arte.js?v=11';
 
@@ -332,7 +332,8 @@ export function mount(root,g,game,{house,houses,leave}){
   let race,events,tick,ghost,split,duel,cupDay,session;
   const floorScale=id==='vortice'||id==='passi' ? .78:.86;
   const scales=light?[.84,.7]:[scale,1,.86,floorScale].filter((v,i,items)=>items.indexOf(v)===i);
-  const budget=new FrameBudget(scales,!!window.Salone?.settings.battery,
+  const battery=!!window.Salone?.settings.battery;
+  const budget=new FrameBudget(scales,battery,
     window.Salone?.trial?.channel(g.action,window.Salone.settings));
   const report=()=>window.Salone?.measure?.(g.title,budget.report());
   let inputFrame=false;
@@ -750,7 +751,12 @@ export function mount(root,g,game,{house,houses,leave}){
         // heading or re-arm a dash. Still apply every real input below.
         if(!last||last[1]!==entry[1]||last[2]!==entry[2]){
           if(!race&&(events.length>=maxLocalMoves||tick>maxLocalTicks))events=null;
-          else events.push(entry);
+          else{
+            events.push(entry);
+            // After the opening move, keep battery mode and large journals
+            // on the regular interval. Never write a friend's practice link.
+            if((key||session)&&(events.length===1||!battery&&events.length<=2048))autosave.move(tick/60);
+          }
         }
       }
       apply(game,s,id,entry);
