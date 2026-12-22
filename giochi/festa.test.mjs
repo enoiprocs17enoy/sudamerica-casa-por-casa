@@ -128,8 +128,19 @@ test('Galleria · la sfida conserva la coppia di vetri e accetta ancora i vecchi
     assert.deepEqual([...invitation.ghost],[1,4,8]);
   }
   assert.equal(play.invite(play.link('prismi',73,2)),undefined);
-  assert.equal(play.invite(play.link('passi',73,1)),undefined);
+  assert.equal(play.invite(play.link('tetti',73,1)),undefined);
   assert.equal(play.invite(play.link('prismi',73,1,'portici')),undefined);
+});
+
+test('Passi · la stessa sfida conserva la regola del treno e i parziali',()=>{
+  for(const extra of [0,1]){
+    const v=play.invite(play.link('passi',73,extra)+play.splitLink([1,4,8]));
+    assert.equal(v.extra,extra);
+    assert.equal(v.seed,73);
+    assert.deepEqual([...v.ghost],[1,4,8]);
+  }
+  assert.equal(play.invite(play.link('passi',73,2)),undefined);
+  assert.equal(play.invite(play.link('passi',73,1,'portici')),undefined);
 });
 
 test('Vortice · vecchia piazza e quartieri restano distinti negli inviti',()=>{

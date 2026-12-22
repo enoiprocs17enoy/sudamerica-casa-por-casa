@@ -1,6 +1,7 @@
 import {ramp,scene,badge,clamp,mix,mod,rect,poly,oval,dot,path,grad,jewel,star,burst,reward,pick} from './arte.js?v=11';
 export const hint='Tocca per saltare in avanti';
 export const rules='Tocca per saltare in avanti. Scorri di lato o indietro per saltare in quella direzione. Ogni stella vale due punti. Più avanzi, più accelerano il traffico e la corrente. Ai binari aspetta la spunta, poi tocca due volte per raggiungere la neve. Sul fiume salta su un tronco o una barca e raggiungi la neve prima del bordo. Il ponte è al centro. Salta sulla spunta verde. Se vedi la clessidra, aspetta. Sul ghiaccio azzurro scivoli di due caselle di lato. Il ghiaccio si rompe quando salti via.';
+export const railRule='Quando compare il lucchetto, la combo è al sicuro. Resta fermo sulla neve. Alla spunta, tocca due volte.';
 export const demo=[
  {text:'Un tocco fa saltare il pinguino in avanti.',x:157,y:369,wait:0,after:.4},
  {text:'Scorri a destra per spostarti di una casella.',x:122,y:413,dx:65,dy:19,wait:.2,after:.42},
@@ -132,6 +133,23 @@ export function create(rng){
   for(let i=0;i<20;i++)s.lanes.push(lane(s,i));
   return s;
 }
+// Only new local courses opt in. Old invitations, saved games and daily
+// competitions keep their original scoring and can still be replayed.
+export function crossings(rng){
+  const s=create(rng);
+  s.protectRail=true;
+  return s;
+}
+const hop=.176;
+// The combo is awarded on landing. Do not promise protection if even an
+// immediate hop could no longer reach the track in the remaining time.
+export function protectedCombo(s,now=s.time){
+  if(!s.protectRail||s.jump||s.over||s.row!==s.top||!s.comboWindow||!s.combo||
+    now-s.lastPoint+hop>s.comboWindow)return 0;
+  const i=s.row-s.lanes[0].i;
+  const rail=s.lanes[i+1];
+  return s.lanes[i].type==='park'&&rail.type==='rail'&&trainWarning(rail)?s.multiplier:0;
+}
 export function act(s,x,y,dx=0,dy=0){
   if(s.jump){s.queue=[x,y,dx,dy];return;}
   const side=Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>15?Math.sign(dx):0;
@@ -180,10 +198,14 @@ export function info(s){
   return s.top+(s.top===1?' fila':' file')+'   ·   '+s.stars+(s.stars===1?' stella':' stelle');
 }
 export function update(s,d){
+  // The clock has advanced, but the train still has its previous position.
+  // Exclude exactly the time spent standing at red from the combo clock.
+  // Traffic, race time, scores and the player's other timers keep running.
+  if(s.protectRail&&protectedCombo(s,s.time-d))s.lastPoint+=d;
   for(const a of s.lanes)a.offset=mod(a.offset+a.speed*d,a.gap);
   const j=s.jump;
   if(j){
-    j.t+=d/(j.slide ? .285:.176);
+    j.t+=d/(j.slide ? .285:hop);
     if(j.t>=1){
       const old=s.lanes[j.start-s.lanes[0].i];
       if(old)old.held=false;

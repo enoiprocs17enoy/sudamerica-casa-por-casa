@@ -76,7 +76,8 @@ export function mount(root,g,game,{house,houses,leave}){
   const doubleGlass=id==='prismi'&&game.tandem?{...game,create:game.tandem,demo:[...game.demo,game.pairDemo],rules:[game.rules,game.pairRule,game.reserveRule].join('\n')}:null;
   const city=id==='vortice'&&game.districts?{...game,create:game.districts,demo:game.districtDemo,sound:game.districtSound,rules:[game.rules,game.districtRules].join('\n')}:null;
   const tower=id==='attico'&&game.precision?{...game,create:game.precision}:null;
-  const version=extra=>extra===1?(doubleGlass||city||tower||standard):standard;
+  const snow=id==='passi'&&game.crossings?{...game,create:game.crossings,rules:game.rules+'\n'+game.railRule}:null;
+  const version=extra=>extra===1?(doubleGlass||city||tower||snow||standard):standard;
   const edition=()=>game!==standard?1:0;
   const fromLink=race=>version(race?0:history.state?.invite?.extra??1);
   if(!house)game=fromLink(Circuito.daily(id,history.state?.invite?.seed));
@@ -114,6 +115,18 @@ export function mount(root,g,game,{house,houses,leave}){
   const localized=text=>window.GameI18n?.t(text)??text;
   let lastDesc,lastAlarm,s,active=false,paused=false,pointer,keyStick,guide,voice,earned=false,oldBest=record.best,seed,lastCall=0,passed=false;
   const call=$('.mc-call');
+  let protection,shownProtection=0;
+  if(snow){
+    const sign=document.createElement('div');
+    sign.className='arc-rail';
+    info.replaceWith(sign);sign.append(info);
+    protection=document.createElement('small');
+    protection.hidden=true;
+    protection.setAttribute('role','status');
+    protection.innerHTML=icon('M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z')+
+      '<strong>Combo protetta</strong><bdi dir="ltr"></bdi>';
+    sign.append(protection);
+  }
   const firstKey='mc.gesto.'+id;
   let first=!history.state?.invite&&!record.best;
   try{if(localStorage.getItem(firstKey))first=false;}catch{}
@@ -444,6 +457,15 @@ export function mount(root,g,game,{house,houses,leave}){
     dirty=false;
     const desc=game.info(a);
     if(lastDesc!==desc)info.textContent=lastDesc=desc;
+    if(protection){
+      const locked=!guide&&active?snow.protectedCombo(a):0;
+      if(locked!==shownProtection){
+        shownProtection=locked;
+        stage.classList.toggle('rail-locked',!!locked);
+        protection.hidden=!locked;
+        protection.lastElementChild.textContent=locked>1?'×'+locked:'';
+      }
+    }
     if(lastScore!==a.score){
       if(!guide&&active&&a.score>lastScore){
         if(!passed&&oldBest&&a.score>oldBest){passed=true;flash('Nuovo record!');MundoPlay.pulse([12,36,24]);}

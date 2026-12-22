@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as game from './passi.js';
 import {seeded} from './arte.js';
-import {step} from './traccia.js';
+import {step,playback} from './traccia.js';
+import './circuito.js';
+import {readFileSync} from 'node:fs';
 
 function setup(phase){
   const s=game.create(seeded(97));
@@ -208,4 +210,84 @@ test('Passi · la sconfitta distingue un salto davanti al treno da una sosta sui
   assert.match(early.over,/atterrato davanti al treno/);
   const late=track(9);game.act(late);advance(late,300);
   assert.match(late.over,/treno ti ha preso sui binari/);
+});
+
+const guarded={...game,create:game.crossings};
+const arrival=[0,11,22,44,55,66,77,88,99,110,121,132];
+function atRail(engine=guarded,more=[]){
+  const events=[...arrival,...more].map(t=>[t,0,-60]);
+  const run=playback(engine,'passi',292,events);
+  run.s.reduced=true;
+  return run;
+}
+
+test('Passi · due salti dopo il treno conservano il ×3 solo nel percorso aggiornato',()=>{
+  const classic=atRail(game,[314,325]),now=atRail(guarded,[314,325]);
+  for(const t of [143,148,222,313,314,325,336]){
+    for(const run of [classic,now])assert.equal(run.play(t),t);
+    const {s:a}=classic,{s:b}=now;
+    assert.equal(game.protectedCombo(a),0);
+    assert.equal(game.protectedCombo(b),t>=148&&t<314?3:0);
+    assert.equal(a.time,b.time);
+    assert.deepEqual(a.lanes,b.lanes);
+    assert.deepEqual(a.jump,b.jump);
+    assert.equal(a.row,b.row);
+    assert.equal(a.stars,b.stars);
+    if(t<325)assert.equal(a.score,b.score);
+  }
+  assert.deepEqual([classic.s.score,classic.s.combo,classic.s.multiplier],[38,2,1]);
+  assert.deepEqual([now.s.score,now.s.combo,now.s.multiplier],[42,16,3]);
+});
+
+test('Passi · il rosso sospende solo il tempo della combo ancora raggiungibile',()=>{
+  const replay=atRail();
+  replay.play(148);
+  const s=replay.s,spent=s.time-s.lastPoint;
+  assert.equal(s.score,36);
+  assert.equal(game.protectedCombo(s),3);
+  replay.play(314);
+  assert.equal(game.protectedCombo(s),0);
+  assert.ok(Math.abs((s.time-s.lastPoint)-spent)<1e-10);
+  assert.equal(s.score,36);
+  assert.equal(game.info(s),'Attraversa · 2 tocchi');
+  replay.play(374);
+  game.act(s);advance(s,11);
+  assert.equal(s.combo,1);
+  assert.equal(s.multiplier,1);
+});
+
+test('Passi · la protezione non rianima una serie scaduta, non vale in volo, sui binari o tornando indietro',()=>{
+  const run=atRail();run.play(200);
+  const s=run.s;
+  assert.equal(game.protectedCombo(s),3);
+  for(const delta of [{comboWindow:0},{top:s.top+1},{over:'fine'},{lastPoint:s.time-.8},{lastPoint:s.time-1},{jump:{row:s.row+1}}]){
+    assert.equal(game.protectedCombo({...s,...delta}),0);
+  }
+  assert.equal(game.protectedCombo({...s,row:13,top:13}),0);
+  const last=s.lastPoint;
+  game.act(s,0,0,60,0);
+  advance(s,8);
+  assert.equal(s.lastPoint,last);
+  assert.equal(game.protectedCombo(s),0);
+});
+
+test('Passi · il passaggio a livello resta pericoloso anche col lucchetto',()=>{
+  const run=atRail();
+  run.play(250);
+  const s=run.s;
+  assert.equal(game.protectedCombo(s),3);
+  game.act(s);advance(s,28);
+  assert.match(s.over,/treno/);
+  assert.equal(game.protectedCombo(s),0);
+});
+
+test('Passi · la regola e il lucchetto sono tradotti per tutti i giocatori',()=>{
+  const file=locale=>JSON.parse(readFileSync(new URL('../locales/giochi/'+locale+'.json',import.meta.url)));
+  for(const {code} of file('manifest').languages){
+    if(code==='it')continue;
+    const {messages}=file(code);
+    for(const key of [game.railRule,'Combo protetta','Treno in arrivo · Aspetta','Attraversa · 2 tocchi']){
+      assert.ok(messages[key]?.trim(),code+' '+key);
+    }
+  }
 });
