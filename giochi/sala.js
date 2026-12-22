@@ -92,6 +92,11 @@ export function villageReturn(){
 }
 const village=villageReturn();
 
+// A fall, absorption or final glass impact has a fixed score before
+// the last frame. An ordinary crash with balls left is still playable.
+export function finalImpact(s){
+  return !s.over&&!!(s.fall||s.dead||s.ending);
+}
 export function mount(root,g,game,{house,houses,leave}){
   const id=g.action;
   // Old links, saved runs and the verified daily event retain their own
@@ -200,12 +205,12 @@ export function mount(root,g,game,{house,houses,leave}){
   function checkpoint(){
     if(guide||!active||s.endedOn)return;
     if(session){
-      if(s.over||s.fall||s.dead){session.clear();return;}
+      if(s.over||finalImpact(s)){session.clear();return;}
       if(session.save({id,seed,events,end:tick,score:s.score,revision:2}))return 'saved';
       return session.current()?'unavailable':'daily';
     }
     if(!key||race)return;
-    if(s.over){
+    if(s.over||finalImpact(s)){
       if(id==='borghi')village.forget(key);
       progress.write(null);return;
     }
@@ -378,14 +383,28 @@ export function mount(root,g,game,{house,houses,leave}){
     return '<details class="mc-local"><summary>Record sul dispositivo</summary><div class="arc-ranking">'+
       ranks.map(({h,score})=>'<div'+(h===house?' class="me"':'')+'><span>'+h.city+(h===house?' · Tu':'')+'</span><b>'+fmt(score)+'</b></div>').join('')+'</div></details>';
   }
+  function recordResult(){
+    if(s.endedOn)return;
+    save();
+    s.endedOn=daily();
+    s.mission=Circuito.finish(house.number,id,seed,s.score);
+  }
+  function finishImpact(){
+    if(guide||!active||s.endedOn||!finalImpact(s))return;
+    // The animation can finish after a tab switch. Retire the save now
+    // and leave the result menu locked until its usual reveal on screen.
+    autosave.reset();release();
+    view.inert=$('.arc-head').inert=true;
+    recordResult();
+  }
   function panel(end){
-    if(guide)return;
+    if(guide||finalImpact(s))return;
     end=!!(end||s.over);
     autosave.reset();paused=true;release();
-    const status=save();report();
-    if(end&&!s.endedOn){
-      s.endedOn=daily();
-      s.mission=Circuito.finish(house.number,id,seed,s.score);
+    const status=end?recordResult():save();
+    report();
+    if(end&&!s.announced){
+      s.announced=true;
       MundoPlay.cue(id,s.won||s.score>oldBest?5:6,true);
     }
     call.hidden=true;
@@ -471,7 +490,7 @@ export function mount(root,g,game,{house,houses,leave}){
   function closePanel(){
     modal.hidden=true;view.inert=false;$('.arc-head').inert=false;
     if(!stage.classList.contains('teaching')&&document.activeElement?.matches('button'))canvas.focus({preventScroll:true});
-    paused=false;resetClock();schedule();
+    paused=false;resetClock();finishImpact();schedule();
   }
   function restart(){
     autosave.reset();oldBest=record.best;earned=false;active=false;lastAlarm=null;budget.clear();
@@ -618,12 +637,13 @@ export function mount(root,g,game,{house,houses,leave}){
         advance(game,s,1/60);tick++;
         if(tick%60===0){
           if(split&&split.length<180)split.push(s.score);
-          if(active&&(key||session))autosave.tick(tick/60,session?2:8);
+          if(active&&!s.endedOn&&(key||session))autosave.tick(tick/60,session?2:8);
         }
         if(race&&tick===Circuito.ticks&&!s.over){s.won=true;s.over='Tempo scaduto! Sfida del giorno completata.';}
       }
       if(guide?(guide.waiting||reading.pending):s.over)break;
     }
+    finishImpact();
     if(dirty&&(guide||!active||paired||!budget.half||budget.due(now,inputFrame||!!s.over))){
       paint();inputFrame=false;
       if(active&&!guide)budget.painted(now);
@@ -731,7 +751,7 @@ export function mount(root,g,game,{house,houses,leave}){
     if(s.over){paint();panel(true);}else closePanel();
   }
   function input(x,y,dx=0,dy=0){
-    if(guide||paused||s.over)return;
+    if(guide||paused||s.over||s.endedOn)return;
     if(!active&&(!game.ambient||race))resetClock();
     if(!active){
       stage.classList.add('live');
@@ -767,7 +787,7 @@ export function mount(root,g,game,{house,houses,leave}){
     pointer=null;keyStick=null;gestureBounds=null;
     if(s?.stick)s.stick=null;
     if(!active&&!guide&&s){stage.classList.remove('live');hint.hidden=false;}
-    if(s&&active&&game.steer){
+    if(s&&active&&game.steer&&!s.dead){
       if(!s.over&&events&&(race||heldStick(events)))events.push([tick,0,0]);
       game.steer(s,0,0);
     }

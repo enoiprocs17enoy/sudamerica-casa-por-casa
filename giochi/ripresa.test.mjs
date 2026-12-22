@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './circuito.js';
 import {localJournal,maxLocalMoves,maxLocalTicks,heldStick} from './fluidita.js';
-import {recoverRun,villageReturn} from './sala.js';
+import {recoverRun,villageReturn,finalImpact} from './sala.js';
 import {playback} from './traccia.js?v=4';
 import * as ponteggi from './ponteggi.js';
 import * as borghi from './borghi.js';
+import * as tetti from './tetti.js';
+import * as vortice from './vortice.js';
+import * as prismi from './prismi.js';
 
 function restore(game,id,events,tick,seed=73){
   const run=playback(game,id,seed,events);
@@ -204,3 +207,36 @@ test('Borgo · dopo il rientro la fisica e le nuove fusioni coincidono con la si
   assert.deepEqual(live,full);
   assert.equal(random(),reference());
 });
+
+for(const [id,game,moves] of [
+  ['tetti',tetti,[[0,0,0]]],
+  ['prismi',prismi,[[0,180,271]]],
+  ['prismi',{...prismi,create:prismi.tandem},[[0,180,271]]],
+  ['vortice',{...vortice,create:vortice.districts},[[0,30,0],[32,0,0]]]
+]){
+  test(id+' · il punteggio è definitivo solo dopo l’ultimo impatto ('+game.create.name+')',()=>{
+    const run=playback(game,id,73,moves);
+    const s=run.s;
+    s.reduced=true;
+    let lastScore,impactAt,spared=false;
+    for(let i=1;i<=2000&&!s.over;i++){
+      run.play(i);
+      if(id==='prismi'&&s.crash&&s.lights){
+        assert.equal(finalImpact(s),false);
+        spared=true;
+      }
+      if(finalImpact(s)&&impactAt===undefined){
+        impactAt=i;
+        lastScore=s.score;
+      }
+      if(impactAt!==undefined){
+        assert.equal(finalImpact(s),!s.over);
+        assert.equal(s.score,lastScore);
+      }
+    }
+    assert.ok(impactAt>0&&impactAt<run.tick);
+    assert.ok(s.over&&lastScore>0);
+    if(id==='prismi')assert.ok(spared);
+    assert.equal(finalImpact(s),false);
+  });
+}
