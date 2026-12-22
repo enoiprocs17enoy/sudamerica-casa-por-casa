@@ -1,10 +1,10 @@
 import {cities,skyLayers} from './citta.js?v=4';
 import {Stage,pose,rgb} from './spazio.js?v=7';
 import {streetLayers,LENGTH,LANE} from './strada.js?v=9';
-import {props,express,track,ticket,finishLine,wingStar} from './pezzi.js?v=21';
+import {props,express,track,ticket,finishLine,wingStar,ribbonPanel} from './pezzi.js?v=22';
 import {monument,token,melodyPath,paradeDrum} from './musica.js?v=5';
 import {Athlete} from './atleta.js?v=12';
-import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=17';
+import {LEG,CLIMB,EDGE,rampHeight,isMusical} from './corsa.js?v=18';
 
 const wrap=i=>(i+cities.length)%cities.length;
 const metres=.78;
@@ -368,7 +368,7 @@ export class Scene {
       const z=(o.z-r.distance)*metres;
       if(z>(this.lesson?21:maxDepth-1))break; // Items are ordered by distance.
       if(o.broken||z< -2.35||o.done&&o.kind==='star')continue;
-      if(o.kind==='awning'&&z<-.45)continue;
+      if((o.kind==='awning'||o.ribbon)&&z<-.45)continue;
       const x=o.x*LANE;
       if(o.bridge&&o.level!==undefined&&o.bridge.up!==null&&o.bridge.up!==o.level)continue;
       const y=o.level?rampHeight((o.z-o.bridge.z)/o.bridge.size):0;
@@ -415,6 +415,18 @@ export class Scene {
         g.draw(o.ticket?(a.ticket??=g.add(ticket())):o.gem?a.gem:a.star,item);
         if(!light&&z<(this.quality<.9?6:11))g.draw(a.spark,pose(lateral+.288,high+.208+.09*Math.sin(t),z-.11,0,0,clock*2));
       }else{
+        if(o.ribbon){
+          const panel=pose(x,0,z);
+          if(!this.reduced&&z<2.1&&Math.abs(o.x-r.x)<.75){
+            // The pennants fold away from the runner on approach. At
+            // contact the actual jump / slide still decides the result.
+            const t=Math.max(0,Math.min(1,1-z/2.1));
+            const away=r.duck>0 ? .47:r.jump>0?-.54:0;
+            panel[5]+=away*t*t*(3-2*t);
+          }
+          g.draw(a.ribbon??=g.add(ribbonPanel(!!globalThis.Salone?.settings.contrast)),panel);
+          continue;
+        }
         if(o.drum){
           const drum=pose(x,0,z);
           const age=r.clock-o.beatAt;

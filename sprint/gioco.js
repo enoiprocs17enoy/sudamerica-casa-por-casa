@@ -1,9 +1,9 @@
 import {FrameBudget,idleSave,stepsDue,progressSlot} from '../giochi/fluidita.js?v=6';
-import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=17';
-import {passport,bookButton,boost,crownIcon,cityGoal} from './passaporto.js?v=6';
+import {Run,LEG,MAGNET,WING_BONUS,DODGE_BONUS,RIBBON_BONUS,reconstruct,courses,hasGuidedStart,nextStart} from './corsa.js?v=18';
+import {passport,bookButton,boost,powerIcon,crownIcon,cityGoal} from './passaporto.js?v=7';
 import {cities} from './citta.js?v=4';
-import {Scene} from './disegno.js?v=25';
-import {styles} from './stile.js?v=21';
+import {Scene} from './disegno.js?v=26';
+import {styles} from './stile.js?v=22';
 import {pitchFor} from './musica.js?v=5';
 
 const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
@@ -25,7 +25,7 @@ const forks={rampLeft:ramp+porch+closed,rampRight:closed+porch+ramp,
   sideLeft:bypass('left')+trio,sideRight:trio+bypass('right')};
 const finger=icon('<path fill="#ffcf85" stroke="#351253" stroke-width="1.6" d="M7 16V4a2 2 0 0 1 4 0v7a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0q3-1 3 3l-2 7H9l-7-8q0-3 3-1Z"/>');
 const hints={left:'Scorri a sinistra',up:'Scorri in su per saltare',down:'Scorri in giù per passare'};
-const reason={drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
+const reason={ribbon:'Hai urtato il nastro. Scorri in su per saltarlo o in giù per passarci sotto.',drum:'Hai urtato il tamburo. Scorri di lato verso la prima nota.',tram:'Hai urtato il tram. Scorri di lato per evitarlo.',market:'Hai urtato la cassetta di frutta. Scorri in su per saltarla.',pot:'Hai urtato la fioriera. Scorri in su per saltarla.',barrier:'Hai urtato la barriera. Scorri di lato per evitarla.',awning:'Hai urtato la tenda. Scorri in giù per passarci sotto.'};
 const number=new Intl.NumberFormat('it-IT');
 const points=value=>number.format(value);
 const rate=value=>'×'+number.format(value/100);
@@ -259,6 +259,11 @@ export function mount(root,house){
     notice=text;expires=run.clock+seconds;
   }
   function signal(event,at){
+    if(event==='leap'||event==='glide'){
+      const high=event==='leap';
+      note(high?1175:880,.1);note(high?1568:659,.17,.078);
+      MundoPlay.pulse(high?[14,30,20]:[23,30,9]);scene.burst(run);return;
+    }
     if(event==='dodge'){
       note(1175,.09);note(1568,.11,.056);note(2349,.17,.112);
       MundoPlay.pulse([9,22,15]);scene.burst(run);return;
@@ -352,13 +357,17 @@ export function mount(root,house){
     const active=current.magnet>0;
     if(power.hidden===active)power.hidden=!active;
     if(ward.hidden===current.ward)ward.hidden=!current.ward;
-    const showSkill=current.clock-current.dodgeAt<1;
+    const leap=current.leapAt>current.dodgeAt&&current.clock-current.leapAt<1;
+    const showSkill=leap||current.clock-current.dodgeAt<1;
     if(skill.hidden===showSkill)skill.hidden=!showSkill;
     if(showSkill){
-      const brushed=!!current.brushSide;
-      if(skill.hasAttribute('data-contact')!==brushed||!skill.firstChild.textContent){
+      const brushed=!leap&&!!current.brushSide;
+      const label=leap?'Nastro':brushed?'Di striscio!':'All’ultimo!';
+      if(skill.dataset.event!==label){
+        skill.dataset.event=label;
         skill.toggleAttribute('data-contact',brushed);
-        setText(skill.firstChild,translate(brushed?'Di striscio!':'All’ultimo!'));
+        setText(skill.firstChild,translate(label));
+        skill.lastChild.firstChild.nodeValue='+'+(leap?RIBBON_BONUS:DODGE_BONUS);
       }
       // A stamp and shield can occupy two rows just after the arch.
       const level=!seal.hidden&&current.ward?'2':active||current.ward||!seal.hidden?'1':'0';
@@ -442,12 +451,24 @@ export function mount(root,house){
       b?.first&&b.up&&approach< -5&&approach> -17?'Al centro, poi salta':'';
     const fork=run.leg===0?run.forkHint:'';
     const saved=run.saves&&run.clock-run.saving<1.12;
-    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||run.wingHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
+    const cue=!song.hidden?'':run.cue||run.openingHint||run.railHint||run.ribbonHint||run.wingHint||hint||fork||(saved?'Scudo usato · Continua a correre!':run.clock<expires?notice:'');
     if(cue!==lastCue){
       tip.hidden=!cue;
       tip.dataset.cue=cue;
+      tip.removeAttribute('aria-label');
       if(hints[cue])tip.innerHTML='<span>'+finger+'</span>'+hints[cue];
-      else if(cue.startsWith('roof')){
+      else if(cue.startsWith('ribbon')){
+        // The rewards are visible first. Only show swipe directions
+        // once they will last until the runner reaches the ribbon.
+        const ready=cue!=='ribbon';
+        const up=cue!=='ribbonOnlyDown'&&cue!=='ribbonDown';
+        const down=cue!=='ribbonOnlyUp'&&cue!=='ribbonUp';
+        tip.innerHTML=(up?'<b>'+(ready?arrows.up:'')+'<bdi>+'+RIBBON_BONUS+'</bdi>'+star+'</b>':'')+
+          (down?'<b class="pr-prize">'+(ready?arrows.down:'')+powerIcon+'<bdi>Calamita</bdi></b>':'');
+        const label=ready?[up&&translate('In su · salta')+' +'+RIBBON_BONUS+' ★',
+          down&&translate('In giù · scivola')+' · '+translate('Calamita')].filter(Boolean).join(' / '):translate('Nastro');
+        tip.setAttribute('aria-label',label);
+      }else if(cue.startsWith('roof')){
         const direction=cue.slice(4).toLowerCase();
         const text=direction==='up'?'In su · salta':direction==='down'?'In giù · scivola':'Cristallo';
         tip.innerHTML=arrows[direction]+'<bdi data-i18n-skip></bdi>'+diamond;
@@ -544,11 +565,11 @@ export function mount(root,house){
     return hint;
   }
   function courseFor(mode){
-    return mode?(courses.includes(mode.course)?mode.course:''):learn?'scatto-guida':'scatto';
+    return mode?(courses.includes(mode.course)?mode.course:''):learn?'nastri-guida':'nastri';
   }
   function localSeed(route){
     const candidate=MundoPlay.seed();
-    return route==='scatto'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
+    return route==='nastri'?nextStart(candidate,previousOpening,MundoPlay.random):candidate;
   }
   function show(next){
     cancelAnimationFrame(frame);

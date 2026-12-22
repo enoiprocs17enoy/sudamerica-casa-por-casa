@@ -107,6 +107,16 @@ Quando il gioco deve limitarsi a 30 fotogrammi al secondo, riprova dopo quattro 
 
 In due confronti da 30 secondi con gli stessi 17 gesti, ho limitato per cinque secondi gli aggiornamenti a circa 20 al secondo. Dal termine del rallentamento al ritorno al ritmo libero sono passati 8,78 secondi in entrambe le prove della 41.1 e 4,43 e 7,45 secondi con la 42.1. In una corsa senza rallentamento forzato la media è passata da 59,14 a 58,70 fps. Si tratta di Chromium con CPU rallentata quattro volte e WebGL software. Durata della batteria, calore e fluidità sui telefoni fisici richiedono prove separate.
 
+### Il nastro della festa · 43.1
+
+Le [note dell’adattamento indipendente NumPlay](https://github.com/Mason363/NumPlay/blob/18893dd493a86f56a1993c325234abe92d7b12a9/games/subway/README.md) hanno suggerito una domanda. Quanto cambia la corsa se davanti allo stesso ostacolo si possono fare due gesti corretti? La fonte riguarda un’altra realizzazione. Le regole del nastro e i due premi sono una proposta di MundoCity.
+
+Nelle nuove corse, al massimo una volta per città, una fila di fioriere o tende lascia il posto a un nastro. Se c’era una corsia aperta, rimane libera. Al nastro, scorri in su per prendere subito quattro stelle al valore attuale della serie oppure in giù per attivare la calamita per 3,5 secondi. Il nastro lascia invariati i timbri. Se non lo superi e non hai uno scudo, la corsa finisce. Le prime tre mosse guidate e i vecchi inviti mantengono le regole originali.
+
+Sul [percorso di Parigi](https://mundo.city/mondiali.html#gara-1-sprint-00000049-0-nastri), il nastro è al metro 108. Ho ripetuto i gesti fino al tram sotto il portico. Seguendo tutte le stelle, al metro 153 il salto porta a 10.800 punti e la scivolata a 10.500. Con una deviazione a sinistra e il rientro al centro, il salto porta a 8.800 punti. La calamita recupera due stelle, conserva la serie e porta ancora a 10.500.
+
+Su 512 partenze simulate entrambe le mosse hanno funzionato. Ho controllato i segnali e i gesti in Chromium con le dieci lingue del gioco. Restano da verificare con chi gioca la leggibilità delle frecce e il tempo per decidere.
+
 ### Comandi
 
 | Gesto durante la corsa | Azione |

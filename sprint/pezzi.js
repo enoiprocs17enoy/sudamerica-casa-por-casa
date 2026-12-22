@@ -1,5 +1,5 @@
 import {Mesh} from './spazio.js?v=7';
-import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=17';
+import {ROOF,CLIMB,EDGE,TRAM,rampHeight} from './corsa.js?v=18';
 const ink='#381951',cream='#fff5d5';
 function chevron(m,x,y,z,turn,scale,contrast){
   if(contrast){
@@ -125,6 +125,40 @@ export function ticket(){
     m.triangle('#124169',[0,0,.07],point(i,.48,.07),point(i+1,.48,.07));
     m.quad(i%2?'#73f9ef':'#fffbc8',point(i,.438,.066),point(i,.51,.066),
       point(i+1,.51,.066),point(i+1,.438,.066));
+  }
+  return m;
+}
+
+// A ribbon floats at waist height between two pavement bollards. The
+// yellow top chevron and blue bottom chevron remain distinct in monochrome.
+// Bake both choices into one draw, repeated only in the occupied lanes.
+export function ribbonPanel(contrast=false){
+  const m=new Mesh(),rim=contrast?'#0c0622':ink;
+  const panel=(color,x,y,w,h,z)=>m.quad(color,[x-w,y-h,z],[x+w,y-h,z],[x+w,y+h,z],[x-w,y+h,z]);
+  m.floor('#443757',0,.042,0,1.4,.29);
+  for(const s of [-1,1]){
+    const x=.66*s;
+    m.box(rim,x,.54,0,.086,1.08,.115);
+    panel('#ffb435',x,.55,.0285,.50,-.076);
+    m.box(rim,x,.076,0,.14,.15,.25);
+    panel('#ffea8b',x,1.095,.059,.0615,-.076);
+  }
+  panel(rim,0,.955,.685,.1225,-.045);
+  panel('#e32158',0,.955,.677,.092,-.055);
+  for(const s of [-1,1]){
+    for(const x of [.33,.53]){
+      const p=(u,v)=>[s*(x+u),.955+v,-.067];
+      m.quad('#ffe571',p(-.086,-.091),p(.017,-.091),p(.086,.091),p(-.017,.091));
+    }
+    const y=.955+.29*s;
+    // The points face away from the band, toward their respective routes.
+    const tip=(x,d,z)=>[x,y+s*d,z];
+    for(const [w,h,z,col] of [[.35,.245,-.078,rim],[.309,.202,-.086,s>0?'#ffcd32':'#56edf7']]){
+      m.quad(col,tip(-w,-h,z),tip(w,-h,z),tip(w,.05,z),tip(-w,.05,z));
+      m.triangle(col,tip(-w,.05,z),tip(w,.05,z),tip(0,h+.062,z));
+    }
+    for(const q of [-1,1])m.quad(rim,tip(0,.15,-.096),tip(.226*q,.027,-.096),
+      tip(.226*q,-.103,-.096),tip(0,.014,-.096));
   }
   return m;
 }

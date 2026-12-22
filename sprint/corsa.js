@@ -10,14 +10,14 @@ export function rampHeight(t){
   const u=clamp(t/CLIMB,0,1);
   return ROOF*u*u*(3-2*u);
 }
-export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida'];
+export const courses=['','debutto','festa','scuola','portici','passo','viaggio','musica','ritmo','guida','binari','incroci','banda','sfilata','ali','ali-guida','ponti','ponti-guida','scatto','scatto-guida','nastri','nastri-guida'];
 // Old invitations, records and saved runs retain their exact timings.
-const layout=course=>course==='ali'||course==='ponti'||course==='scatto'?'sfilata':
-  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'?'banda':course;
+const layout=course=>course==='ali'||course==='ponti'||course==='scatto'||course==='nastri'?'sfilata':
+  course==='ali-guida'||course==='ponti-guida'||course==='scatto-guida'||course==='nastri-guida'?'banda':course;
 export function hasGuidedStart(course){
   return ['','debutto','scuola','passo','musica','guida','banda'].includes(layout(course));
 }
-export const WING_BONUS=5, DODGE_BONUS=4;
+export const WING_BONUS=5, DODGE_BONUS=4, RIBBON_BONUS=4;
 export const TRAM=26.8;
 const beatSpan=leg=>.64+.26*Math.pow(.82,leg);
 export function isMusical(course){
@@ -46,7 +46,10 @@ export function speedForLeg(leg){
 export class Run {
   constructor(learn=false,random=Math.random,course='',city=0){
     this.course=course;
-    this.precision=course==='scatto'||course==='scatto-guida';
+    if(course==='nastri'||course==='nastri-guida'){
+      this.bands=[];this.nextBandLeg=this.leaps=this.slides=0;
+    }
+    this.precision=!!this.bands||course==='scatto'||course==='scatto-guida';
     this.viaducts=this.precision||course==='ponti'||course==='ponti-guida';
     this.dodges=this.grazes=this.brushSide=0;
     this.swipeAt=this.changedAt=this.dodgeAt=-2;
@@ -172,6 +175,18 @@ export class Run {
     if(obstacle<.2)return '';
     return w.x<w.partner?'wingLeft':'wingRight';
   }
+  get ribbonHint(){
+    const b=this.bands?.[0];
+    if(!b||this.distance<=b.after||this.lane===b.bypass)return '';
+    const eta=(b.z-this.distance)/this.speed;
+    if(eta>1.45||eta<.08)return '';
+    if(eta>.69)return 'ribbon';
+    if(this.jump>eta+.055)return 'ribbonUp';
+    if(this.duck>eta)return 'ribbonDown';
+    // An early swipe may expire before the ribbon. Only show a gesture
+    // the runner can start now, even while the other one is finishing.
+    return this.jump?'ribbonOnlyDown':this.duck?'ribbonOnlyUp':'ribbonNow';
+  }
   get starValue(){return Math.round(this.speed*10);}
   scheduleBridge(i,leg){
     const roll=this.random();
@@ -266,20 +281,35 @@ export class Run {
         row[this.exitLane+1]='';
       }else if(!guide&&i>1&&rand()<.55)row[adjacent()+1]='';
     }
+    // Replace at most one ordinary jump or slide row per city. Preserve
+    // the bypass, both original timing windows and the random stream.
+    // The first three guided gestures and all forks retain their signs.
+    const leg=Math.floor(d/LEG);
+    let ribbon;
+    if(this.bands&&leg>=this.nextBandLeg&&i>0&&!guide&&(move==='jump'||move==='slide')&&
+       Math.min(d%LEG,LEG-d%LEG)>speedForLeg(leg)*.72){
+      let after=0;
+      for(let j=this.items.length-1;j>=0;j--){
+        if(this.items[j].kind!=='star'){after=this.items[j].z;break;}
+      }
+      ribbon={z:d,bypass:row.indexOf('')-1,after};
+      this.bands.push(ribbon);
+      this.nextBandLeg=leg+1;
+    }
     if(this.travel&&alternate>=0&&!this.firstFork){
       this.firstFork={z:d,x:prev,safe:lane,slide:row[alternate]==='awning'};
     }
     for(let j=0;j<3;j++){
       const kind=row[j];if(!kind)continue;
-      this.items.push({z:d,x:j-1,kind,guide,dir:Math.sign(lane-j+1),
+      this.items.push({z:d,x:j-1,kind,guide,ribbon,dir:Math.sign(lane-j+1),
         firstJump:!!this.opening&&!i&&j===1&&move==='jump',
         crystalLane:this.travel&&j===alternate,
         tram:kind==='barrier'&&j===prev+1&&(i===0||i%3!==0),festival:!guide&&(i+j)%3!==1});
     }
     const rewardStart=this.items.length,lead=d-8;
     this.items.push({z:lead,x:lane,kind:'star',route:true});
-    this.items.push({z:d-4.3,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
-    this.items.push({z:d+2.6,x:lane,kind:'star',rise:move==='jump',low:move==='slide'});
+    this.items.push({z:d-4.3,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
+    this.items.push({z:d+2.6,x:lane,kind:'star',rise:!ribbon&&move==='jump',low:!ribbon&&move==='slide'});
     if(encore&&alternate>=0&&(this.viaducts||this.course==='ali'||this.course==='ali-guida')){
       // The clear lane is still playable without a gesture. Its last star
       // is paired with the crystal, so the two prizes cannot stack.
@@ -301,7 +331,6 @@ export class Run {
       }
     }
     this.route=lane;
-    const leg=Math.floor(d/LEG);
     this.next+=guide?23:speedForLeg(leg)*(1.07+.42*Math.pow(.79,leg)+rand()*.23);
   }
   // The parade leaves the whole three-note path free, including the
@@ -633,6 +662,7 @@ export class Run {
     if(this.distance>77)this.learn=false;
     if(this.bridges.length)this.bridgeStep(dt,signal);
     if(this.songs.length)this.playMusic(signal);
+    if(this.bands?.length&&this.distance>=this.bands[0].z)this.bands.shift();
     for(const o of this.items){
       const gap=o.z-this.distance;
       if(gap>1.3)break;
@@ -689,8 +719,28 @@ export class Run {
         }
         if(this.precision&&this.checkDodge(o,signal))continue;
         if(Math.abs(this.x-o.x)>.51)continue;
-        if(o.kind==='pot'&&this.jump>.055&&this.jump<JUMP-.025)continue;
-        if(o.kind==='awning'&&this.duck>0)continue;
+        const jumping=this.jump>.055&&this.jump<JUMP-.025;
+        if(o.ribbon){
+          // Adjacent panels overlap at the lane boundary. The whole
+          // ribbon can pay out once, for the gesture at the crossing.
+          if(o.ribbon.passed)continue;
+          if(jumping||this.duck>0){
+            o.ribbon.passed=true;
+            if(jumping){
+              this.leaps++;this.leapAt=this.clock;
+              this.stars+=RIBBON_BONUS;
+              this.score+=RIBBON_BONUS*this.starValue*this.multiplier;
+              signal('leap',o.x);
+            }else{
+              this.slides++;
+              // A recharge preserves the pulse, without a second magnet,
+              // a shortcut, a stamp or credit for collecting a crystal.
+              this.magnet=MAGNET;
+              signal('glide',o.x);
+            }
+            continue;
+          }
+        }else if(o.kind==='pot'?jumping:o.kind==='awning'&&this.duck>0)continue;
         this.bumped=true;
         if(this.ward){
           // A single row can contain three touching obstacles. It costs
@@ -704,8 +754,8 @@ export class Run {
         }
         this.drum=!!o.drum;
         this.tram=!!o.tram;
-        this.fruit=o.festival&&o.kind==='pot';
-        this.dead=o.kind;
+        this.fruit=!o.ribbon&&o.festival&&o.kind==='pot';
+        this.dead=o.ribbon?'ribbon':o.kind;
         signal('hit',o.x);
         break;
       }

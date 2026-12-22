@@ -8,8 +8,8 @@ const dt=1/120;
 
 test('Scatto · anteprime e inviti mantengono le lezioni e i primi gesti di ogni edizione',()=>{
   const guided=courses.filter(hasGuidedStart);
-  assert.deepEqual(guided,['','debutto','scuola','passo','musica','guida','banda','ali-guida','ponti-guida','scatto-guida']);
-  for(const name of ['guida','banda','ali-guida','ponti-guida','scatto-guida']){
+  assert.deepEqual(guided,['','debutto','scuola','passo','musica','guida','banda','ali-guida','ponti-guida','scatto-guida','nastri-guida']);
+  for(const name of ['guida','banda','ali-guida','ponti-guida','scatto-guida','nastri-guida']){
     assert.equal(new Run(true,rng(708),name).firstMove,'left');
   }
   for(const seed of [0,73,708,1527]){

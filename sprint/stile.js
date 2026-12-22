@@ -301,6 +301,12 @@ export const styles=`
 .sprint-run .pr-tip:is([data-cue=wingLeft],[data-cue=wingRight],[data-cue=safeLeft],[data-cue=safeRight],[data-cue=sideLeft],[data-cue=sideRight],[data-cue=exitLeft],[data-cue=exitRight]){
   direction:ltr;gap:0;pointer-events:none;padding:0;overflow:hidden;font-size:clamp(14px,4vw,17px)
 }
+.sprint-run .pr-tip[data-cue^=ribbon]{
+  direction:ltr;gap:0;pointer-events:none;padding:0;overflow:hidden;font-size:clamp(14px,4vw,17px);
+  background:#ffdf60;color:#321049;border-color:#47104f
+}
+.sprint-run .pr-tip[data-cue^=ribbon] b:first-child:not(.pr-prize) svg:last-child path{fill:#fff6a0;stroke:#441059;stroke-width:2}
+.sprint-run .pr-tip[data-cue^=ribbon]:not([data-cue=ribbon]){outline:2px solid white}
 .sprint-run .pr-tip[data-cue^=ramp]{
   direction:ltr;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;pointer-events:none;
   padding:0;width:min(94%,365px);overflow:hidden;font-size:clamp(14px,4vw,16px)

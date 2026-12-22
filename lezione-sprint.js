@@ -60,7 +60,7 @@ Impara.register('sprint',()=>{
   }
   async function load(canvas){
     try{
-      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=17'),import('./sprint/disegno.js?v=25')]);
+      const [logic,graphics]=await Promise.all([import('./sprint/corsa.js?v=18'),import('./sprint/disegno.js?v=26')]);
       if(disposed)return;
       bonus.textContent='+'+logic.DODGE_BONUS+' ★';
       Run=logic.Run;scene=new graphics.Scene(canvas,true);
@@ -128,6 +128,7 @@ Impara.register('sprint',()=>{
       ['Partenza','Scorri di lato per cambiare città. Scorri in su per partire.'],
       ['Ostacoli','Scorri a destra o sinistra per cambiare corsia. Scorri in su per saltare le fioriere, in giù per passare sotto le tende. Se urti in pieno un ostacolo senza scudo, la corsa finisce.'],
       ['All’ultimo!','Fuori dai portici, cambia corsia all’ultimo per evitare un tram, una barriera o un tamburo e prendi 4 stelle che contano per la serie. Se lo sfiori, continui ma perdi la serie e la corona di questa città.'],
+      ['Nastro','Scorri in su per saltare il nastro e prendere 4 stelle. Oppure scorri in giù per passarci sotto e attivare la calamita.'],
       ['Il portico','La rampa porta sul tetto. Puoi anche restare in strada. Sul tetto il cristallo vale due stelle e ti fa guadagnare due metri.'],
       ['La sfilata','Se il tamburo è nella tua corsia, scorri nella direzione della freccia. La prima nota è lì.'],
       ['Scudo','Segui le tre note cambiando corsia. Se le prendi tutte, lo scudo assorbe un urto. Se hai già lo scudo, guadagni 5 stelle extra.'],
