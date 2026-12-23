@@ -13,7 +13,7 @@ body.game-hub.city-view #mcLighting.mc-climate{
 #mcLighting.mc-climate svg{display:block}
 #mcLighting.mc-climate>label:focus-within{outline:3px solid var(--honey);outline-offset:2px}
 #mcLighting .mc-auto::after{
- content:'A';position:absolute;bottom:-4px;right:-4px;pointer-events:none;
+ content:attr(data-signal);position:absolute;bottom:-4px;right:-4px;pointer-events:none;
  background:var(--honey);color:var(--grape);font:950 11px/15px Nunito,sans-serif;
  text-align:center;width:15px;border-radius:50%;border:1.5px solid var(--purple)
 }

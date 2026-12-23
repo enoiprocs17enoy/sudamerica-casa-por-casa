@@ -111,7 +111,8 @@
   ja:['天気','自動','晴れ','曇り','雨','雪'],
   zh:['天气','自动','晴天','多云','下雨','下雪']
  };
- let mode='auto',forecast='clear',refreshPicker;
+ const simulated={it:'simulato',en:'simulated',es:'simulado',fr:'simulé',pt:'simulado',de:'simuliert',ar:'محاكاة',ja:'シミュレーション',zh:'模拟',id:'simulasi'};
+ let mode='auto',forecast='clear',source='',refreshPicker;
  try{const saved=localStorage.getItem('mc.weather');if(modes.includes(saved))mode=saved}catch{}
  function mountWeather(box){
   box.classList.add('mc-climate');
@@ -121,26 +122,65 @@
   select.id='mcWeather';
   label.append(icon,select);
   box.append(label);
-  let words;
+  let words,fallbackText;
   function show(){
    select.value=mode;
    icon.innerHTML='<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[mode==='auto'?forecast:mode]+'</svg>';
    label.classList.toggle('mc-auto',mode==='auto');
+   label.dataset.signal=source==='live'?'A':source==='fallback'?'≈':'…';
    label.title=words[0]+' · '+select.selectedOptions[0].textContent;
   }
   select.onchange=()=>{
    mode=select.value;
    try{localStorage.setItem('mc.weather',mode)}catch{}
-   show();
+   syncWeather?.();
+   refreshPicker();
   };
   refreshPicker=()=>{
    select.setAttribute('aria-label',words[0]);
    const current=words[modes.indexOf(forecast)+1];
-   select.replaceChildren(...modes.map((key,i)=>new Option(icons[key]+' '+words[i+1]+(i===0?' ('+current+')':''),key)));
+   const detail=source==='live'?current+' · MET Norway':source==='fallback'?current+' · '+fallbackText:'…';
+   select.replaceChildren(...modes.map((key,i)=>new Option(icons[key]+' '+words[i+1]+(i===0&&mode==='auto'?' ('+detail+')':''),key)));
    show();
   };
-  return lang=>{words=labels[lang]||labels.it;refreshPicker()};
+  return lang=>{words=labels[lang]||labels.it;fallbackText=simulated[lang]||simulated.it;refreshPicker()};
  }
+
+ // Only rounded city coordinates leave the browser. No device location,
+ // accounts or cookies. Hold at most one hour of reports in this tab.
+ const hourly=new Map(),hourMs=3600000;
+ const endpoint='https://hqcsecqbwaxwmaleapse.supabase.co/functions/v1/city-weather?';
+ const weatherKey='sb_publishable_mO8srQB6CO1U8XQkBqK75Q_psYUHrvI';
+ let syncWeather,request,queued;
+ function cancelRequest(){
+  clearTimeout(queued);
+  request?.abort();request=null;
+ }
+ async function report(point,receive){
+  const controller=request=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),9000);
+  let entry=null;
+  try{
+   const response=await fetch(endpoint+point,{
+    headers:{apikey:weatherKey},signal:controller.signal,credentials:'omit',
+    referrerPolicy:'no-referrer',cache:'no-store',priority:'low'
+   });
+   if(response.ok){
+    const data=await response.json();
+    if(data?.hour===Math.floor(Date.now()/hourMs)&&modes.indexOf(data.condition)>0){
+     entry={hour:data.hour,condition:data.condition};
+    }
+   }
+  }catch{}finally{clearTimeout(timer)}
+  if(request!==controller)return;
+  request=null;
+  if(entry){
+   if(hourly.size>=24)hourly.delete(hourly.keys().next().value);
+   hourly.set(point,entry);
+  }
+  receive(entry);
+ }
+ window.addEventListener('online',()=>{if(mode==='auto'&&source==='fallback')syncWeather?.()});
 
  // Shared across all materials. RGB is reflected light, W is snow depth.
  // Water is independent so thawing snow can leave a wet road.
@@ -231,17 +271,40 @@
   if(surfaceCity!==key){
    surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
   }
-  let nextForecast;
-  function localWeather(now){
+  const point='lat='+Number(city.lat).toFixed(2)+'&lon='+Number(city.lng).toFixed(2);
+  let nextForecast=Infinity,failures=0;
+  function simulatedWeather(){
    const date=new Date(),month=date.getMonth(),ms=date.getTime();
-   nextForecast=now+(3600000-ms%3600000);
    const winter=city.lat>=0?month===11||month<3:month>=5&&month<9;
    const weather=(Math.abs(Math.floor(city.lat*47+city.lng*9))+Math.floor(ms/3600000))%7;
-   const next=frost&&winter?'snow':moist&&weather<3?'rain':moist?'cloudy':'clear';
-   if(next!==forecast){
-    forecast=next;refreshPicker?.();
-    if(mode==='auto')applied=null;
+   return frost&&winter?'snow':moist&&weather<3?'rain':moist?'cloudy':'clear';
+  }
+  function receive(entry){
+   if(mode!=='auto'||syncWeather!==sync)return;
+   forecast=entry?entry.condition:simulatedWeather();
+   source=entry?'live':'fallback';
+   failures=entry?0:failures+1;
+   const remaining=hourMs-Date.now()%hourMs;
+   nextForecast=performance.now()+(entry?remaining:Math.min(remaining,failures===1?300000:900000));
+   applied=null;refreshPicker?.();
+  }
+  function sync(){
+   cancelRequest();
+   nextForecast=Infinity;
+   if(mode!=='auto')return;
+   const saved=hourly.get(point);
+   if(saved?.hour===Math.floor(Date.now()/hourMs)){receive(saved);return}
+   source='loading';
+   // Wait for a visible frame and let the scene finish loading first.
+   nextForecast=performance.now()+450;
+  }
+  function checkWeather(){
+   if(mode!=='auto'||syncWeather!==sync)return;
+   if(document.hidden||!document.body.classList.contains('city-view')||window.CityLoading?.isBusy?.()){
+    nextForecast=performance.now()+500;return;
    }
+   if(navigator.onLine===false){receive(null);return}
+   report(point,receive);
   }
   const cover={clear:-.46,cloudy:.36,rain:.42,snow:.33};
   // Keep the same buffer and program when switching between presets.
@@ -310,13 +373,18 @@
   let elapsed=0,prev=0,applied,rain,snow,changing,started;
   let startSnow,startWet,startShade,startCover,endShade,endCover;
   function configure(){
+   if(mode==='auto'&&source==='loading'&&applied){
+    // Keep the manual scene until the report arrives, even during a thaw.
+    applied=mode;return;
+   }
    applied=mode;
    const chosen=mode==='auto'?forecast:mode;
    rain=chosen==='rain';snow=chosen==='snow';
    startSnow=climate.value.w;startWet=wetness.value;
    startShade=shade;startCover=haze.value.y;
-   endShade=rain?.48:snow?.2:mode==='cloudy'?.36:0;
-   endCover=mode!=='auto'?cover[chosen]:flat?-.08:rain?.14:snow?.1:moist?.065:0;
+   const fallback=mode==='auto'&&source==='fallback';
+   endShade=rain?.48:snow?.2:chosen==='cloudy'&&!fallback?.36:0;
+   endCover=!fallback?cover[chosen]:flat?-.08:rain?.14:snow?.1:moist?.065:0;
    changing=true;started=null;
    u.style.value=rain?1:snow?2:0;
    geo.setDrawRange(0,rain?720:snow?480:144);
@@ -340,10 +408,20 @@
    }
    changing=t<1||depth!==(snow?1:0)||wetness.value!==(rain?1:0);
   }
-  localWeather(performance.now());
+  syncWeather=sync;
+  forecast='clear';
+  sync();
+  refreshPicker?.();
+  geo.addEventListener('dispose',()=>{
+   if(syncWeather===sync){cancelRequest();syncWeather=null}
+  });
   configure();
   root.weather=now=>{
-   if(now>=nextForecast)localWeather(now);
+   // Start networking after the frame, never inside a slow WebGL draw.
+   if(now>=nextForecast){
+    nextForecast=Infinity;
+    queued=setTimeout(checkWeather,0);
+   }
    if(applied!==mode)configure();
    const instant=!v4.motion||still.matches;
    if(changing)transition(now,instant);
