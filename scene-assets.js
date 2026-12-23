@@ -42,7 +42,7 @@
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
-  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','journey1').catch(()=>{}));
+  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','weather1').catch(()=>{}));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
    script('world-visual-profile.js?v=journey1','MundoVisualProfile'),

@@ -2355,7 +2355,6 @@ function gardenFountain(T,kit,radius){
 }
 
 function drawCitySquare(zone,b){
- group.userData.plaza={x:b.x,z:b.z};
  const profile=citySquareProfile(currentCity);
  if(profile.realGeometry)return drawSurveyedCitySquare(profile,b);
  const w=b.width-10,d=b.depth-14;

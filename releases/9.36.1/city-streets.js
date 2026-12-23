@@ -88,75 +88,109 @@
   };
   root.add(mesh);
  }
- // One local point batch, no network weather service, postprocessing or per-frame allocation.
+ // One recycled volume in front of the camera, in both town and open terrain.
+ // Positions wrap along world axes, so turning the camera never turns the rain.
  function atmosphere(T,root,city,sky){
-  if(!sky||romanDistrictActive())return;
+  if(!sky)return;
   let zone;
   try{zone=WorldBiomes.point(city.lat,city.lng)}catch{}
   const flat=zone?.desert||['AE','QA','EG','SA'].includes(city.countryCode);
   const frost=zone?.climate>=25||Math.abs(city.lat)>56;
   const moist=zone?.climate<=3||['GB','IE','NL'].includes(city.countryCode);
   const trees=city.countryCode==='JP'||city.countryCode==='KR';
-  const date=new Date(),winter=(date.getMonth()<3||date.getMonth()===11)===(city.lat>=0);
+  const date=new Date(),month=date.getMonth();
+  const winter=city.lat>=0?month===11||month<3:month>=5&&month<9;
   const haze=sky.material.uniforms.mcWeather;
   const weather=(Math.abs(Math.floor(city.lat*47+city.lng*9))+Math.floor(date.getTime()/3600000))%7;
-  const rain=moist&&weather<3,snow=frost&&winter;
-  haze.value.y=flat?-.08:rain?.14:moist?.065:snow?.1:0;
-  const center=root.userData.plaza;
-  if(!center)return;
-  const points=new Float32Array(84*3);
+  const snow=frost&&winter,rain=!snow&&moist&&weather<3;
+  haze.value.y=flat?-.08:rain?.14:snow?.1:moist?.065:0;
+
+  const count=rain?720:snow?480:144;
+  const points=new Float32Array(count*3);
   for(let i=0;i<points.length;i++)points[i]=Math.random();
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.BufferAttribute(points,3));
+  const shift=new T.Vector3(),delta=new T.Vector3();
   const mat=new T.ShaderMaterial({
-   transparent:true,depthWrite:false,uniforms:{seconds:{value:0},style:{value:0},amount:{value:0},night:{value:0}},
+   transparent:true,depthWrite:false,uniforms:{
+    seconds:{value:0},style:{value:rain?1:snow?2:0},amount:{value:0},night:{value:0},
+    shift:{value:shift},span:{value:1},pixels:{value:1}
+   },
    vertexShader:`
-    uniform float seconds,style,night;
+    uniform float seconds,style,night,span,pixels;
+    uniform vec3 shift;
     varying vec3 ink;
+    varying vec2 axis;
     varying float alpha;
     void main(){
-     float phase=fract(position.z+seconds*(style==1.? .72:.075+position.x*.06));
+     bool rain=style==1.;
+     bool snow=style==2.;
      float wave=sin(seconds*1.72+position.x*145.);
-     vec3 p=vec3((position.x-.5)*88.,35.*(1.-phase),(position.y-.5)*48.);
-     p.x+=phase*9.+wave*(style==1.? .1:1.55);
+     vec3 wind=rain?vec3(.079,-.54,.038):vec3(.033,-.071-position.x*.039,.017);
+     if(style==0.)wind.y=mix(wind.y,.008,night);
+     vec3 p=fract(position+wind*seconds-shift+vec3(wave*(rain?.001:.022),0.,0.))-.5;
      vec4 mv=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*mv;
-     gl_PointSize=clamp(267./max(4.,-mv.z),1.25,8.)*(style==3.?1.6:1.);
-     alpha=smoothstep(.0,.13,phase)*(1.-smoothstep(.76,1.,phase));
-     ink=style==1.?vec3(.76,.88,1.):style==2.?vec3(.97,.98,1.):
-      style==3.?mix(vec3(1.,.32,.68),vec3(1.,.86,.18),step(.52,position.z)):
-      mix(vec3(1.,.79,.65),vec3(.99,.52,.78),position.x);
-     ink=mix(ink,vec3(1.,.85,.3),night*.8);
+     float depth=max(.01,-mv.z/span);
+     float edge=max(max(abs(p.x),abs(p.y)),abs(p.z));
+     alpha=(1.-smoothstep(.42,.5,edge))*smoothstep(.12,.29,depth);
+     axis=vec2(0.,1.);
+     float size=clamp(2.1/depth,1.8,5.6);
+     if(rain){
+      vec3 velocity=mat3(viewMatrix)*wind;
+      vec2 projected=velocity.xy+mv.xy*velocity.z/max(.01,-mv.z);
+      float speed=length(projected);
+      if(speed>.001)axis=vec2(projected.x,-projected.y)/speed;
+      size=clamp(12.*speed/depth,3.8,14.);
+      ink=mix(vec3(.78,.89,1.),vec3(.65,.79,.98),night);
+     }else if(snow){
+      ink=vec3(.96,.98,1.);
+      size*=.8+position.y*.46;
+     }else{
+      ink=mix(vec3(1.,.75,.82),vec3(1.,.9,.45),night);
+      alpha*=.76+.24*wave;
+     }
+     gl_PointSize=size*pixels;
     }`,
    fragmentShader:`
     uniform float amount,style;
     varying vec3 ink;
+    varying vec2 axis;
     varying float alpha;
     void main(){
      vec2 q=gl_PointCoord-.5;
-     q.x+=q.y*.28;
-     if(style==1.)q.x*=3.;
-     float a=1.-smoothstep(.10,.25,dot(q,q));
+     if(style==1.)q=vec2(dot(q,vec2(axis.y,-axis.x))*5.,dot(q,axis));
+     float a=1.-smoothstep(.035,.25,dot(q,q));
      gl_FragColor=vec4(ink,alpha*amount*a);
     }`
   });
   const drift=new T.Points(geo,mat);
-  drift.name='square-breeze';drift.frustumCulled=false;drift.visible=false;
-  drift.position.set(center.x,1,center.z);drift.raycast=()=>{};root.add(drift);
-  const offset=Math.random()*52;
+  drift.name='city-weather';drift.frustumCulled=false;drift.visible=false;
+  drift.raycast=()=>{};root.add(drift);
+  const u=mat.uniforms;
   let elapsed=0,prev=0;
   root.weather=now=>{
    if(!v4.motion||still.matches){drift.visible=false;prev=0;return}
    if(prev)elapsed+=Math.min(.1,(now-prev)*.001);
    prev=now;haze.value.x=elapsed*.009;
-   if(distance>178||camera.position.distanceToSquared(drift.position)>204*204){drift.visible=false;return}
-   const festival=(elapsed+offset)%55,night=CityLight.weights.value.y;
-   const event=festival<11,mode=event?3:rain?1:snow?2:0;
-   drift.visible=event||rain||snow||trees||night>.5;
+   const night=CityLight.weights.value.y;
+   // Petals and fireflies stay close to the ground. Precipitation also covers panoramas.
+   const eye=camera.position.distanceTo(target);
+   const detail=Math.max(0,Math.min(1,(178-eye)/55));
+   u.amount.value=rain?.61:snow?.86:detail*(trees?.77:Math.max(0,night-.5)*1.24);
+   drift.visible=u.amount.value>0;
    if(!drift.visible)return;
-   const u=mat.uniforms;
-   u.seconds.value=elapsed;u.style.value=mode;u.night.value=night;
-   u.amount.value=Math.max(0,Math.min(1,(178-distance)/34))*(event?Math.min(1,festival,11-festival):rain?.58:.83);
+   // Scale with the clipped orbit and near plane, keeping density stable at every zoom.
+   const span=Math.max(14,Math.min(62,eye*.94),camera.near*5);
+   delta.copy(drift.position);
+   drift.position.copy(camera.position).lerp(target,span*.57/Math.max(.01,eye));
+   drift.scale.setScalar(span);
+   // Accumulate small deltas, avoiding jitter and texture-like sliding far from the origin.
+   delta.sub(drift.position);
+   shift.addScaledVector(delta,-1/span);
+   shift.set(shift.x%1,shift.y%1,shift.z%1);
+   u.span.value=span;u.seconds.value=elapsed;u.night.value=night;
+   u.pixels.value=Math.min(2,renderer.getPixelRatio());
   };
  }
 
