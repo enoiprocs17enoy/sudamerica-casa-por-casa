@@ -248,6 +248,7 @@
   closeDialog();closeDrawer();closeResults();setActiveTab(tab);
   if(tab==='world'){event.stopImmediatePropagation();goHome();}
   else if(!isLaboratory&&(tab==='home'||(!hasCityContext()&&tab==='avatar'))){event.stopImmediatePropagation();$('v4Panel').hidden=true;if(tab!=='home'||!window.CityUI?.goSaved())showFind();}
+  else if(!isLaboratory&&tab==='ranking'&&!hasCityContext()&&window.CityJourney){event.stopImmediatePropagation();CityJourney.boards('world');}
   else if(!isLaboratory&&!hasCityContext()){event.stopImmediatePropagation();activateMainAction();}
   else if(!isLaboratory&&tab==='shop'){event.stopImmediatePropagation();openCityDirectory('shop');}
  },true);}

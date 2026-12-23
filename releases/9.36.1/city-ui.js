@@ -311,5 +311,5 @@
    tick();
   }
  }
- window.CityUI={init,sync,explore,endGesture,pin,loading,card,goSaved,openLot,get favorite(){return saved?.city;},get savedLot(){return saved?.city===currentCity.id?saved.lot:null;}};
+ window.CityUI={init,sync,explore,endGesture,pin,loading,card,goSaved,openLot,get favorite(){return saved?.city;},get bookmark(){return saved},get savedLot(){return saved?.city===currentCity.id?saved.lot:null;}};
 })();

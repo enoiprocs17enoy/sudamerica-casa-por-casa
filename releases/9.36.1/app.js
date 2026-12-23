@@ -1630,9 +1630,11 @@ function addCitySquareNameSign(profile,b){
  const w=b.width,d=b.depth;
  const signWidth=Math.min(w*.23,9.5),signHeight=signWidth/4,signZ=b.z+d*.466,signX=b.x-w*.26;
  const signBottom=1.60,signY=signBottom+signHeight/2;
- const signLines=profile.workInProgress?['PIAZZA COMUNALE','IN LAVORAZIONE']:
-  [profile.name,'IN LAVORAZIONE'];
- const material=new THREE.MeshBasicMaterial({map:billboardTexture(signLines,'#234f63',{wide:true}),side:THREE.FrontSide,toneMapped:false});
+ const kit=WorldArchitecture.forCity(currentCity).id;
+ const ink={maghreb:'#195c69',brazil:'#18654b',italy:'#734539',french:'#173e78',british:'#572736',japanese:'#92263b',gulf:'#13755f',northamerican:'#165e42'}[kit]||'#234f63';
+ const signLines=profile.workInProgress?[currentCity.name.toUpperCase(),'PIAZZA COMUNALE','IN LAVORAZIONE']:
+  [profile.name,currentCity.name.toUpperCase(),currentCity.countryCode];
+ const material=new THREE.MeshBasicMaterial({map:billboardTexture(signLines,ink,{wide:true}),side:THREE.FrontSide,toneMapped:false});
  const geo=new THREE.PlaneGeometry(signWidth,signHeight);
  for(const rear of [false,true]){
   const label=new THREE.Mesh(geo,material);label.position.set(signX,signY,signZ+(rear?-.102:.102));label.rotation.y=rear?Math.PI:0;
@@ -2316,6 +2318,8 @@ function gardenFountain(T,kit,radius){
   merge(index,g.toNonIndexed(),color);g.dispose();
  }
  const r=radius;
+ if(geometric)lathe(0,metal,[[r-.16,.48],[r-.06,.50],[r-.06,.56],[r-.16,.57]],8);
+ if(classic)lathe(0,lip,[[.38,1.08],[.6,1.16],[.58,1.24],[.31,1.34]],16);
  lathe(0,stone,[[r,0],[r,.12],[r-.18,.20],[r-.18,.52]]);
  lathe(0,lip,[[r-.18,.52],[r-.06,.56],[r-.06,.70],[r-.13,.74],[r-.52,.74],[r-.55,.66],[r-.55,.49]]);
  lathe(1,water,[[r-.55,.54],[.74,.54]]);
@@ -2336,12 +2340,22 @@ function gardenFountain(T,kit,radius){
   const geometry=new T.BufferGeometry(),buffer=new T.InterleavedBuffer(new Float32Array(arr),9);
   ['position','normal','color'].forEach((name,j)=>geometry.setAttribute(name,new T.InterleavedBufferAttribute(buffer,3,j*3)));
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:i?.22:.83}));
+  if(i){
+   const time=group.fountainTime={value:0};
+   mesh.material.onBeforeCompile=shader=>{
+    shader.uniforms.mcFlow=time;
+    shader.vertexShader='uniform float mcFlow;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\nfloat stream=smoothstep(.57,1.12,position.y);transformed.y+=.038*stream*sin(4.8*mcFlow+position.y*4.);');
+   };
+   mesh.material.customProgramCacheKey=()=>'square-jets-1';
+  }
   mesh.name=i?'garden-water':'garden-stone';mesh.castShadow=!i;mesh.receiveShadow=true;root.add(mesh);
  });
  return root;
 }
 
 function drawCitySquare(zone,b){
+ group.userData.plaza={x:b.x,z:b.z};
  const profile=citySquareProfile(currentCity);
  if(profile.realGeometry)return drawSurveyedCitySquare(profile,b);
  const w=b.width-10,d=b.depth-14;
@@ -2729,14 +2743,14 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
  uniform vec3 mcHaze,mcBlue;
  uniform float ridgeStrength;
- uniform float romanSky;uniform vec2 mcHour;
+ uniform float romanSky;uniform vec2 mcHour,mcWeather;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
    vec2 i=floor(p),f=fract(p);
@@ -2749,9 +2763,9 @@ function installReleaseSky(){
    float height=ray.y;
    vec3 horizon=mcHaze;
    vec3 color=mix(horizon,mcBlue,smoothstep(-.015,.31,height));
-   vec2 cloudPlane=ray.xz/max(height+.10,.09);
+   vec2 cloudPlane=ray.xz/max(height+.10,.09)+vec2(mcWeather.x,.32*mcWeather.x);
    float cloudBase=noise(cloudPlane*3.),cloudDetail=noise(cloudPlane*7.+vec2(9.7,-3.1));
-   float cloud=.63*cloudBase+.26*cloudDetail+.11*noise(cloudPlane*15.+vec2(-2.4,11.8));
+   float cloud=mcWeather.y+.63*cloudBase+.26*cloudDetail+.11*noise(cloudPlane*15.+vec2(-2.4,11.8));
    color=mix(color,mix(vec3(.69,.79,.87),vec3(1.,.99,.95),smoothstep(.56,.77,cloud)),
              smoothstep(.55,.70,cloud)*smoothstep(.025,.14,height)*.95);
 
@@ -3149,7 +3163,7 @@ function renderFrameDue(now,minInterval){
   return true;
 }
 let cityFrame=0,cleanupTimer=0,lastInput=0;
-const touchDisplay=matchMedia('(pointer:coarse)');
+const touchDisplay=matchMedia('(pointer:coarse)'),reduceCityMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function wakeCity(){lastInput=performance.now()}
 function resumeCity(){
  clearTimeout(cleanupTimer);wakeCity();
@@ -3178,6 +3192,9 @@ function animate(now=0){
   if(!renderer||!active||document.hidden)return;
   cityFrame=requestAnimationFrame(animate);
   if(cityBuildDepth>0)return;
+  // Leave the last city frame behind the modal. The model and photos have
+  // their own canvases and don't require a continuously moving background.
+  if(window.MundoExplore?.reading&&!MundoExplore.flying&&!group.motionProbe)return;
   // enterNow draws the first frame while the loading overlay still covers the city.
   // Let the overlay finish its paint and fade without rendering that scene repeatedly.
   if(document.documentElement.dataset.loadingState==='visible'&&$('cityLoading')?.dataset.phase==='city')return;
@@ -3185,7 +3202,8 @@ function animate(now=0){
   const rome=romanDistrictActive();
   const quietRome=rome&&distance>220&&!romeCameraChanged&&now-lastRomeCameraInput>=650;
   const idle=touchDisplay.matches&&!dragging&&!group.motionProbe&&now-lastInput>9500;
-  const minInterval=1000/(quietRome?24:idle?30:60);
+  const resting=idle&&now-lastInput>45000;
+  const minInterval=1000/(resting?15:quietRome?24:idle?30:60);
   if(rome)updateProgressiveDetails();
   // The next animation callback already yields to input and the browser.
   // Never add a second, proportional pause after a slow GPU submission.
@@ -3195,6 +3213,7 @@ function animate(now=0){
   const t=now*.001;
   if(window.WorldNeighbors)WorldNeighbors.update(now);
   if(window.MundoExplore?.flying)MundoExplore.step(now);
+  if(window.CityJourney?.running)CityJourney.step(now);
   if(regionalWaterUniform)regionalWaterUniform.value=t;
   window.MundoRomanWater?.tick(t);
   if(!rome)updateProgressiveDetails();
@@ -3213,6 +3232,8 @@ function drawCityFrame(minInterval=1000/60){
   const now=performance.now();
   group.panorama?.step(now,camera.position.y);
   group.streetTraffic?.(now);
+  group.weather?.(now);
+  if(group.fountainTime&&distance<245&&v4.motion&&!reduceCityMotion.matches)group.fountainTime.value=now*.001;
   group.cityModels?.update(camera);
   updateRoadDetailLOD(now);
   updateShopDetailLOD(now);
@@ -3244,7 +3265,7 @@ function disposeGroup() {
   group.updateViewBatches=null;
   group.clear();
   // The renderer retains the previous root until the next city frame.
-  group.cityModels=group.streetTraffic=group.panorama=group.courtLamps=null;
+  group.cityModels=group.weather=group.fountainTime=group.streetTraffic=group.panorama=group.courtLamps=null;
   group.userData={};
   houseMeshes = [];
 }
@@ -5930,6 +5951,9 @@ function walkMaterial(kit,city){
    if(Math.cos(stripe*Math.PI/8)>.78)brightness*=.36;
   }
   if(bond==='panel'&&(j%5===0||k%5===0))brightness*=.83;
+  if(city.countryCode==='MA'&&((k+j)%4===0||(k-j)%4===0))brightness*=.59;
+  if(city.countryCode==='FR'&&j%3===0)brightness*=.83;
+  if(city.countryCode==='JP'&&(i+2)%7===0)brightness*=.72;
   ctx.fillStyle='#'+tone.clone().multiplyScalar(brightness).getHexString();
   ctx.fillRect((i+half)*sx+.48,j*sy+.48,sx-.96,sy-.96);
  }
@@ -6010,7 +6034,7 @@ function streetShape(kit,tree,panorama=false){
   const n=style==='box'?4:5;
   lathe(n,[[0,.165,iron],[.16,.165,iron],[.24,.124,iron],[.62,.105,iron],
    [.68,.103,gold],[.72,.071,iron],[3.3,.05,iron],[3.44,.125,iron]]);
-  const glass=0xffe6a8;
+  const glass=style==='box'?0xffd9aa:style==='pierced'?0xffb955:style==='disc'?0xfff0ce:0xffe6a8;
   if(style==='globe'){
    lathe(8,[[3.42,.11,iron],[3.51,.21,glass],[3.67,.27,glass],[3.84,.21,glass],[3.95,0,glass]]);
   }else if(style==='disc'){
@@ -6136,10 +6160,11 @@ function dressStreets(kit,edges,occupied,top,service){
    dummy.rotation.y=tree?seed*Math.PI*2:0;
    const slim=tree&&kit[4]==='plane'&&seed<.18;
    const width=tree?.75+.24*seed:1;
-   const canopy=kit[4]==='fan'?1.12:kit[4]==='olive'?.88:1;
+   const canopy=kit[4]==='fan'?1.12:kit[4]==='olive'?.88:kit[4]==='layer'?1.08:1;
    dummy.scale.set(slim?.52:width,slim?1.52:tree?(.96+seed*.39)*canopy:1,slim?.53:tree?1-seed*.24:1);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
-   mesh.setColorAt(i,tree?color.setRGB(.62+.54*seed,.84+.24*seed,.87+.28*(1-seed)):color.setRGB(1,1,1));
+   const bloom=tree&&currentCity.countryCode==='JP'&&seed<.18;
+   mesh.setColorAt(i,bloom?color.setRGB(5.1,.81,4.6):tree?color.setRGB(.62+.54*seed,.84+.24*seed,.87+.28*(1-seed)):color.setRGB(1,1,1));
   });
   mesh.userData.streetKit=tree?'trees':'lamps';
   mesh.castShadow=mesh.receiveShadow=true;mesh.raycast=()=>{};
@@ -8962,6 +8987,8 @@ function* rebuildStages(){
  // City-specific daylight, set only when a city is built.
  if(releaseSky){
   const u=releaseSky.material.uniforms,latitude=Math.abs(currentCity.lat);
+  u.mcWeather.value.set(0,0);
+  window.CityStreets?.atmosphere(THREE,builtGroup,currentCity,releaseSky);
   const desert=['AE','QA','EG','SA','MA'].includes(currentCity.countryCode);
   if(desert){u.mcHaze.value.set(.94,.82,.69);u.mcBlue.value.set(.09,.55,.88);}
   else if(latitude<24){u.mcHaze.value.set(.69,.91,.94);u.mcBlue.value.set(.02,.57,.87);}
@@ -11080,14 +11107,14 @@ function enter(){
   const region=atlas&&!atlas.regionReady(city)?stage('Catalogo regionale',()=>atlas.loadRegion(city).then(
    ()=>true,error=>{console.warn('Catalogo regionale non disponibile',error);return false;}
   )):false;
+  const buildings=assets.then(()=>currentCity.id===id&&stage('Architettura locale',()=>window.CityModels?.load(city)));
   const [,,updatedRegion]=await Promise.all([assets,
    stage('Dati delle case',()=>window.HouseShowcase?.loadCity(city)),
-   region,stage('Catalogo piazze',()=>loadWorldSquareCatalog(city))]);
+   region,stage('Catalogo piazze',()=>loadWorldSquareCatalog(city)),buildings]);
   if(currentCity.id!==id)return false;
   if(updatedRegion)WorldRoads.sync(true);
   await Promise.all([
    stage('Dati biomi',()=>window.WorldBiomes?.load(city)),
-   stage('Architettura locale',()=>window.CityModels?.load(city)),
    stage('Piazza centrale',()=>window.SceneAssets?.centre?.(city)),
    window.MundoRomanHomes?.supports(city)&&stage('Modelli case Roma',()=>window.MundoRomanHomes.load(city)),
    window.MundoRomanBusinesses?.supports(city)&&stage('Moduli attività Roma',()=>window.MundoRomanBusinesses.load(city))

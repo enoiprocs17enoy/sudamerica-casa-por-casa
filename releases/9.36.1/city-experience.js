@@ -83,7 +83,7 @@
   refresh();return b;
  }
  function show(kind,name){
-  dialogKind=kind;
+  window.CityJourney?.release();dialogKind=kind;
   const h=el('h2','xp-caption',name);
   h.id='xpTitle';
   const x=button('×',()=>dialog.close(),'xp-close');title(x,t('close'));
@@ -104,6 +104,7 @@
  function trips(){
   const scroll=dialogKind==='trips'?content?.scrollTop:0;
   show('trips',t('trips'));
+  window.CityJourney?.smallMenu(content);
   const known=new Set([...places.saved,...places.recent].map(v=>v.id));
   const options=[];
   const countries=new Set();
@@ -140,6 +141,7 @@
  window.addEventListener('appinstalled',()=>{installPrompt=null;dialog?.querySelector('.xp-install')?.remove()});
  function entered(){
   if(!stage)return;
+  window.CityJourney?.entered();
   const item=place(currentCity);
   if(places.recent[0]?.id!==item.id)save('recent',[item,...places.recent.filter(x=>x.id!==item.id)].slice(0,6));
   update();
@@ -257,6 +259,7 @@
    const actions=card.querySelector('.mc-actions');
    const preview=elevationPreview(h,idx);
    card.querySelector('.mc-profile').after(preview);
+   window.CityJourney?.property(h,card);
    const more=actions.firstElementChild;
    more.addEventListener('click',()=>{if(more.getAttribute('aria-expanded')==='true')compact(false)});
   }
@@ -419,11 +422,13 @@
    personal.append(button('🏠 '+t('my')+' ›',()=>{panel().hidden=true;CityUI.goSaved()},'xp-go'));
   }else personal.append(el('div','xp-gap',t('choose')));
   list.before(podium,personal);
+  window.CityJourney?.ranking(body,list);
  }
  // History gets one transient entry while any overlay is open. Back dismisses
  // the highest visible layer; a normal close also removes the temporary entry.
  let popping=false,ready=false,returnURL;
  function top(){
+  if(window.CityJourney?.running)return stage.querySelector('.mj-flight button');
   const modal=[...document.querySelectorAll('dialog[open]')].pop();
   if(modal)return modal;
   if(document.body.classList.contains('hub-drawer-open'))return document.querySelector('.layout>aside');
@@ -437,7 +442,8 @@
  }
  function closeLayer(n){
   if(!n)return;
-  if(n===sheet())$('close').click();
+  if(n.closest('.mj-flight'))CityJourney.cancel();
+  else if(n===sheet())$('close').click();
   else if(n===panel())$('v4Close').click();
   else if(n===photoBar){if(photoOpen)shootMode(false);else hub.setPanorama(false)}
   else if(n.matches('aside'))hub.closeDrawer();
@@ -512,7 +518,7 @@
   hub=options;stage=options.stage;
   stage.classList.add('xp-live');
   dialog=el('dialog','xp-dialog');dialog.dataset.i18nSkip='true';dialog.setAttribute('aria-labelledby','xpTitle');
-  dialog.addEventListener('close',()=>{if(!dialog.open){releasePhoto();dialog.replaceChildren();dialogKind=null}});
+  dialog.addEventListener('close',()=>{if(!dialog.open){window.CityJourney?.release();releasePhoto();dialog.replaceChildren();dialogKind=null}});
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
   document.body.append(dialog);
   onMap=button('★',trips,'xp-places');
@@ -526,12 +532,15 @@
   stage.addEventListener('pointerdown',e=>{if(e.target.closest('#threeLayer'))flight=null},{capture:true,passive:true});
   stage.addEventListener('wheel',()=>{flight=null},{passive:true});
   stage.querySelector('.v4Nav').addEventListener('click',()=>{if(sheet().style.display==='block')$('close').click()},true);
-  gestures();update();
+  window.CityJourney?.init(stage);gestures();update();
   GameI18n.onChange(()=>{
    update();
    if(dialog.open&&dialogKind==='trips')trips();
   });
  }
  window.MundoExplore={init,property,ranking,cityStar,update,entered,favorite,step,
-  get flying(){return !!flight},get shooting(){return photoOpen}};
+  get recent(){return places.recent},rankOf,linkFor,aim,trips,tripsLabel:()=>t('trips'),floors:()=>t('floors'),
+  outline:visible=>{if(outline)outline.visible=visible},
+  page:name=>{show('journey',name);return content},close:()=>dialog.close(),
+  get reading(){return !!dialog?.open},get flying(){return !!flight},get shooting(){return photoOpen}};
 })();

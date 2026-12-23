@@ -164,3 +164,127 @@ html[dir=rtl] body.game-hub .xp-live #card.xp-property #username{padding:0 49px 
 @media(min-width:721px){
  body.game-hub:not(.city-view) .xp-live .xp-places{right:auto;left:max(12px,env(safe-area-inset-left))}
 }
+
+/* Passport, house evolution and public scores use the existing bottom sheet. */
+body.game-hub .xp-live .hub-launch button.mj-start{
+ position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);
+ background:#531598!important;color:#fff4ce!important;border:2px solid #fff4ce!important;
+ min-width:max-content;white-space:nowrap;line-height:1.2;font-size:14px
+}
+body.game-hub.city-view .mj-start,.mj-start[hidden],body.game-hub.mj-keyboard .xp-live :is(.v4Nav,.hub-launch,.xp-places),
+body.game-hub .xp-live.mj-travel>:not(.mj-flight,.leaflet-container,#map,#threeLayer,#cityLoading,.city-loading,.loading-overlay){visibility:hidden!important}
+body.game-hub .xp-live.mj-travel :is(#map,#threeLayer){pointer-events:none!important}
+.mj-flight{display:flex;align-items:center;justify-content:space-between;gap:12px;position:absolute;inset:auto 12px max(26px,env(safe-area-inset-bottom));margin:auto;max-width:390px;z-index:1200;color:#ffdd61;
+ background:#361266ee;border:1px solid #884cb9;border-radius:22px;padding:8px 8px 8px 18px;font:900 18px Nunito,sans-serif}
+.xp-dialog .mj-btn,.xp-dialog .mj-link,.mj-flight button.mj-btn,.xp-dialog .mj-x,
+body.game-hub .xp-live #card.mc-house #details .mj-home .mj-btn,body.game-hub .xp-live #v4Panel #v4Body #mjRanks{
+ display:flex;align-items:center;justify-content:center;text-align:center;gap:6px;min-height:44px;
+ font:900 14px/1.26 Nunito,sans-serif!important;color:#49158e!important;background:#f0e9ff!important;
+ border:1px solid #d6bef9!important;border-radius:15px!important;padding:9px 10px!important;
+ width:100%;margin:5px 0;min-width:0;box-sizing:border-box;cursor:pointer;overflow-wrap:anywhere;
+ text-decoration:none;touch-action:manipulation;box-shadow:none!important
+}
+.mj-flight button.mj-btn{width:auto;margin:0}
+.xp-dialog .mj-btn[hidden],.xp-dialog .mj-link[hidden]{display:none}
+body.game-hub .xp-live #card.mc-house #details .mj-home .mj-gold,body.game-hub .xp-live #v4Panel #v4Body #mjRanks,.xp-dialog .mj-btn.mj-gold{
+ background:linear-gradient(#ffdf64,#ffbf1b)!important;border-color:#f6b223!important;color:#38126c!important
+}
+body.game-hub .xp-live #v4Panel #v4Body #mjRanks{margin:10px auto}
+.xp-dialog .mj-btn[aria-pressed=true]{color:#fff!important;background:#6021b6!important;border-color:#4b1889!important}
+.xp-dialog .mj-btn.mj-sub{background:transparent!important;border-color:transparent!important;min-height:44px;color:#6931a2!important;margin:0}
+.xp-dialog .mj-link{display:grid;grid-template-columns:32px 1fr 15px;text-align:start;padding-inline:12px!important;background:#fffcf3!important}
+.mj-flag{font-size:22px}
+.mj-link bdi{min-width:0;overflow-wrap:anywhere}
+.mj-link b{font-size:22px}
+.mj-score small{grid-column:2 / -1;font-size:13px;font-weight:750;color:#6831a4}
+.xp-dialog button.mj-score.mj-me{background:#ffefb0!important}
+.mj-tabs,.mj-grid,.mj-pair,.mj-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:stretch}
+.mj-pair{grid-template-columns:1fr 44px}
+.mj-tabs .mj-btn,.mj-grid .mj-btn{margin:0}
+.mj-muted{font:750 14px/1.4 Nunito,sans-serif;color:#654781;text-align:center;margin:9px 0;overflow-wrap:anywhere}
+.mj-muted:empty{display:none}
+.mj-banner,.mj-book,.mj-stage,.mj-stat{
+ display:flex;flex-direction:column;align-items:center;overflow-wrap:anywhere;
+ margin:7px 0 11px;text-align:center;gap:5px;padding:14px;border-radius:20px;
+ color:#461888;background:#ffedb3;border:1px solid #ffc956
+}
+.mj-book,.mj-stage{
+ background:radial-gradient(ellipse at 74% 115%,#9975e4 0%,transparent 66%),linear-gradient(137deg,#311063,#6b21c1);
+ box-shadow:inset 0 0 0 4px #48158b,inset 0 0 0 5px #ffda7c;
+ color:#fff9eb;position:relative;overflow:hidden;padding:22px
+}
+.mj-book::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#fff6b08c 1px, transparent 1.6px) 2px 6px / 47px 57px;pointer-events:none}
+.mj-book small{font-weight:1000;font-size:12px;letter-spacing:.13em;color:#ffea96}
+.mj-book strong{font:1000 29px/1.3 Nunito,sans-serif}
+.mj-book progress{appearance:none;display:block;width:93%;height:8px;border:0;border-radius:10px;overflow:hidden;background:#2e0c65;color:#ffd354;margin-top:8px}
+.mj-book progress::-webkit-progress-bar{background:#2e0c65}
+.mj-book progress::-webkit-progress-value{background:#ffd354;min-width:3px}
+.mj-earth{font-size:74px;line-height:1.1;filter:drop-shadow(0 5px 0 #361477)}
+.mj-badges{display:flex;align-items:stretch;gap:6px;justify-content:space-between}
+.mj-badges span{background:#f2ecf6;border-radius:15px;color:#695c7a;font-size:13px;padding:8px 2px;flex:1;text-align:center;filter:grayscale(1)}
+.mj-badges .mj-earned{filter:none;color:#55266f;background:#ffe59b}
+.mj-stamps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 2px}
+.xp-dialog .mj-stamp{
+ display:flex;align-items:center;justify-content:center;flex-direction:column;padding:10px 4px;box-shadow:none;
+ border-radius:19px;border:2px dashed #8042be;background:#f8f2ff;color:#55218e;min-width:0;overflow-wrap:anywhere;
+ font:900 13px/1.3 Nunito,sans-serif;transform:rotate(-2deg)
+}
+.xp-dialog .mj-stamp:nth-child(even){transform:rotate(2deg);background:#dbf8ed;border-color:#2b957e;color:#154e54}
+.mj-stamp span{font-size:26px}
+.mj-stamp small{font-size:11px;margin-top:4px}
+.mj-symbols{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.xp-dialog .mj-symbols button.mj-btn{font-size:24px!important;padding:6px!important;margin:0}
+.mj-visitors{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.mj-visitors span{display:inline-block;padding:6px 10px;background:#ffe8a6;color:#4e225f;border-radius:22px}
+.mj-heart{color:#ae1356;font-size:24px}
+.xp-dialog .mj-output{display:block;max-height:53vh;max-height:51dvh;max-width:100%;margin:5px auto 10px;border-radius:14px}
+.mj-stage{padding:14px;box-shadow:none;border:0}
+.mj-stage .mj-muted{color:#fff6c1;margin:0}
+.mj-stage b{font-size:17px}
+.mj-model{width:min(100%,29vh);height:auto;touch-action:pan-y;cursor:grab}
+.mj-level{display:block;width:96%;height:34px;accent-color:#ffd043;cursor:pointer}
+.mj-photos{display:flex}
+.mj-photos>div{flex:1;min-width:0;text-align:center}
+.mj-photos img{display:block;width:100%;border-radius:16px;margin:6px auto}
+.mj-line{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:8px;border-bottom:1px solid #e6d6f6;font-size:13px}
+.mj-stat{padding:12px 6px}
+.mj-stat:nth-child(2){background:#eee5ff;border-color:#c4aaff}
+.mj-stat strong{font-size:18px}
+.mj-stat bdi{font-size:13px;overflow-wrap:anywhere}
+.mj-home{display:flex;align-items:stretch;gap:5px}
+body.game-hub #card.mc-house #details .mj-home{margin:6px 10px 8px}
+.mj-home button{flex:1}
+body.game-hub .xp-live #card.mc-house #details .mj-welcome,body.game-hub .xp-live #card.mc-house #details button.mj-trophy{
+ display:flex!important;align-items:center;justify-content:space-between;background:#ffefc0!important;color:#471772!important;
+ border-radius:15px;font:900 14px Nunito,sans-serif;border:0;margin:6px 9px;padding:5px 8px;gap:8px
+}
+body.game-hub .xp-live #card.mc-house #details .mj-welcome button{
+ background:#ffcb33!important;border:none!important;border-radius:13px!important;font-weight:900;color:#421576!important;padding:6px;min-height:44px
+}
+@media (max-height:530px){
+ .mj-book{padding:12px}
+ .mj-earth{font-size:40px}
+ .mj-book strong{font-size:20px}
+ .mj-start{display:none!important}
+ .xp-dialog .mj-output{max-height:calc(90dvh - 198px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .mj-stamp,.mj-celebrate{animation:mj-press .28s ease-out}
+ .mj-earth{animation:mj-globe .68s ease-out}
+ @keyframes mj-press{from{opacity:0;scale:1.15}}
+ @keyframes mj-globe{from{opacity:0;transform:translateY(-13px) rotate(-23deg)}}
+}
+
+body.game-hub.mj-keyboard .hub-results{max-height:calc(var(--mj-height) - 138px)!important;overscroll-behavior:contain}
+@media(min-height:660px){
+ body.game-hub #card.xp-property.xp-small .mc-summary>.mj-home{display:flex!important}
+ body.game-hub #card.mc-house #details .mc-summary .mj-home{margin-top:-5px}
+}
+body.game-hub #card.mc-house #details .mc-summary>.mj-home>button{margin:0}
+body.game-hub .xp-live #card.mc-house #details .mc-summary>.mj-trophy{min-height:44px}
+@media(max-width:370px){
+ .mj-book{padding:18px 13px}
+ .mj-tabs button.mj-btn,.mj-grid button.mj-btn{font-size:13px!important}
+ .mj-stamps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mj-line{font-size:12px}
+}
