@@ -54,7 +54,7 @@ const WorldMapArt=(()=>{
   const country=window.WorldSearch?.getSelectedCountry(),size=map.getSize();
   const origin=map.getContainer().getBoundingClientRect();
   const blocks=[],list=[];
-  for(const el of document.querySelectorAll('.hub-brand,.hub-search-area,.hub-tools,.hub-launch,.hub-privacy-link,#v4Nav,#earthControls,#status,.leaflet-control-attribution')){
+  for(const el of document.querySelectorAll('.hub-brand,.hub-search-area,.hub-tools,.hub-launch,.hub-privacy-link,.v4Nav,#earthControls,#status,.leaflet-control-attribution')){
    const r=el.getBoundingClientRect();
    if(r.width&&r.height)blocks.push([r.left-origin.x,r.top-origin.y,r.right-origin.x,r.bottom-origin.y]);
   }
@@ -115,10 +115,46 @@ const WorldMapArt=(()=>{
   else if(focus===e.tooltip)focus=null;
   schedule();
  });
- return {renderer,schedule};
+ // The coastlines are immutable. Reuse Leaflet's own Mercator projection
+ // at zoom zero and its exact pixel rounding at fractional zooms. Do not
+ // cache mutable road or city paths, or change the clipping/simplification.
+ const coasts=new WeakMap();
+ function projectCoast(latlngs,rings,bounds){
+  if(!latlngs.length)return;
+  if(Array.isArray(latlngs[0])){
+   for(const ring of latlngs)projectCoast.call(this,ring,rings,bounds);
+   return;
+  }
+  const crs=this._map.options.crs,origin=this._map.getPixelOrigin();
+  const scale=crs.scale(this._map.getZoom())/crs.scale(0);
+  let cached=coasts.get(latlngs);
+  if(!cached){
+   const xy=new Float64Array(2*latlngs.length),points=new Array(latlngs.length);
+   for(let i=0;i<points.length;i++){
+    const p=this._map.project(latlngs[i],0);
+    xy[2*i]=p.x;xy[2*i+1]=p.y;points[i]=p;
+   }
+   cached={xy,points};coasts.set(latlngs,cached);
+  }
+  const {xy,points}=cached;
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(let i=0;i<points.length;i++){
+   const p=points[i];
+   p.x=Math.round(xy[2*i]*scale)-origin.x;
+   p.y=Math.round(xy[2*i+1]*scale)-origin.y;
+   left=Math.min(left,p.x);right=Math.max(right,p.x);
+   top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
+  }
+  bounds.extend(L.point(left,top));bounds.extend(L.point(right,bottom));
+  rings.push(points);
+ }
+ function prepareLand(feature,layer){
+  if(L.version==='1.9.4'&&layer instanceof L.Polygon)layer._projectLatlngs=projectCoast;
+ }
+ return {renderer,schedule,prepareLand};
 })();
 
-const geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{renderer:WorldMapArt.renderer,style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
+const geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{renderer:WorldMapArt.renderer,onEachFeature:WorldMapArt.prepareLand,style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
 // South American demo cities. Geographic markers use real coordinates;
 // each 3D city is a separately generated virtual city, not satellite imagery.
 const CITY_CATALOG=[
@@ -968,7 +1004,8 @@ function refreshCityMarkers(){
  for(const [id,marker] of cityMarkers)if(!visibleIds.has(id)){cities.removeLayer(marker);cityMarkers.delete(id);}
  WorldMapArt.schedule();
 }
-map.on('zoomend moveend',refreshCityMarkers);
+// Leaflet ends a zoom with moveend too. Rebuild pins only once.
+map.on('moveend',refreshCityMarkers);
 function updateCitySelection(){
  for(const city of CITY_CATALOG){
   const marker=cityMarkers.get(city.id);
@@ -2788,7 +2825,7 @@ canvas.addEventListener('pointermove',e=>{
  if(pointers.size>=2){
   const ids=[...pointers.keys()].slice(0,2),pts=ids.map(id=>pointers.get(id));
   const prev=ids.map(id=>id===e.pointerId?old:pointers.get(id));
-  applyTwoFingerNavigation(prev,pts);
+  applyTwoFingerNavigation(prev,pts,scheduleNavigation);
   moved=true;return;
  }
  const origin=pointerStart.get(e.pointerId);
@@ -2836,7 +2873,7 @@ canvas.addEventListener('wheel',e=>{
 window.addEventListener('resize',resize);threeReady=true;animate();return true}
 function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
 function zoomBy(factor){distance=clamp(distance/Math.max(.01,factor),12,24000);}
-function applyTwoFingerNavigation(previous,current){
+function applyTwoFingerNavigation(previous,current,scheduleNavigation){
  const length=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
  const before=length(previous),after=length(current);
  if(before>12&&after>12)zoomBy(after/before);
@@ -3122,6 +3159,7 @@ function disposeGroup() {
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
   });
   geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map&&!Object.values(homeTextures).includes(m.map))m.map.dispose();if(!streetSurfaceMaterials||![...streetSurfaceMaterials.values()].includes(m))m.dispose()});
+  group.updateViewBatches=null;
   group.clear();
   houseMeshes = [];
 }
@@ -8788,6 +8826,10 @@ function* rebuildStages(){
  }
  if(Number.isFinite(shadowBounds.minX))group.userData.cityShadowBounds=shadowBounds;
  group.userData.pickables=[];group.traverse(mesh=>{if(mesh.userData.shops||mesh.userData.homes||mesh.userData.home||mesh.userData.publicZone||mesh.userData.neighborCity||mesh.userData.neighborCities)group.userData.pickables.push(mesh);});
+ if(!romanDistrictActive()&&selected.length>=256){
+  safe('Visibilità della città',()=>{group.updateViewBatches=cityViewBatches(group,residentBatches)});
+  yield;
+ }
  const builtGroup=group,builtHouseMeshes=houseMeshes;
  group=previousGroup;
  try{disposeGroup();scene.remove(previousGroup)}catch(err){console.error('Pulizia scena',err)}
@@ -8856,9 +8898,10 @@ function pick(e){
  const hits=raycaster.intersectObjects(candidates.filter(mesh=>{if(mesh.userData.staticBoxProxy||mesh.userData.staticTreeProxy)return true;for(let p=mesh;p;p=p.parent)if(!p.visible)return false;return true;}),false);
  const structure=hits.map(resolveStructureHit).find(Boolean);
  const click=new THREE.Vector2(e.clientX-r.left,e.clientY-r.top);
+ const personCenter=new THREE.Vector3();
  let closest=null,best=23;
  for(const a of life.people){
-  const center=new THREE.Vector3(a.g.position.x,a.g.position.y+2.2,a.g.position.z);
+  const center=personCenter.copy(a.g.position);center.y+=2.2;
   const range=center.distanceTo(camera.position);
   if(range>260||structure&&range>structure.distance+1)continue;
   const projected=center.project(camera);
@@ -9240,7 +9283,7 @@ for(const option of $('demoScore').options){
 }
 const citySelect=$('citySelect');
 if(citySelect)citySelect.onchange=()=>selectCity(citySelect.value,true);
-map.on('zoomend moveend',onZoom);
+map.on('moveend',onZoom);
 setCount(currentCity.pop);
 updateCitySelection();
 const panButton=$('panMode'),orbitButton=$('orbitMode'),overviewButton=$('overview');
@@ -9301,6 +9344,153 @@ const RESIDENT_SCALE=.90;
 const RESIDENT_HIP=.78;
 const RESIDENT_SHOE={height:.14,depth:.34,center:.10,forward:.07};
 let residentBatches=null;
+
+// The same meshes and materials are used at every quality level. Only remove
+// instances whose entire volume lies outside the current view. The complete
+// batches are restored before a shadow refresh, including at a change of sun.
+function cityViewBatches(city,residents){
+ const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),last=new THREE.Matrix4();
+ const box=new THREE.Box3(),matrix=new THREE.Matrix4(),staticBatches=[],sectors=new Map();
+ function upload(attribute,offset,end){
+  if(end<=offset)return;
+  attribute.updateRange.offset=offset;
+  attribute.updateRange.count=end-offset;
+  attribute.needsUpdate=true;
+ }
+ // Capture immutable runs once. Normal street runs already follow the parcel
+ // layout. Forests are scattered, so put their opaque trees into tiles first.
+ function prepare(mesh){
+  const n=mesh.count,m=mesh.instanceMatrix,c=mesh.instanceColor;
+  if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+  if(!mesh.boundingSphere)mesh.computeBoundingSphere();
+  const src=m.array,colors=c?.array,owners=mesh.userData.neighborCities;
+  const output=owners?owners.slice():null;
+  if(output)mesh.userData.neighborCities=output;
+  const runs=[];
+  let run;
+  const trees=mesh.userData.regionalForest;
+  const tiles=trees?new Map():null;
+  for(let i=0;i<n;i++){
+   const x=src[i*16+12],z=src[i*16+14];
+   const tile=Math.floor(x/96)*65536+Math.floor(z/96);
+   if(trees)run=tiles.get(tile);
+   if(!run||(!trees&&run.tile!==tile)){
+    run={tile,bounds:new THREE.Box3(),start:i,count:0,indices:trees?[]:null,slot:-1};
+    runs.push(run);if(trees)tiles.set(tile,run);
+   }
+   if(trees)run.indices.push(i);
+   run.count++;
+   box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.fromArray(src,i*16));
+   run.bounds.union(box);
+  }
+  if(runs.length<2)return;
+  const matrices=new Float32Array(src.length),tints=c?new Float32Array(colors.length):null;
+  if(!trees){matrices.set(src);if(c)tints.set(colors)}
+  let pos=0;
+  for(const r of runs){
+   if(trees){
+    r.start=pos;
+    for(const i of r.indices){
+     for(let q=0;q<16;q++)matrices[pos*16+q]=src[i*16+q];
+     if(c)for(let q=0;q<3;q++)tints[pos*3+q]=colors[i*3+q];
+     pos++;
+    }
+    r.indices=null;
+   }
+   r.bounds.expandByScalar(.03);
+   const {x,z}=r.bounds.min;
+   const key=Math.floor(x/512)*65536+Math.floor(z/512);
+   let sector=sectors.get(key);
+   if(!sector){sector={box:new THREE.Box3(),visible:false};sectors.set(key,sector)}
+   sector.box.union(r.bounds);r.sector=sector;
+   r.matrix=matrices.subarray(16*r.start,16*(r.start+r.count));
+   if(c)r.tint=tints.subarray(3*r.start,3*(r.start+r.count));
+  }
+  m.setUsage(THREE.DynamicDrawUsage);
+  if(c)c.setUsage(THREE.DynamicDrawUsage);
+  staticBatches.push({mesh,runs,owners,output});
+ }
+ for(const mesh of city.children){
+  if(!mesh.isInstancedMesh||mesh.count<24||mesh.material.transparent)continue;
+  const u=mesh.userData;
+  if(!(u.neighborCities||u.regionalForest&&!u.treeContact||u.streetKit||
+    mesh.name==='court-lamps'||mesh.name==='service-trees'||mesh.name==='service-furniture'||mesh.name==='service-paving'))continue;
+  mesh.updateMatrix();
+  if(!mesh.matrix.equals(matrix.identity()))continue;
+  prepare(mesh);
+ }
+ function updateStatic({mesh,runs,owners,output},full){
+  const m=mesh.instanceMatrix,c=mesh.instanceColor;
+  if(!full&&!frustum.intersectsSphere(mesh.boundingSphere)){mesh.visible=false;return}
+  let count=0,start=Infinity,end=0;
+  for(const r of runs){
+   if(!full&&(!r.sector.visible||!frustum.intersectsBox(r.bounds))){r.slot=-1;continue}
+   if(r.slot!==count){
+    r.slot=count;
+    m.array.set(r.matrix,count*16);
+    if(c)c.array.set(r.tint,count*3);
+    if(owners)for(let i=0;i<r.count;i++)output[count+i]=owners[r.start+i];
+    start=Math.min(start,count);end=count+r.count;
+   }
+   count+=r.count;
+  }
+  mesh.count=count;
+  mesh.visible=count>0;
+  upload(m,start*16,end*16);
+  if(c)upload(c,start*3,end*3);
+ }
+ // Character identity and motion always use the full population. Only the
+ // six large body batches need packing. Face details already have 120 slots.
+ const people=residents?.people||[],ids=new Int32Array(people.length).fill(-1);
+ const body=people.length>=256?residents.meshes.slice(0,6).map((mesh,index)=>{
+  const copies=residents.specs[index].pair?2:1;
+  const matrices=mesh.instanceMatrix.array.slice(),tints=mesh.instanceColor.array.slice();
+  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  return {mesh,matrices,tints,width:copies*16,stride:copies*3,copies};
+ }):null;
+ if(body){residents.body=body;residents.changed=new Uint8Array(people.length)}
+ const sphere=new THREE.Sphere(new THREE.Vector3(),2.1);
+ let previousCount=0;
+ function updatePeople(full){
+  let count=0,start=Infinity,end=0,colorStart=Infinity,colorEnd=0;
+  for(let i=0;i<people.length;i++){
+   if(!full){
+    sphere.center.copy(people[i].g.position);sphere.center.y+=1.1;
+    if(!frustum.intersectsSphere(sphere))continue;
+   }
+   const replace=ids[count]!==i;
+   if(replace||residents.changed[i]){
+    start=Math.min(start,count);end=count+1;
+    if(replace){ids[count]=i;colorStart=Math.min(colorStart,count);colorEnd=count+1}
+    for(const {mesh,matrices,tints,width,stride} of body){
+     const a=mesh.instanceMatrix.array,b=mesh.instanceColor.array;
+     for(let k=0;k<width;k++)a[count*width+k]=matrices[i*width+k];
+     if(replace)for(let k=0;k<stride;k++)b[count*stride+k]=tints[i*stride+k];
+    }
+    residents.changed[i]=0;
+   }
+   count++;
+  }
+  if(count<previousCount)ids.fill(-1,count,previousCount);
+  previousCount=count;
+  for(const {mesh,width,stride,copies} of body){
+   mesh.count=count*copies;
+   upload(mesh.instanceMatrix,start*width,end*width);
+   upload(mesh.instanceColor,colorStart*stride,colorEnd*stride);
+  }
+ }
+ let wasFull=null;
+ return (camera,full)=>{
+  vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  const moved=wasFull!==full||!last.equals(vp);
+  if(moved){
+   wasFull=full;last.copy(vp);frustum.setFromProjectionMatrix(vp);
+   for(const s of sectors.values())s.visible=frustum.intersectsBox(s.box);
+   for(const batch of staticBatches)updateStatic(batch,full&&batch.mesh.castShadow);
+  }
+  if(body&&(moved||residents.poseChanged)){updatePeople(full);residents.poseChanged=false}
+ };
+}
 
 function updateResidentRenderLOD(){
  if(!residentBatches)return;
@@ -9503,7 +9693,10 @@ function updateResidentMatrix(i){
    if(spec.name==='torso')pitch=.047*(a.walkBlend||0);
    dummy.position.set(pos.x+(xx*c+zz*si)*scale,pos.y+y*scale,pos.z+(zz*c-xx*si)*scale);
    dummy.rotation.set(pitch,yaw+(spec.name==='eyes'?side*.36:0),0,'YXZ');const hair=spec.name==='hair',shirt=spec.name==='torso';
-   dummy.scale.set(scale,scale*(hair?1+(a.i%3-1)*.075:shirt?1+(a.breath||0)*1.45:1),scale);dummy.updateMatrix();mesh.setMatrixAt((j<6?i:a.detailIndex)*copies+k,dummy.matrix);
+   dummy.scale.set(scale,scale*(hair?1+(a.i%3-1)*.075:shirt?1+(a.breath||0)*1.45:1),scale);dummy.updateMatrix();
+   const slot=(j<6?i:a.detailIndex)*copies+k;
+   if(j<6&&residentBatches.body)dummy.matrix.toArray(residentBatches.body[j].matrices,slot*16);
+   else mesh.setMatrixAt(slot,dummy.matrix);
   }
  }
 }
@@ -9530,8 +9723,12 @@ function assignResidentDetails(chosen){
 }
 function commitResidentMatrices(chosen){
  if(!residentBatches||!chosen.length)return;
+ if(residentBatches.body){
+  residentBatches.poseChanged=true;
+  for(const {a} of chosen)residentBatches.changed[a.i]=1;
+ }
  let first=Infinity,last=-1;for(const {a}of chosen){first=Math.min(first,a.i);last=Math.max(last,a.i);}
- const {meshes,specs}=residentBatches;for(let j=0;j<meshes.length;j++){const copies=specs[j].pair?2:1;meshes[j].instanceMatrix.updateRange.offset=(j<6?first:0)*copies*16;meshes[j].instanceMatrix.updateRange.count=(j<6?last-first+1:chosen.length)*copies*16;meshes[j].instanceMatrix.needsUpdate=true;}
+ const {meshes,specs}=residentBatches;for(let j=residentBatches.body?6:0;j<meshes.length;j++){const copies=specs[j].pair?2:1;meshes[j].instanceMatrix.updateRange.offset=(j<6?first:0)*copies*16;meshes[j].instanceMatrix.updateRange.count=(j<6?last-first+1:chosen.length)*copies*16;meshes[j].instanceMatrix.needsUpdate=true;}
 }
 // A shared sidewalk graph replaces private-lawn perimeter loops.
 let residentNavigation=null;
@@ -9715,7 +9912,7 @@ function v45Bird(i,x,z,phase){
 }
 let birdBatches=null,balloonBatches=null;
 function buildFlightBatches(actors,marker){
- const cull=marker==='birdInstances'&&romanDistrictActive()?{
+ const cull=marker==='birdInstances'?{
   frustum:new THREE.Frustum(),projection:new THREE.Matrix4(),sphere:new THREE.Sphere(new THREE.Vector3(),1),
   visible:new Set()
  }:null;
@@ -9770,6 +9967,9 @@ function updateFlightBatches(batches){
 }
 function buildBirdBatches(birds){
  birdBatches=buildFlightBatches(birds,'birdInstances');
+ // The batch alone owns all displayed parts. Avoid traversing thousands
+ // of hidden proxies a second time during the normal scene walk.
+ for(const bird of birds)group.remove(bird.g);
  updateBirdBatches();
 }
 function updateBirdBatches(){updateFlightBatches(birdBatches);}
@@ -10528,8 +10728,8 @@ console.info('Civic decoration exclusion',auditCivicDecoration());
 for(const [id,action] of [
  ['earthNorth',()=>{azimuth=0;updateCamera()}],
  ['earthTilt',()=>{elevation=elevation>1.2?.48:1.48;updateCamera()}],
- ['earthPlus',()=>{zoomBy(1.5);updateCamera()}],
- ['earthMinus',()=>{zoomBy(1/1.5);updateCamera()}]
+ ['earthPlus',()=>{if(!active)return map.zoomIn();zoomBy(1.5);updateCamera()}],
+ ['earthMinus',()=>{if(!active)return map.zoomOut();zoomBy(1/1.5);updateCamera()}]
 ]){const el=$(id);if(el)el.addEventListener('click',action)}
 
 

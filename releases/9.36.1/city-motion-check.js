@@ -1,0 +1,74 @@
+/* Opt-in only. This local test counts submitted city frames, not display refreshes.
+   No device identifiers, storage or telemetry. */
+(()=>{
+ 'use strict';
+ const panel=document.createElement('div'),action=document.createElement('button'),result=document.createElement('output');
+ panel.id='mc-motion-check';panel.lang='it';panel.dir='ltr';panel.dataset.i18nSkip='true';
+ panel.style.cssText='position:fixed;z-index:850;left:50%;bottom:min(28vh,172px);transform:translateX(-50%);width:max-content;max-width:62vw;text-align:center;pointer-events:none;color:#321252;font:bold 14px/1.35 Nunito,sans-serif';
+ action.type='button';action.style.cssText='pointer-events:auto;background:#ffcf37;color:#321252;border:2px solid #53189a;border-radius:20px;min-height:44px;padding:7px 14px;font-weight:900';
+ result.style.cssText='display:block;background:#fffaf0;border:2px solid #53189a;border-radius:14px;padding:8px;margin-bottom:6px;white-space:pre-line';
+ panel.append(result,action);document.body.append(panel);
+ let run=null;
+ function reset(){
+  result.style.display='none';
+  action.textContent='Prova movimento · 20 s';
+ }
+ function stop(done){
+  if(!run)return;
+  const {start,previous,intervals,origin,sceneGroup}=run;
+  cancelAnimationFrame(run.raf);
+  run=null;
+  if(active&&group===sceneGroup){
+   Object.assign(target,origin.target);
+   ({distance,azimuth,elevation}=origin);
+   updateCamera();
+  }
+  reset();
+  if(!done||!intervals.length)return;
+  const fps=1000*intervals.length/(previous-start);
+  intervals.sort((a,b)=>a-b);
+  const p95=intervals[Math.ceil(intervals.length*.95)-1];
+  const slow=intervals.filter(ms=>ms>50.5).length;
+  result.textContent=currentCity.name+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms';
+  result.style.display='block';action.textContent='Ripeti la prova';
+ }
+ function tick(t){
+  if(!run)return;
+  if(!active||document.hidden||group!==run.sceneGroup||CityLoading.isBusy()){stop(false);return}
+  // lastRenderedFrame advances only when animate accepts a city frame.
+  if(lastRenderedFrame!==run.last){
+   run.last=lastRenderedFrame;
+   if(run.start===null)run.start=t;
+   else run.intervals.push(t-run.previous);
+   run.previous=t;
+   const progress=Math.min(1,(t-run.start)/20000);
+   if(progress===1){stop(true);return}
+   const angle=progress*2*Math.PI;
+   azimuth=.68+angle;
+   elevation=.64+.18*Math.sin(angle);
+   distance=340-245*Math.sin(angle);
+   target.x=80*Math.sin(angle);target.z=55*(1-Math.cos(angle));target.y=0;
+   updateCamera();
+   const remaining=Math.ceil((1-progress)*20);
+   if(remaining!==run.remaining){run.remaining=remaining;action.textContent='Ferma · '+remaining+' s'}
+  }
+  run.raf=requestAnimationFrame(tick);
+ }
+ action.onclick=()=>{
+  if(run){stop(false);return}
+  if(!active||CityLoading.isBusy())return;
+  reset();window.WorldNeighbors?.cancelFlight();
+  run={start:null,last:lastRenderedFrame,intervals:[],sceneGroup:group,origin:{target:{...target},azimuth,elevation,distance}};
+  run.raf=requestAnimationFrame(tick);
+ };
+ function sync(){
+  panel.hidden=!active;
+  if(!active){stop(false);reset()}
+ }
+ document.addEventListener('pointerdown',e=>{if(!panel.contains(e.target))stop(false)},true);
+ document.addEventListener('keydown',()=>stop(false),true);
+ document.addEventListener('visibilitychange',()=>stop(false));
+ window.addEventListener('resize',()=>stop(false));
+ new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
+ reset();sync();
+})();

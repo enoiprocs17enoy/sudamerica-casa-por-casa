@@ -325,6 +325,7 @@
    }
   }
   if(city)window.WorldForest?.updateView?.(city,camera);
+  city?.updateViewBatches?.(camera,renderer.shadowMap.needsUpdate||renderer.shadowMap.autoUpdate);
   // Match the approved study pass only for native Roma close views.
   // The world panorama and other cities retain the native fast path.
   if(visualProfile.romanSurfaceContact)contactPass?.setEnabled(roman&&!mobileContactView?.matches&&camera.position.y<220);

@@ -95,7 +95,7 @@
   // Sports markings and civic plates belong to the city being viewed.
   const civicTitle=text=>cityName?text.replace(/\b(CHICAGO|MUMBAI|DUBAI|LONDON|PARIS)\b/g,()=>cityName):text;
   const pack=current,{models,rows,geometries}=pack;
-  const batches=new Map(),layers=[],signs=new Map();
+  const batches=new Map(),layers=[],signs=new Map(),districts=new Map();
   const surface=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   surface.shadowSide=T.BackSide;
   const glass=new T.MeshLambertMaterial({vertexColors:true,transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide});
@@ -830,6 +830,11 @@
     new T.Vector3(parcel.right,base+height,parcel.bottom)).expandByScalar(.04);
    group.userData.solarHeight=Math.max(group.userData.solarHeight||0,bounds.max.y);
    const item={ref,transform,paint,lawn,paving,bounds,range:0,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
+   // The exact lot check below is needed only in districts that can
+   // intersect the camera. Include the whole footprint of borderline lots.
+   const district=Math.floor(cx/144)*65536+Math.floor(cz/144);
+   if(!districts.has(district))districts.set(district,{bounds:new T.Box3(),visible:false});
+   item.district=districts.get(district);item.district.bounds.union(bounds);
    const code=kind==='c'?key+'/'+ref.block:key;
    if(kind!=='c')ref.architectureModel=key;
    if(!batches.has(code))batches.set(code,{model,key,kind,lawn,items:[]});
@@ -915,11 +920,12 @@
    dirty=false;last.copy(vp);frustum.setFromProjectionMatrix(vp);
    // All layers of one template share the same ordered set of owners.
    // Test the frustum and compute the range once per owner, not once per layer.
+   for(const district of districts.values())district.visible=frustum.intersectsBox(district.bounds);
    let previous,inside=0;
    for(const {mesh,items,k} of layers){
     if(previous!==items){
      previous=items;inside=0;
-     for(const item of items)if(frustum.intersectsBox(item.bounds)){
+     for(const item of items)if(item.district.visible&&frustum.intersectsBox(item.bounds)){
       item.range=item.sphere.distanceToPoint(camera.position);
       visible[inside++]=item;
      }

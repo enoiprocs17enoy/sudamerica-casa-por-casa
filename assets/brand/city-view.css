@@ -1,0 +1,92 @@
+/* One touch rail, drawn once. Avoid backdrop filters over the WebGL canvas. */
+body.game-hub #earthControls{
+  top:50%!important;transform:translateY(-50%);right:max(12px,env(safe-area-inset-right))!important;
+  left:auto!important;gap:0!important;padding:2px;max-height:calc(100vh - 180px);
+  border:2px solid var(--purple);border-radius:24px;background:var(--cream);
+  box-shadow:var(--lift);scrollbar-width:none;overscroll-behavior:contain
+}
+body.game-hub #earthControls::-webkit-scrollbar{display:none}
+body.game-hub #earthControls>button{
+  flex:0 0 44px;width:44px!important;height:44px!important;padding:0!important;font-size:0!important;
+  background:transparent!important;box-shadow:none!important;border:0!important;touch-action:manipulation
+}
+body.game-hub #earthControls>button:active,body.game-hub #earthControls>button[aria-pressed=true],
+body.game-hub .mc-find[aria-expanded=true]{background:var(--honey)!important}
+body.game-hub #earthControls>button:focus-visible{outline-offset:-3px}
+body.game-hub:not(.city-view) :is(#earthNorth,#earthTilt){display:none!important}
+body.game-hub #earthControls>button::before,.mc-panorama::before,.mc-find::before,
+.hub-city-pill>span:first-child::before{
+  content:""!important;display:block;margin:auto;width:24px;height:24px;
+  background:url(city-tools.svg) calc(var(--tool,0) * 100% / 11) center / 1200% 100% no-repeat
+}
+#earthTilt{--tool:1}
+#earthPlus{--tool:2}
+#earthMinus{--tool:3}
+#touchCameraMode{--tool:4}
+#nearbyCities{--tool:5}
+.mc-find{--tool:6}
+.mc-panorama{--tool:7}
+.mc-panorama[aria-pressed=true]{--tool:8}
+#touchCameraMode[aria-pressed=true]{--tool:9}
+.hub-city-pill>span:first-child{--tool:10;font-size:0}
+.hub-next>span:first-child{--tool:11}
+.hub-city-pill>span:first-child::before{width:19px;height:19px}
+body.game-hub .mc-panorama,body.game-hub .mc-find{display:none}
+body.game-hub.city-view .mc-panorama{
+  display:block;position:absolute;z-index:806;top:calc(50% + 6px);left:max(16px,env(safe-area-inset-left));
+  width:44px;height:44px;padding:0;border:2px solid var(--purple);border-radius:50%;
+  box-shadow:var(--lift);background:var(--cream);touch-action:manipulation
+}
+body.game-hub.city-view #mcLighting{top:calc(50% - 50px);left:max(16px,env(safe-area-inset-left));right:auto}
+body.game-hub.city-view .mc-clear-view .mc-panorama{
+  top:max(12px,env(safe-area-inset-top));background:var(--honey)
+}
+body.game-hub.city-view .mc-clear-view :is(.hub-shell,.v4Nav,.regional-city-labels,#earthControls,#mcLighting,.hud,.hub-privacy-link){
+  display:none!important
+}
+body.game-hub :is(.hub-launch button,.hub-round,.mc-panorama,#earthControls>button){
+  -webkit-tap-highlight-color:transparent;user-select:none
+}
+body.game-hub .hub-city-pill{gap:7px;padding-inline:12px}
+body.game-hub .hub-city-pill small{font-weight:850;font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+  body.game-hub #earthControls{left:max(7px,env(safe-area-inset-left))!important;right:auto!important}
+  body.game-hub.city-view #mcLighting,body.game-hub.city-view .mc-panorama{
+    left:auto;right:max(9px,env(safe-area-inset-right))
+  }
+  body.game-hub.city-view .mc-find{display:block}
+  body.game-hub.city-view .hub-tools{gap:6px}
+  body.game-hub.city-view .hub-tools button{width:44px!important;height:44px!important}
+  body.game-hub.city-view .hub-brand img{max-width:calc(100vw - 198px)}
+  body.game-hub.city-view .hub-shell:not(.mc-search-open) .hub-search-area,
+  body.game-hub.city-view .mc-search-open .hub-city-strip{display:none}
+  body.game-hub.city-view .hub-city-strip:not([hidden]){
+    top:calc(max(var(--hub-edge),env(safe-area-inset-top)) + 55px);
+    flex-direction:row;gap:6px;max-width:calc(100% - 20px);width:max-content
+  }
+  body.game-hub.city-view .hub-city-pill{
+    min-width:0;min-height:44px;border-radius:17px;padding:6px 9px;gap:5px
+  }
+  body.game-hub.city-view .hub-city-pill:first-child{flex-shrink:0;max-width:62vw}
+  body.game-hub.city-view .hub-city-pill small{padding-inline-start:6px}
+  body.game-hub.city-view .hub-next{flex:1 1 auto;min-width:44px;justify-content:center}
+  body.game-hub.city-view .hub-next>span:last-child{white-space:normal;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  body.game-hub .hub-search-form input{font-size:16px}
+  body.game-hub .hub-launch{max-width:calc(100% - 18px);width:max-content}
+  body.game-hub .hub-launch button{white-space:normal;line-height:1.1}
+}
+@media(max-height:600px){
+  body.game-hub #earthControls{max-height:calc(100vh - 260px);min-height:90px}
+}
+@media(max-height:460px){
+  body.game-hub #earthControls{top:calc(50% - 8px)!important;max-height:calc(100vh - 158px)}
+  body.game-hub .hub-launch{bottom:max(94px,calc(env(safe-area-inset-bottom) + 72px))}
+}
+@media(max-height:460px){
+  body.game-hub.city-view #earthControls{
+    display:grid!important;grid-template-columns:repeat(2,44px)!important;
+    top:calc(50% - 13px)!important;max-height:calc(100vh - 163px)
+  }
+  body.game-hub.city-view .mc-clear-view #earthControls{display:none!important}
+  body.game-hub.city-view .hub-launch{bottom:max(100px,calc(env(safe-area-inset-bottom) + 77px))}
+}
