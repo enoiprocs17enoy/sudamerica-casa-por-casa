@@ -1,4 +1,26 @@
 /* The controls stay outside the WebGL framebuffer, including in photo mode. */
+body.game-hub.city-view #mcLighting.mc-climate{
+ display:flex;flex-direction:column;gap:12px;top:calc(50% - 106px);
+ width:auto;height:auto;background:none;border:0;box-shadow:none;outline:none;
+ border-radius:0;pointer-events:none
+}
+#mcLighting.mc-climate>label{
+ display:grid;place-items:center;position:relative;box-sizing:border-box;width:44px;height:44px;
+ border-radius:50%;background:var(--cream);border:2px solid var(--purple);box-shadow:var(--lift);
+ pointer-events:auto;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent
+}
+#mcLighting.mc-climate select{inset:-2px;width:44px;height:44px;touch-action:manipulation}
+#mcLighting.mc-climate svg{display:block}
+#mcLighting.mc-climate>label:focus-within{outline:3px solid var(--honey);outline-offset:2px}
+#mcLighting .mc-auto::after{
+ content:'A';position:absolute;bottom:-4px;right:-4px;pointer-events:none;
+ background:var(--honey);color:var(--grape);font:950 11px/15px Nunito,sans-serif;
+ text-align:center;width:15px;border-radius:50%;border:1.5px solid var(--purple)
+}
+body.game-hub.city-view .mc-moving #mcLighting.mc-climate>label{pointer-events:none}
+@media(max-height:460px){
+ body.game-hub.city-view #mcLighting.mc-climate{top:calc(50% - 50px);flex-direction:row;gap:8px}
+}
 .xp-live,.xp-dialog{--xp-ink:#3b146f;--xp-sun:#ffcd30;--xp-line:#dfcaf6;--xp-paper:#fffaf0}
 body.game-hub #map.leaflet-container{background:radial-gradient(ellipse at 42% 38%,#c2f5ef,#81cbe5 64%,#76a5ea)}
 body.game-hub #map .world-country-label{

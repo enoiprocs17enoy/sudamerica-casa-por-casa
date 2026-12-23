@@ -58,14 +58,20 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
  function mount(){
   if(control)return;
   motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const box=document.createElement('label');
+  const withWeather=window.CityStreets?.mountWeather;
+  const box=document.createElement(withWeather?'div':'label');
   box.id='mcLighting';box.dataset.i18nSkip='';
-  box.append(document.createElement('span'));
+  const weatherLanguage=withWeather?.(box);
+  const clock=withWeather?document.createElement('label'):box;
+  if(withWeather)box.append(clock);
+  clock.append(document.createElement('span'));
   control=document.createElement('select');control.id='mcHour';
-  box.append(control);
+  clock.append(control);
   function language(){
-   const [label,...labels]=names[document.documentElement.lang.split('-')[0]]||names.it;
-   labels.splice(2,0,sunsets[document.documentElement.lang.split('-')[0]]||sunsets.it);
+   const lang=document.documentElement.lang.split('-')[0];
+   weatherLanguage?.(lang);
+   const [label,...labels]=names[lang]||names.it;
+   labels.splice(2,0,sunsets[lang]||sunsets.it);
    control.setAttribute('aria-label',label);
    control.replaceChildren(...labels.map((v,i)=>new Option(icons[i]+' '+v,hours[i])));
    setHour(hour);
@@ -116,8 +122,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   }
   // Fade the key through the horizon before the single shadow refit.
   const blend=Math.min(1,Math.abs(dawn-.5)*5);
-  sun.intensity=key*(1.58*day+2.09*dawn+.024*night)*blend;
-  sky.intensity=fill*(day+.78*dawn+.42*night);
+  const shade=window.CityStreets?.shade||0;
+  sun.intensity=key*(1.58*day+2.09*dawn+.024*night)*blend*(1-shade);
+  sky.intensity=fill*(day+.78*dawn+.42*night)*(1+shade*.4);
   if(lights.bounce)lights.bounce.intensity=.05*day+.038*dawn+.018*night;
  }
  function streets(T,group,batches,top,style){
