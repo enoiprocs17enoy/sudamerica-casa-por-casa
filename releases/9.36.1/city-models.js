@@ -623,8 +623,72 @@
    for(const mesh of casters)mesh.visible=true;
    try{return draw()}finally{for(const mesh of casters)mesh.visible=false}
   }
+  // The wide view uses a second index range, never a second set of lots,
+  // materials or vertices. Build the short index lists once per source shape.
+  const compactShapes=new Map(),panoramaRanges=[];
+  function compactShape(g){
+   if(compactShapes.has(g))return compactShapes.get(g);
+   const [p,,f]=g;
+   let shape=null;
+   if(p.length===72&&f?.length===36&&p.every(x=>Math.abs(x)===.5)){
+    shape='box';
+   }else if(!f&&p.length===720){
+    // Each face of the subdivided icosahedron has three original corners
+    // and three edge midpoints. Check the topology before using the corners.
+    const corners=[];
+    for(let i=0;i<240;i+=12){
+     const same=(a,b)=>[0,1,2].every(k=>p[(i+a)*3+k]===p[(i+b)*3+k]);
+     if(!same(0,3)||!same(0,8)||!same(1,5)||!same(1,11)||!same(4,7)||!same(4,9))break;
+     corners.push(i+2,i+6,i+10);
+    }
+    if(corners.length===60)shape=corners;
+   }else if(p.length===156&&f?.length===96&&f[1]===9&&f[48]===26&&f[95]===42){
+    // Eight-sided slim posts. Keep four sides and both caps.
+    shape=[];
+    for(let i=0;i<8;i+=2)shape.push(i,i+9,i+2,i+9,i+11,i+2,26+i,28+i,18+i,45+i,43+i,35+i);
+   }
+   compactShapes.set(g,shape);
+   return shape;
+  }
+  function widePart(out,g,base,ix,start,end,scale){
+   const shape=compactShape(g);
+   if(shape){
+    const e=matrix.elements;
+    const w=Math.hypot(e[0]*scale.x,e[1]*scale.y,e[2]*scale.z);
+    const h=Math.hypot(e[4]*scale.x,e[5]*scale.y,e[6]*scale.z);
+    const d=Math.hypot(e[8]*scale.x,e[9]*scale.y,e[10]*scale.z);
+    if(shape==='box'){
+     // Subpixel edges on thin panels. Retain the broad faces,
+     // their original UVs, per-owner paint and window lighting.
+     const thin=Math.min(w,h,d),mid=w+h+d-thin-Math.max(w,h,d);
+     const axis=thin<=.18&&mid>thin*2.35?(thin===w?0:thin===h?1:2):-1;
+     const normals=g[1];
+     for(let q=start;q<end;q+=3){
+      const offset=(ix[q]-base)*3;
+      if(axis>=0&&Math.abs(normals[offset+axis])<.999)continue;
+      if(e[1]===0&&e[9]===0&&e[4]===0&&e[6]===0&&normals[offset+1]*e[5]<0)continue;
+      out.push(ix[q],ix[q+1],ix[q+2]);
+     }
+     return;
+    }
+    const small=shape.length===60?Math.max(w,h,d)<=2.4:Math.max(w,d)<=.2;
+    if(small){
+     for(const q of shape)out.push(base+q);
+     return;
+    }
+   }
+   for(let q=start;q<end;q++)out.push(ix[q]);
+  }
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
+   const compact=group.panorama&&batch.kind==='h';
+   const scale=new T.Vector3();
+   if(compact)for(const {transform} of batch.items){
+    const e=transform.elements;
+    scale.x=Math.max(scale.x,Math.abs(e[0]));
+    scale.y=Math.max(scale.y,e[5]);
+    scale.z=Math.max(scale.z,Math.abs(e[10]));
+   }
    const drawings=pack.courts?.models[batch.key];
    const vertexPaint=pack.courts?.vertexPaint,refs=vertexPaint?.refs[batch.key];
    const replaced=drawings&&new Set(drawings.map(d=>d[0]));
@@ -656,6 +720,7 @@
     const len=sizes[k];if(!len)continue;
     const pane=new Uint8Array(len),uv=k===3?null:new Uint16Array(len/3*2),channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
+    const wide=compact&&(k===0||k===4)?[]:null;
     let offset=0,index=0,solid=k!==3;
     const sunVertices=[],sunFaces=[];
     for(const row of parts[k]){
@@ -737,8 +802,13 @@
        else for(let q=0;q<p.length/3;q++)sunFaces.push(start+q);
       }
      }
+     const first=index;
      if(f){for(let q=0;q<f.length;q++)ix[index++]=base+f[q]}
      else for(let q=0;q<p.length/3;q++)ix[index++]=base+q;
+     if(wide){
+      if(split||refs?.[row]!=null)for(let q=first;q<index;q++)wide.push(ix[q]);
+      else widePart(wide,geometries[rows[i]],base,ix,first,index,scale);
+     }
     }
     if(k===0)solarBatch(batch,sunVertices,sunFaces);
     if(k===0&&cube){
@@ -746,6 +816,7 @@
      for(const a of boxes){
       const base=offset/3;rgb.setHex(a.color);
       for(const q of cube.index.array)ix[index++]=base+q;
+      if(wide)for(const q of cube.index.array)wide.push(base+q);
       for(let q=0;q<24;q++){
        const x=a.x+p.getX(q)*a.w,z=a.z+p.getZ(q)*a.d;
        pos[offset]=x;pos[offset+1]=a.y+p.getY(q)*a.h;pos[offset+2]=z;
@@ -759,7 +830,13 @@
      cube.dispose();
     }
     const geo=new T.BufferGeometry();
-    geo.setIndex(new T.BufferAttribute(ix,1));
+    if(wide?.length&&wide.length<ix.length*.92){
+     const both=new ix.constructor(ix.length+wide.length);
+     both.set(ix);both.set(wide,ix.length);
+     geo.setIndex(new T.BufferAttribute(both,1));
+     geo.setDrawRange(0,ix.length);
+     panoramaRanges.push({geo,full:ix.length,short:wide.length});
+    }else geo.setIndex(new T.BufferAttribute(ix,1));
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     geo.setAttribute('normal',new T.BufferAttribute(norm,3,true));
     geo.setAttribute('color',new T.BufferAttribute(colors,3,true));
@@ -928,13 +1005,19 @@
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),last=new T.Matrix4();
   const visible=[];
-  let dirty=true;
+  let dirty=true,panorama=false;
   function changedRange(attribute,from,to){
    attribute.updateRange.offset=from*attribute.itemSize;
    attribute.updateRange.count=(to-from)*attribute.itemSize;
    attribute.needsUpdate=true;
   }
   function update(camera){
+   // A slow frame can change the range even when the camera is stationary.
+   const low=!!group.panorama?.active&&camera.position.y>(group.userData.solarHeight||0);
+   if(low!==panorama){
+    panorama=low;
+    for(const {geo,full,short} of panoramaRanges)geo.setDrawRange(low?full:0,low?short:full);
+   }
    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    if(!dirty&&vp.equals(last))return;
    dirty=false;last.copy(vp);frustum.setFromProjectionMatrix(vp);

@@ -3134,6 +3134,7 @@ function drawCityFrame(minInterval=1000/60){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
   // The entry frame is drawn before the animation loop resumes.
   const now=performance.now();
+  group.panorama?.step(now,camera.position.y);
   group.cityModels?.update(camera);
   updateRoadDetailLOD(now);
   updateShopDetailLOD(now);
@@ -3157,6 +3158,7 @@ function disposeGroup() {
     if(o.isInstancedMesh)o.dispose();
     if(o.geometry)geometries.add(o.geometry);
     for(const geometry of o.userData.residentGeometries||[])geometries.add(geometry);
+    for(const geometry of o.userData.streetGeometries||[])geometries.add(geometry);
     for(const geometry of o.userData.courtFoliageGeometries||[])geometries.add(geometry);
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
   });
@@ -5887,7 +5889,7 @@ function streetLocations(edges,occupied,emit){
 
 // One geometry per fixture and active kit. Rings share vertices, including
 // the lantern roof and tapered metal plinth. No light sources per lamp.
-function streetShape(kit,tree){
+function streetShape(kit,tree,panorama=false){
  const T=THREE,[,,style,iron,form,green]=kit;
  const xyz=[],rgb=[],index=[],smooth=[],color=new T.Color(),gold=0xc18a46;
  function vertex(x,y,z,c,strength=1){
@@ -5909,7 +5911,13 @@ function streetShape(kit,tree){
    }
   }
  }
- if(!tree){
+ if(panorama&&!tree){
+  // The head and post remain distinct even at a width of one or two pixels.
+  const width=style==='disc'?.40:style==='box'?.36:.29;
+  const tip=style==='disc'?3.82:style==='globe'?3.95:style==='box'?4.20:4.45;
+  lathe(4,[[0,.165,iron],[.72,.071,iron],[3.43,.07,iron],[3.55,width,0xffe6a8],
+   [tip-.22,width,0xffe6a8],[tip,0,iron]]);
+ }else if(!tree){
   const n=style==='box'?4:5;
   lathe(n,[[0,.165,iron],[.16,.165,iron],[.24,.124,iron],[.62,.105,iron],
    [.68,.103,gold],[.72,.071,iron],[3.3,.05,iron],[3.44,.125,iron]]);
@@ -5935,15 +5943,18 @@ function streetShape(kit,tree){
   }
  }else{
   const bark=0x714832;
-  lathe(7,[[0,.50,iron],[.058,.50,iron],[.06,.43,0x64513c],[.044,0,0x594431]]);
-  lathe(5,[[.044,.146,bark],[.25,.115,bark],[3.67,.073,bark]]);
-  // Three planted clusters inside the existing tree ring. Keep the 1.35 m lane.
-  for(let i=0;i<3;i++){
-   const a=i*2.094,x=.30*Math.cos(a),z=.30*Math.sin(a),v=xyz.length/3;
-   vertex(x,.315,z,i===0?0xffbd36:0x9ab447);
-   for(let j=0;j<4;j++)vertex(x+.186*Math.cos(j*Math.PI/2),.158,z+.186*Math.sin(j*Math.PI/2),0x6a8c32);
-   vertex(x,.038,z,0x3e5628);
-   for(let j=0;j<4;j++)index.push(v,v+1+(j+1)%4,v+j+1,v+5,v+j+1,v+1+(j+1)%4);
+  if(panorama)lathe(4,[[0,.15,bark],[3.67,.08,bark]]);
+  else{
+   lathe(7,[[0,.50,iron],[.058,.50,iron],[.06,.43,0x64513c],[.044,0,0x594431]]);
+   lathe(5,[[.044,.146,bark],[.25,.115,bark],[3.67,.073,bark]]);
+   // Three planted clusters inside the existing tree ring. Keep the 1.35 m lane.
+   for(let i=0;i<3;i++){
+    const a=i*2.094,x=.30*Math.cos(a),z=.30*Math.sin(a),v=xyz.length/3;
+    vertex(x,.315,z,i===0?0xffbd36:0x9ab447);
+    for(let j=0;j<4;j++)vertex(x+.186*Math.cos(j*Math.PI/2),.158,z+.186*Math.sin(j*Math.PI/2),0x6a8c32);
+    vertex(x,.038,z,0x3e5628);
+    for(let j=0;j<4;j++)index.push(v,v+1+(j+1)%4,v+j+1,v+5,v+j+1,v+1+(j+1)%4);
+   }
   }
   if(form==='fan'){
    // Folded palm fronds rise at the central rib and bend at the tips.
@@ -5959,7 +5970,7 @@ function streetShape(kit,tree){
    const geo=new T.IcosahedronGeometry(1,0),pos=geo.attributes.position;
    const low=form==='olive',tier=form==='layer';
    // Short forks disappear inside the lower crowns.
-   for(let j=0;j<3;j++){
+   if(!panorama)for(let j=0;j<3;j++){
     const a=2.4*j,v=xyz.length/3;
     for(let i=0;i<6;i++){
      const rad=i>2?.58:0,t=i*2.0944;
@@ -5986,6 +5997,7 @@ function streetShape(kit,tree){
   }
  }
  const geo=new T.BufferGeometry();
+ if(!panorama)geo.userData.panoramaShape=()=>streetShape(kit,tree,true);
  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
  geo.setIndex(index);geo.computeVertexNormals();
@@ -6111,6 +6123,11 @@ function drawServicePlan(plan,kit){
  cabin.computeVertexNormals();
  const disc=new T.CylinderGeometry(.46,.46,.075,20).rotateX(Math.PI/2);
 
+ // A distant fixture uses the same colours, original positions and full
+ // shadow caster. Only the round cross sections need fewer segments.
+ round.userData.panoramaShape=()=>new T.CylinderGeometry(.5,.5,1,5);
+ shade.userData.panoramaShape=()=>new T.CylinderGeometry(.11,.5,1,5);
+ crown.userData.panoramaShape=()=>new T.IcosahedronGeometry(.5,0);
  const canopy=streetShape(kit,true),leafMaterial=CityLight.fixture(T,true);
  const material=new T.MeshLambertMaterial();
  CityLight.paving(material);
@@ -6135,6 +6152,9 @@ function drawServicePlan(plan,kit){
   mesh.instanceMatrix.array.set(matrices);
   mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(colors),3);
   mesh.name=tree?'service-trees':flat?'service-paving':'service-furniture';
+  // Paving is made of level, opaque slabs with a very thin edge. This
+  // geometry is private to the service plan. Only change the paving mesh.
+  if(flat&&g===cube)mesh.userData.panoramaTop=true;
   mesh.receiveShadow=true;mesh.castShadow=!flat;mesh.raycast=()=>{};group.add(mesh);
  }
  for(const [height,points] of lampHeights)group.courtLamps?.(points,height);
@@ -8780,6 +8800,7 @@ function* rebuildStages(){
  group.userData.cityId=currentCity.id;
  const selected=homes,errors=[];
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
+ if(!romanDistrictActive())group.panorama=cityPanorama();
  group.cityModels=CityModels.start(THREE,group,currentCity);
  safe('Strade',()=>drawRoadNetwork(selected));
  if(group.cityModels)yield* group.cityModels.flush();
@@ -8829,7 +8850,9 @@ function* rebuildStages(){
  if(Number.isFinite(shadowBounds.minX))group.userData.cityShadowBounds=shadowBounds;
  group.userData.pickables=[];group.traverse(mesh=>{if(mesh.userData.shops||mesh.userData.homes||mesh.userData.home||mesh.userData.publicZone||mesh.userData.neighborCity||mesh.userData.neighborCities)group.userData.pickables.push(mesh);});
  if(!romanDistrictActive()&&selected.length>=256){
-  safe('Visibilità della città',()=>{group.updateViewBatches=cityViewBatches(group,residentBatches)});
+  safe('Visibilità della città',()=>{
+   group.updateViewBatches=cityViewBatches(group,residentBatches);
+  });
   yield;
  }
  const builtGroup=group,builtHouseMeshes=houseMeshes;
@@ -9356,6 +9379,21 @@ function cityViewBatches(city,residents){
  // scene with a forced matrix multiplication on every camera frame.
  scene.updateMatrix();scene.matrixAutoUpdate=false;
  city.updateMatrix();city.matrixAutoUpdate=false;
+ const street=[],variants=new Map();
+ function prepareStreet(mesh){
+  const geo=mesh.geometry,top=mesh.userData.panoramaTop;
+  const create=geo.userData.panoramaShape;
+  if(!create&&!top)return;
+  const key=top?'paving':geo;
+  let pair=variants.get(key);
+  if(!pair){
+   const low=top?geo.clone():create();
+   if(top)low.setDrawRange(12,6); // +Y in THREE.BoxGeometry
+   variants.set(key,pair=[geo,low]);
+  }
+  mesh.userData.streetGeometries=pair;
+  street.push(mesh);
+ }
  const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),last=new THREE.Matrix4();
  const box=new THREE.Box3(),matrix=new THREE.Matrix4(),staticBatches=[],sectors=new Map();
  function upload(attribute,offset,end){
@@ -9423,6 +9461,7 @@ function cityViewBatches(city,residents){
    mesh.updateMatrix();
    mesh.matrixAutoUpdate=false;
   }
+  if(city.panorama)prepareStreet(mesh);
   if(mesh.count<24||mesh.material.transparent)continue;
   const u=mesh.userData;
   if(!(u.neighborCities||u.regionalForest&&!u.treeContact||u.streetKit||
@@ -9490,8 +9529,13 @@ function cityViewBatches(city,residents){
    upload(mesh.instanceColor,colorStart*stride,colorEnd*stride);
   }
  }
- let wasFull=null;
+ let wasFull=null,lowStreet=false;
  return (camera,full)=>{
+  const low=!!city.panorama?.active&&!full;
+  if(low!==lowStreet){
+   lowStreet=low;
+   for(const mesh of street)mesh.geometry=mesh.userData.streetGeometries[low?1:0];
+  }
   vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   const moved=wasFull!==full||!last.equals(vp);
   if(moved){
@@ -9503,12 +9547,34 @@ function cityViewBatches(city,residents){
  };
 }
 
+// A dense skyline can overload a mobile GPU even when the street view
+// runs at full speed. Keep full detail on fast devices. Require sustained
+// pressure, ignore loading/background gaps and latch only for this visit.
+function cityPanorama(){
+ const coarse=window.matchMedia('(pointer:coarse)').matches;
+ if(!coarse||homes.length<1000)return null;
+ let last=0,pressure=0,limited=false;
+ return {active:false,step(now,height){
+  const ms=now-last;last=now;
+  if(ms>900||document.hidden)pressure=0;
+  else if(!limited&&ms>0){
+   pressure=Math.max(0,pressure+(ms>60?3:ms>38?2:ms>27?1:-1));
+   if(pressure>=5)limited=true;
+  }
+  // The same screen-space threshold at different viewport heights.
+  // Hysteresis avoids frequent switches during a pinch gesture.
+  const threshold=Math.max(190,innerHeight*.25);
+  this.active=limited&&height>threshold*(this.active ? .90 : 1);
+ }};
+}
+
 function updateResidentRenderLOD(){
  if(!residentBatches)return;
  // At panorama height these faces and limbs cover very few pixels. Keep
  // their pose and color and restore the original geometry when approaching.
  const height=distance*Math.sin(elevation);
- const distant=romanDistrictActive()?distance>=220&&height>=110:distance>=850&&height>=500;
+ const distant=romanDistrictActive()?distance>=220&&height>=110:
+  !!group.panorama?.active||distance>=850&&height>=500;
  if(residentBatches.distant===distant)return;
  residentBatches.distant=distant;
  const {specs,meshes}=residentBatches;

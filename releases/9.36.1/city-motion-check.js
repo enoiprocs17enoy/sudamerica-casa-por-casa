@@ -11,11 +11,11 @@
  let run=null;
  function reset(){
   result.style.display='none';
-  action.textContent='Prova 2 · 20 s';
+  action.textContent='Prova 3 · 20 s';
  }
  function stop(done){
   if(!run)return;
-  const {start,previous,intervals,origin,sceneGroup}=run;
+  const {start,previous,intervals,origin,sceneGroup,adaptiveMs}=run;
   cancelAnimationFrame(run.raf);
   run=null;
   if(active&&group===sceneGroup){
@@ -38,8 +38,10 @@
   intervals.sort((a,b)=>a-b);
   const p95=intervals[Math.ceil(intervals.length*.95)-1];
   const slow=intervals.filter(ms=>ms>50.5).length;
-  result.textContent=currentCity.name+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms'+split;
-  result.style.display='block';action.textContent='Ripeti la prova 2';
+  const pause=Math.round(intervals[intervals.length-1]);
+  const detail=adaptiveMs>0?'Adattivo '+(adaptiveMs/1000).toFixed(1)+' s':'Standard';
+  result.textContent=currentCity.name+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms'+split+'\n'+detail+' · Max '+pause+' ms';
+  result.style.display='block';action.textContent='Ripeti la prova 3';
  }
  function tick(t){
   if(!run)return;
@@ -48,7 +50,10 @@
   if(lastRenderedFrame!==run.last){
    run.last=lastRenderedFrame;
    if(run.start===null)run.start=t;
-   else run.intervals.push(t-run.previous);
+   else{
+    run.intervals.push(t-run.previous);
+    if(group.panorama?.active)run.adaptiveMs+=t-run.previous;
+   }
    run.previous=t;
    const progress=Math.min(1,(t-run.start)/20000);
    if(progress===1){stop(true);return}
@@ -67,7 +72,7 @@
   if(run){stop(false);return}
   if(!active||CityLoading.isBusy())return;
   reset();window.WorldNeighbors?.cancelFlight();
-  run={start:null,last:lastRenderedFrame,intervals:[],sceneGroup:group,origin:{target:{...target},azimuth,elevation,distance}};
+  run={adaptiveMs:0,start:null,last:lastRenderedFrame,intervals:[],sceneGroup:group,origin:{target:{...target},azimuth,elevation,distance}};
   run.raf=requestAnimationFrame(tick);
  };
  function sync(){
