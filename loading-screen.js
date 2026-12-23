@@ -27,6 +27,7 @@
  }));
  let vortexFrame=0,vortexStarted=0,lastDraw=-Infinity,view=null;
  function measure(){
+  if(overlay.hidden||overlay.classList.contains('mc-trip'))return;
   const box=overlay.getBoundingClientRect();
   const logo=brand.getBoundingClientRect();
   if(!box.width||!box.height)return;
@@ -59,7 +60,8 @@
   context.lineCap='round';
   context.strokeStyle='#ffd567';
   for(const trail of trails){
-   const phase=(trail.offset-t/loopMs+1)%1;
+   // Keep the city trails in the band visible around the opaque postcard.
+   const phase=view.trip ? .30+trail.offset*.48 : (trail.offset-t/loopMs+1)%1;
    const visibility=Math.min(1,phase*16,(1-phase)*12);
    for(let i=0;i<16;i++){
     const p=phase+trail.length*i/16;
@@ -72,6 +74,7 @@
     context.stroke();
    }
   }
+  if(view.trip){context.globalAlpha=1;return;}
   context.strokeStyle='#ffe18b';
   context.lineWidth=1.8;
   for(let i=0;i<5;i++){
@@ -90,6 +93,25 @@
   }
   context.globalAlpha=1;
  }
+ // During 3D preparation the compositor moves one cached spiral and five tiny
+ // upright houses. Keep the texture independent of the screen's pixel density.
+ function prepareTripVortex(){
+  if(view?.trip)return;
+  if(!overlay.querySelector('.loading-house')){
+   for(let i=0;i<5;i++){
+    const house=document.createElement('span');
+    house.className='loading-house';
+    house.setAttribute('aria-hidden','true');
+    house.style.setProperty('--angle',(i*2.39+1.2)+'rad');
+    house.style.animationDelay=-i*loopMs/5+'ms';
+    overlay.insertBefore(house,card);
+   }
+  }
+  const pixels=Math.min(1024,Math.ceil(Math.max(innerWidth,innerHeight)*1.3));
+  vortex.width=vortex.height=pixels;
+  view={trip:true,width:1380,height:1380,x:690,y:690,scale:1,ratio:pixels/1380};
+  drawVortex(0);
+ }
  function animateVortex(now){
   vortexFrame=0;
   if(overlay.hidden||overlay.dataset.phase==='error')return;
@@ -102,8 +124,14 @@
   if(!motion.matches)vortexFrame=requestAnimationFrame(animateVortex);
  }
  function startVortex(){
-  if(overlay.classList.contains("mc-trip")){stopVortex();return;}
-  if(!context||vortexFrame)return;
+  if(!context||overlay.dataset.phase==='error')return;
+  if(overlay.classList.contains('mc-trip')){
+   stopVortex();
+   prepareTripVortex();
+   return;
+  }
+  if(vortexFrame)return;
+  if(view?.trip)view=null;
   vortexStarted=performance.now();
   lastDraw=-Infinity;
   vortexFrame=requestAnimationFrame(animateVortex);
@@ -140,7 +168,7 @@
  const paint=async()=>{await frame();await frame();};
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  function lock(){for(const el of document.body.children){if(el===overlay||el.tagName==='SCRIPT'||el.tagName==='STYLE'||locked.has(el))continue;locked.set(el,el.inert);el.inert=true;}}
- function present(){if(retryButton)return;const current=tickets.get(activeTicket)||[...tickets.values()].sort((a,b)=>b.priority-a.priority||b.id-a.id)[0];if(!current)return;title.textContent=current.title;detail.textContent=current.detail;place.textContent=current.place||'MundoCity';overlay.dataset.phase=current.phase||'preparing';progress.setAttribute('aria-valuetext',current.detail);window.CityUI?.loading(overlay,current);}
+ function present(){if(retryButton)return;const current=tickets.get(activeTicket)||[...tickets.values()].sort((a,b)=>b.priority-a.priority||b.id-a.id)[0];if(!current)return;title.textContent=current.title;detail.textContent=current.detail;place.textContent=current.place||'MundoCity';overlay.dataset.phase=current.phase||'preparing';progress.setAttribute('aria-valuetext',current.detail);window.CityUI?.loading(overlay,current);startVortex();}
  function clearOpening(){
   overlay.classList.remove('is-leaving','is-opening');
   overlay.style.removeProperty('--loading-radius');
@@ -158,7 +186,6 @@
   document.documentElement.dataset.loadingState='visible';
   lock();
   present();
-  startVortex();
   return id;
  }
  async function openPortal(isCurrent){

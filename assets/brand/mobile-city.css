@@ -143,12 +143,36 @@ body.game-hub .mc-live #card.mc-house #details .mc-actions button:nth-child(2) {
  }
 }
 
-/* City hand-off. A single SVG scene replaces the continuously repainted canvas. */
+/* City hand-off. Rotate a single spiral behind the postcard while the city loads. */
 #cityLoading.has-vortex.mc-trip {
  background:radial-gradient(ellipse at 50% 25%,#8436e9,#5018a6 58%,#2d1269)!important;
  color:#fff9e7; transition:opacity .18s ease-out; overflow:auto
 }
-#cityLoading.has-vortex.mc-trip :is(.loading-vortex,.loading-footer,.loading-brand,.loading-emblem),
+#cityLoading.has-vortex.mc-trip::before {inset:0}
+#cityLoading.mc-trip .loading-vortex {
+ position:fixed; inset:50% auto auto 50%; width:130vmax; height:130vmax;
+ transform:translate(-50%,-50%)
+}
+#cityLoading .loading-house {display:none}
+@media (prefers-reduced-motion:no-preference) {
+ #cityLoading.mc-trip[data-phase=city] .loading-vortex {animation:mc-vortex-turn 6.08s linear infinite}
+ #cityLoading.mc-trip[data-phase=city] .loading-house {
+  display:block;position:fixed;left:50%;top:50%;pointer-events:none;
+  width:clamp(24px,3.4vmax,42px);aspect-ratio:1;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -20 40 40'%3E%3Cpath d='M-18 0 0-15 18 0V15H-18Z' fill='none' stroke='%23ffe18b' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  animation:mc-house-spiral 3s linear infinite
+ }
+}
+@keyframes mc-vortex-turn {
+ from {transform:translate(-50%,-50%) rotate(0turn)}
+ to {transform:translate(-50%,-50%) rotate(1turn)}
+}
+@keyframes mc-house-spiral {
+ from {opacity:0;transform:translate(-50%,-50%) rotate(calc(var(--angle) - 3.1rad)) translateX(65vmax) rotate(calc(3.1rad - var(--angle))) scale(1)}
+ 50% {opacity:.72}
+ to {opacity:0;transform:translate(-50%,-50%) rotate(var(--angle)) translateX(3.5vmax) rotate(calc(0rad - var(--angle))) scale(.24)}
+}
+#cityLoading.has-vortex.mc-trip :is(.loading-footer,.loading-brand,.loading-emblem),
 #cityLoading.has-vortex:not(.mc-trip) .mc-art {display:none!important}
 #cityLoading.has-vortex.mc-trip .loading-card {
  width:min(390px,92vw); margin:auto; background:#fff9ee; border-radius:26px;
