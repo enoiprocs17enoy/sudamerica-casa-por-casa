@@ -11,7 +11,7 @@
  let run=null;
  function reset(){
   result.style.display='none';
-  action.textContent='Prova movimento · 20 s';
+  action.textContent='Prova 2 · 20 s';
  }
  function stop(done){
   if(!run)return;
@@ -26,11 +26,20 @@
   reset();
   if(!done||!intervals.length)return;
   const fps=1000*intervals.length/(previous-start);
+  // The same 20 s route as the first test: close-up for the first
+  // half, wide view for the second. Classify each interval by its midpoint.
+  let closeMs=0,closeFrames=0;
+  for(const ms of intervals){
+   if(closeMs+ms*.5>=10000)break;
+   closeMs+=ms;closeFrames++;
+  }
+  const wideMs=previous-start-closeMs;
+  const split=closeMs>0&&wideMs>0?'\nVicino '+Math.round(1000*closeFrames/closeMs)+' · Panorama '+Math.round(1000*(intervals.length-closeFrames)/wideMs)+' FPS':'';
   intervals.sort((a,b)=>a-b);
   const p95=intervals[Math.ceil(intervals.length*.95)-1];
   const slow=intervals.filter(ms=>ms>50.5).length;
-  result.textContent=currentCity.name+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms';
-  result.style.display='block';action.textContent='Ripeti la prova';
+  result.textContent=currentCity.name+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms'+split;
+  result.style.display='block';action.textContent='Ripeti la prova 2';
  }
  function tick(t){
   if(!run)return;

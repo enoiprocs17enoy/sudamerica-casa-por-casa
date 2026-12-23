@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','profili-20261213-13'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','city-view-1']
+  ['city-models.js','CityModels','city-motion-2']
  ];
  let scenePromise;
 
@@ -48,7 +48,7 @@
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=city-view-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
-   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','citta-standard-20261204'))
+   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','city-motion-2'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }

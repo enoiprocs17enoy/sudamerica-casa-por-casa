@@ -2559,7 +2559,7 @@ function* buildRegionalStages(houses){
   regionalWaterUniform={value:0};
   const material=regionalWaterMaterial(regionalWaterUniform);
   WorldGeography.clipMaterial(material,region,'water');
-  const sea=new THREE.Mesh(scene.children.find(m=>m.userData.regionalGround).geometry.clone(),material);sea.position.y=REGIONAL_GROUND_Y;sea.userData.regionalWater=true;group.add(sea);
+  const sea=new THREE.Mesh(scene.children.find(m=>m.userData.regionalGround).geometry.clone(),material);sea.position.y=REGIONAL_GROUND_Y;sea.userData.regionalWater=true;sea.renderOrder=801;group.add(sea);
  }
  const mountain=regionalMountain(city);
  const sky=releaseSky.material.uniforms;
@@ -2697,7 +2697,7 @@ function regionalMountain(city){
 
 function installReleaseSky(){
  const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcHour:window.CityLight.weights,ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
- vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
@@ -2768,7 +2768,7 @@ function installReleaseSky(){
    }
 gl_FragColor=vec4(color,1.);
  }`});
- releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=-1000;scene.add(releaseSky);
+ releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=1000;scene.add(releaseSky);
 }
 function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xc9dced,.00152);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
 const groundGeometry=new THREE.PlaneGeometry(100000,100000,32,32).rotateX(-Math.PI/2);
@@ -2780,6 +2780,9 @@ for(let i=0;i<groundPositions.count;i++){
  groundUV.setXY(i,x/TERRAIN_TEXTURE_METERS,-z/TERRAIN_TEXTURE_METERS);
 }
 const ground=new THREE.Mesh(groundGeometry,regionalTerrainMaterial());
+// Draw the full-screen terrain and sea after the opaque blocks. The
+// depth test can reject hidden fragments before biome and wave sampling.
+ground.renderOrder=800;
 ground.position.y=REGIONAL_GROUND_Y;ground.receiveShadow=true;ground.userData.regionalGround=true;scene.add(ground);group=new THREE.Group();scene.add(group);raycaster=new THREE.Raycaster();let canvas=renderer.domElement;
 // Earth-style navigation: left drag pans the ground, right drag or Shift
 // rotates/tilts, wheel zooms toward the cursor, two fingers pan/pinch/rotate.
@@ -3093,7 +3096,7 @@ function reviewSceneWorkload(){
  return {scope:'Scene totals before frustum culling',categories};
 }
 let lastRenderedFrame=0,measuredRenderGroup=null;
-let cityFrameYieldUntil=0,lastRomeCameraInput=0,romeCameraChanged=false;
+let lastRomeCameraInput=0,romeCameraChanged=false;
 function renderFrameDue(now,minInterval){
   const elapsed=now-lastRenderedFrame;
   // Browser timestamps can be rounded to tenths of a millisecond.
@@ -3114,7 +3117,9 @@ function animate(now=0){
   const quietRome=rome&&distance>220&&!romeCameraChanged&&now-lastRomeCameraInput>=650;
   const minInterval=1000/(quietRome?24:60);
   if(rome)updateProgressiveDetails();
-  if(performance.now()<cityFrameYieldUntil||!renderFrameDue(now,minInterval))return;
+  // The next animation callback already yields to input and the browser.
+  // Never add a second, proportional pause after a slow GPU submission.
+  if(!renderFrameDue(now,minInterval))return;
   const t=now*.001;
   if(window.WorldNeighbors)WorldNeighbors.update(now);
   if(regionalWaterUniform)regionalWaterUniform.value=t;
@@ -3135,13 +3140,10 @@ function drawCityFrame(minInterval=1000/60){
   updateResidentRenderLOD();
   if(birdBatches?.cull)updateBirdBatches();
   const measureFirst=window.ReviewPerformance&&measuredRenderGroup!==group;
-  const drawStarted=performance.now();
+  const drawStarted=measureFirst?performance.now():0;
   if(window.SudamericaRender8)SudamericaRender8.render(scene,camera,renderer,minInterval);
   else renderer.render(scene,camera);
   romeCameraChanged=false;
-  const drawFinished=performance.now();
-  const drawCost=drawFinished-drawStarted;
-  cityFrameYieldUntil=drawCost>=100?drawFinished+Math.min(240,drawCost*.32):0;
   if(measureFirst){measuredRenderGroup=group;window.ReviewPerformance.recordStage('Primo disegno della città',performance.now()-drawStarted);window.ReviewPerformance.recordFirstDraw?.({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,programs:renderer.info.programs?.length||0,scene:reviewSceneWorkload()});}
 }
 const walls = [0xd98972,0xb4d8b3,0xdca1ad,0x89b9df,0xc6a7de,0xe6b768,0x9bc9bd,0xd9a184,0xbac8d5];
@@ -9349,6 +9351,11 @@ let residentBatches=null;
 // instances whose entire volume lies outside the current view. The complete
 // batches are restored before a shadow refresh, including at a change of sun.
 function cityViewBatches(city,residents){
+ // The city and batch parents are fixed. Keep updating individual
+ // instance buffers and moving children, without traversing the whole
+ // scene with a forced matrix multiplication on every camera frame.
+ scene.updateMatrix();scene.matrixAutoUpdate=false;
+ city.updateMatrix();city.matrixAutoUpdate=false;
  const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),last=new THREE.Matrix4();
  const box=new THREE.Box3(),matrix=new THREE.Matrix4(),staticBatches=[],sectors=new Map();
  function upload(attribute,offset,end){
@@ -9411,11 +9418,15 @@ function cityViewBatches(city,residents){
   staticBatches.push({mesh,runs,owners,output});
  }
  for(const mesh of city.children){
-  if(!mesh.isInstancedMesh||mesh.count<24||mesh.material.transparent)continue;
+  if(!mesh.isInstancedMesh)continue;
+  if(mesh.matrixAutoUpdate){
+   mesh.updateMatrix();
+   mesh.matrixAutoUpdate=false;
+  }
+  if(mesh.count<24||mesh.material.transparent)continue;
   const u=mesh.userData;
   if(!(u.neighborCities||u.regionalForest&&!u.treeContact||u.streetKit||
     mesh.name==='court-lamps'||mesh.name==='service-trees'||mesh.name==='service-furniture'||mesh.name==='service-paving'))continue;
-  mesh.updateMatrix();
   if(!mesh.matrix.equals(matrix.identity()))continue;
   prepare(mesh);
  }
@@ -9645,10 +9656,9 @@ function buildResidentBatches(people){
   group.add(mesh);
   return mesh;
  });
- const dummy=new THREE.Object3D();
  const detailOwners=[];
  const detailActors=people.slice(0,detailCapacity);
- residentBatches={meshes,specs,dummy,people,detailOwners,detailActors,distant:false};
+ residentBatches={meshes,specs,people,detailOwners,detailActors,distant:false};
  const skin=['#e4b28e','#b47d5e','#f1c9a2','#d99a78','#85513c','#bd805b','#f4d3b2'];
  const shirt=['#e9867c','#75b4cf','#edbf69','#9b8ac5','#75b67b','#d98049','#4c8294'];
  const hair=[0x5e4238,0x9a704c,0x33343c];
@@ -9669,7 +9679,7 @@ function buildResidentBatches(people){
 }
 function updateResidentMatrix(i){
  if(!residentBatches)return;
- const {people,meshes,specs,dummy}=residentBatches;
+ const {people,meshes,specs}=residentBatches;
  const a=people[i];const pos=a.g.position;
  const scale=RESIDENT_SCALE*(a.bodyScale||1);
  const bodyYaw=a.g.rotation.y,faceYaw=bodyYaw+(a.gaze||0);
@@ -9691,12 +9701,20 @@ function updateResidentMatrix(i){
    }
    if(spec.face||spec.name==='neck')y+=a.breath||0;
    if(spec.name==='torso')pitch=.047*(a.walkBlend||0);
-   dummy.position.set(pos.x+(xx*c+zz*si)*scale,pos.y+y*scale,pos.z+(zz*c-xx*si)*scale);
-   dummy.rotation.set(pitch,yaw+(spec.name==='eyes'?side*.36:0),0,'YXZ');const hair=spec.name==='hair',shirt=spec.name==='torso';
-   dummy.scale.set(scale,scale*(hair?1+(a.i%3-1)*.075:shirt?1+(a.breath||0)*1.45:1),scale);dummy.updateMatrix();
-   const slot=(j<6?i:a.detailIndex)*copies+k;
-   if(j<6&&residentBatches.body)dummy.matrix.toArray(residentBatches.body[j].matrices,slot*16);
-   else mesh.setMatrixAt(slot,dummy.matrix);
+   // Same YXZ rotation as the model (roll is always zero). Write straight
+   // into the instanced attribute instead of composing a temporary Object3D
+   // for every limb and converting each pose to a quaternion and back.
+   const vertical=scale*(spec.name==='hair'?1+(a.i%3-1)*.075:spec.name==='torso'?1+(a.breath||0)*1.45:1);
+   const eye=spec.name==='eyes';
+   const cy=eye?Math.cos(yaw+side*.36):c,sy=eye?Math.sin(yaw+side*.36):si;
+   const cp=Math.cos(pitch),sp=Math.sin(pitch);
+   const out=j<6&&residentBatches.body?residentBatches.body[j].matrices:mesh.instanceMatrix.array;
+   const at=((j<6?i:a.detailIndex)*copies+k)*16;
+   out[at]=cy*scale;out[at+1]=0;out[at+2]=-sy*scale;out[at+3]=0;
+   out[at+4]=sy*sp*vertical;out[at+5]=cp*vertical;out[at+6]=cy*sp*vertical;out[at+7]=0;
+   out[at+8]=sy*cp*scale;out[at+9]=-sp*scale;out[at+10]=cy*cp*scale;out[at+11]=0;
+   out[at+12]=pos.x+(xx*c+zz*si)*scale;out[at+13]=pos.y+y*scale;
+   out[at+14]=pos.z+(zz*c-xx*si)*scale;out[at+15]=1;
   }
  }
 }
@@ -9946,7 +9964,17 @@ function updateFlightBatches(batches){
   cull.visible.clear();
   for(const actor of actors){
    cull.sphere.center.copy(actor.g.position).applyMatrix4(group.matrixWorld);
-   if(cull.frustum.intersectsSphere(cull.sphere))cull.visible.add(actor);
+   if(cull.frustum.intersectsSphere(cull.sphere)){
+    cull.visible.add(actor);
+    if(actor.flightTime!==undefined&&actor.poseTime!==actor.flightTime){
+     const t=actor.flightTime,ang=t*.21+actor.phase;
+     const vx=Math.cos(ang)*actor.rx*.21,vz=-Math.sin(ang)*actor.rz*.21;
+     actor.g.rotation.set(0,Math.atan2(-vx,-vz),Math.sin(ang)*.08);
+     const flap=.05+Math.sin(t*4.7+actor.i)*.32;
+     for(const wing of actor.wings)wing.pivot.rotation.z=wing.side*flap;
+     actor.poseTime=t;
+    }
+   }
   }
  }
  for(const actor of cull?cull.visible:actors)actor.g.updateWorldMatrix(false,true);
@@ -9954,8 +9982,10 @@ function updateFlightBatches(batches){
   let count=0;
   for(let i=0;i<parts.length;i++){
    if(cull&&!cull.visible.has(owners[i]))continue;
-   matrix.multiplyMatrices(inverse,parts[i].matrixWorld);
-   mesh.setMatrixAt(count++,matrix);
+   // Bird rigs are detached, so their transforms are already city-local.
+   // Balloons still belong to the city group as selection proxies.
+   const pose=cull?parts[i].matrixWorld:matrix.multiplyMatrices(inverse,parts[i].matrixWorld);
+   mesh.setMatrixAt(count++,pose);
   }
   mesh.count=count;
   if(count){
@@ -10265,12 +10295,11 @@ function animateLife(t){if(!active||!v4.motion)return;
  }
  for(const b of life.birds){
   const ang=t*.21+b.phase;
-  const vx=Math.cos(ang)*b.rx*.21,vz=-Math.sin(ang)*b.rz*.21;
+  b.flightTime=t;
   b.g.position.x=b.x+Math.sin(ang)*b.rx;
   b.g.position.z=b.z+Math.cos(ang)*b.rz;
   b.g.position.y=b.altitude+Math.sin(t*1.6+b.i)*BIRD_BOB;
-  b.g.rotation.set(0,Math.atan2(-vx,-vz),Math.sin(ang)*.08);
-  for(const wing of b.wings)wing.pivot.rotation.z=wing.side*(.05+Math.sin(t*4.7+b.i)*.32);
+
  }
  if(!birdBatches?.cull)updateBirdBatches();
  for(const b of life.balloons){

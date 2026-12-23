@@ -815,7 +815,22 @@
    else if(batch.kind==='s')mesh.userData.shops=[];
    else{mesh.userData.homes=[];houseMeshes.push(mesh)}
    mesh.visible=false;group.add(mesh);
-   layers.push({mesh,items:batch.items,k});
+   // Permanent layers share the identical ordered lot list. Fine trim
+   // has its own distance mask and must keep independent instance IDs.
+   const shared=!geo.attributes.mcCover&&batch.baseLayer&&
+    (!geo.attributes.mcRow||batch.baseLayer.mesh.geometry.attributes.mcRow)?batch.baseLayer:null;
+   if(shared){
+    mesh.instanceMatrix=shared.mesh.instanceMatrix;
+    if(geo.attributes.mcRow&&shared.mesh.geometry.attributes.mcRow)
+     geo.setAttribute('mcRow',shared.mesh.geometry.attributes.mcRow);
+    if(mesh.userData.homes)mesh.userData.homes=shared.mesh.userData.homes;
+    if(mesh.userData.shops)mesh.userData.shops=shared.mesh.userData.shops;
+    shared.followers.push(mesh);
+   }else{
+    const layer={mesh,items:batch.items,k,followers:[]};
+    if(!geo.attributes.mcCover&&!batch.baseLayer)batch.baseLayer=layer;
+    layers.push(layer);
+   }
   }
   function place(key,ref,parcel,angle,paint,lawn,paving){
    if(models[key+'/b']&&simulatedChoice(ref,key[0]==='h'?'house':'shop','fittings',2))key+='/b';
@@ -914,6 +929,11 @@
   const frustum=new T.Frustum(),vp=new T.Matrix4(),last=new T.Matrix4();
   const visible=[];
   let dirty=true;
+  function changedRange(attribute,from,to){
+   attribute.updateRange.offset=from*attribute.itemSize;
+   attribute.updateRange.count=(to-from)*attribute.itemSize;
+   attribute.needsUpdate=true;
+  }
   function update(camera){
    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    if(!dirty&&vp.equals(last))return;
@@ -922,7 +942,7 @@
    // Test the frustum and compute the range once per owner, not once per layer.
    for(const district of districts.values())district.visible=frustum.intersectsBox(district.bounds);
    let previous,inside=0;
-   for(const {mesh,items,k} of layers){
+   for(const {mesh,items,k,followers} of layers){
     if(previous!==items){
      previous=items;inside=0;
      for(const item of items)if(item.district.visible&&frustum.intersectsBox(item.bounds)){
@@ -933,26 +953,37 @@
     const refs=mesh.userData.homes||mesh.userData.shops;
     const cover=mesh.geometry.attributes.mcCover;
     const end=k===2?124:460,span=k===2?28:80;
-    let count=0,changed=false,coverageChanged=false;
+    let count=0,firstChange=Infinity,lastChange=0,firstCover=Infinity,lastCover=0;
     for(let n=0;n<inside;n++){
      const item=visible[n];
      if(cover){
       const range=item.range;
       if(range>=end)continue;
       const t=Math.min(1,(end-range)/span),alpha=Math.fround(t*t*(3-2*t));
-      if(cover.array[count]!==alpha){cover.array[count]=alpha;coverageChanged=true}
+      if(cover.array[count]!==alpha){cover.array[count]=alpha;firstCover=Math.min(firstCover,count);lastCover=count+1}
      }
      if(refs?refs[count]!==item.ref:mesh.instanceMatrix.version===0){
       if(refs)refs[count]=item.ref;
       mesh.setMatrixAt(count,item.transform);
       mesh.geometry.attributes.mcRow?.setX(count,item.row);
-      changed=true;
+      firstChange=Math.min(firstChange,count);lastChange=count+1;
      }
      count++;
     }
+    const oldCount=mesh.count;
     mesh.count=count;mesh.visible=count>0;
-    if(coverageChanged)cover.needsUpdate=true;
-    if(changed){mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.mcRow)mesh.geometry.attributes.mcRow.needsUpdate=true;mesh.boundingSphere=null}
+    if(lastCover)changedRange(cover,firstCover,lastCover);
+    if(lastChange){
+     changedRange(mesh.instanceMatrix,firstChange,lastChange);
+     const row=mesh.geometry.attributes.mcRow;
+     if(row)changedRange(row,firstChange,lastChange);
+    }
+    const boundsChanged=lastChange||mesh.count!==oldCount;
+    if(boundsChanged)mesh.boundingSphere=null;
+    for(const follower of followers){
+     follower.count=count;follower.visible=count>0;
+     if(boundsChanged)follower.boundingSphere=null;
+    }
    }
   }
   return {houses,shops,flush,update,sunPass,serviceDepth,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
