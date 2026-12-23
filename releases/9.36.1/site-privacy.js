@@ -30,6 +30,19 @@ const localPlaces=[
  '此设备也会保存收藏的城市和最近访问的六个城市。可在“我的城市”中取消星标并清除记录。',
  'Perangkat ini juga menyimpan kota favorit dan enam kota terakhir yang dikunjungi. Di Kota saya, hapus bintang atau riwayat.'
 ];
+const returnNotice=[
+ "Restano qui anche l’ultima inquadratura, le ultime cinque destinazioni aperte dalla ricerca, le variazioni osservate e fino a sei scatti automatici dei livelli delle case. Puoi cancellarli nel Passaporto.",
+ "The last view, five recent search destinations, observed changes and up to six automatic house level snapshots stay here too. Clear them in Passport.",
+ "La última vista, cinco destinos de búsqueda, los cambios y hasta seis fotos automáticas de niveles se guardan aquí. Puedes borrarlos en Pasaporte.",
+ "La dernière vue, cinq destinations de recherche, les évolutions et six photos automatiques de niveau au maximum restent ici. Effacez-les dans le Passeport.",
+ "A última vista, cinco destinos de pesquisa, mudanças e até seis fotos automáticas de níveis ficam aqui. Apague-os no Passaporte.",
+ "Die letzte Ansicht, fünf Suchziele, Änderungen und bis zu sechs automatische Stufenfotos bleiben hier. Löschen im Reisepass.",
+ "تُحفظ هنا آخر لقطة للمدينة وآخر خمس وجهات بحث والتغييرات وما يصل إلى ست صور تلقائية لمستويات المنازل. يمكنك مسحها في جواز السفر.",
+ "最後の視点、検索から開いた直近5件、変化の記録、家のレベルの自動写真最大6枚も端末に保存されます。パスポートで消去できます。",
+ "本机还会保存最后的视角、最近从搜索打开的五个目的地、查看到的变化和最多六张房屋等级自动照片。可在护照中清除。",
+ "Tampilan terakhir, lima tujuan pencarian, perubahan dan hingga enam foto otomatis tingkat rumah tersimpan di sini. Hapus melalui Paspor."
+];
+locales.forEach((code,i)=>body[code][3]+=' '+returnNotice[i]);
 locales.forEach((code,i)=>body[code][3]+=' '+localPlaces[i]);
 const travelData=[
  "Il passaporto, le case seguite, i progressi consultati e fino a otto foto salvate restano su questo dispositivo. Puoi cancellarli nel Passaporto. La cronologia dei punti pubblici è conservata su Supabase finché esiste la casa. Solo se lasci un cuore, il libro delle visite mostra un simbolo e un numero. Per ritirarlo, usa lo stesso browser prima di cancellarne i dati. Un codice casuale privato per casa consente la rimozione. Il cuore resta finché lo ritiri o viene eliminata la casa.",

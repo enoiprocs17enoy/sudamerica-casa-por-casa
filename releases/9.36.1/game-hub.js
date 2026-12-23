@@ -184,22 +184,38 @@
  const searchStatus=el('span','hub-visually-hidden');searchStatus.setAttribute('role','status');searchArea.append(searchStatus);
  results.setAttribute('role','region');
  function showSearchMessage(key){const message=WorldSearch.t(key);results.replaceChildren(el('p','',message));searchStatus.textContent=message;results.hidden=false;input.setAttribute('aria-expanded','true');}
+ function openResult(type,item){
+  if(window.CityJourney)return CityJourney.chosen(type,item);
+  if(type==='person')return WorldSearch.openResident(item);
+  if(type==='country')return WorldSearch.showCountry(item.code);
+  return WorldSearch.openCity(item);
+ }
  async function runSearchAction(action){const fromResults=results.contains(document.activeElement);closeResults();try{await action();searchOpen(false);if(fromResults&&document.activeElement===document.body)(hasCityContext()?cityButton:enterButton).focus({preventScroll:true});}catch(e){console.warn('Ricerca',e);showSearchMessage('error');if(fromResults)input.focus();}}
  async function renderSearch(){
   const request=++searchRequest,raw=input.value.trim(),q=raw.replace(/^@/,'');
-  if(!q){closeResults();return;}
+  if(!q){
+   closeResults();
+   if(!raw&&window.CityJourney?.suggestions(results,runSearchAction,renderSearch)){
+    results.hidden=false;input.setAttribute('aria-expanded','true');
+   }
+   return;
+  }
   showSearchMessage('loading');results.setAttribute('aria-busy','true');
   try{
-   const onlyPeople=raw.startsWith('@'),remote=await (window.CommunityHomes?.search(q)||Promise.resolve([])).catch(()=>[]);const people=[...new Map([...remote,...WorldSearch.searchResidents(q)].map(h=>[h.user.toLowerCase(),h])).values()];
+   const onlyPeople=raw.startsWith('@');
+   const [remote,cities]=await Promise.all([
+    (window.CommunityHomes?.search(q)||Promise.resolve([])).catch(()=>[]),
+    onlyPeople||[...q].length<2?[]:WorldSearch.searchCities(q,6)
+   ]);
+   const people=[...new Map([...remote,...WorldSearch.searchResidents(q)].map(h=>[h.user.toLowerCase(),h])).values()];
    const countries=onlyPeople?[]:WorldSearch.searchCountries(q,3);
-   const cities=onlyPeople||[...q].length<2?[]:await WorldSearch.searchCities(q,6);
    if(request!==searchRequest||input.value.trim()!==raw)return;
    const items=[
-    ...people.map(h=>['🏡','@'+h.user,h.cityName,()=>WorldSearch.openResident(h)]),
-    ...countries.map(c=>['🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>WorldSearch.showCountry(c.code)]),
+    ...people.map(h=>['🏡','@'+h.user,h.cityName,()=>openResult('person',h)]),
+    ...countries.map(c=>['🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c)]),
     ...cities.map(c=>{
      const country=GameI18n.country(c.countryCode,WorldAtlas.countries.get(c.countryCode)?.name||c.countryCode);
-     return ['📍',c.matchedName||c.name,c.region?c.region+' · '+country:country,()=>WorldSearch.openCity(c)];
+     return ['📍',c.matchedName||c.name,c.region?c.region+' · '+country:country,()=>openResult('city',c)];
     })
    ];
    results.replaceChildren();results.removeAttribute('aria-busy');
@@ -215,6 +231,8 @@
    if(request===searchRequest){results.removeAttribute('aria-busy');showSearchMessage('error');}
   }
  }
+ input.addEventListener('focus',()=>{if(!input.value.trim())void renderSearch()});
+ input.addEventListener('click',()=>{if(results.hidden&&!input.value.trim())void renderSearch()});
  input.addEventListener('input',()=>{searchRequest++;clearTimeout(timer);timer=setTimeout(()=>void renderSearch(),160);});input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&!results.hidden&&results.querySelector('button')){e.preventDefault();results.querySelector('button').focus();}if(e.key==='Escape')closeResults();});
  results.addEventListener('keydown',e=>{const buttons=[...results.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);if(e.key==='Escape'){e.stopPropagation();closeResults();input.focus();}if(e.key==='ArrowDown'&&buttons.length){e.preventDefault();buttons[(index+1)%buttons.length]?.focus();}if(e.key==='ArrowUp'){e.preventDefault();if(index===0)input.focus();else buttons[index-1]?.focus();}});
  form.addEventListener('submit',async event=>{
@@ -222,15 +240,15 @@
   const raw=input.value.trim(),query=raw.replace(/^@/,'');
   if(!query){input.focus();return;}
   const remote=await (window.CommunityHomes?.search(query)||Promise.resolve([])).catch(()=>[]);if(input.value.trim()!==raw)return;const resident=[...remote,...WorldSearch.searchResidents(query)].find(h=>h.user.toLowerCase()===query.toLowerCase());
-  if(resident){void runSearchAction(()=>WorldSearch.openResident(resident));return;}
+  if(resident){void runSearchAction(()=>openResult('person',resident));return;}
   if(!raw.startsWith('@')){
    const country=WorldSearch.searchCountries(query).find(c=>WorldSearch.countryExact(c,query));
-   if(country){void runSearchAction(()=>WorldSearch.showCountry(country.code));return;}
+   if(country){void runSearchAction(()=>openResult('country',country));return;}
    const request=++searchRequest;showSearchMessage('loading');
    try{
     const city=(await WorldSearch.searchCities(query)).find(c=>WorldSearch.cityExact(c,query));
     if(request!==searchRequest||input.value.trim()!==raw)return;
-    if(city){void runSearchAction(()=>WorldSearch.openCity(city));return;}
+    if(city){void runSearchAction(()=>openResult('city',city));return;}
    }catch{
     if(request===searchRequest)showSearchMessage('error');
     return;
@@ -262,6 +280,29 @@
   window.CityUI?.arrival(cityContext&&!active,launch,showCity);
   attachSettings();
  }
+ const compactDock=matchMedia('(max-width:385px)');
+ const shortTabs={
+  it:['Mondo','Casa','Attività','Opere','Classifica','Avatar'],
+  en:['World','Home','Shops','Works','Ranks','Avatar'],
+  es:['Mundo','Casa','Tiendas','Obras','Ranking','Avatar'],
+  fr:['Monde','Maison','Boutiques','Projets','Top','Avatar'],
+  'pt-BR':['Mundo','Casa','Lojas','Obras','Ranking','Avatar'],
+  de:['Welt','Haus','Läden','Bauten','Rang','Avatar'],
+  ar:['العالم','بيتي','متاجر','مشاريع','الترتيب','شخصيتي'],
+  ja:['世界','家','お店','施設','順位','アバター'],
+  'zh-Hans':['世界','家','商店','设施','排名','角色'],
+  id:['Dunia','Rumah','Toko','Proyek','Peringkat','Avatar']
+ };
+ function fitDock(){
+  const titles=shortTabs[GameI18n.locale];
+  for(const node of tabLabels){
+   const b=node.closest('[data-v4]'),full=tr(node.dataset.hubText);
+   const i=['world','home','shop','works','ranking','avatar'].indexOf(b.dataset.v4);
+   b.setAttribute('aria-label',full);
+   node.textContent=compactDock.matches&&!isLaboratory&&titles?.[i]?titles[i]:full;
+  }
+ }
+ compactDock.addEventListener?.('change',fitDock);
  function refresh(){
   for(const node of [...shell.querySelectorAll('[data-hub-text]'),drawerTitle,languageLabel,citySelectLabel,showSelectedCity,...tabLabels]){
    if(node&&node!==cityButton&&node!==nextButton&&node!==help&&node!==menu)node.textContent=tr(node.dataset.hubText);
@@ -276,13 +317,14 @@
   backdrop.setAttribute('aria-label',tr('Chiudi'));
   exploreLink.textContent=ShowcaseUI.t('explore');
   nav.setAttribute('aria-label',tr('Navigazione del gioco'));
+  fitDock();
   brand.title=ShowcaseUI.t('home_label');
   brand.setAttribute('aria-label',brand.title);
   sync();
   if(currentDialog==='home')showWelcome();
   else if(currentDialog==='explore')showExplore();
   else if(currentDialog==='city')showCity();
-  if(input.value.trim()&&!results.hidden)void renderSearch();
+  if(!results.hidden)void renderSearch();
  }
  const observer=new MutationObserver(sync);for(const id of ['counter','currentCityName'])observer.observe($(id),{childList:true,subtree:true,characterData:true});new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});window.GameI18n?.onChange(refresh);
  map.on('moveend',sync);

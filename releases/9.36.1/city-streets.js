@@ -184,13 +184,27 @@
 
  // Shared across all materials. RGB is reflected light, W is snow depth.
  // Water is independent so thawing snow can leave a wet road.
- const climate={value:{x:0,y:0,z:0,w:0}},wetness={value:0};
+ // Compute the local season once at build time. Keep palms green near the equator.
+ function foliage(city){
+  const month=(new Date().getUTCMonth()+(city.lat<0?6:0))%12;
+  const strength=Math.min(1,Math.max(0,(Math.abs(city.lat)-22)/19));
+  const spring=month>=2&&month<=4,winter=month===11||month<2;
+  const autumn=month>=8&&month<=10;
+  return {spring,tint(color,seed,deciduous){
+   const f=strength*(.5+.5*seed)*(deciduous?1:.53);
+   if(autumn){color.r*=1+f*2.7;color.g*=1-f*.41;color.b*=1-f*.49}
+   else if(winter){color.r*=1+.30*f;color.g*=1-.32*f;color.b*=1+.23*f}
+   else if(spring){color.r*=1+.13*f;color.g*=1+.22*f}
+  }};
+ }
+ const climate={value:{x:0,y:0,z:0,w:0}},wetness={value:0},cloudShadow={value:{x:0,y:0}};
  let surfaceCity,shade=0;
  function surface(shader,kind){
   if(shader.uniforms.mcClimate)return;
   shader.uniforms.mcClimate=climate;
   shader.uniforms.mcWet=wetness;
-  const header='uniform vec4 mcClimate;uniform float mcWet;\n';
+  shader.uniforms.mcCloudShadow=cloudShadow;
+  const header='uniform vec4 mcClimate;uniform float mcWet;uniform vec2 mcCloudShadow;\n';
   if(kind==='grove'){
    // The distant forest is a pair of cutout layers without lit normals.
    shader.fragmentShader=header+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -223,6 +237,11 @@
   }
   shader.fragmentShader=header+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
    float mcFilmLight=0.;
+   if(mcCloudShadow.y>0.){
+    vec2 p=cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz;
+    vec2 band=fract(p*vec2(.0021,.0033)+p.yx*vec2(.0013,-.0017)+mcCloudShadow.x*vec2(1.,.63))-.5;
+    diffuseColor.rgb*=1.-mcCloudShadow.y*(1.-smoothstep(.017,.168,dot(band,band)));
+   }
    ${road?`
     float lane=abs(mcAcross);
     float bank=smoothstep(.35,.5,lane)*(1.-step(.6,lane))*broadDetail;
@@ -267,7 +286,7 @@
   const flat=zone?.desert||['AE','QA','EG','SA'].includes(city.countryCode);
   const frost=zone?.climate>=25||Math.abs(city.lat)>56;
   const moist=zone?.climate<=3||['GB','IE','NL'].includes(city.countryCode);
-  const trees=city.countryCode==='JP'||city.countryCode==='KR';
+  const trees=(city.countryCode==='JP'||city.countryCode==='KR')&&foliage(city).spring;
   const haze=sky.material.uniforms.mcWeather;
   const key=city.id??(city.lat+','+city.lng);
   if(surfaceCity!==key){
@@ -427,6 +446,12 @@
    if(applied!==mode)configure();
    const instant=!v4.motion||still.matches;
    if(changing)transition(now,instant);
+   const limited=root.panorama?.limited;
+   cloudShadow.value.x=elapsed*.017;
+   cloudShadow.value.y=shade*(limited?.23:.39)*(1-CityLight.weights.value.y);
+   const particles=rain?720:snow?480:144;
+   const total=limited?particles*2/3:particles;
+   if(geo.drawRange.count!==total)geo.setDrawRange(0,total);
    if(wetness.value>0){
     const light=CityLight.weights.value,sky=climate.value;
     sky.x=.37+.27*light.x-.34*light.y;
@@ -457,7 +482,7 @@
   };
  }
 
- window.CityStreets={prepare,atmosphere,mountWeather,surface,
+ window.CityStreets={prepare,atmosphere,mountWeather,surface,foliage,
   get shade(){return shade}
  };
 })();

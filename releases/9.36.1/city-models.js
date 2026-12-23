@@ -350,7 +350,8 @@
      float curtain=mix(1.,.51+.49*smoothstep(.17,.28,min(u,1.-u)),warm*detail);
      float slats=1.+.11*cos(38.*u)*detail*warm;
      vec3 temp=mix(vec3(1.44,.55,.13),vec3(1.09,.84,.59),seed);
-     float glow=smoothstep(.34*seed,.76+.21*seed,mcHour.y)+mcHour.x*(.15+.46*warm);
+     // Unlit windows still reflect the sky. Each facade keeps its own pattern at dusk.
+     float glow=smoothstep(.34*seed,.76+.21*seed,mcHour.y)*(.105+.895*step(.22,seed))+mcHour.x*(.15+.46*warm);
      totalEmissiveRadiance+=shade*(tint*(.015+.23*ref)*(1.-mcHour.y)
        +temp*glow*mcWindow.y*(.66+.63*v)*curtain*slats);
      diffuseColor.rgb*=.39+.72*shade;
@@ -745,7 +746,7 @@
   }
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
-   const compact=group.panorama&&batch.kind==='h';
+   const compact=group.panorama&&batch.kind==='h'&&!batch.trial;
    const scale=new T.Vector3();
    if(compact)for(const {transform} of batch.items){
     const e=transform.elements;
@@ -757,7 +758,7 @@
    const vertexPaint=pack.courts?.vertexPaint,refs=vertexPaint?.refs[batch.key];
    const replaced=drawings&&new Set(drawings.map(d=>d[0]));
 
-   dress(batch);sources(batch);
+   dress(batch);if(!batch.trial)sources(batch);
    const {boxes,panels,edits}=batch.dress;
    const [us,vs,uo,vo,shelves]=courtyard(batch);
    const panelsByRow=new Map();
@@ -880,7 +881,7 @@
       if(skyline)horizonPart(skyline,geometries[rows[i]],wide,from,base,scale,lit);
      }
     }
-    if(k===0)solarBatch(batch,sunVertices,sunFaces);
+    if(k===0&&!batch.trial)solarBatch(batch,sunVertices,sunFaces);
     if(k===0&&cube){
      const p=cube.attributes.position,n=cube.attributes.normal;
      for(const a of boxes){
@@ -961,6 +962,14 @@
    mesh.castShadow=false;mesh.receiveShadow=k!==3;mesh.frustumCulled=false;
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.userData.architectureKey=batch.key;mesh.userData.part=k;
+   if(batch.trial){
+    const item=batch.items[0];
+    mesh.setMatrixAt(0,item.transform);
+    geo.attributes.mcRow?.setX(0,item.row);
+    geo.attributes.mcCover?.setX(0,1);
+    mesh.raycast=()=>{};batch.trial.push(mesh);group.add(mesh);
+    return;
+   }
    if(batch.kind==='c')mesh.userData.publicZone=batch.items[0].ref;
    else if(batch.kind==='s')mesh.userData.shops=[];
    else{mesh.userData.homes=[];houseMeshes.push(mesh)}
@@ -1079,6 +1088,38 @@
   const frustum=new T.Frustum(),vp=new T.Matrix4(),last=new T.Matrix4();
   const visible=[];
   let dirty=true,panorama=false;
+  // Compile one temporary lot using the spare palette row. Never insert it into
+  // the city catalogue, picking arrays, street lights or static shadow cache.
+  let hiddenLot=null,trialBatch=null;
+  const trial=[];
+  function clearTrial(){
+   for(const mesh of trial){group.remove(mesh);mesh.geometry.dispose();mesh.dispose()}
+   trial.length=0;hiddenLot=trialBatch=null;dirty=true;
+  }
+  function preview(owner,tier,paint,garden){
+   if(!owner)return clearTrial();
+   const key=owner.architectureModel.split('/');
+   key[2]=String(tier+1);
+   if(garden)key[1]='garden';
+   if(!models[key.join('/')])key.length=4;
+   const model=models[key.join('/')];
+   if(!model||owners*16+15>=paintBytes.length/4)throw Error('Preview unavailable');
+   const {transform,sy}=fit(T,model.b,owner,facadeAngle(owner),.08);
+   const chosen=housePaint(owner),lawn=key[1]==='garden'?houseLawnColor(owner):null;
+   const finish=paint||(chosen.explicit?chosen:null);
+   if(hiddenLot===owner&&trialBatch?.model===model){
+    // Repainting only changes the palette. Keep every vertex and buffer.
+    trialBatch.items[0].paint=finish;swatches(trialBatch);
+   }else{
+    clearTrial();
+    const item={ref:{...owner},row:16*owners,transform,lawn,paint:finish};
+    trialBatch={kind:'h',key:key.join('/'),model,lawn,items:[item],trial};
+    try{compile(trialBatch)}
+    catch(error){clearTrial();throw error}
+   }
+   finishes.needsUpdate=true;hiddenLot=owner;
+   return model.b[4]*sy;
+  }
   function changedRange(attribute,from,to){
    attribute.updateRange.offset=from*attribute.itemSize;
    attribute.updateRange.count=(to-from)*attribute.itemSize;
@@ -1107,13 +1148,18 @@
     if(previous!==items){
      previous=items;inside=0;
      for(const item of items)if(item.district.visible&&frustum.intersectsBox(item.bounds)){
-      item.range=item.sphere.distanceToPoint(camera.position);
+      if(item.ref===hiddenLot)continue;
+      const sphere=item.sphere,p=sphere.center;
       if(items.hasHorizon){
-       const p=item.sphere.center;
        // Choose just one representation per owner, with hysteresis so
        // a slow orbit does not toggle the same roof at the boundary.
        const z=-(p.x*view[2]+p.y*view[6]+p.z*view[10]+view[14]);
-       item.far=low&&z-item.sphere.radius>farDepth*(item.far ? .91 : 1);
+       item.far=low&&z-sphere.radius>farDepth*(item.far ? .91 : 1);
+      }
+      // Distant lots cannot contribute to either of the detail fades.
+      if(!item.far){
+       const d2=p.distanceToSquared(camera.position),cut=460+sphere.radius;
+       item.range=d2>=cut*cut?Infinity:Math.sqrt(d2)-sphere.radius;
       }
       visible[inside++]=item;
      }
@@ -1155,7 +1201,7 @@
     }
    }
   }
-  return {houses,shops,flush,update,sunPass,serviceDepth,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
+  return {houses,shops,flush,update,sunPass,serviceDepth,preview,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
  }
- window.CityModels={load,active,start};
+ window.CityModels={load,active,start,release(){if(!request)current=null}};
 })();

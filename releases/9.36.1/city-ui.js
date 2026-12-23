@@ -142,6 +142,8 @@
  function arrival(visible,launch,showCity) {
   if(!stage)return;
   stage.classList.toggle('mc-arrived',visible);
+  const resume=launch.querySelector('.mj-resume');
+  if(resume)resume.classList.toggle('mj-here',resume.dataset.city===currentCity.id);
   let tile=launch.querySelector('.mc-arrival');
   if(!visible){tile?.remove();return}
   if(!tile){
@@ -345,6 +347,10 @@
     else localStorage.removeItem(key);
    } catch { note.textContent=text('failed'); return; }
    saved=value;
+   if(value&&window.CityJourney){
+    const snapshot=CityJourney.ref(h);
+    CityJourney.observeHome(snapshot);CityJourney.milestone(snapshot,document.getElementById('card'));
+   }
    setBookmark();
    if (value && !reduce.matches) {
     const spark = make('span','mc-spark','✦');

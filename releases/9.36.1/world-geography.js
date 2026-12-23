@@ -227,7 +227,8 @@ float warm=regionClimate.x,dry=regionClimate.y,cool=regionClimate.z;
  vec3 bank=mix(regionSand,vec3(.79,.613,.35),dry);
  bank=mix(bank,vec3(.26,.26,.23),cool);
  float wet=1.-smoothstep(.2,2.5+localGrain.r*2.4,regionDistance);
- bank*=1.+dapple*.64+.16*localGrain.b-.34*wet;
+ bank*=1.+dapple*.71+.19*localGrain.b-.38*wet;
+ bank=mix(bank,vec3(.91,.776,.53),.19*warm*(1.-wet));
  diffuseColor.rgb=mix(diffuseColor.rgb,bank,beach*biomeInfluence);
 #endif
 `;

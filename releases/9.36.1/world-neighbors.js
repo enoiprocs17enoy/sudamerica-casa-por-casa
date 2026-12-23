@@ -85,5 +85,10 @@ function update(now){if(!callbacks)return;if(busy){updateLabels(now);return;}
  updateLabels(now);if(flight||now<cooldown)return;const state=callbacks.getCamera();if(state.distance>1800||Math.hypot(state.target.x,state.target.z)<160)return;
  const near=entries.filter(e=>!e.integrated&&e.representative&&Math.hypot(e.x-state.target.x,e.z-state.target.z)<Math.min(240,e.radius)).sort((a,b)=>Math.hypot(a.x-state.target.x,a.z-state.target.z)-Math.hypot(b.x-state.target.x,b.z-state.target.z))[0];if(!near)return;busy=true;flight=null;cooldown=now+4500;Promise.resolve(callbacks.onEnter(near,state)).catch(e=>console.error('Passaggio città',e)).finally(()=>{busy=false;});
 }
-function cancelFlight(){flight=null;}window.WorldNeighbors={placeLabels,build,list,focus,update,cancelFlight,text,refreshLabels:()=>{lastLabels=-Infinity;lastCameraSignature='';labelMeasureCache.clear();}};
+function cancelFlight(){flight=null;}
+function release(){
+ cancelFlight();callbacks=null;entries=[];labelsRoot?.remove();labelsRoot=null;
+ labelPool=[];visibleLabelIds.clear();labelMeasureCache.clear();
+}
+window.WorldNeighbors={release,placeLabels,build,list,focus,update,cancelFlight,text,refreshLabels:()=>{lastLabels=-Infinity;lastCameraSignature='';labelMeasureCache.clear();}};
 })();

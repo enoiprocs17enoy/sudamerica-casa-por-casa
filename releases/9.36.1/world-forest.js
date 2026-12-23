@@ -89,6 +89,7 @@ function build(options){
 }
 
 function* buildSteps({group,region,plan,height,city,bounds}){
+ const foliage=window.CityStreets?.foliage(city);
  const extent=region?.extent||50000,spacing=200,tileSize=12000,tiles=new Map();
  let groveCount=0;
  const originX=city.lng*111320*Math.max(.02,Math.cos(city.lat*Math.PI/180));
@@ -149,6 +150,7 @@ function* buildSteps({group,region,plan,height,city,bounds}){
    dummy.scale.set(p.w,p.h,1);
    dummy.updateMatrix();
    color.setHSL(.23,.12,.78+p.color*.15);
+   foliage?.tint(color,p.color,false);
    mesh.setMatrixAt(index,dummy.matrix);
    mesh.setColorAt(index,color);
    dummy.position.set(p.x,p.y+4+p.h*.27,p.z);
@@ -290,6 +292,7 @@ function treeContacts(group,feet,floor){
 }
 
 function* buildLocal({group,city,region,trees,height,clear,randomAt,floor=-.12}){
+ const foliage=window.CityStreets?.foliage(city);
  const profile=window.WorldArchitecture.forCity(city).id;
  const families={},feet=[],sets=new Map(),placed=new Map();
  const data=group.userData;
@@ -353,7 +356,9 @@ function* buildLocal({group,city,region,trees,height,clear,randomAt,floor=-.12})
    dummy.scale.set(scale,scale*(.93+.14*randomAt(i+204)),scale*(.91+.18*randomAt(i+953)));
    dummy.updateMatrix();mesh.setMatrixAt(j,dummy.matrix);
    const light=.78+randomAt(i+107)*.38;
-   mesh.setColorAt(j,color.setRGB(light*(.85+.30*randomAt(i+22)),light,light*(.82+.31*randomAt(i+35))));
+   color.setRGB(light*(.85+.30*randomAt(i+22)),light,light*(.82+.31*randomAt(i+35)));
+   foliage?.tint(color,randomAt(i+22),false);
+   mesh.setColorAt(j,color);
   }
   mesh.userData={regionalForest:true,canopyFamily:family,near};
   mesh.computeBoundingSphere();mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
