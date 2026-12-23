@@ -66,7 +66,7 @@ const WorldMapArt=(()=>{
   const country=window.WorldSearch?.getSelectedCountry(),size=map.getSize();
   const origin=map.getContainer().getBoundingClientRect();
   const blocks=[],list=[];
-  for(const el of document.querySelectorAll('.hub-brand,.hub-search-area,.hub-tools,.hub-launch,.hub-privacy-link,.v4Nav,.xp-places,#earthControls,#status,.leaflet-control-attribution')){
+  for(const el of document.querySelectorAll('.hub-brand,.hub-search-area,.hub-tools,.hub-launch,.hub-city-strip,.mj-start,.hub-privacy-link,.v4Nav,.xp-places,#earthControls,#status,.leaflet-control-attribution')){
    const r=el.getBoundingClientRect();
    if(r.width&&r.height)blocks.push([r.left-origin.x,r.top-origin.y,r.right-origin.x,r.bottom-origin.y]);
   }
@@ -74,7 +74,8 @@ const WorldMapArt=(()=>{
    const el=marker.getElement(),city=marker.mcCity;
    if(!el||!city)continue;
    const {x,y}=map.latLngToContainerPoint(marker.getLatLng());
-   blocks.push([x-11,y-11,x+11,y+11]);
+   const span=marker.nearby?.length?20:14;
+   blocks.push([x-span,y-span-5,x+span,y+span]);
    list.push({x,y,el,city});
   }
   const clear=(l,t,r,b)=>l>=6&&r<=size.x-6&&t>=6&&b<=size.y-6&&!blocks.some(([a,c,d,e])=>l<d+5&&r>a-5&&t<e+5&&b>c-5);
@@ -119,7 +120,8 @@ const WorldMapArt=(()=>{
    let pos;
    if(free&&x>8&&x<size.x-8&&y>8&&y<size.y-8&&(!country||city.countryCode===country)){
     const w=Math.ceil(measure.measureText(city.name).width)+4;
-    for(const [u,v] of [[17,-8],[-17-w,-8],[-w/2,-34],[-w/2,18]]){
+    const gap=el.hasAttribute('data-group')?27:21;
+    for(const [u,v] of [[gap,-8],[-gap-w,-8],[-w/2,-gap-21],[-w/2,gap]]){
      const l=x+u,t=y+v,r=l+w,b=t+16;
      if(!clear(l,t,r,b))continue;
      blocks.push([l,t,r,b]);pos=[u+13,v+11];free--;break;
@@ -983,7 +985,8 @@ function housePaint(h){
 function isPremiumHouse(h){return designOverrides.get(scoreOverrideKey(h.cityId,h.id))??window.HouseShowcase?.styleFor(h)?.premium??(simulatedChoice(h,'house','premium',100)<35);}
 
 function scoreOverrideKey(city,id){return city+':'+id;}
-let manualCityNavigation=false,suppressMapEntry=false;
+let manualCityNavigation=false,suppressMapEntry=false,previewCityId=null;
+map.on('movestart',()=>{if(!suppressMapEntry)previewCityId=null});
 const cityStates=new Map(CITY_CATALOG.map(c=>[c.id,{count:c.pop,shops:Math.max(1,Math.round(c.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(c.pop/380)))}]));
 const cities=L.layerGroup().addTo(map);
 const cityPinIcon=L.divIcon({className:'south-city-pin',html:'<span></span>',iconSize:[22,22],iconAnchor:[11,11]});
@@ -997,32 +1000,55 @@ function refreshCityMarkers(){
  const zoom=map.getZoom();
  const bounds=map.getBounds().pad(.16);
  const selected=[],pixelBuckets=new Map();
+ const illustrated=!!window.CityUI?.ready;
  const visibleIds=new Set();
  // Largest point totals first; declutter overlapping city pins.
  const candidates=window.WorldAtlas?WorldAtlas.visible(bounds):CITY_CATALOG;
  const fav=window.WorldAtlas?.byId.get(window.CityUI?.favorite);
  const includeFav=fav&&bounds.contains([fav.lat,fav.lng]);
- for(const city of (includeFav?[fav,...candidates]:candidates)){
-  if(includeFav&&city.id===fav.id&&visibleIds.has(city.id))continue;
+ // Reserve the first slot in a crowded area for the selected or saved city.
+ const leaders=[];
+ if(bounds.contains([currentCity.lat,currentCity.lng]))leaders.push(currentCity);
+ if(includeFav&&currentCity.id!==fav.id)leaders.push(fav);
+ const gap=illustrated?(zoom<5?41:zoom<8?38:34):(zoom<5?37:zoom<7?30:zoom<9?23:15);
+ for(const city of leaders.concat(candidates)){
+  if(visibleIds.has(city.id))continue;
   const priority=city.id===currentCity.id||city===fav;
-  if(selected.length>=450&&!priority)continue;
+  if(selected.length>=450&&!priority)break;
   if(city.geoVerified===false)continue;
   if(!priority && (zoom<cityZoomLevel(city)||!bounds.contains([city.lat,city.lng])))continue;
   const pixel=map.latLngToContainerPoint([city.lat,city.lng]);
-  const gap=zoom<5?37:zoom<7?30:zoom<9?23:15;
-  const px=Math.floor(pixel.x/gap),py=Math.floor(pixel.y/gap);let overlaps=false;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const pt of pixelBuckets.get((px+dx)+':'+(py+dy))||[])if(Math.hypot(pt.x-pixel.x,pt.y-pixel.y)<gap)overlaps=true;
-  if(!priority&&overlaps)continue;
-  const pixelKey=px+':'+py;if(!pixelBuckets.has(pixelKey))pixelBuckets.set(pixelKey,[]);pixelBuckets.get(pixelKey).push(pixel);selected.push(pixel);
+  const px=Math.floor(pixel.x/gap),py=Math.floor(pixel.y/gap);
+  let nearest=null,best=gap*gap;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   const bucket=pixelBuckets.get((px+dx)+':'+(py+dy));
+   if(!bucket)continue;
+   for(const pt of bucket){
+    const d=(pt.x-pixel.x)**2+(pt.y-pixel.y)**2;
+    if(d<best){nearest=pt;best=d}
+   }
+  }
+  if(nearest&&(illustrated||!priority)){
+   if(illustrated)(nearest.nearby??=[]).push(city);
+   continue;
+  }
+  const pixelKey=px+':'+py;
+  if(!pixelBuckets.has(pixelKey))pixelBuckets.set(pixelKey,[]);
+  pixelBuckets.get(pixelKey).push(pixel);
+  pixel.city=city;selected.push(pixel);
   visibleIds.add(city.id);
+ }
+ for(const {city,nearby} of selected){
   let marker=cityMarkers.get(city.id);
   if(!marker){
    const tooltip=document.createElement('span');tooltip.textContent=city.name+' · '+city.residents.toLocaleString(window.GameI18n?.locale||'it-IT')+' abitanti virtuali';
    marker=L.marker([city.lat,city.lng],{icon:cityPinIcon,zIndexOffset:1000,
     title:city.name+' · '+(window.GameI18n?.country(city.countryCode,city.country)||city.country)}).bindTooltip(
      tooltip,{direction:'top'});
-   marker.on('click',()=>selectCity(city.id,true));
+   marker.on('click',()=>window.CityUI?.ready?CityUI.choose(city,marker.nearby):selectCity(city.id,true));
    marker.mcCity=city;cityMarkers.set(city.id,marker);
   }
+  marker.nearby=nearby;
   const markerLocale=window.GameI18n?.locale||'it';
   if(marker.casaLocale!==markerLocale){const tooltip=document.createElement('span');tooltip.textContent=city.name+' · '+city.residents.toLocaleString(markerLocale)+' abitanti virtuali';marker.setTooltipContent(tooltip);marker.options.title=city.name+' · '+(window.GameI18n?.country(city.countryCode,city.country)||city.country);marker.casaLocale=markerLocale;}
   if(!cities.hasLayer(marker))cities.addLayer(marker);
@@ -1031,7 +1057,7 @@ function refreshCityMarkers(){
    el.dataset.i18nSkip='true';el.title=marker.options.title;
    el.classList.toggle('active-city',city.id===currentCity.id);
    el.style.zIndex=String(city.id===currentCity.id?9999:Math.max(1,Math.round(city.points/1000)));
-   window.CityUI?.pin(el,city);
+   window.CityUI?.pin(el,city,nearby);
   }
  }
  for(const [id,marker] of cityMarkers)if(!visibleIds.has(id)){cities.removeLayer(marker);cityMarkers.delete(id);}
@@ -1051,12 +1077,13 @@ function updateCitySelection(){
  if(overview)overview.textContent=window.OwnerAccess?.testMode()?`${(window.WorldAtlas?.meta.total||CITY_CATALOG.length).toLocaleString(window.GameI18n?.locale||'it-IT')} località nel catalogo · ${window.WorldAtlas?.countries.size||13} paesi e territori · simulazione · ${currentCity.residents.toLocaleString(window.GameI18n?.locale||'it-IT')} in ${currentCity.name} · ${currentCity.points.toLocaleString(window.GameI18n?.locale||'it-IT')} punti città · ${count.toLocaleString(window.GameI18n?.locale||'it-IT')} case 3D caricate`:currentCity.name+' · '+count.toLocaleString(window.GameI18n?.locale||'it-IT')+' case · '+(cityStates.get(currentCity.id)?.shops??shopPurchases.length).toLocaleString(window.GameI18n?.locale||'it-IT')+' attività';
  refreshCityMarkers();window.WorldRoads?.refresh();
 }
-function selectCity(id,fly=false){
+function selectCity(id,fly=false,preview=false){
  const next=window.WorldAtlas?.byId.get(id)||CITY_CATALOG.find(c=>c.id===id);
  if(!next||next.geoVerified===false)return;
  window.WorldSearch?.clearCountry();
  if(next.id!==currentCity.id){$('v4Panel').hidden=true;localizedPanelRoute=null;$('cityLoadRetryNotice')?.remove();}
  if(active)back();
+ previewCityId=preview?next.id:null;
  currentCity=next;updateLocalWorks();window.SceneAssets?.warm?.();
  if(!cityStates.has(next.id))cityStates.set(next.id,{count:next.pop,shops:Math.max(1,Math.round(next.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(next.pop/380)))});
  const state=cityStates.get(next.id);
@@ -1074,7 +1101,12 @@ function selectCity(id,fly=false){
  $('search').value=homes[0]?.user||'';
  target={x:-17,y:0,z:16};distance=115;azimuth=.72;elevation=.29;
  updateCitySelection();renderMilestones();
- if(fly){manualCityNavigation=true;map.flyTo([next.lat,next.lng],12,{duration:1.1});map.once('moveend',()=>{manualCityNavigation=false;});}
+ if(preview){
+  // A marker tap previews the city. Preserve zoom-to-enter for ordinary gestures.
+  suppressMapEntry=true;
+  try{map.setView([next.lat,next.lng],Math.min(10,Math.max(6,map.getZoom()+1)),{animate:false})}
+  finally{suppressMapEntry=false}
+ }else if(fly){manualCityNavigation=true;map.flyTo([next.lat,next.lng],12,{duration:1.1});map.once('moveend',()=>{manualCityNavigation=false;});}
  else {suppressMapEntry=true;try{map.setView([next.lat,next.lng],12);}finally{suppressMapEntry=false;}}
  $('status').textContent=`${next.name} · ${count} case · scegli Entra nel 3D`;
 }
@@ -3296,7 +3328,7 @@ function applyStreetTexture(material,asphalt){
         float gritDetail=1.-smoothstep(.012,.059,streetPixel);
         float surfaceTone=sin(dot(citySurface,vec2(.263,-.191))+sin(dot(citySurface,vec2(.149,.412))));
         float broadDetail=1.-smoothstep(.9,5.,streetPixel);
-        diffuseColor.rgb*=1.+stone*.102*gritDetail+surfaceTone*.043*broadDetail;
+        diffuseColor.rgb*=vec3(.92,.98,1.04)*(1.+stone*.117*gritDetail+surfaceTone*.052*broadDetail);
        `:`
         float streetPixel=max(length(dFdx(citySurface)),length(dFdy(citySurface)));
         vec2 slab=citySurface*vec2(2.65,1.85);
@@ -3306,7 +3338,7 @@ function applyStreetTexture(material,asphalt){
         float grout=1.-smoothstep(.028,.028+softWidth,min(edge.x,edge.y));
         float tileTone=fract(sin(dot(floor(slab),vec2(51.7,9.3)))*43758.5)-.5;
         float detail=1.-smoothstep(.065,.24,streetPixel);
-        diffuseColor.rgb*=1.+(tileTone*.072-grout*.18)*detail;
+        diffuseColor.rgb*=vec3(1.,.98,.945)*(1.+(tileTone*.108-grout*.22)*detail);
        `));
    window.CityStreets?.surface?.(shader,asphalt?'road':'paving');
  };
@@ -6167,7 +6199,9 @@ function dressStreets(kit,edges,occupied,top,service){
    dummy.scale.set(slim?.52:width,slim?1.52:tree?(.96+seed*.39)*canopy:1,slim?.53:tree?1-seed*.24:1);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
    const bloom=tree&&currentCity.countryCode==='JP'&&seed<.18;
-   mesh.setColorAt(i,bloom?color.setRGB(5.1,.81,4.6):tree?color.setRGB(.62+.54*seed,.84+.24*seed,.87+.28*(1-seed)):color.setRGB(1,1,1));
+   // Mix cool evergreens and sunlit foliage independently of trunk height.
+   const leaf=(seed*7.31)%1;
+   mesh.setColorAt(i,bloom?color.setRGB(5.1,.81,4.6):tree?color.setRGB(.48+.84*leaf,.84+.33*leaf,1.38-.63*leaf):color.setRGB(1,1,1));
   });
   mesh.userData.streetKit=tree?'trees':'lamps';
   mesh.castShadow=mesh.receiveShadow=true;mesh.raycast=()=>{};

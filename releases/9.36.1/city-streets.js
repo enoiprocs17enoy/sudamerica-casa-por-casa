@@ -223,14 +223,16 @@
   }
   shader.fragmentShader=header+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
    float mcFilmLight=0.;
+   ${road?`
+    float lane=abs(mcAcross);
+    float bank=smoothstep(.35,.5,lane)*(1.-step(.6,lane))*broadDetail;
+    diffuseColor.rgb*=1.-.24*bank;`:''}
    if(mcClimate.w>0.||mcWet>0.){
     // View-space normal projected onto world up. Includes instancing and roof pitch.
     float mcSlope=dot(normal,viewMatrix[1].xyz);
     float mcTop=smoothstep(${tree?'-.08,.68':'.22,.84'},mcSlope)${mask};
     float mcGrainValue=${texture};
     ${road?`
-     float lane=abs(mcAcross);
-     float bank=smoothstep(.35,.5,lane)*(1.-step(.6,lane))*broadDetail;
      float tracks=(1.-smoothstep(.014,.059,abs(abs(lane-.24)-.076)))*(1.-smoothstep(.2,1.3,streetPixel));`:''}
     float snow=mcClimate.w;
     if(snow>0.&&snow<1.)snow=clamp(snow+snow*(1.-snow)*(${settle}),0.,1.);

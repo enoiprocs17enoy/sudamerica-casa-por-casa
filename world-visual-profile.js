@@ -115,10 +115,11 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(dawn)target.add(lights.temp.setHex(morning).multiplyScalar(dawn));
     if(night)target.add(lights.temp.setHex(dark).multiplyScalar(night));
    }
-   tint(sun.color,lights.sun,hour==='sunset'?0xff8953:0xffb77c,0xb5ccff);
-   tint(sky.color,lights.sky,0xffe3dc,0xabbaff);
-   tint(sky.groundColor,lights.ground,0xf9aa8b,0x8378a3);
-   if(lights.fog)tint(scene.fog.color,lights.fog,hour==='sunset'?0xff949d:0xffceac,0x2d335e);
+   const evening=hour==='sunset';
+   tint(sun.color,lights.sun,evening?0xffa251:0xffb77c,0xb5ccff);
+   tint(sky.color,lights.sky,evening?0xf0dcff:0xffe3dc,0xb4beff);
+   tint(sky.groundColor,lights.ground,evening?0xf0a180:0xf9aa8b,0x967ea7);
+   if(lights.fog)tint(scene.fog.color,lights.fog,evening?0xffad86:0xffceac,0x33396b);
   }
   // Fade the key through the horizon before the single shadow refit.
   const blend=Math.min(1,Math.abs(dawn-.5)*5);

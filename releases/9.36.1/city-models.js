@@ -329,7 +329,7 @@
     if(mcPane.x>254.)mcWindow.x=3.;
     else if(mcPane.x>.5){
      float seed=fract(mcPane.x*.015625+dot(instanceMatrix[3].xz,vec2(.073,.037)));
-     float energy=mcPane.x>64.?(mcPane.x>128.?.79:1.):smoothstep(.29,.44,seed);
+     float energy=mcPane.x>64.?(mcPane.x>128.?.79:1.):smoothstep(.38,.51,fract(seed*7.37));
      mcWindow=vec4(1.+seed,energy,mcPane.yz/255.);
     }`);
    shader.fragmentShader=varying+'uniform vec2 mcHour;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
@@ -349,8 +349,8 @@
      float warm=step(.51,fract(seed*7.));
      float curtain=mix(1.,.51+.49*smoothstep(.17,.28,min(u,1.-u)),warm*detail);
      float slats=1.+.11*cos(38.*u)*detail*warm;
-     vec3 temp=mix(vec3(1.27,.46,.115),vec3(1.14,.86,.54),seed);
-     float glow=smoothstep(.24*seed,.74+.21*seed,mcHour.y)+mcHour.x*(.19+.38*warm);
+     vec3 temp=mix(vec3(1.44,.55,.13),vec3(1.09,.84,.59),seed);
+     float glow=smoothstep(.34*seed,.76+.21*seed,mcHour.y)+mcHour.x*(.15+.46*warm);
      totalEmissiveRadiance+=shade*(tint*(.015+.23*ref)*(1.-mcHour.y)
        +temp*glow*mcWindow.y*(.66+.63*v)*curtain*slats);
      diffuseColor.rgb*=.39+.72*shade;
@@ -470,6 +470,9 @@
   const tileTone=({italy:0xc7693d,brazil:0xc66540,japanese:0x354c63,maghreb:0xd9a36d,
    british:0x594550,french:0x5c6781,chinese:0x685044,northamerican:0x64748b,gulf:0xe5cc9d})[pack.id];
   const localTile=tileTone?new T.Color(tileTone):null;
+  // Neighbouring blocks share a restrained accent, baked into the existing
+  // palette texture. Never recolour an owner's paint or a civic building.
+  const districtInks=[0xf1bd82,0xabbed4,0xd58466,0xe9ddb2,0x98beba,0xd3998b].map(hex=>new T.Color(hex));
   function swatches(batch){
    const {kind,key,model}=batch,slots=new Map();
    if(kind==='c')return slots;
@@ -502,9 +505,16 @@
      if(item.paint&&main)hex=item.paint.wall;
      if(item.paint&&field==='roof')hex=item.paint.roof;
      if(item.paving!=null&&(field==='tile'||field==='paving'))hex=values[item.paving%values.length];
-     if(main)item.ref.architecturePaint=hex;
      rgb.setHex(hex);
      if(field==='roof'&&localTile&&!item.paint)rgb.lerp(localTile,.16);
+     if(kind==='h'&&!item.paint&&(main||field==='roof')){
+      const {x,z}=item.ref;
+      const district=Math.floor((x+92)/368)*7+Math.floor((z+46)/184)*5;
+      const ink=districtInks[Math.abs(district)%districtInks.length];
+      rgb.lerp(ink,main ? .105 : .043);
+     }
+     if(main)item.ref.architecturePaint=rgb.getHex();
+     if(field==='roof')item.ref.architectureRoof=rgb.getHex();
      writePaint(item.row+slot);
      if(courses){
       rgb.lerp(courses.glaze,courses.light);writePaint(item.row+courses.first);

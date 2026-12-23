@@ -207,7 +207,18 @@
  function compact(value){
   const card=sheet(),handle=card.querySelector('.xp-toggle');
   if(!handle)return;
+  const changed=card.classList.contains('xp-small')!==value;
   card.classList.toggle('xp-small',value);
+  if(!value&&feature?.kind==='casa'){
+   const pair=card.querySelector('.xp-towers');
+   if(pair&&window.CityJourney&&!pair.querySelector('canvas')){
+    const h=feature.h,i=houseTier(h.points);
+    pair.replaceChildren(CityJourney.miniature(h,i),el('b','','›'),CityJourney.miniature(h,i+1));
+   }
+  }
+  if(changed&&!value&&!reduced.matches&&card.animate){
+   card.animate([{translate:'0 12px',opacity:.91},{translate:'0 0',opacity:1}],{duration:160,easing:'ease-out'});
+  }
   handle.setAttribute('aria-expanded',String(!value));
   title(handle,value?t('more'):t('less'));
   handle.textContent=value?'⌃':'⌄';
@@ -491,8 +502,10 @@
    const p=e.changedTouches[0],dy=p.clientY-d.y;
    if(Math.abs(dy)<56||Math.abs(dy)<Math.abs(p.clientX-d.x)*1.5)return;
    if(dy<0&&d.small)compact(false);
+   else if(dy>0&&d.atTop&&d.node===sheet()&&!d.small&&d.node.classList.contains('xp-property'))compact(true);
    else if(dy>0&&d.atTop)closeLayer(d.node);
    else return;
+   window.CityJourney?.pulse();
    if(e.cancelable)e.preventDefault();
   };
   for(const node of document.querySelectorAll('#card,#v4Panel,dialog,.layout>aside,.hub-results')){
@@ -538,7 +551,7 @@
    if(dialog.open&&dialogKind==='trips')trips();
   });
  }
- window.MundoExplore={init,property,ranking,cityStar,update,entered,favorite,step,
+ window.MundoExplore={init,property,ranking,cityStar,update,entered,favorite,step,points,
   get recent(){return places.recent},rankOf,linkFor,aim,trips,tripsLabel:()=>t('trips'),floors:()=>t('floors'),
   outline:visible=>{if(outline)outline.visible=visible},
   page:name=>{show('journey',name);return content},close:()=>dialog.close(),
