@@ -2187,6 +2187,7 @@ function drawSurveyedCitySquare(profile,b){
   for(const source of surface.geometries){const expanded=source.index?source.toNonIndexed():source;for(const value of expanded.attributes.position.array)positions.push(value);if(expanded!==source)expanded.dispose();source.dispose();}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
   const material=new THREE.MeshStandardMaterial({color:surface.color,roughness:surface.kind==='water'?.27:.88,metalness:surface.kind==='water'?.12:0,side:THREE.DoubleSide});
+  if(surface.kind!=='water'&&surface.kind!=='stone')material.onBeforeCompile=shader=>window.CityStreets?.surface?.(shader,'paving');
   if(surface.kind==='stone'){
    if(capitol&&window.MundoRomanGround)window.MundoRomanGround.paving(material,3);
    else if(typeof applyStreetTexture==='function')applyStreetTexture(material,false);
@@ -2198,6 +2199,7 @@ function drawSurveyedCitySquare(profile,b){
  }
  for(const batch of batches.values()){
   const mesh=new THREE.InstancedMesh(geometries[batch.type],new THREE.MeshStandardMaterial({color:batch.color,roughness:.83}),batch.parts.length);
+  if(!batch.casts&&batch.type==='box')mesh.material.onBeforeCompile=shader=>window.CityStreets?.surface?.(shader,'paving');
   batch.parts.forEach((p,i)=>{dummy.position.set(b.x+p.x,p.y,b.z+p.z);dummy.rotation.set(0,p.angle,0);dummy.scale.set(p.w,p.h,p.d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
   if(burj&&!batch.casts&&batch.color===promenadeColor){
    mesh.material.dispose();mesh.material=walkMaterial(streetKits.gulf,currentCity);
@@ -2469,6 +2471,7 @@ function regionalTerrainMaterial(relief=false){
  });
  material.onBeforeCompile=shader=>{
   shader.uniforms.romanTerrainTone=romanTerrainTone;
+  window.CityStreets?.surface?.(shader,'terrain');
   shader.fragmentShader='uniform float romanTerrainTone;\n'+shader.fragmentShader;
   if(relief){
    shader.vertexShader='varying float terrainHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -3305,6 +3308,7 @@ function applyStreetTexture(material,asphalt){
         float detail=1.-smoothstep(.065,.24,streetPixel);
         diffuseColor.rgb*=1.+(tileTone*.072-grout*.18)*detail;
        `));
+   window.CityStreets?.surface?.(shader,asphalt?'road':'paving');
  };
  material.customProgramCacheKey=()=>asphalt?'city-asphalt-aggregate':'city-pavers-soft-joints';
 }

@@ -218,7 +218,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   }
   grid.value=f.bounds;data.value=f.map;scale.value=1/f.map.image.height;
  }
- function illuminate(s,architecture=false){
+ function illuminate(s,architecture=false,finish='paving'){
   Object.assign(s.uniforms,{mcGrid:grid,mcLights:data,mcTexel:scale,mcLightPhase:weights});
   const v='varying highp vec3 mcWorld;\n';
   s.vertexShader=v+s.vertexShader.replace('#include <project_vertex>',`
@@ -281,13 +281,14 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    vec3 mcFilm=sqrt(mcRadiant*1.22/(mcRadiant*.61+vec3(.86)));
    gl_FragColor.rgb=mcFilm;
   `).replace('#include <encodings_fragment>','');
+  if(finish)window.CityStreets?.surface?.(s,architecture?'house':finish);
  }
- function paving(mat){
+ function paving(mat,finish='paving'){
   if(mat.userData.mcStreet)return;
   mat.userData.mcStreet=true;
   const compile=mat.onBeforeCompile,prior=mat.customProgramCacheKey();
-  mat.customProgramCacheKey=()=>prior+'-light2';
-  mat.onBeforeCompile=function(s,r){compile.call(this,s,r);illuminate(s)};
+  mat.customProgramCacheKey=()=>prior+'-light2-'+finish;
+  mat.onBeforeCompile=function(s,r){compile.call(this,s,r);illuminate(s,false,finish)};
  }
  function fixture(T,tree){
   const mat=new T.MeshLambertMaterial({vertexColors:true});
@@ -323,7 +324,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    s.fragmentShader='uniform vec2 mcHour;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
     '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(4.2,2.38,.85)*smoothstep(.72,.96,vColor.r)*(.045+dot(mcHour,vec2(.48,1.)));');
   };
-  paving(mat);
+  paving(mat,tree?'tree':null);
   return mat;
  }
  function clear(group){

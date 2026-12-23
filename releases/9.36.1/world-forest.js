@@ -131,11 +131,13 @@ function* buildSteps({group,region,plan,height,city,bounds}){
    '#include <uv_vertex>\nif(instanceMatrix[0].x<0.)vMapUv.x=1.-vMapUv.x;');
   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
    'vec4 mvPosition=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.); mvPosition.xy+=position.xy*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz)); gl_Position=projectionMatrix*mvPosition;');
+  window.CityStreets?.surface?.(shader,'grove');
  };
  material.customProgramCacheKey=()=> 'far-woodland-groves-v2';
  const groveGeometry=new THREE.PlaneGeometry(1,1);
  const canopyGeometry=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
  const canopyMaterial=new THREE.MeshBasicMaterial({...options,map:canopyTexture()});
+ canopyMaterial.onBeforeCompile=shader=>window.CityStreets?.surface?.(shader,'grove');
  const groves=new THREE.Group(),canopies=new THREE.Group();
  const dummy=new THREE.Object3D(),color=new THREE.Color();
  for(const tile of tiles.values()){
@@ -337,6 +339,7 @@ function* buildLocal({group,city,region,trees,height,clear,randomAt,floor=-.12})
   }
  }
  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+ mat.onBeforeCompile=shader=>window.CityStreets?.surface?.(shader,'tree');
  const dummy=new THREE.Object3D(),color=new THREE.Color();
  for(const {family,near,list} of sets.values()){
   const mesh=new THREE.InstancedMesh(treeGeometry(family,near),mat,list.length);
