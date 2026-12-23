@@ -3120,6 +3120,8 @@ function animate(now=0){
   // The next animation callback already yields to input and the browser.
   // Never add a second, proportional pause after a slow GPU submission.
   if(!renderFrameDue(now,minInterval))return;
+  const probe=group.motionProbe;
+  const started=probe?performance.now():0;
   const t=now*.001;
   if(window.WorldNeighbors)WorldNeighbors.update(now);
   if(regionalWaterUniform)regionalWaterUniform.value=t;
@@ -3128,7 +3130,11 @@ function animate(now=0){
   animateLife(t);
   updateAvatarLabels(t);
   if(releaseSky)releaseSky.position.copy(camera.position);
-  try{drawCityFrame(minInterval);}catch(error){recoverCityEntry(error,currentCity.id);}
+  try{drawCityFrame(minInterval);}catch(error){recoverCityEntry(error,currentCity.id);return}
+  if(probe){
+   probe.work=performance.now()-started;
+   probe.triangles=renderer.info.render.triangles;
+  }
 }
 function drawCityFrame(minInterval=1000/60){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
@@ -5911,7 +5917,15 @@ function streetShape(kit,tree,panorama=false){
    }
   }
  }
- if(panorama&&!tree){
+ if(panorama==='horizon'){
+  // A single shaded crown for trees projecting to just a few pixels.
+  // Reuse the kit colour, wind shader, trunk position and individual scale.
+  lathe(4,[[0,.14,0x714832],[3.3,.085,0x714832]]);
+  const high=form==='layer',palm=form==='fan';
+  const low=high?2.36:palm?3.04:2.23,top=high?5.34:palm?4.7:5.12;
+  const r=palm?1.32:1.26;
+  lathe(5,[[low,0,green],[low+.58,r,green],[top-.52,high ? .85 : r*.88,green],[top,0,green]]);
+ }else if(panorama&&!tree){
   // The head and post remain distinct even at a width of one or two pixels.
   const width=style==='disc'?.40:style==='box'?.36:.29;
   const tip=style==='disc'?3.82:style==='globe'?3.95:style==='box'?4.20:4.45;
@@ -5997,7 +6011,10 @@ function streetShape(kit,tree,panorama=false){
   }
  }
  const geo=new T.BufferGeometry();
- if(!panorama)geo.userData.panoramaShape=()=>streetShape(kit,tree,true);
+ if(!panorama){
+  geo.userData.panoramaShape=()=>streetShape(kit,tree,true);
+  if(tree)geo.userData.horizonShape=()=>streetShape(kit,true,'horizon');
+ }
  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
  geo.setIndex(index);geo.computeVertexNormals();
@@ -6868,6 +6885,8 @@ function drawRoadNetwork(selected){
     }
     window.CityLight.paving(surfaceMaterials.get(color));
     const surface=new THREE.InstancedMesh(surfaceGeometry,surfaceMaterials.get(color),entries.length);
+    // Distant kerbs and pavements are horizontal and less than a pixel deep.
+    if(group.panorama)surface.userData.panoramaTop=true;
     entries.forEach(({w,h,d,x,y,z},index)=>{
       surfaceTransform.position.set(x,y,z);
       surfaceTransform.scale.set(w,h,d);
@@ -9384,14 +9403,17 @@ function cityViewBatches(city,residents){
   const geo=mesh.geometry,top=mesh.userData.panoramaTop;
   const create=geo.userData.panoramaShape;
   if(!create&&!top)return;
-  const key=top?'paving':geo;
+  const key=geo;
   let pair=variants.get(key);
   if(!pair){
    const low=top?geo.clone():create();
    if(top)low.setDrawRange(12,6); // +Y in THREE.BoxGeometry
-   variants.set(key,pair=[geo,low]);
+   pair=[geo,low];
+   if(geo.userData.horizonShape)pair.push(geo.userData.horizonShape());
+   variants.set(key,pair);
   }
   mesh.userData.streetGeometries=pair;
+  if(pair[2]&&!mesh.boundingSphere)mesh.computeBoundingSphere();
   street.push(mesh);
  }
  const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),last=new THREE.Matrix4();
@@ -9414,26 +9436,37 @@ function cityViewBatches(city,residents){
   const runs=[];
   let run;
   const trees=mesh.userData.regionalForest;
-  const tiles=trees?new Map():null;
+  const furniture=city.panorama&&mesh.name==='service-furniture';
+  const lamp=city.panorama&&(mesh.name==='court-lamps'||mesh.userData.streetKit==='lamps');
+  // Group subpixel fixtures once by district and projected width. Larger
+  // objects such as vehicles and pavements remain visible at every range.
+  const tiles=trees||furniture?new Map():null;
+  const span=furniture?24:96;
   for(let i=0;i<n;i++){
    const x=src[i*16+12],z=src[i*16+14];
-   const tile=Math.floor(x/96)*65536+Math.floor(z/96);
-   if(trees)run=tiles.get(tile);
-   if(!run||(!trees&&run.tile!==tile)){
-    run={tile,bounds:new THREE.Box3(),start:i,count:0,indices:trees?[]:null,slot:-1};
-    runs.push(run);if(trees)tiles.set(tile,run);
-   }
-   if(trees)run.indices.push(i);
-   run.count++;
    box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.fromArray(src,i*16));
+   let limit=lamp?1.22:0;
+   if(furniture){
+    const w=box.max.x-box.min.x,h=box.max.y-box.min.y,d=box.max.z-box.min.z;
+    const width=Math.min(Math.max(w,h),Math.max(w,d),Math.max(h,d));
+    if(Math.max(w,h,d)<3.6)limit=width<.42 ? .79 : width<.92 ? 1.36 : 0;
+   }
+   const tile=(Math.floor(x/span)*65536+Math.floor(z/span))*4+(limit===.79?1:limit===1.36?2:0);
+   if(tiles)run=tiles.get(tile);
+   if(!run||(!tiles&&run.tile!==tile)){
+    run={tile,bounds:new THREE.Box3(),start:i,count:0,indices:tiles?[]:null,slot:-1,limit};
+    runs.push(run);if(tiles)tiles.set(tile,run);
+   }
+   if(tiles)run.indices.push(i);
+   run.count++;
    run.bounds.union(box);
   }
   if(runs.length<2)return;
   const matrices=new Float32Array(src.length),tints=c?new Float32Array(colors.length):null;
-  if(!trees){matrices.set(src);if(c)tints.set(colors)}
+  if(!tiles){matrices.set(src);if(c)tints.set(colors)}
   let pos=0;
   for(const r of runs){
-   if(trees){
+   if(tiles){
     r.start=pos;
     for(const i of r.indices){
      for(let q=0;q<16;q++)matrices[pos*16+q]=src[i*16+q];
@@ -9443,6 +9476,7 @@ function cityViewBatches(city,residents){
     r.indices=null;
    }
    r.bounds.expandByScalar(.03);
+   if(r.limit)r.extent=r.bounds.getBoundingSphere(new THREE.Sphere());
    const {x,z}=r.bounds.min;
    const key=Math.floor(x/512)*65536+Math.floor(z/512);
    let sector=sectors.get(key);
@@ -9469,12 +9503,19 @@ function cityViewBatches(city,residents){
   if(!mesh.matrix.equals(matrix.identity()))continue;
   prepare(mesh);
  }
+ // In a perspective camera clip-space W equals positive eye depth.
+ function depth(p){
+  const e=vp.elements;
+  return e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15];
+ }
+ function beyond(sphere,limit){return depth(sphere.center)-sphere.radius>viewport*limit}
  function updateStatic({mesh,runs,owners,output},full){
   const m=mesh.instanceMatrix,c=mesh.instanceColor;
   if(!full&&!frustum.intersectsSphere(mesh.boundingSphere)){mesh.visible=false;return}
   let count=0,start=Infinity,end=0;
   for(const r of runs){
-   if(!full&&(!r.sector.visible||!frustum.intersectsBox(r.bounds))){r.slot=-1;continue}
+   if(!full&&(!r.sector.visible||!frustum.intersectsBox(r.bounds)||
+    (lowStreet&&r.limit&&beyond(r.extent,r.limit)))){r.slot=-1;continue}
    if(r.slot!==count){
     r.slot=count;
     m.array.set(r.matrix,count*16);
@@ -9507,6 +9548,9 @@ function cityViewBatches(city,residents){
    if(!full){
     sphere.center.copy(people[i].g.position);sphere.center.y+=1.1;
     if(!frustum.intersectsSphere(sphere))continue;
+    // At this distance shoulders span less than a CSS pixel. Do not
+    // change the simulation, the searchable population or the sun pass.
+    if(lowStreet&&depth(sphere.center)>viewport*1.1)continue;
    }
    const replace=ids[count]!==i;
    if(replace||residents.changed[i]){
@@ -9529,17 +9573,24 @@ function cityViewBatches(city,residents){
    upload(mesh.instanceColor,colorStart*stride,colorEnd*stride);
   }
  }
- let wasFull=null,lowStreet=false;
+ let wasFull=null,lowStreet=false,viewport=0;
  return (camera,full)=>{
   const low=!!city.panorama?.active&&!full;
-  if(low!==lowStreet){
-   lowStreet=low;
-   for(const mesh of street)mesh.geometry=mesh.userData.streetGeometries[low?1:0];
-  }
+  const height=Math.max(740,innerHeight);
   vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-  const moved=wasFull!==full||!last.equals(vp);
+  const moved=wasFull!==full||low!==lowStreet||height!==viewport||!last.equals(vp);
   if(moved){
    wasFull=full;last.copy(vp);frustum.setFromProjectionMatrix(vp);
+   viewport=height;
+   if(low!==lowStreet&&body){
+    for(let i=6;i<residents.meshes.length;i++)residents.meshes[i].visible=!low;
+   }
+   lowStreet=low;
+   for(const mesh of street){
+    const shapes=mesh.userData.streetGeometries;
+    const far=low&&shapes[2]&&beyond(mesh.boundingSphere,1.08);
+    mesh.geometry=shapes[far?2:low?1:0];
+   }
    for(const s of sectors.values())s.visible=frustum.intersectsBox(s.box);
    for(const batch of staticBatches)updateStatic(batch,full&&batch.mesh.castShadow);
   }

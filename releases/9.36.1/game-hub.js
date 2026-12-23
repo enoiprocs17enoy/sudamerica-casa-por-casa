@@ -281,7 +281,7 @@
  map.on('moveend',sync);document.body.classList.add('game-hub');refresh();requestAnimationFrame(()=>map.invalidateSize());
  if(!isLaboratory&&new URLSearchParams(location.search).get('prova')==='fluidita'){
   const check=document.createElement('script');
-  check.src='releases/9.36.1/city-motion-check.js?v=3';
+  check.src='releases/9.36.1/city-motion-check.js?v=4';
   document.head.append(check);
  }
  const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&!cityId&&!country)requestAnimationFrame(goHome);if(cityId&&country&&WorldAtlas.countries.has(country))void WorldAtlas.loadCountry(country).then(()=>{if(WorldAtlas.byId.has(cityId)){const city=WorldAtlas.byId.get(cityId);selectCity(cityId,!params.has('home'));if(params.has('home'))void window.HouseShowcase.loadCity(city).then(()=>{const record=homes.map(h=>window.CommunityHomes.at(cityId,h.id)).find(h=>h?.id===params.get('home'));if(record)return WorldSearch.openResident(window.CommunityHomes.resident(record));});}}).catch(()=>{});else if(country&&WorldAtlas.countries.has(country))void WorldSearch.showCountry(country).catch(()=>{});

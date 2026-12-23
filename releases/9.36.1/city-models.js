@@ -679,6 +679,55 @@
    }
    for(let q=start;q<end;q++)out.push(ix[q]);
   }
+  // At the horizon the visible width of a plot can be less than ten
+  // pixels. Keep the actual walls, roof, windows, courtyard and palette,
+  // but leave out narrow edge strips and fittings smaller than a pixel.
+  function horizonPart(out,g,wide,start,base,scale,lit){
+   const e=matrix.elements;
+   const w=Math.hypot(e[0]*scale.x,e[1]*scale.y,e[2]*scale.z);
+   const h=Math.hypot(e[4]*scale.x,e[5]*scale.y,e[6]*scale.z);
+   const d=Math.hypot(e[8]*scale.x,e[9]*scale.y,e[10]*scale.z);
+   const plane=g[0].length===12,box=compactShape(g)==='box';
+   const small=plane?0:Math.min(w,h,d),large=plane?Math.max(w,h):Math.max(w,h,d);
+   const mid=plane?Math.min(w,h):w+h+d-small-large;
+   if(!lit&&large<5&&(mid<.52||large*mid<1.25))return;
+   if(!box&&!plane&&!lit&&large<1.05)return;
+   const axis=box&&small<.72?(small===w?0:small===h?1:2):-1;
+   for(let q=start;q<wide.length;q+=3){
+    if(axis>=0&&Math.abs(g[1][(wide[q]-base)*3+axis])<.999)continue;
+    out.push(wide[q],wide[q+1],wide[q+2]);
+   }
+  }
+  // One compact, indexed mesh per template, not one per house. Both
+  // original layers use the same material attributes, including mcPane.
+  function horizonMesh(batch,parts){
+   let count=0;
+   const indices=[];
+   for(const part of parts){
+    const map=new Int32Array(part.geo.attributes.position.count).fill(-1);
+    part.vertices=[];
+    for(const v of part.indices){
+     if(map[v]<0){map[v]=count++;part.vertices.push(v)}
+     indices.push(map[v]);
+    }
+   }
+   if(!count)return;
+   const geo=new T.BufferGeometry();
+   geo.setIndex(indices);
+   for(const [name,attr] of Object.entries(parts[0].geo.attributes)){
+    if(name==='mcRow')continue;
+    const size=attr.itemSize,packed=new attr.array.constructor(count*size);
+    let at=0;
+    for(const part of parts){
+     const a=part.geo.attributes[name].array;
+     for(const v of part.vertices)for(let k=0;k<size;k++)packed[at++]=a[v*size+k];
+    }
+    geo.setAttribute(name,new T.BufferAttribute(packed,size,attr.normalized));
+   }
+   geo.setAttribute('mcRow',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
+   batch.items.hasHorizon=true;
+   addMesh(batch,geo,surface,6);
+  }
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
    const compact=group.panorama&&batch.kind==='h';
@@ -713,6 +762,9 @@
     }
     parts[k].push(r);sizes[k]+=g[0].length;indices[k]+=g[2]?.length??g[0].length/3;
    }
+   // Unusual profiles with separate glass, signs or painted courts keep
+   // all their original layers. Shadow maps always use the full city.
+   const horizon=compact&&!parts[3].length&&!drawings&&!model.t.length&&parts[0].length?[]:null;
    // Append boxes to the solid pass, using one indexed cube for all profiles.
    const cube=boxes.length?new T.BoxGeometry(1,1,1):null;
    sizes[0]+=boxes.length*72;indices[0]+=boxes.length*36;
@@ -721,6 +773,7 @@
     const pane=new Uint8Array(len),uv=k===3?null:new Uint16Array(len/3*2),channels=new Uint8Array(len/3),pos=new Float32Array(len),norm=new Int8Array(len),colors=new Uint8Array(len);
     const ix=len/3>65535?new Uint32Array(indices[k]):new Uint16Array(indices[k]);
     const wide=compact&&(k===0||k===4)?[]:null;
+    const skyline=wide&&horizon?[]:null;
     let offset=0,index=0,solid=k!==3;
     const sunVertices=[],sunFaces=[];
     for(const row of parts[k]){
@@ -806,8 +859,10 @@
      if(f){for(let q=0;q<f.length;q++)ix[index++]=base+f[q]}
      else for(let q=0;q<p.length/3;q++)ix[index++]=base+q;
      if(wide){
+      const from=wide.length;
       if(split||refs?.[row]!=null)for(let q=first;q<index;q++)wide.push(ix[q]);
       else widePart(wide,geometries[rows[i]],base,ix,first,index,scale);
+      if(skyline)horizonPart(skyline,geometries[rows[i]],wide,from,base,scale,lit);
      }
     }
     if(k===0)solarBatch(batch,sunVertices,sunFaces);
@@ -817,6 +872,7 @@
       const base=offset/3;rgb.setHex(a.color);
       for(const q of cube.index.array)ix[index++]=base+q;
       if(wide)for(const q of cube.index.array)wide.push(base+q);
+      if(skyline&&(a.lit||Math.max(a.w,a.d,a.h)>=2))for(const q of cube.index.array)skyline.push(base+q);
       for(let q=0;q<24;q++){
        const x=a.x+p.getX(q)*a.w,z=a.z+p.getZ(q)*a.d;
        pos[offset]=x;pos[offset+1]=a.y+p.getY(q)*a.h;pos[offset+2]=z;
@@ -850,7 +906,9 @@
     if(fine)geo.setAttribute('mcCover',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
     const mat=fine?(solid?solidTrim:trim):(solid?solidBody:surface);
     addMesh(batch,geo,k===3?glass:mat,k);
+    if(skyline)horizon.push({geo,indices:skyline});
    }
+   if(horizon)horizonMesh(batch,horizon);
    if(drawings)for(const d of drawings)paintCourt(batch,d);
    for(let r=0;r<model.t.length;r++){
     if(replaced?.has(-r-1))continue;
@@ -894,7 +952,7 @@
    mesh.visible=false;group.add(mesh);
    // Permanent layers share the identical ordered lot list. Fine trim
    // has its own distance mask and must keep independent instance IDs.
-   const shared=!geo.attributes.mcCover&&batch.baseLayer&&
+   const shared=k!==6&&!geo.attributes.mcCover&&batch.baseLayer&&
     (!geo.attributes.mcRow||batch.baseLayer.mesh.geometry.attributes.mcRow)?batch.baseLayer:null;
    if(shared){
     mesh.instanceMatrix=shared.mesh.instanceMatrix;
@@ -1015,7 +1073,10 @@
    // A slow frame can change the range even when the camera is stationary.
    const low=!!group.panorama?.active&&camera.position.y>(group.userData.solarHeight||0);
    if(low!==panorama){
-    panorama=low;
+    panorama=low;dirty=true;
+    // A single transparent pass avoids re-binding the two sides of each
+    // tiny shop window separately. Keep sorted faces for the street view.
+    glass.forceSinglePass=low;
     for(const {geo,full,short} of panoramaRanges)geo.setDrawRange(low?full:0,low?short:full);
    }
    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -1024,12 +1085,21 @@
    // All layers of one template share the same ordered set of owners.
    // Test the frustum and compute the range once per owner, not once per layer.
    for(const district of districts.values())district.visible=frustum.intersectsBox(district.bounds);
+   const view=camera.matrixWorldInverse.elements;
+   const farDepth=Math.max(700,innerHeight*.94);
    let previous,inside=0;
    for(const {mesh,items,k,followers} of layers){
     if(previous!==items){
      previous=items;inside=0;
      for(const item of items)if(item.district.visible&&frustum.intersectsBox(item.bounds)){
       item.range=item.sphere.distanceToPoint(camera.position);
+      if(items.hasHorizon){
+       const p=item.sphere.center;
+       // Choose just one representation per owner, with hysteresis so
+       // a slow orbit does not toggle the same roof at the boundary.
+       const z=-(p.x*view[2]+p.y*view[6]+p.z*view[10]+view[14]);
+       item.far=low&&z-item.sphere.radius>farDepth*(item.far ? .91 : 1);
+      }
       visible[inside++]=item;
      }
     }
@@ -1039,6 +1109,7 @@
     let count=0,firstChange=Infinity,lastChange=0,firstCover=Infinity,lastCover=0;
     for(let n=0;n<inside;n++){
      const item=visible[n];
+     if(items.hasHorizon&&item.far!==(k===6))continue;
      if(cover){
       const range=item.range;
       if(range>=end)continue;
