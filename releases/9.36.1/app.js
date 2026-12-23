@@ -2857,6 +2857,11 @@ function releaseNavigationPointer(e,allowPick){
  }
 }
 canvas.addEventListener('pointerup',e=>releaseNavigationPointer(e,true));
+// Picking on pointerup can put a card under the finger before the browser
+// synthesizes a click. Consume only touches that started on the 3D canvas.
+canvas.addEventListener('touchend',e=>{
+ if(e.cancelable)e.preventDefault();
+},{passive:false});
 canvas.addEventListener('pointercancel',e=>releaseNavigationPointer(e,false));
 canvas.addEventListener('lostpointercapture',e=>releaseNavigationPointer(e,false));
 canvas.addEventListener('wheel',e=>{
