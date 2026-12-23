@@ -142,18 +142,20 @@
   return lang=>{words=labels[lang]||labels.it;refreshPicker()};
  }
 
- // One uniform for all finishes, including the terrain shared between visits.
- // RGB is the reflected sky, W is dry (0), snow (1) or rain (-1).
- const climate={value:{x:0,y:0,z:0,w:0}};
+ // Shared across all materials. RGB is reflected light, W is snow depth.
+ // Water is independent so thawing snow can leave a wet road.
+ const climate={value:{x:0,y:0,z:0,w:0}},wetness={value:0};
+ let surfaceCity,shade=0;
  function surface(shader,kind){
   if(shader.uniforms.mcClimate)return;
   shader.uniforms.mcClimate=climate;
-  const header='uniform vec4 mcClimate;\n';
+  shader.uniforms.mcWet=wetness;
+  const header='uniform vec4 mcClimate;uniform float mcWet;\n';
   if(kind==='grove'){
    // The distant forest is a pair of cutout layers without lit normals.
    shader.fragmentShader=header+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-    if(mcClimate.w>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.82,.94),.48+.38*vMapUv.y);
-    if(mcClimate.w<0.)diffuseColor.rgb*=vec3(.56,.65,.76);
+    if(mcWet>0.)diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.65,.76),mcWet);
+    if(mcClimate.w>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.82,.94),mcClimate.w*(.48+.38*vMapUv.y));
    `);
    return;
   }
@@ -163,6 +165,10 @@
   const deposit=road?'.49+.12*mcGrainValue+.28*bank-.24*tracks':tree?'.75':house?'.94*mcAccess':terrain?'.86':'.9';
   const mask=house?'*(1.-step(.5,mcWindow.x))':'';
   const pooling=road?'.55+.44*mcGrainValue+.18*bank+.12*tracks':tree?'.08':terrain?'.12':house?'.42*mcAccess':'.56';
+  // Soft ground and tiles collect snow before traffic lanes. Reverse the
+  // same mask during a thaw so the last patches stay by the kerbs.
+  const settle=road?'-.96+1.6*bank-.89*tracks+mcGrainValue':terrain?'.56+2.8*mcGrainValue':
+   house?'.76+4.*mcGrainValue-(1.-mcTop)':tree?'.82': '-.18';
   // Signed lane position from the unit road box. Junctions and external
   // ribbons have no artificial tyre marks, and subpixel tracks fade away.
   if(road){
@@ -177,7 +183,7 @@
   }
   shader.fragmentShader=header+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
    float mcFilmLight=0.;
-   if(mcClimate.w!=0.){
+   if(mcClimate.w>0.||mcWet>0.){
     // View-space normal projected onto world up. Includes instancing and roof pitch.
     float mcSlope=dot(normal,viewMatrix[1].xyz);
     float mcTop=smoothstep(${tree?'-.08,.68':'.22,.84'},mcSlope)${mask};
@@ -186,17 +192,21 @@
      float lane=abs(mcAcross);
      float bank=smoothstep(.35,.5,lane)*(1.-step(.6,lane))*broadDetail;
      float tracks=(1.-smoothstep(.014,.059,abs(abs(lane-.24)-.076)))*(1.-smoothstep(.2,1.3,streetPixel));`:''}
-    if(mcClimate.w>0.){
-     vec3 snowColor=vec3(.745,.848,.965)*(1.+.26*clamp(mcGrainValue,-.5,.5));
-     diffuseColor.rgb=mix(diffuseColor.rgb,snowColor,mcTop*(${deposit}));
-    }else{
-     float mcWater=mcTop*(${pooling});
-     diffuseColor.rgb*=1.-mcTop*${road?'.62':'.43'};
+    float snow=mcClimate.w;
+    if(snow>0.&&snow<1.)snow=clamp(snow+snow*(1.-snow)*(${settle}),0.,1.);
+    if(mcWet>0.){
+     float damp=mcWet*mcTop*(1.-snow);
+     float mcWater=damp*(${pooling});
+     diffuseColor.rgb*=1.-damp*${road?'.62':'.43'};
      float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
      mcFilmLight=mcWater*(.05+.77*grazing*grazing*grazing);
      #ifdef STANDARD
       roughnessFactor=mix(roughnessFactor,.55,mcWater);
      #endif
+    }
+    if(snow>0.){
+     vec3 snowColor=vec3(.745,.848,.965)*(1.+.26*clamp(mcGrainValue,-.5,.5));
+     diffuseColor.rgb=mix(diffuseColor.rgb,snowColor,snow*mcTop*(${deposit}));
     }
    }
    #include <emissivemap_fragment>`).replace('#include <output_fragment>',`
@@ -204,6 +214,8 @@
    #include <output_fragment>`);
  }
 
+ // Seconds for a full transition. Short showers leave less water to dry.
+ const snowIn=12,thaw=16,rainIn=5,dryOut=9;
  // One recycled volume in front of the camera, in both town and open terrain.
  // Positions wrap along world axes, so turning the camera never turns the rain.
  function atmosphere(T,root,city,sky){
@@ -214,14 +226,23 @@
   const frost=zone?.climate>=25||Math.abs(city.lat)>56;
   const moist=zone?.climate<=3||['GB','IE','NL'].includes(city.countryCode);
   const trees=city.countryCode==='JP'||city.countryCode==='KR';
-  const date=new Date(),month=date.getMonth();
-  const winter=city.lat>=0?month===11||month<3:month>=5&&month<9;
   const haze=sky.material.uniforms.mcWeather;
-  const weather=(Math.abs(Math.floor(city.lat*47+city.lng*9))+Math.floor(date.getTime()/3600000))%7;
-  const automatic=frost&&winter?'snow':moist&&weather<3?'rain':moist?'cloudy':'clear';
-  forecast=automatic;
-  refreshPicker?.();
-  const naturalCover=flat?-.08:automatic==='rain'?.14:automatic==='snow'?.1:moist?.065:0;
+  const key=city.id??(city.lat+','+city.lng);
+  if(surfaceCity!==key){
+   surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
+  }
+  let nextForecast;
+  function localWeather(now){
+   const date=new Date(),month=date.getMonth(),ms=date.getTime();
+   nextForecast=now+(3600000-ms%3600000);
+   const winter=city.lat>=0?month===11||month<3:month>=5&&month<9;
+   const weather=(Math.abs(Math.floor(city.lat*47+city.lng*9))+Math.floor(ms/3600000))%7;
+   const next=frost&&winter?'snow':moist&&weather<3?'rain':moist?'cloudy':'clear';
+   if(next!==forecast){
+    forecast=next;refreshPicker?.();
+    if(mode==='auto')applied=null;
+   }
+  }
   const cover={clear:-.46,cloudy:.36,rain:.42,snow:.33};
   // Keep the same buffer and program when switching between presets.
   const points=new Float32Array(720*3);
@@ -286,26 +307,53 @@
   drift.name='city-weather';drift.frustumCulled=false;drift.visible=false;
   drift.raycast=()=>{};root.add(drift);
   const u=mat.uniforms;
-  let elapsed=0,prev=0,applied,rain,snow;
+  let elapsed=0,prev=0,applied,rain,snow,changing,started;
+  let startSnow,startWet,startShade,startCover,endShade,endCover;
   function configure(){
    applied=mode;
-   const chosen=mode==='auto'?automatic:mode;
+   const chosen=mode==='auto'?forecast:mode;
    rain=chosen==='rain';snow=chosen==='snow';
-   climate.value.w=snow?1:rain?-1:0;
-   haze.value.y=mode==='auto'?naturalCover:cover[chosen];
+   startSnow=climate.value.w;startWet=wetness.value;
+   startShade=shade;startCover=haze.value.y;
+   endShade=rain?.48:snow?.2:mode==='cloudy'?.36:0;
+   endCover=mode!=='auto'?cover[chosen]:flat?-.08:rain?.14:snow?.1:moist?.065:0;
+   changing=true;started=null;
    u.style.value=rain?1:snow?2:0;
    geo.setDrawRange(0,rain?720:snow?480:144);
   }
+  // Sample the current levels on every change, including a reversal halfway
+  // through a thaw. The render clock drives the whole city at any frame rate.
+  function transition(now,instant){
+   if(started===null)started=now;
+   const seconds=instant?Infinity:Math.max(0,now-started)*.001;
+   const t=Math.min(1,seconds/1.5),blend=t*t*(3-2*t);
+   shade=startShade+(endShade-startShade)*blend;
+   haze.value.y=startCover+(endCover-startCover)*blend;
+   const depth=snow?Math.min(1,startSnow+seconds/snowIn):Math.max(0,startSnow-seconds/thaw);
+   climate.value.w=depth;
+   if(rain)wetness.value=Math.min(1,startWet+seconds/rainIn);
+   else if(snow)wetness.value=Math.max(0,startWet-seconds/snowIn);
+   else{
+    const meltWater=(1-startWet)*.65*(startSnow-depth);
+    const drying=Math.max(0,seconds-startSnow*thaw);
+    wetness.value=Math.max(0,startWet+meltWater-drying/dryOut);
+   }
+   changing=t<1||depth!==(snow?1:0)||wetness.value!==(rain?1:0);
+  }
+  localWeather(performance.now());
   configure();
   root.weather=now=>{
+   if(now>=nextForecast)localWeather(now);
    if(applied!==mode)configure();
-   if(rain){
+   const instant=!v4.motion||still.matches;
+   if(changing)transition(now,instant);
+   if(wetness.value>0){
     const light=CityLight.weights.value,sky=climate.value;
     sky.x=.37+.27*light.x-.34*light.y;
     sky.y=.55-.19*light.x-.50*light.y;
     sky.z=.79-.48*light.x-.66*light.y;
    }
-   if(!v4.motion||still.matches){drift.visible=false;prev=0;return}
+   if(instant){drift.visible=false;prev=0;return}
    if(prev)elapsed+=Math.min(.1,(now-prev)*.001);
    prev=now;haze.value.x=elapsed*.009;
    const night=CityLight.weights.value.y;
@@ -330,6 +378,6 @@
  }
 
  window.CityStreets={prepare,atmosphere,mountWeather,surface,
-  get shade(){return climate.value.w<0?.48:climate.value.w>0?.2:mode==='cloudy'?.36:0}
+  get shade(){return shade}
  };
 })();
