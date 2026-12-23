@@ -247,14 +247,14 @@
  for(const node of tabs){const tab=node.dataset.v4;if(!isLaboratory&&tab==='directory')node.hidden=true;node.addEventListener('click',event=>{
   closeDialog();closeDrawer();closeResults();setActiveTab(tab);
   if(tab==='world'){event.stopImmediatePropagation();goHome();}
-  else if(!isLaboratory&&(tab==='home'||(!hasCityContext()&&tab==='avatar'))){event.stopImmediatePropagation();$('v4Panel').hidden=true;showFind();}
+  else if(!isLaboratory&&(tab==='home'||(!hasCityContext()&&tab==='avatar'))){event.stopImmediatePropagation();$('v4Panel').hidden=true;if(tab!=='home'||!window.CityUI?.goSaved())showFind();}
   else if(!isLaboratory&&!hasCityContext()){event.stopImmediatePropagation();activateMainAction();}
   else if(!isLaboratory&&tab==='shop'){event.stopImmediatePropagation();openCityDirectory('shop');}
  },true);}
  setActiveTab('world');
  let copiedTimer;
  async function shareCity(){const url=new URL('./',location.href);url.searchParams.set('city',currentCity.id);url.searchParams.set('country',currentCity.countryCode||'AR');url.searchParams.set('lang',window.GameI18n?.locale||'it');if(navigator.share){try{await navigator.share({title:currentCity.name+' · MundoCity',url:url.href});return;}catch(error){if(error.name==='AbortError')return;}}try{await navigator.clipboard.writeText(url.href);clearTimeout(copiedTimer);shareButton.textContent=tr('Link copiato!');searchStatus.textContent=tr('Link copiato!');copiedTimer=setTimeout(()=>{shareButton.textContent=tr('Condividi');searchStatus.textContent='';},2400);}catch{openDialog('share',tr('Condividi questa città'));const field=el('input');field.readOnly=true;field.value=url.href;field.setAttribute('aria-label',tr('Condividi questa città'));dialog.append(field);field.focus();field.select();}}
- function sync(){syncView();const locale=GameI18n.locale,format=n=>n.toLocaleString(locale),cityContext=hasCityContext();strip.hidden=!cityContext;shareButton.hidden=!cityContext;cityName.textContent=currentCity.name;cityName.dir='auto';cityCount.textContent=format(homes.length)+' '+tr('Case');const next=PUBLIC_STEPS.find(s=>s.at>count);nextText.textContent=next?tr(next.name)+' · '+format(count)+'/'+format(next.at):tr('Strutture e obiettivi');enterButton.textContent=active?tr('Torna alla mappa'):cityContext?tr('Entra nel 3D'):WorldSearch.getSelectedCountry()?tr('Scegli una città'):ShowcaseUI.t('explore');attachSettings();}
+ function sync(){syncView();window.CityUI?.sync();const locale=GameI18n.locale,format=n=>n.toLocaleString(locale),cityContext=hasCityContext();strip.hidden=!cityContext;shareButton.hidden=!cityContext;cityName.textContent=currentCity.name;cityName.dir='auto';cityCount.textContent=format(homes.length)+' '+tr('Case');const next=PUBLIC_STEPS.find(s=>s.at>count);nextText.textContent=next?tr(next.name)+' · '+format(count)+'/'+format(next.at):tr('Strutture e obiettivi');enterButton.textContent=active?tr('Torna alla mappa'):cityContext?tr('Entra nel 3D'):WorldSearch.getSelectedCountry()?tr('Scegli una città'):ShowcaseUI.t('explore');attachSettings();}
  function refresh(){
   for(const node of [...shell.querySelectorAll('[data-hub-text]'),drawerTitle,languageLabel,citySelectLabel,showSelectedCity,...tabLabels]){
    if(node&&node!==cityButton&&node!==nextButton&&node!==help&&node!==menu)node.textContent=tr(node.dataset.hubText);
@@ -278,13 +278,15 @@
   if(input.value.trim()&&!results.hidden)void renderSearch();
  }
  const observer=new MutationObserver(sync);for(const id of ['counter','currentCityName'])observer.observe($(id),{childList:true,subtree:true,characterData:true});new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});window.GameI18n?.onChange(refresh);
- map.on('moveend',sync);document.body.classList.add('game-hub');refresh();requestAnimationFrame(()=>map.invalidateSize());
+ map.on('moveend',sync);
+ if(!isLaboratory)window.CityUI?.init({stage,nav,tr,showFind});
+ document.body.classList.add('game-hub');refresh();requestAnimationFrame(()=>map.invalidateSize());
  if(!isLaboratory&&new URLSearchParams(location.search).get('prova')==='fluidita'){
   const check=document.createElement('script');
   check.src='releases/9.36.1/city-motion-check.js?v=4';
   document.head.append(check);
  }
- const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&!cityId&&!country)requestAnimationFrame(goHome);if(cityId&&country&&WorldAtlas.countries.has(country))void WorldAtlas.loadCountry(country).then(()=>{if(WorldAtlas.byId.has(cityId)){const city=WorldAtlas.byId.get(cityId);selectCity(cityId,!params.has('home'));if(params.has('home'))void window.HouseShowcase.loadCity(city).then(()=>{const record=homes.map(h=>window.CommunityHomes.at(cityId,h.id)).find(h=>h?.id===params.get('home'));if(record)return WorldSearch.openResident(window.CommunityHomes.resident(record));});}}).catch(()=>{});else if(country&&WorldAtlas.countries.has(country))void WorldSearch.showCountry(country).catch(()=>{});
+ const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&!cityId&&!country)requestAnimationFrame(goHome);if(cityId&&country&&WorldAtlas.countries.has(country))void WorldAtlas.loadCountry(country).then(()=>{if(WorldAtlas.byId.has(cityId)){const city=WorldAtlas.byId.get(cityId);selectCity(cityId,!params.has('home')&&!params.has('lot'));if(params.has('lot')&&!params.has('home'))void window.CityUI?.openLot(city,Number(params.get('lot')));else if(params.has('home'))void window.HouseShowcase.loadCity(city).then(()=>{const record=homes.map(h=>window.CommunityHomes.at(cityId,h.id)).find(h=>h?.id===params.get('home'));if(record)return WorldSearch.openResident(window.CommunityHomes.resident(record));});}}).catch(()=>{});else if(country&&WorldAtlas.countries.has(country))void WorldSearch.showCountry(country).catch(()=>{});
  window.CityLoading?.markReady();
 })();
 

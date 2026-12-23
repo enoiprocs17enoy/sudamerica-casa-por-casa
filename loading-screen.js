@@ -102,6 +102,7 @@
   if(!motion.matches)vortexFrame=requestAnimationFrame(animateVortex);
  }
  function startVortex(){
+  if(overlay.classList.contains("mc-trip")){stopVortex();return;}
   if(!context||vortexFrame)return;
   vortexStarted=performance.now();
   lastDraw=-Infinity;
@@ -139,7 +140,7 @@
  const paint=async()=>{await frame();await frame();};
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  function lock(){for(const el of document.body.children){if(el===overlay||el.tagName==='SCRIPT'||el.tagName==='STYLE'||locked.has(el))continue;locked.set(el,el.inert);el.inert=true;}}
- function present(){if(retryButton)return;const current=tickets.get(activeTicket)||[...tickets.values()].sort((a,b)=>b.priority-a.priority||b.id-a.id)[0];if(!current)return;title.textContent=current.title;detail.textContent=current.detail;place.textContent=current.place||'MundoCity';overlay.dataset.phase=current.phase||'preparing';progress.setAttribute('aria-valuetext',current.detail);}
+ function present(){if(retryButton)return;const current=tickets.get(activeTicket)||[...tickets.values()].sort((a,b)=>b.priority-a.priority||b.id-a.id)[0];if(!current)return;title.textContent=current.title;detail.textContent=current.detail;place.textContent=current.place||'MundoCity';overlay.dataset.phase=current.phase||'preparing';progress.setAttribute('aria-valuetext',current.detail);window.CityUI?.loading(overlay,current);}
  function clearOpening(){
   overlay.classList.remove('is-leaving','is-opening');
   overlay.style.removeProperty('--loading-radius');
@@ -161,6 +162,11 @@
   return id;
  }
  async function openPortal(isCurrent){
+  if(overlay.classList.contains('mc-trip')){
+   overlay.classList.add('is-leaving');
+   if(!motion.matches)await delay(190);
+   return;
+  }
   if(motion.matches||!CSS.supports('mask-image','radial-gradient(transparent, black)')){
    overlay.classList.add('is-leaving');
    await delay(openingMs);

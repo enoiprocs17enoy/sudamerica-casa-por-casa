@@ -972,14 +972,19 @@ function refreshCityMarkers(){
  const selected=[],pixelBuckets=new Map();
  const visibleIds=new Set();
  // Largest point totals first; declutter overlapping city pins.
- for(const city of (window.WorldAtlas?WorldAtlas.visible(bounds):CITY_CATALOG)){
-  if(selected.length>=450&&city.id!==currentCity.id)continue;
+ const candidates=window.WorldAtlas?WorldAtlas.visible(bounds):CITY_CATALOG;
+ const fav=window.WorldAtlas?.byId.get(window.CityUI?.favorite);
+ const includeFav=fav&&bounds.contains([fav.lat,fav.lng]);
+ for(const city of (includeFav?[fav,...candidates]:candidates)){
+  if(includeFav&&city.id===fav.id&&visibleIds.has(city.id))continue;
+  const priority=city.id===currentCity.id||city===fav;
+  if(selected.length>=450&&!priority)continue;
   if(city.geoVerified===false)continue;
-  if(city.id!==currentCity.id && (zoom<cityZoomLevel(city)||!bounds.contains([city.lat,city.lng])))continue;
+  if(!priority && (zoom<cityZoomLevel(city)||!bounds.contains([city.lat,city.lng])))continue;
   const pixel=map.latLngToContainerPoint([city.lat,city.lng]);
   const gap=zoom<5?37:zoom<7?30:zoom<9?23:15;
   const px=Math.floor(pixel.x/gap),py=Math.floor(pixel.y/gap);let overlaps=false;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const pt of pixelBuckets.get((px+dx)+':'+(py+dy))||[])if(Math.hypot(pt.x-pixel.x,pt.y-pixel.y)<gap)overlaps=true;
-  if(city.id!==currentCity.id&&overlaps)continue;
+  if(!priority&&overlaps)continue;
   const pixelKey=px+':'+py;if(!pixelBuckets.has(pixelKey))pixelBuckets.set(pixelKey,[]);pixelBuckets.get(pixelKey).push(pixel);selected.push(pixel);
   visibleIds.add(city.id);
   let marker=cityMarkers.get(city.id);
@@ -999,6 +1004,7 @@ function refreshCityMarkers(){
    el.dataset.i18nSkip='true';el.title=marker.options.title;
    el.classList.toggle('active-city',city.id===currentCity.id);
    el.style.zIndex=String(city.id===currentCity.id?9999:Math.max(1,Math.round(city.points/1000)));
+   window.CityUI?.pin(el,city);
   }
  }
  for(const [id,marker] of cityMarkers)if(!visibleIds.has(id)){cities.removeLayer(marker);cityMarkers.delete(id);}
@@ -2696,11 +2702,12 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcHour:window.CityLight.weights,ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
+ uniform vec3 mcHaze,mcBlue;
  uniform float ridgeStrength;
  uniform float romanSky;uniform vec2 mcHour;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -2713,8 +2720,8 @@ function installReleaseSky(){
  void main(){
    vec3 ray=normalize(d);
    float height=ray.y;
-   vec3 horizon=vec3(.69,.82,.89);
-   vec3 color=mix(horizon,vec3(.035,.54,.92),smoothstep(-.015,.31,height));
+   vec3 horizon=mcHaze;
+   vec3 color=mix(horizon,mcBlue,smoothstep(-.015,.31,height));
    vec2 cloudPlane=ray.xz/max(height+.10,.09);
    float cloudBase=noise(cloudPlane*3.),cloudDetail=noise(cloudPlane*7.+vec2(9.7,-3.1));
    float cloud=.63*cloudBase+.26*cloudDetail+.11*noise(cloudPlane*15.+vec2(-2.4,11.8));
@@ -2762,7 +2769,7 @@ function installReleaseSky(){
      vec2 stars=ray.xz/max(.12,ray.y+.56)*126.;
      float pinpoint=smoothstep(.983,1.,hash(floor(stars)))*(1.-smoothstep(.02,.18,length(fract(stars)-.5)));
      float disk=distance(ray,normalize(vec3(-.72,.38,.91)));
-     vec3 night=daySky*vec3(.11,.15,.25)+vec3(.022,.044,.108);
+     vec3 night=daySky*vec3(.11,.15,.25)+vec3(.041,.045,.134);
      night+=vec3(.89,.93,1.)*(pinpoint*smoothstep(.04,.26,height)+1.-smoothstep(.021,.023,disk)+.17*exp(-disk*19.));
      color+=mcHour.y*(night-daySky);
    }
@@ -2826,13 +2833,14 @@ canvas.addEventListener('pointermove',e=>{
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  const dx=e.clientX-old.x,dy=e.clientY-old.y;
  if(pointers.size>=2){
+  window.CityUI?.explore();
   const ids=[...pointers.keys()].slice(0,2),pts=ids.map(id=>pointers.get(id));
   const prev=ids.map(id=>id===e.pointerId?old:pointers.get(id));
   applyTwoFingerNavigation(prev,pts,scheduleNavigation);
   moved=true;return;
  }
  const origin=pointerStart.get(e.pointerId);
- if(origin&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>4)moved=true;
+ if(!moved&&origin&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>4){moved=true;window.CityUI?.explore();}
  if(gesture==='pan')panPixels(dx,dy);
  else{azimuth-=dx*.006;elevation=clamp(elevation+dy*.004,.22,1.55);}
  scheduleNavigation();
@@ -2841,7 +2849,7 @@ function releaseNavigationPointer(e,allowPick){
  if(!pointers.has(e.pointerId))return;
  const start=pointerStart.get(e.pointerId);
  pointers.delete(e.pointerId);pointerStart.delete(e.pointerId);
- if(!pointers.size){dragging=false;gesture=null;
+ if(!pointers.size){dragging=false;gesture=null;window.CityUI?.endGesture();
   if(allowPick&&!moved&&!multiTouch&&start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<5&&e.button===0)pick(e);
  }else{
   gesture=pointers.size>1?'pinch':(panMode?'pan':'orbit');
@@ -2992,7 +3000,7 @@ function updateCamera(){
  romanTerrainTone.value=romanLandscape?1:0;
  if(scene?.fog?.isFogExp2)scene.fog.density=romanLandscape
   ?.00058*Math.min(1,850/distance)
-  :.00152/Math.hypot(1,distance/88);
+  :.00158/Math.hypot(1,distance/104);
  azimuth=Number.isFinite(azimuth)?azimuth:.72;
  elevation=clamp(Number.isFinite(elevation)?elevation:.85,.22,1.55);
  target.x=Number.isFinite(target.x)?target.x:0;
@@ -3198,7 +3206,7 @@ function applyStreetTexture(material,asphalt){
         float gritDetail=1.-smoothstep(.012,.059,streetPixel);
         float surfaceTone=sin(dot(citySurface,vec2(.263,-.191))+sin(dot(citySurface,vec2(.149,.412))));
         float broadDetail=1.-smoothstep(.9,5.,streetPixel);
-        diffuseColor.rgb*=1.+stone*.13*gritDetail+surfaceTone*.029*broadDetail;
+        diffuseColor.rgb*=1.+stone*.102*gritDetail+surfaceTone*.043*broadDetail;
        `:`
         float streetPixel=max(length(dFdx(citySurface)),length(dFdy(citySurface)));
         vec2 slab=citySurface*vec2(2.65,1.85);
@@ -3208,7 +3216,7 @@ function applyStreetTexture(material,asphalt){
         float grout=1.-smoothstep(.028,.028+softWidth,min(edge.x,edge.y));
         float tileTone=fract(sin(dot(floor(slab),vec2(51.7,9.3)))*43758.5)-.5;
         float detail=1.-smoothstep(.065,.24,streetPixel);
-        diffuseColor.rgb*=1.+(tileTone*.055-grout*.23)*detail;
+        diffuseColor.rgb*=1.+(tileTone*.072-grout*.18)*detail;
        `));
  };
  material.customProgramCacheKey=()=>asphalt?'city-asphalt-aggregate':'city-pavers-soft-joints';
@@ -8877,6 +8885,15 @@ function* rebuildStages(){
  const builtGroup=group,builtHouseMeshes=houseMeshes;
  group=previousGroup;
  try{disposeGroup();scene.remove(previousGroup)}catch(err){console.error('Pulizia scena',err)}
+ // City-specific daylight, set only when a city is built.
+ if(releaseSky){
+  const u=releaseSky.material.uniforms,latitude=Math.abs(currentCity.lat);
+  const desert=['AE','QA','EG','SA','MA'].includes(currentCity.countryCode);
+  if(desert){u.mcHaze.value.set(.94,.82,.69);u.mcBlue.value.set(.09,.55,.88);}
+  else if(latitude<24){u.mcHaze.value.set(.69,.91,.94);u.mcBlue.value.set(.02,.57,.87);}
+  else if(latitude>48){u.mcHaze.value.set(.76,.84,.94);u.mcBlue.value.set(.09,.48,.86);}
+  else{u.mcHaze.value.set(.81,.87,.94);u.mcBlue.value.set(.055,.54,.94);}
+ }
  group=builtGroup;group.name='city-geometry';houseMeshes=builtHouseMeshes;
  $('status').textContent=errors.length
   ?"Alcuni elementi della città non sono stati caricati. Puoi riprovare."
@@ -9145,6 +9162,7 @@ function showOwnerCard(h,kind='casa',selected=null){
   nav.appendChild(btn);
  }
  details.appendChild(nav);
+ window.CityUI?.card(h,kind,details,info,heading,nav);
  $('card').style.display='block';
 }
 function showShopCard(shop){showOwnerCard(ownerForShop(shop),'negozio',shop)}
@@ -10997,7 +11015,7 @@ function enter(){
   ]);
   if(currentCity.id!==id)return false;
   return enterNow(rebuildResponsive);
- },{phase:'city',priority:30,title:'La tua città prende forma.',place:name,detail:'Prepariamo edifici, strade e paesaggio.'}).then(async result=>{
+ },{phase:'city',city,priority:30,title:'La tua città prende forma.',place:name,detail:'Prepariamo edifici, strade e paesaggio.'}).then(async result=>{
   if(regionalLoad?.id===id)await regionalLoad.promise;
   return result;
  }).catch(error=>recoverCityEntry(error,id)).finally(()=>{cityEntryPromise=null;});

@@ -44,7 +44,7 @@
   const geography=sceneModules.map(module=>releaseScript(...module));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=crescita-isolati-1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=city-mobile-1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=city-view-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])

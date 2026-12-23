@@ -1,0 +1,182 @@
+/* Touch interface. Opaque surfaces keep the compositor independent of WebGL. */
+body.game-hub .mc-live .v4Nav {
+ background:linear-gradient(112deg,#45139e,#681bd3 50%,#5120af)!important;
+ border-radius:23px!important; padding:4px!important; gap:1px!important;
+ overflow:visible!important;
+}
+body.game-hub .mc-live .v4Nav button {
+ position:relative; border-radius:16px!important; min-height:54px;
+ padding:3px 1px!important; gap:1px!important;
+ transition:transform .13s ease-out; -webkit-tap-highlight-color:transparent;
+}
+body.game-hub .mc-live .v4Nav button .mc-symbol {
+ width:29px!important; height:29px!important; flex:0 0 29px;
+ stroke:#310e66; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.55; fill:none;
+}
+body.game-hub .mc-live .v4Nav button.hub-selected {
+ background:linear-gradient(#ffeb82,#ffbd13)!important;
+ box-shadow:inset 0 2px #fff3bb,0 3px #d77911,0 5px 0 #390c81!important;
+ transform:translateY(-4px);
+}
+body.game-hub .mc-live .v4Nav button span {
+ line-height:1.1!important; white-space:normal!important; overflow-wrap:anywhere; max-width:100%;
+ font-size:clamp(9px,2.55vw,12px)!important;
+}
+body.game-hub .mc-live .v4Nav button:active {transform:translateY(1px)}
+body.game-hub .mc-live :is(.hub-tools,.hub-launch,.mc-actions) button:active {transform:scale(.96)}
+.mc-news::after {
+ content:""; position:absolute; inset-inline-end:15%; top:1px; border:2px solid #fff9e7;
+ width:10px; height:10px; border-radius:50%; background:#ef415c; animation:mc-pop .24s ease-out
+}
+@keyframes mc-pop {from{transform:scale(.5)}70%{transform:scale(1.13)}}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size] span {
+ --size:15px; position:relative; width:var(--size); height:var(--size);
+ margin:calc((22px - var(--size))/2); border-radius:50% 50% 50% 5px;
+ transform:translateY(-28%) rotate(-45deg); background:#ffbe18;
+ border:1.6px solid #491290; box-shadow:0 0 0 1.5px #fff9ea,-2px 3px 3px #35245b50;
+}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size="large"] span {--size:20px}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size="medium"] span {--size:17px}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size] span::after {
+ content:""; display:block; position:absolute; inset:27%; border-radius:50%; background:#fffbe4;
+}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size].mc-visited span {background:#20c6af}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size]:is(.active-city,.mc-saved) span {
+ --size:24px; background:#7021cf; border-color:white; box-shadow:0 0 0 2px #ffbd00,-2px 4px 3px #35245b65
+}
+body.game-hub .mc-live #map .south-city-pin[data-mc-size].mc-saved span::after {
+ inset:14%; background:#ffdf49; clip-path:polygon(0 43%,50% 2%,100% 43%,90% 43%,90% 95%,60% 95%,60% 65%,40% 65%,40% 95%,10% 95%,10% 43%);transform:rotate(45deg)
+}
+.mc-tools-toggle {display:none}
+@media (max-width:780px),(max-height:520px) and (pointer:coarse) {
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) .mc-tools-toggle {
+  position:absolute; display:grid; place-items:center; width:46px; height:46px; z-index:806;
+  top:calc(50% - 23px); left:max(8px,env(safe-area-inset-left)); padding:0;
+  color:var(--grape); background:var(--cream); border:2px solid var(--purple); border-radius:50%;
+  box-shadow:var(--lift); touch-action:manipulation; -webkit-tap-highlight-color:transparent
+ }
+ body.game-hub.city-view .mc-live .mc-tools-toggle[aria-expanded=true] {background:var(--honey)}
+ body.game-hub.city-view .mc-live:not(.mc-expanded) #earthControls {display:none!important}
+ body.game-hub.city-view .mc-live.mc-expanded #earthControls {
+  left:calc(max(8px,env(safe-area-inset-left)) + 53px)!important; right:auto!important;
+  overflow:auto; animation:mc-pop .16s ease-out;
+ }
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) :is(.mc-panorama,#mcLighting) {
+  left:auto!important; right:max(8px,env(safe-area-inset-right))!important
+ }
+ body.game-hub.city-view .mc-live .hub-city-pill {border-radius:16px; padding:4px 8px; gap:4px}
+ body.game-hub.city-view .mc-live .hub-city-strip:not([hidden]) {top:calc(max(var(--hub-edge),env(safe-area-inset-top)) + 52px)}
+ body.game-hub.city-view .mc-live.mc-explored .hub-brand {width:46px!important; height:44px!important; padding:2px!important}
+ body.game-hub.city-view .mc-live.mc-explored .hub-brand img {width:34px!important; height:34px!important; object-fit:cover; object-position:left; border-radius:50%}
+ body.game-hub .mc-live .hub-launch {bottom:max(107px,calc(env(safe-area-inset-bottom) + 82px))}
+ body.game-hub .mc-live .hub-launch button {padding:9px 16px!important; min-height:44px!important}
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) :is(.hub-shell,.v4Nav,.mc-panorama,#mcLighting,.mc-tools-toggle,.hud) {transition:opacity .15s ease-out}
+ body.game-hub.city-view .mc-live.mc-moving:not(.mc-clear-view) :is(.hub-shell,.v4Nav,.mc-panorama,#mcLighting,.mc-tools-toggle,.hud,.hub-privacy-link) {
+  opacity:0!important; pointer-events:none!important
+ }
+ body.game-hub.city-view .mc-live.mc-moving :is(.hub-shell,.v4Nav) * {pointer-events:none!important}
+}
+@media(max-height:460px){
+ body.game-hub .mc-live .v4Nav button {min-height:44px!important}
+ body.game-hub .mc-live .v4Nav button span {font-size:10px!important}
+ body.game-hub .mc-live .v4Nav {width:min(528px,95vw)!important}
+ body.game-hub #card.mc-house .mc-art {display:none}
+ body.game-hub .mc-live #card.mc-house {bottom:max(90px,calc(env(safe-area-inset-bottom) + 69px))!important}
+ body.game-hub .mc-live .v4Nav button .mc-symbol {width:24px!important;height:24px!important;flex-basis:24px}
+ body.game-hub .mc-live .hub-launch {bottom:max(109px,calc(env(safe-area-inset-bottom) + 86px))}
+}
+.mc-art {position:relative; overflow:hidden; background:linear-gradient(#64c6fa,#fff0cf 88%);line-height:0}
+.mc-art svg {width:100%;height:auto;display:block}
+body.game-hub .mc-live #card.mc-house {
+ border:2px solid #6220b5!important;background:#fffaf0!important;color:#361361!important;
+ padding:0!important;border-radius:25px!important;overflow:hidden!important;
+ overscroll-behavior:contain; animation:mc-slide .22s ease-out; width:min(390px,94vw)!important;
+ --sheet-height:calc(100dvh - 190px); max-height:var(--sheet-height)!important; scrollbar-width:thin;
+}
+@keyframes mc-slide {from{opacity:0;transform:translateY(18px)}}
+body.game-hub #card.mc-house #username {
+ display:block; font-size:17px; line-height:53px; font-weight:900; margin:0; padding:0 62px 0 15px;
+ text-overflow:ellipsis; white-space:nowrap; overflow:hidden; color:#44168a
+}
+body.game-hub #card.mc-house:dir(rtl) #username {padding:0 15px 0 62px}
+body.game-hub #card.mc-house:dir(rtl) #close {left:8px!important;right:auto!important}
+body.game-hub #card.mc-house #close {
+ position:absolute!important;right:9px!important;left:auto!important;top:4px!important;z-index:3;
+ border-radius:50%!important;width:44px;height:44px;padding:0!important;
+ color:#481680!important;background:#fff9ef!important;border:2px solid #6033b5!important
+}
+body.game-hub #card.mc-house #details {display:block;padding:0;line-height:1.35;max-height:calc(var(--sheet-height) - 57px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mc-house #details>:not(.mc-summary) {margin:12px 15px 16px}
+.mc-summary {color:#371365;font-size:14px}
+.mc-house .mc-art {max-height:103px;display:flex;align-items:end}
+.mc-person {display:flex;gap:10px;align-items:center;margin:10px 14px}
+.mc-initials {
+ flex:0 0 44px;border-radius:50%; background:#712acf; color:white; font-size:16px;
+ font-weight:900;line-height:44px; text-align:center; box-shadow:0 0 0 2px #ffc744; overflow:hidden
+}
+.mc-identity {min-width:0; flex:1}
+.mc-identity strong {display:block;font-size:18px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-identity span {font-weight:750;font-size:12px;color:#66488d}
+.mc-rank {background:#fff0b9; border-radius:14px; padding:6px; white-space:nowrap}
+.mc-points {margin:0 15px 4px;text-align:right;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums}
+.mc-track {margin:0 15px; height:9px;overflow:hidden; border-radius:6px;background:#e6d9fc}
+.mc-fill {background:linear-gradient(90deg,#ffb117,#ffda51);height:100%;border-radius:6px;transform-origin:left; animation:mc-fill .45s ease-out}
+@keyframes mc-fill {from{transform:scaleX(0)}}
+.mc-actions {display:flex;gap:5px;margin:12px}
+body.game-hub .mc-live #card.mc-house #details .mc-actions button {
+ flex:1;min-width:0; padding:6px 3px!important; border:1px solid #c8a9fc!important; border-radius:15px!important;
+ font:900 13px/1.2 Nunito,sans-serif!important; min-height:44px; background:#eee4ff!important;
+ color:#4e169a!important; overflow-wrap:anywhere;cursor:pointer
+}
+body.game-hub .mc-live #card.mc-house #details .mc-actions button:nth-child(2) {
+ background:linear-gradient(#ffdf64,#ffbf1e)!important; border-color:#eca21e!important; color:#381357!important
+}
+.mc-actions button[aria-expanded=true],.mc-actions button[aria-pressed=true] {box-shadow:inset 0 0 0 2px #763ab8!important}
+.mc-note:not(:empty) {margin:5px 15px 12px;color:#481589;font-weight:800}
+.mc-medals {display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px}
+.mc-medals b {width:100%}
+.mc-medals span {background:#ffedab;color:#673608;font-size:12px;border-radius:10px;padding:5px 7px}
+@media(max-width:720px),(max-height:540px) {
+ body.game-hub .mc-live #card.mc-house {
+  inset-inline:0!important; margin-inline:auto; top:auto!important; bottom:max(98px,calc(env(safe-area-inset-bottom) + 74px))!important;
+  --sheet-height:calc(100dvh - max(132px,env(safe-area-inset-bottom) + 105px) - env(safe-area-inset-top));
+ }
+}
+
+/* City hand-off. A single SVG scene replaces the continuously repainted canvas. */
+#cityLoading.has-vortex.mc-trip {
+ background:radial-gradient(ellipse at 50% 25%,#8436e9,#5018a6 58%,#2d1269)!important;
+ color:#fff9e7; transition:opacity .18s ease-out; overflow:auto
+}
+#cityLoading.has-vortex.mc-trip :is(.loading-vortex,.loading-footer,.loading-brand,.loading-emblem),
+#cityLoading.has-vortex:not(.mc-trip) .mc-art {display:none!important}
+#cityLoading.has-vortex.mc-trip .loading-card {
+ width:min(390px,92vw); margin:auto; background:#fff9ee; border-radius:26px;
+ box-shadow:0 6px 0 #33116c,0 16px 40px #2b115745; border:3px solid #fff9ee;
+ overflow:hidden; display:flex; flex-direction:column; padding:0 0 16px;transform:none;
+ animation:mc-slide .18s ease-out
+}
+#cityLoading.has-vortex.mc-trip .mc-art {order:-2;margin-bottom:16px}
+#cityLoading.has-vortex.mc-trip #loadingPlace {
+ order:-1; color:#431688; font-size:26px; font-weight:950; line-height:1.15;
+ background:transparent;border:none;padding:0 15px;margin-bottom:7px;white-space:normal
+}
+#cityLoading.has-vortex.mc-trip #loadingTitle {color:#5d269e;font-size:16px;font-weight:800; margin:0 12px 12px; letter-spacing:0}
+#cityLoading.has-vortex.mc-trip #loadingDetail {color:#513969; padding:0 20px; font-weight:700; line-height:1.35; min-height:0}
+#cityLoading.has-vortex.mc-trip .loading-progress {margin:16px auto 0}
+@media(max-height:500px){
+ #cityLoading.has-vortex.mc-trip .mc-art {max-height:27vh;display:flex;align-items:end;margin-bottom:9px}
+ #cityLoading.has-vortex.mc-trip #loadingPlace {font-size:20px}
+}
+#cityLoading.has-vortex.mc-trip .loading-kicker {color:#824ab1;letter-spacing:.13em}
+.mc-actions button {position:relative}
+.mc-spark {position:absolute;left:45%;top:0;pointer-events:none;color:#ffa600;font-size:23px;animation:mc-star .48s ease-out both}
+@keyframes mc-star {from{opacity:0;transform:scale(.3)}45%{opacity:1}to{opacity:0;transform:translateY(-46px) rotate(60deg)}}
+@media(prefers-reduced-motion:no-preference) {
+ body.game-hub .hub-dialog[open],body.game-hub .mc-live .v4Panel:not([hidden]) {animation:mc-appear .16s ease-out}
+}
+@keyframes mc-appear {from{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ body.game-hub .mc-live :is(.mc-fill,.hub-shell,.v4Nav,.mc-panorama,#mcLighting,.mc-tools-toggle,.hud,.v4Nav button,#earthControls,#card.mc-house),
+ #cityLoading.has-vortex.mc-trip,#cityLoading.has-vortex.mc-trip .loading-card,.mc-news::after {animation:none!important;transition:none!important}
+}

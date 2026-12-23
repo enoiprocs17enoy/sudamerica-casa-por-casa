@@ -108,9 +108,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(night)target.add(lights.temp.setHex(dark).multiplyScalar(night));
    }
    tint(sun.color,lights.sun,0xffae74,0xb5ccff);
-   tint(sky.color,lights.sky,0xffe6ec,0x9caeff);
+   tint(sky.color,lights.sky,0xffe3dc,0xabbaff);
    tint(sky.groundColor,lights.ground,0xf9aa8b,0x8378a3);
-   if(lights.fog)tint(scene.fog.color,lights.fog,0xffccad,0x232e50);
+   if(lights.fog)tint(scene.fog.color,lights.fog,0xffceac,0x2d335e);
   }
   // Fade the key through the horizon before the single shadow refit.
   const blend=Math.min(1,Math.abs(dawn-.5)*5);
@@ -288,6 +288,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     const v='varying vec3 mcLeaf;\n';
     s.vertexShader=v+'uniform vec2 mcWind;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
      float seed=fract(dot(instanceMatrix[3].xz,vec2(.031,.041)));
+     #ifdef USE_COLOR
+      if(position.y>2.65)vColor.rgb*=mix(vec3(.82,.98,1.10),vec3(1.13,1.06,.81),seed);
+     #endif
      mcLeaf=vec3(position.x+.43*position.y,position.z+.63*position.y,seed);
      if(position.y>2.65){
       float crown=smoothstep(2.65,4.2,position.y);
@@ -309,7 +312,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   }else mat.onBeforeCompile=s=>{
    s.uniforms.mcHour=weights;
    s.fragmentShader='uniform vec2 mcHour;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-    '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(4.,2.15,.68)*smoothstep(.72,.96,vColor.r)*(.045+dot(mcHour,vec2(.48,1.)));');
+    '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(4.2,2.38,.85)*smoothstep(.72,.96,vColor.r)*(.045+dot(mcHour,vec2(.48,1.)));');
   };
   paving(mat);
   return mat;
