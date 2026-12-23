@@ -466,6 +466,10 @@
    paintBytes[offset]=Math.round(rgb.r*255);paintBytes[offset+1]=Math.round(rgb.g*255);
    paintBytes[offset+2]=Math.round(rgb.b*255);paintBytes[offset+3]=255;
   }
+  // A subtle city finish for generated roofs. Explicit owner palettes take precedence.
+  const tileTone=({italy:0xc7693d,brazil:0xc66540,japanese:0x354c63,maghreb:0xd9a36d,
+   british:0x594550,french:0x5c6781,chinese:0x685044,northamerican:0x64748b,gulf:0xe5cc9d})[pack.id];
+  const localTile=tileTone?new T.Color(tileTone):null;
   function swatches(batch){
    const {kind,key,model}=batch,slots=new Map();
    if(kind==='c')return slots;
@@ -500,6 +504,7 @@
      if(item.paving!=null&&(field==='tile'||field==='paving'))hex=values[item.paving%values.length];
      if(main)item.ref.architecturePaint=hex;
      rgb.setHex(hex);
+     if(field==='roof'&&localTile&&!item.paint)rgb.lerp(localTile,.16);
      writePaint(item.row+slot);
      if(courses){
       rgb.lerp(courses.glaze,courses.light);writePaint(item.row+courses.first);

@@ -1,0 +1,15 @@
+{
+ "id": "./",
+ "name": "MundoCity",
+ "short_name": "MundoCity",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#5015a0",
+ "theme_color": "#5015a0",
+ "icons": [
+  {"src":"assets/brand/mundocity-icon-v18.png","type":"image/png","sizes":"192x192"},
+  {"src":"assets/brand/mundocity-install.png","type":"image/png","sizes":"512x512"},
+  {"src":"assets/brand/mundocity-install.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+ ]
+}

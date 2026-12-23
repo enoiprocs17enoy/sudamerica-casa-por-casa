@@ -18,6 +18,19 @@ const savedHomeNotice = {
  id:'Jika Anda memilih “Simpan rumah”, peramban menyimpan negara, kota, dan nomor rumah di perangkat ini. Ketuk “Tersimpan” untuk menghapus pintasan.'
 };
 for(const code of locales)body[code][3]+=' '+savedHomeNotice[code];
+const localPlaces=[
+ 'Su questo dispositivo restano anche le città preferite e le ultime sei città visitate. In “Le mie città” puoi togliere le stelle e cancellare la cronologia.',
+ 'This device also stores favorite cities and the last six cities visited. In My cities, remove stars or clear the history.',
+ 'Este dispositivo guarda también las ciudades favoritas y las seis últimas visitadas. En Mis ciudades puedes quitar estrellas y borrar el historial.',
+ 'Cet appareil mémorise aussi vos villes favorites et les six dernières villes visitées. Dans Mes villes, retirez les étoiles ou effacez l’historique.',
+ 'Este dispositivo também salva as cidades favoritas e as seis últimas visitadas. Em Minhas cidades você pode remover as estrelas e limpar o histórico.',
+ 'Dieses Gerät speichert außerdem Favoriten und die letzten sechs besuchten Städte. Unter Meine Städte kannst du Sterne entfernen und den Verlauf löschen.',
+ 'يحفظ هذا الجهاز المدن المفضلة وآخر ست مدن زرتها. يمكنك إزالة النجوم ومسح السجل من «مدني».',
+ 'この端末にはお気に入りと最近訪れた6都市も保存されます。「マイ都市」で星を外したり履歴を消去したりできます。',
+ '此设备也会保存收藏的城市和最近访问的六个城市。可在“我的城市”中取消星标并清除记录。',
+ 'Perangkat ini juga menyimpan kota favorit dan enam kota terakhir yang dikunjungi. Di Kota saya, hapus bintang atau riwayat.'
+];
+locales.forEach((code,i)=>body[code][3]+=' '+localPlaces[i]);
 let chosen=null;const locale=()=>chosen||window.GameI18n?.locale||'it';function ui(k){return labels[k]?.[Math.max(0,locales.indexOf(locale()))]||k;}
 function appendParagraphText(paragraph, text) {
   const contactIndex = text.indexOf(contact);

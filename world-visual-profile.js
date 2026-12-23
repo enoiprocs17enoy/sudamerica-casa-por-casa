@@ -26,7 +26,8 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   ar:['الإضاءة','الفجر','بعد الظهر','الليل'],id:['Pencahayaan','Fajar','Siang','Malam'],
   ja:['光','夜明け','午後','夜'],zh:['光照','黎明','下午','夜晚']
  };
- const hours=['dawn','day','night'],icons=['🌅','☀️','🌙'];
+ const hours=['dawn','day','sunset','night'],icons=['🌅','☀️','🌇','🌙'];
+ const sunsets={it:'Tramonto',en:'Sunset',es:'Atardecer',fr:'Coucher du soleil',de:'Sonnenuntergang',pt:'Pôr do sol',ar:'الغروب',id:'Matahari terbenam',ja:'夕暮れ',zh:'日落'};
  const phase={value:0};
  let hour='day',control,lights,oldScene,oldCity,lastPhase;
  const halos=new WeakMap(),environment=new Map(),weights={value:{x:0,y:0}},wind={value:{x:0,y:0}};
@@ -34,8 +35,8 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
  function tick(){
   const time=performance.now(),w=weights.value;
   const u=motion?.matches?1:Math.min(1,(time-started)/920),t=u*u*(3-2*u);
-  w.x=fromX*(1-t)+(phase.value<0?t:0);
-  w.y=fromY*(1-t)+(phase.value>0?t:0);
+  w.x=fromX*(1-t)+(hour==='sunset'?.73:phase.value<0?1:0)*t;
+  w.y=fromY*(1-t)+(hour==='sunset'?.27:phase.value>0?1:0)*t;
   const a=motion?.matches?0:time*.001;
   wind.value.x=.73*Math.sin(1.72*a)+.27*Math.sin(3*a);
   wind.value.y=.4*Math.sin(2.35*a);
@@ -46,10 +47,10 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   if(next!==hour&&control){
    fromX=weights.value.x;fromY=weights.value.y;started=performance.now();
   }
-  hour=next;phase.value=hours.indexOf(hour)-1;
+  hour=next;phase.value=hour==='day'?0:hour==='night'?1:-1;
   if(control){
    control.value=hour;
-   control.parentNode.firstChild.textContent=icons[phase.value+1];
+   control.parentNode.firstChild.textContent=icons[hours.indexOf(hour)];
    control.parentNode.title=control.selectedOptions[0].textContent;
   }
  }
@@ -64,6 +65,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   box.append(control);
   function language(){
    const [label,...labels]=names[document.documentElement.lang.split('-')[0]]||names.it;
+   labels.splice(2,0,sunsets[document.documentElement.lang.split('-')[0]]||sunsets.it);
    control.setAttribute('aria-label',label);
    control.replaceChildren(...labels.map((v,i)=>new Option(icons[i]+' '+v,hours[i])));
    setHour(hour);
@@ -107,10 +109,10 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(dawn)target.add(lights.temp.setHex(morning).multiplyScalar(dawn));
     if(night)target.add(lights.temp.setHex(dark).multiplyScalar(night));
    }
-   tint(sun.color,lights.sun,0xffae74,0xb5ccff);
+   tint(sun.color,lights.sun,hour==='sunset'?0xff8953:0xffb77c,0xb5ccff);
    tint(sky.color,lights.sky,0xffe3dc,0xabbaff);
    tint(sky.groundColor,lights.ground,0xf9aa8b,0x8378a3);
-   if(lights.fog)tint(scene.fog.color,lights.fog,0xffceac,0x2d335e);
+   if(lights.fog)tint(scene.fog.color,lights.fog,hour==='sunset'?0xff949d:0xffceac,0x2d335e);
   }
   // Fade the key through the horizon before the single shadow refit.
   const blend=Math.min(1,Math.abs(dawn-.5)*5);

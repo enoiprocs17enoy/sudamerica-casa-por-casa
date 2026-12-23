@@ -112,6 +112,7 @@
   const size = cityZoomLevel(city);
   if (!el.dataset.mcSize) el.dataset.mcSize = size <= 3 ? 'large' : size <= 6 ? 'medium' : 'small';
   el.classList.toggle('mc-visited',visited.has(city.id));
+  el.classList.toggle('mc-city-fav',!!window.MundoExplore?.favorite(city.id));
   el.classList.toggle('mc-saved',saved?.city===city.id);
   if (saved?.city===city.id) el.style.zIndex='10001';
  }
@@ -209,7 +210,7 @@
   const resident = window.CommunityHomes?.at(city.id,h.id);
   const head = make('div','mc-summary');
   head.dataset.i18nSkip='true';
-  const art = landscape(city,h);
+  const art = active ? null : landscape(city,h);
   const title = document.getElementById('username');
   title.textContent = flag(city.countryCode)+' '+city.name+' · #'+h.id;
   title.title = title.textContent;
@@ -292,7 +293,8 @@
     }
    }
   });
-  head.append(art,person,points,progress,actions,note);
+  if(art)head.append(art);
+  head.append(person,points,progress,actions,note);
   details.prepend(head,profile);
   details.scrollTop=0;
   // A short, bounded count-in. Reading the label always gives the final value.
@@ -309,5 +311,5 @@
    tick();
   }
  }
- window.CityUI={init,sync,explore,endGesture,pin,loading,card,goSaved,openLot,get favorite(){return saved?.city;}};
+ window.CityUI={init,sync,explore,endGesture,pin,loading,card,goSaved,openLot,get favorite(){return saved?.city;},get savedLot(){return saved?.city===currentCity.id?saved.lot:null;}};
 })();

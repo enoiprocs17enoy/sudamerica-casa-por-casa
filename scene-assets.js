@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','profili-20261213-13'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','city-motion-4']
+  ['city-models.js','CityModels','explore-1']
  ];
  let scenePromise;
 
@@ -42,9 +42,10 @@
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
+  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','explore-1').catch(()=>{}));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=city-mobile-1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=explore-1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=city-view-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
@@ -69,5 +70,16 @@
   await Promise.all(dependencies.map(([file,key])=>script(file+'.js?v=capitol-2',key)));
   return script('world-rome-campidoglio.js?v=capitol-1','MundoWorldCampidoglio');
  }
- window.SceneAssets=Object.freeze({load,centre,levels});
+ let warming=false;
+ // A selected city is a strong signal of intent. Prime the local engine
+ // without evaluating it on the map. Skip slow links and data saver.
+ function warm(){
+  const network=navigator.connection;
+  if(warming||scenePromise||window.THREE||network?.saveData||/2g|3g/.test(network?.effectiveType||''))return;
+  warming=true;
+  const link=document.createElement('link');
+  link.rel='prefetch';link.as='script';link.href='vendor/three-0.152.2/three.min.js';
+  document.head.append(link);
+ }
+ window.SceneAssets=Object.freeze({load,centre,levels,warm});
 })();

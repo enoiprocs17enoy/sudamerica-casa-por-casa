@@ -1,0 +1,166 @@
+/* The controls stay outside the WebGL framebuffer, including in photo mode. */
+.xp-live,.xp-dialog{--xp-ink:#3b146f;--xp-sun:#ffcd30;--xp-line:#dfcaf6;--xp-paper:#fffaf0}
+body.game-hub #map.leaflet-container{background:radial-gradient(ellipse at 42% 38%,#c2f5ef,#81cbe5 64%,#76a5ea)}
+body.game-hub #map .world-country-label{
+ background:#fff9ed;color:#4f2093;border:2px solid #6834ae;border-radius:20px;box-shadow:0 3px #552284;
+ font:900 13px/1.3 Nunito,sans-serif;letter-spacing:.03em;padding:5px 12px
+}
+body.game-hub #map .mc-atlas-name{font-family:Nunito,sans-serif;font-weight:950;letter-spacing:.01em}
+body.game-hub #map .south-city-pin.mc-city-fav:not(.mc-saved) span:after{
+ inset:7%!important;background:#5920a8!important;transform:rotate(45deg);
+ clip-path:polygon(50% 0,65% 34%,100% 38%,74% 62%,80% 98%,50% 80%,18% 98%,26% 62%,0 38%,35% 33%)
+}
+.xp-live :is(.xp-places,.xp-camera,.xp-close,.xp-shutter),.xp-dialog button,.xp-dialog a,
+body.game-hub #card :is(.xp-snap,.xp-toggle),.xp-city button,.xp-personal button{
+ appearance:none;box-sizing:border-box;font:900 15px/1.15 Nunito,sans-serif;min-height:44px;
+ border:0;background:#f0e5ff;color:#451685;cursor:pointer;touch-action:manipulation;
+ -webkit-tap-highlight-color:transparent;text-decoration:none;border-radius:16px;padding:8px 13px
+}
+.xp-live :is(.xp-places,.xp-camera),.xp-live .xp-photo-bar .xp-close,.xp-live .xp-photo-bar .xp-shutter{
+ position:absolute;z-index:805;background:var(--xp-paper);border:2px solid #5918b9;
+ box-shadow:0 3px #45177f,0 6px 12px #41127336;width:46px;height:46px;padding:0;
+ display:grid;place-items:center;border-radius:50%
+}
+.xp-live .xp-places{right:max(10px,env(safe-area-inset-right));top:calc(50% - 23px);font-size:26px;color:#57199e;background:#ffdd53}
+.xp-live .xp-camera,.city-view .xp-live .xp-places,.xp-live.mc-clear-view .xp-camera,
+.xp-live .xp-photo-bar[hidden],.xp-live.xp-photo .mc-panorama{display:none!important}
+body.game-hub.city-view .xp-live:not(.mc-clear-view) .xp-camera{
+ display:grid!important;top:calc(50% + 62px);left:max(16px,env(safe-area-inset-left))
+}
+body.game-hub.city-view .xp-live.mc-moving .xp-camera{opacity:0;pointer-events:none}
+.xp-lens,.xp-lens svg{display:block;width:24px;height:24px;margin:auto}
+.xp-live .xp-photo-bar .xp-close{top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));font-size:24px}
+.xp-live .xp-photo-bar .xp-shutter{
+ bottom:max(22px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+ width:auto;padding:0 24px;height:52px;border-radius:30px;background:var(--xp-sun);
+ outline:3px solid white;outline-offset:2px
+}
+.xp-dialog{
+ position:fixed;inset:0;box-sizing:border-box;width:min(440px,96vw);height:fit-content;
+ max-height:90vh;max-height:90dvh;margin:auto;border:2px solid #5518a7;padding:0;
+ background:var(--xp-paper);color:var(--xp-ink);box-shadow:0 5px #411477,0 15px 44px #20054747;
+ border-radius:25px;font:700 15px/1.4 Nunito,sans-serif;overflow:hidden
+}
+.xp-dialog[open]{display:flex;flex-direction:column}
+.xp-dialog::backdrop{background:#2007427d}
+.xp-heading{background:#ffefb8!important;box-shadow:none!important;color:#42157c!important;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 15px;border-bottom:1px solid var(--xp-line);flex-shrink:0}
+.xp-heading h2{margin:0;color:inherit;font:950 21px/1.15 Nunito,sans-serif;overflow-wrap:anywhere}
+.xp-heading .xp-close,.xp-dialog .xp-star{min-width:44px;font-size:23px;padding:5px}
+.xp-content{padding:10px 14px 16px;overflow:auto;overscroll-behavior:contain}
+.xp-content h3.xp-kicker{display:block;margin:13px 0 7px;font-size:13px;font-weight:950;text-transform:uppercase;letter-spacing:.05em;color:#785194}
+.xp-row,.xp-formats{display:flex;align-items:stretch;gap:6px;margin-block:6px}
+.xp-dialog .xp-go,.xp-dialog .xp-gold,.xp-city .xp-go{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-width:0;overflow-wrap:anywhere}
+.xp-dialog .xp-go bdi{text-align:start;flex:1}
+.xp-dialog .xp-go span{font-size:12px;color:#733aa9;white-space:nowrap}
+.xp-dialog .xp-go .xp-flag{font-size:21px}
+.xp-dialog .xp-star[aria-pressed=true],.xp-dialog .xp-gold,.xp-formats button[aria-pressed=true],.xp-dialog .xp-install{background:#ffcf32;color:#40126d}
+.xp-dialog .xp-text{background:transparent;font-size:13px;text-decoration:underline}
+.xp-dialog .xp-install{width:100%;margin-block-start:12px}
+.xp-formats button{flex:1;min-width:0;font-size:13px;padding:7px;overflow-wrap:anywhere}
+.xp-print{display:block;width:auto;max-width:100%;max-height:54vh;max-height:calc(90dvh - 222px);object-fit:contain;margin:10px auto 16px;border-radius:16px}
+.xp-help{margin:6px 0 0}.xp-help:empty,.xp-content [hidden]{display:none}
+body.game-hub #card.xp-property #username{
+ padding-inline:49px 98px!important;display:block;font:950 16px/54px Nunito,sans-serif!important;
+ margin:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+body.game-hub #card.xp-property:not(.mc-house){padding:0!important;max-width:min(390px,94vw);background:#fffaf0!important}
+body.game-hub #card.xp-property:not(.mc-house) #details{padding:0 14px 14px}
+body.game-hub .xp-live #card.xp-property :where(.xp-snap,.xp-toggle,#close){
+ position:absolute!important;top:5px!important;left:auto!important;right:auto!important;
+ min-width:44px!important;width:44px!important;height:44px;padding:0!important;border-radius:50%!important
+}
+body.game-hub .xp-live #card.xp-property .xp-snap{inset-inline-end:54px!important;background:#ffdc54!important}
+body.game-hub .xp-live #card.xp-property .xp-toggle{inset-inline-start:3px!important;font-size:24px!important;background:transparent!important;box-shadow:none!important;border:none!important}
+body.game-hub .xp-live #card.xp-property #close{inset-inline-end:6px!important}
+.xp-live #card.xp-property .mc-art{display:none!important}
+body.game-hub #card.xp-property.xp-small #details>:not(.mc-summary),
+body.game-hub #card.xp-property.xp-small .mc-summary>:not(.mc-person,.mc-actions,.mc-note){display:none!important}
+body.game-hub #card.xp-property.xp-small:not(.mc-house) #details{display:none}
+.xp-live .xp-property .mc-person{margin-block:4px 8px}
+.xp-live .xp-property .mc-identity strong{font-size:16px}
+.xp-live .xp-property .mc-actions{margin:8px 10px 11px}
+.xp-evolution{display:flex;align-items:center;gap:14px;border:1px solid #ebd3a6;background:#fff2cd;padding:10px;border-radius:17px;font-size:14px;color:#462066}
+.xp-evolution p{margin:1px 0!important;font-size:13px!important}
+.xp-towers{display:flex;align-items:end;gap:7px;padding:6px;border-bottom:3px solid #623795}
+.xp-towers i{
+ width:25px;display:block;background:repeating-linear-gradient(#fcc15e 0 4px,#713188 4px 6px);
+ border-radius:3px 3px 0 0;box-shadow:inset -6px 0 #67367170,0 -3px #873389
+}
+.xp-towers i:first-child{opacity:.64}
+.xp-live .xp-podium{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;
+ min-height:134px;gap:8px;padding:4px 8px 12px;background:linear-gradient(165deg,#452095,#7926c5);border-radius:18px;overflow:hidden
+}
+body.game-hub .xp-live #v4Panel #v4Body button.xp-winner{
+ width:100%;margin:0!important;border:0!important;box-shadow:none!important;padding:0!important;
+ color:white!important;font:850 12px/1.4 Nunito,sans-serif!important;background:transparent!important;display:block
+}
+.xp-winner bdi{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;overflow:hidden}
+.xp-medal{display:block;font-size:24px}
+.xp-plinth{
+ --height:35px;--face:#d8d6fc;--top:#f3f5ff;--side:#9a8fdb;
+ display:grid;place-items:center;position:relative;margin:12px 5px 0;
+ background:var(--face);height:var(--height);color:#441472;font-size:22px;transform-style:preserve-3d;transform:rotateX(-8deg) rotateY(-12deg)
+}
+.xp-plinth:before,.xp-plinth:after{content:'';position:absolute;inset:0;background:var(--top);height:46px;transform-origin:top;transform:rotateX(-90deg)}
+.xp-plinth:after{background:var(--side);width:38px;left:auto;right:0;height:100%;transform-origin:right;transform:rotateY(-90deg)}
+[data-position="0"] .xp-plinth{--face:#ffce30;--height:57px;--top:#fff398;--side:#e4982a}
+[data-position="2"] .xp-plinth{--face:#f79b6a;--height:24px;--top:#ffcd9e;--side:#ae503b}
+.xp-personal{
+ position:sticky;top:0;z-index:2;margin-block:9px;padding:9px;border-radius:15px;
+ background:#fff1b7;color:#45197d;font-size:14px;font-weight:850;overflow-wrap:anywhere
+}
+body.game-hub .xp-live #v4Panel .xp-personal button{width:auto!important;margin:0 0 5px!important;font-size:13px!important;min-height:44px;padding:6px 10px!important}
+.xp-gap{font-size:13px}
+.xp-copy{width:100%;height:72px}
+.xp-mine{background:#fff2bf!important}
+@media(max-width:780px),(max-height:520px) and (pointer:coarse){
+ body.game-hub.city-view .xp-live:not(.mc-clear-view) .xp-camera{left:auto;right:max(8px,env(safe-area-inset-right))}
+ .xp-dialog{inset:auto 0 0;margin:0 auto;width:100%;max-width:520px;max-height:92dvh;border-radius:25px 25px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ .xp-heading:before,.xp-live #card.xp-property:before{
+  content:"";position:absolute;top:4px;left:calc(50% - 19px);width:38px;height:4px;border-radius:9px;background:#d7c6e8
+ }
+ .xp-heading,.xp-live #card #username,.xp-live #v4Title{touch-action:pan-x}
+ body.game-hub .xp-live #card.xp-property{bottom:max(100px,calc(env(safe-area-inset-bottom) + 77px))!important}
+ .xp-live #card.xp-property.xp-small .mc-person{font-size:13px}
+ body.game-hub .xp-live:has(#card.xp-property[style*="display: block"]) :is(.mc-panorama,#mcLighting,.xp-camera,.mc-tools-toggle){display:none!important}
+}
+@media(max-height:500px){
+ .xp-personal{position:static}
+ body.game-hub #card.xp-property.xp-small #details .mc-person{display:none}
+ body.game-hub .xp-live #card.xp-property.xp-small{bottom:8px!important;left:8px!important;right:auto!important;width:min(325px,47vw)!important}
+ body.game-hub .xp-live #card.xp-property.xp-small #details{padding:0}
+ body.game-hub .xp-live:has(#card.xp-property[style*="display: block"]) .v4Nav{visibility:hidden}
+ body.game-hub.city-view .xp-live:not(.mc-clear-view) .xp-camera{top:calc(50% + 56px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .xp-dialog[open]{animation:mc-slide .18s ease-out}
+ .xp-plinth{animation:xp-rise .27s ease-out;transform-origin:bottom}
+ @keyframes xp-rise{from{transform:rotateX(-8deg) rotateY(-12deg) scaleY(.1)}}
+}
+
+.xp-countries{pointer-events:none}
+.xp-nation{
+ position:absolute;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none;
+ font:950 11px/16px Nunito,sans-serif;letter-spacing:.03em;color:#3a4062;
+ text-shadow:0 1px 2px #fff,0 -1px 2px #fff,1px 0 2px #fff,-1px 0 2px #fff
+}
+body.game-hub .xp-live.xp-card-open .hub-launch{display:none!important}
+body.game-hub .xp-live #card.xp-property #username{padding:0 98px 0 49px!important}
+html[dir=rtl] body.game-hub .xp-live #card.xp-property #username{padding:0 49px 0 98px!important}
+@media (max-width:780px),(max-height:520px) and (pointer:coarse){
+ body.game-hub .xp-live.xp-card-open :is(.mc-panorama,#mcLighting,.xp-camera,.mc-tools-toggle){display:none!important}
+}
+@media(max-height:500px){
+ .xp-dialog[open] .xp-print{max-height:calc(90dvh - 211px)}
+ body.game-hub .xp-live.xp-card-open .v4Nav{visibility:hidden}
+ body.game-hub .xp-live #card.xp-property:not(.xp-small){bottom:8px!important;--sheet-height:calc(100dvh - 26px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+ #cityLoading.has-vortex.mc-trip.is-leaving .loading-card{transform:translateY(-8px) scale(1.035);transition:transform .18s ease-out}
+ .xp-towers i:last-child{animation:xp-up .36s ease-out both;transform-origin:bottom}
+ @keyframes xp-up{from{transform:scaleY(.5)}}
+}
+@media(min-width:721px){
+ body.game-hub:not(.city-view) .xp-live .xp-places{right:auto;left:max(12px,env(safe-area-inset-left))}
+}
