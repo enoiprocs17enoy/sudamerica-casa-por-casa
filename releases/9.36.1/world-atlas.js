@@ -16,5 +16,19 @@ let coverage=null,coverageLoad=null;
 function regionCodes(city,radius=46000){const dy=radius/111320,dx=dy/Math.max(.02,Math.cos(city.lat*Math.PI/180)),codes=new Set([city.countryCode]);for(const b of coverage||[])if(b[2]>=city.lat-dy&&b[1]<=city.lat+dy&&b[4]>=city.lng-dx&&b[3]<=city.lng+dx)codes.add(b[0]);return [...codes].filter(code=>countries.has(code));}
 async function loadRegion(city){if(!coverageLoad)coverageLoad=fetch('world-regional-coverage.json').then(r=>{if(!r.ok)throw Error('Copertura regionale non disponibile');return r.json();}).then(rows=>coverage=rows).catch(e=>{coverageLoad=null;throw e;});await coverageLoad;return Promise.all(regionCodes(city).map(code=>loadCountry(code)));}
 function regionReady(city){return !!coverage&&regionCodes(city).every(code=>readyCountries.has(code));}
-window.WorldAtlas={loadRegion,regionReady,isCountryLoaded:code=>readyCountries.has(code),extend,loadCountry,visible,search,mountain,byId,countries,meta,normalize:norm};
+// Regional-indicator emoji render as two letters on some systems. Reuse the
+// local 4:3 SVGs only when a flag is actually rendered.
+function flag(code){
+ const country=countries.get(code);
+ if(!country)return document.createTextNode('🌍');
+ const icon=document.createElement('img');
+ icon.className='mc-country-flag';
+ icon.width=24;icon.height=18;
+ icon.alt=window.GameI18n?.country(code,country.name)||country.name;
+ icon.decoding='async';icon.draggable=false;
+ icon.addEventListener('error',()=>icon.replaceWith(code),{once:true});
+ icon.src='assets/mondiali/flags/'+code.toLowerCase()+'.svg';
+ return icon;
+}
+window.WorldAtlas={flag,loadRegion,regionReady,isCountryLoaded:code=>readyCountries.has(code),extend,loadCountry,visible,search,mountain,byId,countries,meta,normalize:norm};
 })();

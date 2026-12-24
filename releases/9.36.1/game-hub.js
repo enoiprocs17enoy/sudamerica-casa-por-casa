@@ -227,14 +227,14 @@
    const items=[],partial=[];
    function add(exact,...row){(exact?items:partial).push(row);}
    for(const h of people)add(h.user.toLowerCase()===q.toLowerCase(),'🏡','@'+h.user,h.cityName,()=>openResult('person',h));
-   for(const c of countries)add(WorldSearch.countryExact(c,q),window.CityUI?.flag(c.code)||'🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c));
+   for(const c of countries)add(WorldSearch.countryExact(c,q),WorldAtlas.flag(c.code),GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c));
    for(const c of cities){
     const country=GameI18n.country(c.countryCode,WorldAtlas.countries.get(c.countryCode)?.name||c.countryCode);
     const title=c.matchedName||c.name;
     const alternate=WorldSearch.normalize(title)!==WorldSearch.normalize(c.name)?c.name:'';
     const extra=c.tie&&c.population?c.population.toLocaleString(GameI18n.locale)+' '+tr('abitanti'):'';
     const subtitle=[c.region!==title&&c.region,country,alternate,extra].filter(Boolean).join(' · ');
-    add(WorldSearch.cityExact(c,q),window.CityUI?.flag(c.countryCode)||'📍',title,subtitle,()=>openResult('city',c),c);
+    add(WorldSearch.cityExact(c,q),WorldAtlas.flag(c.countryCode),title,subtitle,()=>openResult('city',c),c);
    }
    items.push(...partial);
    results.replaceChildren();results.removeAttribute('aria-busy');
@@ -242,7 +242,8 @@
    searchStatus.textContent=choose?tr('Scegli una città'):'';
    if(choose)results.append(el('h3','xp-kicker',tr('Scegli una città')));
    for(const [icon,title,subtitle,action,city] of items){
-    const row=el('button'),glyph=el('span','',icon),text=el('span');
+    const row=el('button'),glyph=el('span'),text=el('span');
+    glyph.append(icon);
     row.type='button';glyph.setAttribute('aria-hidden','true');text.dir='auto';
     text.append(el('strong','',title),el('small','',subtitle));
     row.append(glyph,text);

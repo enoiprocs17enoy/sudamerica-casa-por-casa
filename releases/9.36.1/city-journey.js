@@ -96,7 +96,12 @@
   return b;
  }
  const muted=s=>el('p','mj-muted',s),head=s=>el('h3','xp-kicker',s);
- const flag=c=>/^[A-Z]{2}$/.test(c)?String.fromCodePoint(...[...c].map(x=>127397+x.charCodeAt(0))):'🌍';
+ function flagged(tag,code,label='',cls=''){
+  const node=el(tag,cls);
+  node.append(WorldAtlas.flag(code));
+  if(label)node.append(' '+label);
+  return node;
+ }
  const key=k=>'mc.journey.'+k;
  let visiting;
  function read(k,d){
@@ -191,7 +196,7 @@
   results.replaceChildren(head(t(recent.length?'recent':'suggest')));
   for(const v of list){
    const b=btn('',()=>select(()=>chosen(v.type,v)),'mj-pick');
-   b.append(el('span','',v.user?'⌂':flag(v.countryCode||v.code)),
+   b.append(v.user?el('span','','⌂'):flagged('span',v.countryCode||v.code),
     el('bdi','',v.user?'@'+v.user+' · '+v.cityName:v.code?GameI18n.country(v.code,v.name):[v.name,v.region].filter(Boolean).join(' · ')));
    results.append(b);
   }
@@ -336,7 +341,7 @@
  }
  function link(v,s){
   const b=btn('',()=>go(v,b),'mj-link');
-  b.append(el('span','mj-flag',flag(v.country)),el('bdi','',s),el('b','','›'));return b;
+  b.append(flagged('span',v.country,'','mj-flag'),el('bdi','',s),el('b','','›'));return b;
  }
  function homeLink(v){return link(v,showName(v)+' · '+v.name)}
  function smallMenu(body){
@@ -379,7 +384,7 @@
   function add(){
    for(const v of rows.slice(cursor,cursor+18)){
     const b=btn('',()=>go(v,b),'mj-stamp');
-    b.append(el('span','',flag(v.country)),el('strong','',v.name),el('small','',v.at?day(v.at):v.country));grid.append(b);
+    b.append(flagged('span',v.country),el('strong','',v.name),el('small','',v.at?day(v.at):v.country));grid.append(b);
    }
    cursor+=18;more.hidden=cursor>=rows.length;
   }
@@ -510,7 +515,7 @@
   print('mundo.city',450,1490,41,'#ffdd72');
   return c;
  }
- function souvenir(rows,h,style='sunset'){
+ async function souvenir(rows,h,style='sunset'){
   const a=page(h?t('postcard'):t('passport'),h?null:[t('passport'),passport]);
   let c;
   if(h){
@@ -527,12 +532,20 @@
    c=sheetArt(t('passport'),pct+'  /  '+num(count)+' '+t(count===1?'country':'countries')+'  ·  '+num(rows.length)+' '+t(rows.length===1?'single':'city'));
    const g=c.getContext('2d');
    const names=rows.length?rows.slice(0,9):[{country:'',name:t('tour')}];
+   const flags=await Promise.all(names.map(async v=>{
+    const image=WorldAtlas.flag(v.country);
+    if(!image.decode)return null;
+    try{await image.decode();return image}catch{return null}
+   }));
+   if(!a.isConnected)return;
    names.forEach((v,i)=>{
     const x=names.length===1?450:180+270*(i%3),y=names.length===1?730:543+253*Math.floor(i/3);
     g.save();g.translate(x,y);g.rotate(i%2?.07:-.07);
     g.fillStyle='#fff6df';g.beginPath();g.arc(0,0,118,0,Math.PI*2);g.fill();
     g.setLineDash([6,6]);g.lineWidth=4;g.strokeStyle='#8451b4';g.beginPath();g.arc(0,0,106,0,Math.PI*2);g.stroke();
-    g.fillStyle='#462184';g.font='70px sans-serif';g.fillText(flag(v.country),0,1);
+    g.fillStyle='#462184';
+    if(flags[i])g.drawImage(flags[i],-44,-67,88,66);
+    else{g.font='64px sans-serif';g.fillText('🌍',0,1);}
     g.font='950 29px Nunito,sans-serif';g.fillText(v.name,0,49,179);g.restore();
    });
   }
@@ -557,8 +570,10 @@
   const a=page(t('boards')),tabs=box('mj-tabs');
   const current=window.CityUI.bookmark;
   const saved=current&&window.CommunityHomes?.at(current.city,current.lot)?.id;
-  for(const [id,title] of [['city',currentCity.name],['country',flag(currentCity.countryCode)+' '+GameI18n.country(currentCity.countryCode,currentCity.country)],['world',t('world')],['week',t('week')]]){
-   const b=btn(title,()=>boards(id));b.setAttribute('aria-pressed',String(scope===id));tabs.append(b);
+  for(const [id,title] of [['city',currentCity.name],['country',GameI18n.country(currentCity.countryCode,currentCity.country)],['world',t('world')],['week',t('week')]]){
+   const b=btn(title,()=>boards(id));
+   if(id==='country')b.prepend(WorldAtlas.flag(currentCity.countryCode),' ');
+   b.setAttribute('aria-pressed',String(scope===id));tabs.append(b);
   }
   const note=muted('…');note.setAttribute('role','status');
   a.append(tabs,muted(t('verified')+' · '+(scope==='week'?t('week'):'↑↓ '+t('week'))),note);
@@ -959,9 +974,9 @@
   travel=null;clearTimeout(u.limit);u.hud.remove();stage.classList.remove('mj-travel');
   if(u.onend)u.onend(cancel);
  }
- function controls(city,title){
+ function controls(city,title,code){
   const button=btn(t('skip'),()=>finishTrip(true));
-  const hud=box('mj-flight',el('b','',title),button);
+  const hud=box('mj-flight',code?flagged('b',code,title):el('b','',title),button);
   stage.classList.add('mj-travel');stage.append(hud);
   travel={city,hud,button,limit:setTimeout(()=>finishTrip(true),18000)};
   button.focus({preventScroll:true});return travel;
@@ -1035,7 +1050,7 @@
     if(active&&city.id===currentCity.id)dailyPage();
    }finally{b.disabled=false}
   },'mj-daily');
-  b.append(CityUI.landscape(city,null,true),box('',el('strong','',t('daily')),el('bdi','',flag(city.countryCode)+' '+city.name)),el('b','','›'));
+  b.append(CityUI.landscape(city,null,true),box('',el('strong','',t('daily')),flagged('bdi',city.countryCode,city.name)),el('b','','›'));
   return b;
  }
  function dailyPage(){
@@ -1056,7 +1071,7 @@
    if(!levels.has(houseTier(owner.points)))add(owner);
   }
   for(let i=0;i<Math.min(n,3)&&stops.length<3;i++)add(homes[(start+i)%n]);
-  a.append(box('mj-guide',el('b','',flag(city.countryCode)+' '+city.name),el('span','',t('dropin'))));
+  a.append(box('mj-guide',flagged('b',city.countryCode,city.name),el('span','',t('dropin'))));
   if(!stops.length)a.append(muted(t('empty')));
   const visit=async index=>{
    const h=stops[index];
@@ -1088,7 +1103,7 @@
    if(!city||city.geoVerified===false||ids.has(city.id))continue;
    ids.add(city.id);
    const b=btn('',()=>begin(city),'mj-btn mj-stop');
-   b.append(CityUI.landscape(city,null,true),box('',el('bdi','',city.name),el('small','',flag(city.countryCode)+' '+GameI18n.country(city.countryCode,city.country))),el('b','','›'));
+   b.append(CityUI.landscape(city,null,true),box('',el('bdi','',city.name),flagged('small',city.countryCode,GameI18n.country(city.countryCode,city.country))),el('b','','›'));
    a.append(b);
   }
   a.append(btn(t('skip'),()=>{ui().close();hideStart()},sub));
@@ -1097,7 +1112,7 @@
  async function begin(city){
   ui().close();hideStart();
   if(travel||cityEntryPromise)return;
-  const u=controls(city.id,flag(city.countryCode)+' '+city.name);
+  const u=controls(city.id,city.name,city.countryCode);
   try{
    if(active)back();
    selectCity(city.id,false);

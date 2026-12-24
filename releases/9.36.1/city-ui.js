@@ -22,7 +22,7 @@
  const locale = () => window.GameI18n?.locale || 'it';
  const text = key => labels[key].split('|')[Math.max(0, locales.indexOf(locale()))];
  const fmt = n => n.toLocaleString(locale());
- const flag = code => /^[A-Z]{2}$/.test(code) ? Array.from(code, c => String.fromCodePoint(c.charCodeAt(0)+127397)).join('') : '';
+ const flag = WorldAtlas.flag;
  const make = (tag, cls, value) => {
   const item = document.createElement(tag);
   item.className = cls;
@@ -127,7 +127,7 @@
    for(const c of list.slice(start,start+24)){
     const b=make('button','mj-btn');
     b.type='button';
-    const name=make('strong','',flag(c.countryCode)+' '+c.name);
+    const name=make('strong','',c.name);name.prepend(flag(c.countryCode),' ');
     name.dir='auto';
     b.append(name,make('small','',c.region||GameI18n.country(c.countryCode,c.country)));
     b.onclick=()=>{MundoExplore.close();preview(c)};
@@ -156,7 +156,7 @@
   if(tile.dataset.place===key)return;
   tile.dataset.place=key;
   const caption=make('span','mc-place');
-  const name=make('strong','',flag(currentCity.countryCode)+' '+currentCity.name);
+  const name=make('strong','',currentCity.name);name.prepend(flag(currentCity.countryCode),' ');
   name.dir='auto';
   caption.append(name,make('small','',GameI18n.country(currentCity.countryCode,currentCity.country)+' · '+fmt(count)+' '+tr('Case')));
   tile.replaceChildren(landscape(currentCity),caption,make('b','','›'));
@@ -262,7 +262,7 @@
   overlay.classList.toggle('mc-trip',enabled);
   if (!enabled) return;
   const place = document.getElementById('loadingPlace');
-  place.textContent = flag(city.countryCode)+' '+city.name;
+  place.replaceChildren(flag(city.countryCode),' '+city.name);
   document.getElementById('loadingTitle').textContent = fmt(city.residents)+' '+text('population');
   document.getElementById('loadingDetail').textContent = city.id==='gn-2643743' ? text('london') :
    Number.isFinite(city.elevationMeters) ? text('high')+' · '+fmt(city.elevationMeters)+' m' :
@@ -285,7 +285,7 @@
   head.dataset.i18nSkip='true';
   const art = active ? null : landscape(city,h);
   const title = document.getElementById('username');
-  title.textContent = flag(city.countryCode)+' '+city.name+' · #'+h.id;
+  title.replaceChildren(flag(city.countryCode),' '+city.name+' · #'+h.id);
   title.title = title.textContent;
   const person = make('div','mc-person');
   const initials = make('span','mc-initials',Array.from(h.user||'?').slice(0,2).join('').toLocaleUpperCase(locale()));

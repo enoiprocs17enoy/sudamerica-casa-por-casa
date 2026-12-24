@@ -55,3 +55,9 @@ body.game-hub.country-focus:not(.city-view) .hub-city-strip{display:none!importa
 
 /* Search suggestions must stay above the city summary controls. */
 .hub-search-area{z-index:6}
+
+.mc-country-flag {
+ display:inline-block;vertical-align:-.13em;flex:none;
+ width:1.33em;height:1em;border-radius:2px;box-shadow:0 0 0 1px #32105823;
+}
+.hub-results .mc-country-flag {display:block;width:24px;height:18px;border-radius:3px}

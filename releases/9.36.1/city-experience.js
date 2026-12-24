@@ -50,7 +50,6 @@
   const b=el('button',cls,label);b.type='button';b.onclick=fn;b.dataset.i18nSkip='true';return b;
  };
  const title=(b,label)=>{b.title=label;b.setAttribute('aria-label',label)};
- const flag=code=>/^[A-Z]{2}$/.test(code)?Array.from(code,c=>String.fromCodePoint(c.charCodeAt(0)+127397)).join(''):'';
  let stage,hub,photoButton,album,photoBar,photoOpen=false,feature,flight,outline,installPrompt;
  let onMap,dialog,content,dialogKind;
  const sheet=()=>$('card');
@@ -122,7 +121,8 @@
    for(const c of items){
     const row=el('div','xp-row');
     const go=button('',()=>visit(c,go),'xp-go');
-    go.append(el('b','xp-flag',flag(c.country)),el('bdi','',c.name),el('span','','3D ›'));
+    const badge=el('b','xp-flag');badge.append(WorldAtlas.flag(c.country));
+    go.append(badge,el('bdi','',c.name),el('span','','3D ›'));
     row.append(go,star(c));content.append(row);
    }
    if(key==='recent')content.append(button(t('clear'),()=>{save('recent',[]);trips()},'xp-text'));
