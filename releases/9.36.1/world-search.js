@@ -1,7 +1,8 @@
 /* Global, lazy search and country boundaries. Data sources are documented in GEOGRAPHY_SOURCES.md. */
 (function(){'use strict';
 const atlas=window.WorldAtlas,DATA='releases/9.31.0/search-data/',cache=new Map(),residentCities=new Map(),locales=['it','en','es','fr','pt-BR','de','ar','ja','zh-Hans','id'];
-const norm=s=>String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),handle=s=>String(s).trim().replace(/^@+/,'').toLowerCase();
+// Keep vowel signs and other meaningful marks in e.g. Hindi and Japanese.
+const norm=s=>String(s).normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0640\u064b-\u065f\u0670\ufe00-\ufe0f]/g,'').normalize('NFC').toLowerCase().replace(/ς/g,'σ').replace(/ß/g,'ss').replace(/ı/g,'i').replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim(),handle=s=>String(s).trim().replace(/^@+/,'').toLowerCase();
 const text={loading:['Cerco nel mondo…','Searching worldwide…','Buscando en el mundo…','Recherche mondiale…','Buscando no mundo…','Weltweite Suche…','جارٍ البحث عالميًا…','世界中を検索中…','正在全球搜索…','Mencari di seluruh dunia…'],empty:['Nessun risultato. Prova un altro nome.','No results. Try another name.','Sin resultados. Prueba otro nombre.','Aucun résultat. Essaie un autre nom.','Nenhum resultado. Tente outro nome.','Keine Ergebnisse. Versuche einen anderen Namen.','لا نتائج. جرّب اسمًا آخر.','見つかりません。別の名前をお試しください。','没有结果，请尝试其他名称。','Tidak ada hasil. Coba nama lain.'],error:['Ricerca non disponibile. Riprova.','Search unavailable. Please try again.','Búsqueda no disponible. Inténtalo de nuevo.','Recherche indisponible. Réessaie.','Pesquisa indisponível. Tente novamente.','Suche nicht verfügbar. Bitte erneut versuchen.','البحث غير متاح. حاول مجددًا.','検索できません。もう一度お試しください。','搜索暂不可用，请重试。','Pencarian tidak tersedia. Coba lagi.'],hint:['Scrivi almeno due lettere per cercare una città.','Type at least two letters to find a city.','Escribe al menos dos letras para buscar una ciudad.','Saisis au moins deux lettres pour chercher une ville.','Digite pelo menos duas letras para buscar uma cidade.','Gib mindestens zwei Buchstaben ein, um eine Stadt zu suchen.','اكتب حرفين على الأقل للبحث عن مدينة.','都市の検索には2文字以上入力してください。','请输入至少两个字符搜索城市。','Ketik minimal dua huruf untuk mencari kota.'],country:['Paese o territorio','Country or territory','País o territorio','Pays ou territoire','País ou território','Land oder Gebiet','دولة أو إقليم','国・地域','国家或地区','Negara atau wilayah']};
 function t(key){return text[key]?.[Math.max(0,locales.indexOf(window.GameI18n?.locale||'it'))]||key;}
 function countryName(c){return window.GameI18n?.country(c.code,c.name)||c.name;}
@@ -16,7 +17,9 @@ const countryAliases=new Map();
  }
 }
 function searchCountries(query,limit=4){const q=norm(query);if(!q)return[];return [...atlas.countries.values()].map(c=>({c,names:countryAliases.get(c.code)})).filter(e=>e.names.some(n=>n.includes(q))).sort((a,b)=>Number(b.names.includes(q))-Number(a.names.includes(q))||countryName(a.c).localeCompare(countryName(b.c))).slice(0,limit).map(e=>e.c);}
-function bucket(query){let h=0;for(const ch of [...norm(query)].slice(0,2))h=(h*31+ch.codePointAt(0))>>>0;return h%128;}
+// The multilingual index groups a maximum of three Unicode characters per prefix.
+function prefix(q){return [...q].slice(0,3).join('');}
+function bucket(key){let h=0;for(const ch of prefix(key))h=(h*31+ch.codePointAt(0))>>>0;return h%512;}
 async function unpack(path){
  const r=await fetch(DATA+path);
  if(!r.ok)throw Error('Search data '+r.status);
@@ -31,124 +34,149 @@ async function unpack(path){
  }
  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
-// The compact world buckets do not carry every GeoNames alias loaded by the atlas.
-// YesMilano also uses the simplified Chinese name 米兰 for Milan.
-// Vitoria-Gasteiz uses the joined name in its municipal tourism directory.
-const extraCityAliases=new Map([
- [3173435,['米兰']],
- [3104499,['Vitoria-Gasteiz','Vitoria']],
- [3164603,['Venezia']],
-]);
-// GeoNames gives the municipality and Madrid's district the same primary name.
-const placeSearchHints=new Map([
- [3111108,{region:'Castilla y León',aliases:['Salamanca Castilla y León']}],
- [6544491,{region:'Madrid',aliases:['Salamanca Madrid'],municipality:'gn-3111108'}],
-]);
-const cityNames=city=>[city.name,city.asciiName,...(city.aliases||[])].filter(Boolean);
-const atlasAliases=id=>[...(atlas.meta.aliases?.[id]||[]),...(extraCityAliases.get(id)||[]),...(placeSearchHints.get(id)?.aliases||[])];
-const bootstrapCities=[...new Set(atlas.byId.values())].filter(city=>city.geoVerified!==false&&atlas.countries.has(city.countryCode)).map(city=>{
- const aliases=[...new Set([...(city.aliases||[]),...atlasAliases(city.geonameId)])];
- return {id:city.id,geo:city.geonameId,countryCode:city.countryCode,name:city.name,asciiName:city.asciiName,aliases,population:city.realPopulation||city.rankWeight||0,hint:placeSearchHints.get(city.geonameId)};
-});
-function cityExact(city,query){const q=norm(query);return !!q&&cityNames(city).some(name=>norm(name)===q);}
-// Fetch only for ambiguous or qualified names. Each file covers eight of the existing
-// query buckets and is shared by successive keystrokes, including aliases.
-const regionCache=new Map();
-function regions(key){
- const part=key%16;
- if(!regionCache.has(part)){
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),1800);
-  const request=fetch('releases/9.36.1/regions/'+part+'.json?v=1',{signal:controller.signal})
-   .then(r=>r.ok?r.json():Promise.reject())
-   .catch(()=>{if(regionCache.get(part)===request)regionCache.delete(part);return {}})
-   .finally(()=>clearTimeout(timer));
-  regionCache.set(part,request);
-  if(regionCache.size>4)regionCache.delete(regionCache.keys().next().value);
+// Every row is [GeoNames ID, country, canonical name, population, region, widelyNamed, ...spellings].
+// Only spellings relevant to this prefix are included. Keep the older catalogue as a
+// fallback for interrupted downloads, independently of the country currently open.
+const district=6544491,municipality=3111108;
+const bootstrapCities=[...new Set(atlas.byId.values())].filter(c=>c.geoVerified!==false&&atlas.countries.has(c.countryCode));
+function cityExact(city,query){
+ const q=norm(query);
+ return !!q&&[city.name,city.asciiName,...(city.aliases||[])].some(n=>n&&norm(n)===q);
+}
+async function readNames(key){
+ const response=await fetch('releases/9.36.1/city-names-v1/'+key+'.json.gz');
+ if(!response.ok)throw Error('Search data '+response.status);
+ // Some hosts supply Content-Encoding: gzip. Fetch already decoded those responses.
+ const bytes=new Uint8Array(await response.arrayBuffer());
+ const source=bytes[0]===31&&bytes[1]===139?new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')):bytes;
+ // Each property is on its own line. Parse only the requested array instead
+ // of allocating objects for thousands of other spellings in the same file.
+ const text=await new Response(source).text();
+ return key=>{
+  const marker='\n'+JSON.stringify(key)+':';
+  const at=text.indexOf(marker);
+  if(at<0)return [];
+  const start=at+marker.length,end=text.indexOf('\n',start);
+  return JSON.parse(text.slice(start,text[end-1]===','?end-1:end));
+ };
+}
+let narrowed;
+async function namesFor(q){
+ const pre=prefix(q),key=bucket(pre);
+ if(!cache.has(key)){
+  const request=readNames(key).catch(error=>{
+   if(cache.get(key)===request)cache.delete(key);
+   throw error;
+  });
+  cache.set(key,request);
+  if(cache.size>5)cache.delete(cache.keys().next().value);
  }
- return regionCache.get(part);
+ const group=await cache.get(key);
+ const next=[...q.slice(pre.length).trimStart()][0]||'';
+ if(narrowed?.group!==group||narrowed.pre!==pre){
+  narrowed={group,pre,rows:group(pre)};
+ }
+ if(narrowed.next!==next){
+  const extra=next?group(pre+':'+next):[];
+  narrowed.items=extra.length?narrowed.rows.concat(extra):narrowed.rows;
+  narrowed.next=next;
+ }
+ return narrowed.items;
 }
-// Retain the prepared spellings for just the prefix being typed. A country
-// import can associate a GeoNames ID with an existing MundoCity lot catalog.
-let prepared,seedNames;
-function spellings(city){
- const names=[city.name];
- if(city.asciiName&&city.asciiName!==city.name)names.push(city.asciiName);
- for(const name of city.aliases)if(name&&!names.includes(name))names.push(name);
- const keys=names.map(name=>/^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*$/.test(name)?name.toLowerCase():norm(name));
- return {city,names,keys};
+async function legacyRows(q){
+ let h=0;
+ for(const c of [...q].slice(0,2))h=(h*31+c.codePointAt(0))>>>0;
+ const legacy=await unpack(h%128+'.json');
+ return legacy.map(([id,code,name,ascii,pop])=>[id,code,name,pop,'',0,ascii,...(atlas.meta.aliases?.[id]||[])]);
 }
+let prepared;
 async function prepareRows(rows){
- const names=[];
+ const items=[];
  let start=performance.now();
- for(const [id,countryCode,name,asciiName,population,aliases] of rows){
-  const identifier='gn-'+id,place=atlas.byId.get(identifier),hint=placeSearchHints.get(id);
-  const extra=hint||extraCityAliases.has(id)||atlas.meta.aliases?.[id];
-  const spellingList=place||extra?[name,asciiName,...(aliases||[]),...atlasAliases(id)]:aliases||[];
-  names.push(spellings({id:place?.id||identifier,geo:id,countryCode,name:place?.name||name,asciiName:place?.asciiName||asciiName,population,hint,aliases:spellingList}));
-  if(!(names.length%128)&&performance.now()-start>6){
+ for(const [geo,countryCode,name,population,area,widelyNamed,...aliases] of rows){
+  const key='gn-'+geo,place=atlas.byId.get(key);
+  const city={id:place?.id||key,geo,countryCode,name:place?.name||name,population,widelyNamed,
+   region:geo===district?'Madrid':geo===municipality?'Castilla y León':area};
+  if(city.name!==name)aliases.unshift(name);
+  if(place?.asciiName&&place.asciiName!==name)aliases.push(place.asciiName);
+  items.push(spellings(city,aliases));
+  if(!(items.length%128)&&performance.now()-start>6){
    if(window.scheduler?.yield)await window.scheduler.yield();
    else await new Promise(resolve=>setTimeout(resolve,0));
    start=performance.now();
   }
  }
- return names;
+ return items;
 }
-async function searchCities(query,limit=6){
+function spellings(city,aliases){
+ const names=[...new Set([city.name,...aliases].filter(Boolean))];
+ return {city,names,keys:names.map(name=>/^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)*$/.test(name)?name.toLowerCase():norm(name))};
+}
+function seeds(all){
+ return bootstrapCities.filter(c=>all||!c.geonameId).map(c=>spellings({
+  id:c.id,geo:c.geonameId,countryCode:c.countryCode,name:c.name,
+  population:c.realPopulation||c.rankWeight||0,region:c.regionName
+ },[c.asciiName,...(c.aliases||[]),...(atlas.meta.aliases?.[c.geonameId]||[])]));
+}
+let localOnly;
+async function searchCities(query,limit=6,countryCode=''){
  const q=norm(query);
  if(!q||limit<1)return [];
- const single=[...q].length===1,matches=new Map(),qualified=new Map();
+ const typed=String(query).normalize('NFC').trim().toLowerCase();
+ const single=[...q].length===1,matches=new Map();
  function add({city,names,keys}){
-  let rank=Infinity,matchedName;
+  if(countryCode&&countryCode!==city.countryCode)return;
+  let rank=Infinity,matchedName,qualified=false;
   for(let i=0;i<keys.length;i++){
-   const value=keys[i],name=names[i];
+   const value=keys[i];
+   // An exact translation is as good as an exact catalogue spelling.
    if(value===q){
-    rank=name===city.name||name===city.asciiName?0:1;matchedName=name;break;
+    rank=0;qualified=false;
+    // Keep distinct written forms such as Roma/Róma and Munchen/München.
+    matchedName=i===0?city.name:names.find(n=>n.toLowerCase()===typed)||names[i];
+    break;
    }
    if(single)continue;
-   if(value.startsWith(q))rank=2;
-   else if(rank>2&&value.includes(q))rank=3;
-   else if(value.length>1&&q.length>value.length&&q[value.length]===' '&&q.startsWith(value)){
-    const old=qualified.get(city.id);
-    if(!old||old.length<value.length)qualified.set(city.id,{city,length:value.length});
-   }
+   if(q.startsWith(value+' ')){
+    const qualifier=q.slice(value.length+1),area=city.region&&norm(city.region);
+    const parts=countryAliases.get(city.countryCode)||[];
+    const exact=area===qualifier||parts.includes(qualifier);
+    if((rank>0&&exact)||(rank>2&&(area?.startsWith(qualifier)||parts.some(part=>part.startsWith(qualifier))))){
+     rank=exact?0:2;matchedName=names[i];qualified=true;
+    }
+   }else if(rank>1&&value.startsWith(q)){
+    rank=1;matchedName=names[i];qualified=false;
+   }else if(rank>3&&value.includes(q))rank=3;
   }
   if(!Number.isFinite(rank))return;
   const previous=matches.get(city.id);
-  if(!previous||rank<previous.rank)matches.set(city.id,{city,rank,matchedName});
+  if(!previous||rank<previous.rank){
+   // A historic name, airport code or rough transliteration should not hide a
+   // modern namesake. The bonus is finite so large translated cities still surface.
+   const primary=matchedName===city.name;
+   const code=!primary&&/^(?:[A-Z]{2,3}|[a-z]+)$/.test(matchedName||'');
+   const translated=city.widelyNamed&&!norm(city.name).includes(norm(matchedName||''));
+   const score=city.population*(primary?8:code?0.05:translated?6:1);
+   matches.set(city.id,{city,rank,matchedName,qualified,names,score});
+  }
  }
- seedNames??=bootstrapCities.map(spellings);
- for(const item of seedNames)add(item);
- const key=bucket(q);
- if(!cache.has(key)){
-  const pending=unpack(key+'.json').catch(error=>{cache.delete(key);throw error;});
-  cache.set(key,pending);
-  while(cache.size>6)cache.delete(cache.keys().next().value);
+ localOnly??=seeds(false);
+ for(const item of localOnly)add(item);
+ let rows;
+ try{rows=await namesFor(q);}
+ catch{
+  for(const item of seeds(true))add(item);
+  try{rows=await legacyRows(q);}
+  catch(error){if(![...matches.values()].some(match=>match.rank===0))throw error;}
  }
- try{
-  const rows=await cache.get(key);
+ if(rows?.length){
   if(prepared?.rows!==rows||prepared.size!==atlas.byId.size)
    prepared={rows,size:atlas.byId.size,promise:prepareRows(rows)};
   for(const item of await prepared.promise)add(item);
- }catch(error){if(![...matches.values()].some(match=>match.rank<=1))throw error;}
- // Also accept a region or country after the place name, e.g. London Ohio.
- let labels;
- if(qualified.size){
-  labels=await regions(key);
-  for(const {city,length} of qualified.values()){
-   if(matches.get(city.id)?.rank<=1)continue;
-   const qualifier=q.slice(length+1),area=city.hint?.region||labels[city.geo];
-   const parts=countryAliases.get(city.countryCode)||[];
-   const match=area&&norm(area).startsWith(qualifier)||parts.some(part=>part.startsWith(qualifier));
-   if(match){
-    const exact=area&&norm(area)===qualifier||parts.includes(qualifier);
-    matches.set(city.id,{city:exact?{...city,aliases:[...city.aliases,q]}:city,rank:exact?1:2});
-   }
-  }
  }
- function rankPopulation({city,rank}){
-  const municipality=matches.get(city.hint?.municipality);
-  return municipality?.rank===rank?Math.min(city.population,municipality.city.population-.5):city.population;
+ function rankPopulation({city,rank,score}){
+  const town=city.geo===district&&matches.get('gn-'+municipality);
+  return town?.rank===rank?Math.min(score,town.score-.5):score;
  }
  const compare=(a,b)=>a.rank-b.rank||rankPopulation(b)-rankPopulation(a)||a.city.id.localeCompare(b.city.id);
  const top=[];
@@ -159,18 +187,14 @@ async function searchCities(query,limit=6){
   top.splice(at,0,match);
   if(top.length>limit)top.pop();
  }
- const hasExactPrimary=top[0]?.rank===0;
- const keys=top.map(({city})=>city.countryCode+':'+norm(city.name));
- if(!labels)labels=new Set(keys).size<keys.length?await regions(key):{};
- const results=top.map(({city,rank,matchedName})=>({
-  id:city.id,countryCode:city.countryCode,name:city.name,asciiName:city.asciiName,aliases:city.aliases,
-  region:city.hint?.region||labels[city.geo],population:city.population,
-  matchedName:rank===1&&hasExactPrimary?undefined:matchedName,
- }));
- for(const [i,result] of results.entries()){
-  result.tie=results.some((r,j)=>i!==j&&keys[i]===keys[j]&&r.region===result.region);
- }
- return results;
+ const keys=top.map(({city,matchedName})=>city.countryCode+':'+norm(matchedName||city.name));
+ return top.map(({city,rank,matchedName,qualified,names},i)=>{
+  const same=top.filter((_,j)=>i!==j&&keys[i]===keys[j]);
+  const needsRegion=same.some(r=>r.city.region!==city.region)||qualified||city.geo===district||city.geo===municipality;
+  const region=needsRegion?city.region:undefined;
+  return {id:city.id,countryCode:city.countryCode,name:city.name,matchedName,region,population:city.population,
+   aliases:qualified&&rank===0?[...names,q]:names,tie:same.some(r=>r.city.region===city.region&&r.city.name===city.name)};
+ });
 }
 function rememberResidents(city,rows){residentCities.delete(city.id);residentCities.set(city.id,rows.map(h=>({user:h.user,cityId:city.id,cityName:city.name,residentId:h.id})));while(residentCities.size>12)residentCities.delete(residentCities.keys().next().value);}
 function searchResidents(query,limit=4){const q=handle(query);if(!q)return[];const records=new Map();for(const rows of residentCities.values())for(const h of rows)if(handle(h.user).includes(q))records.set(h.cityId+':'+handle(h.user),h);for(const h of simulatedComments){if(!handle(h.user).includes(q))continue;const city=atlas.byId.get(h.cityId);records.set(h.cityId+':'+handle(h.user),{...h,cityName:city?.name||h.cityId});}return [...records.values()].sort((a,b)=>Number(handle(b.user)===q)-Number(handle(a.user)===q)||Number(b.cityId===currentCity.id)-Number(a.cityId===currentCity.id)||a.cityName.localeCompare(b.cityName)).slice(0,limit);}

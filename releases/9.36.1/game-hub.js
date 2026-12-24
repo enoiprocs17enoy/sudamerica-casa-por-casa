@@ -208,7 +208,7 @@
    const onlyPeople=raw.startsWith('@');
    const [remote,cities]=await Promise.all([
     (window.CommunityHomes?.search(q)||Promise.resolve([])).catch(()=>[]),
-    onlyPeople||(!submit&&[...q].length<2)?[]:WorldSearch.searchCities(q,6)
+    onlyPeople||(!submit&&[...q].length<2&&!/\p{Script=Han}/u.test(q))?[]:WorldSearch.searchCities(q,6)
    ]);
    const people=[...new Map([...remote,...WorldSearch.searchResidents(q)].map(h=>[h.user.toLowerCase(),h])).values()];
    const countries=onlyPeople?[]:WorldSearch.searchCountries(q,3);
@@ -223,15 +223,20 @@
     if(exact.length===1)return runSearchAction(()=>openResult('city',exact[0]));
     choose=exact.length>1;
    }
-   const items=[
-    ...people.map(h=>['🏡','@'+h.user,h.cityName,()=>openResult('person',h)]),
-    ...countries.map(c=>[window.CityUI?.flag(c.code)||'🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c)]),
-    ...cities.map(c=>{
-     const country=GameI18n.country(c.countryCode,WorldAtlas.countries.get(c.countryCode)?.name||c.countryCode);
-     const extra=c.tie&&c.population?c.population.toLocaleString(GameI18n.locale)+' '+tr('abitanti'):'';
-     return [window.CityUI?.flag(c.countryCode)||'📍',c.matchedName||c.name,[c.region,country,extra].filter(Boolean).join(' · '),()=>openResult('city',c),c];
-    })
-   ];
+   // Show exact names above partial matches (e.g. Roma before Romania).
+   const items=[],partial=[];
+   function add(exact,...row){(exact?items:partial).push(row);}
+   for(const h of people)add(h.user.toLowerCase()===q.toLowerCase(),'🏡','@'+h.user,h.cityName,()=>openResult('person',h));
+   for(const c of countries)add(WorldSearch.countryExact(c,q),window.CityUI?.flag(c.code)||'🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c));
+   for(const c of cities){
+    const country=GameI18n.country(c.countryCode,WorldAtlas.countries.get(c.countryCode)?.name||c.countryCode);
+    const title=c.matchedName||c.name;
+    const alternate=WorldSearch.normalize(title)!==WorldSearch.normalize(c.name)?c.name:'';
+    const extra=c.tie&&c.population?c.population.toLocaleString(GameI18n.locale)+' '+tr('abitanti'):'';
+    const subtitle=[c.region!==title&&c.region,country,alternate,extra].filter(Boolean).join(' · ');
+    add(WorldSearch.cityExact(c,q),window.CityUI?.flag(c.countryCode)||'📍',title,subtitle,()=>openResult('city',c),c);
+   }
+   items.push(...partial);
    results.replaceChildren();results.removeAttribute('aria-busy');
    results.scrollTop=0;
    searchStatus.textContent=choose?tr('Scegli una città'):'';

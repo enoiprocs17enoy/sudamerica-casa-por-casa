@@ -166,7 +166,7 @@
  // Only keep the destination of a successful search. Never persist free text.
  async function chosen(type,item){
   const row=type==='person'?{type,user:item.user,cityName:item.cityName,cityId:item.cityId,countryCode:item.countryCode}
-   :type==='city'?{type,id:item.id,name:item.name,countryCode:item.countryCode,region:item.region}:{type,code:item.code,name:item.name};
+   :type==='city'?{type,id:item.id,name:item.matchedName||item.name,countryCode:item.countryCode,region:item.region}:{type,code:item.code,name:item.name};
   if(type==='person')await WorldSearch.openResident(row);
   else if(type==='city')await WorldSearch.openCity(row);
   else await WorldSearch.showCountry(row.code);
