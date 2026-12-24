@@ -2,6 +2,13 @@
 (()=>{
  'use strict';
  const words={
+ welcome:'Da dove partiamo?|Where to first?|¿Por dónde empezamos?|On commence où ?|Por onde começamos?|Wohin zuerst?|من أين نبدأ؟|どこから始める？|先去哪儿？|Mulai dari mana?',
+ hint:'Tocca una città sulla mappa|Tap a city on the map|Toca una ciudad en el mapa|Touche une ville sur la carte|Toque em uma cidade no mapa|Tippe auf eine Stadt|اضغط على مدينة على الخريطة|地図上の街をタップ|点按地图上的城市|Ketuk kota di peta',
+ flight:'Tour in 3D|3D tour|Tour en 3D|Visite 3D|Tour em 3D|3D-Tour|جولة ثلاثية الأبعاد|3Dツアー|3D 导览|Tur 3D',
+ pick:'Scegli una città. Voleremo fino a una casa e potrai esplorarla.|Pick a city. We’ll fly to a house you can explore.|Elige una ciudad. Volaremos hasta una casa que podrás explorar.|Choisis une ville. On ira en volant jusqu’à une maison à explorer.|Escolha uma cidade. Vamos voar até uma casa para você explorar.|Wähle eine Stadt. Wir fliegen zu einem Haus, das du erkunden kannst.|اختر مدينة وسنطير إلى منزل يمكنك استكشافه.|街を選ぶと、見学できる家まで飛んでいきます。|选择一座城市，我们会飞到一栋房子前，带你探索。|Pilih kota. Kita akan terbang ke rumah yang bisa kamu jelajahi.',
+ daily:'Case del giorno|Homes of the day|Casas del día|Maisons du jour|Casas do dia|Häuser des Tages|منازل اليوم|今日の家|今日房屋|Rumah hari ini',
+ dropin:'Tocca una casa per visitarla. Seguila per vedere come cresce.|Tap a home to visit. Follow it to see it grow.|Toca una casa para visitarla. Síguela para ver cómo crece.|Touche une maison pour la visiter. Suis-la pour voir son évolution.|Toque em uma casa para visitá-la. Siga para acompanhar o crescimento.|Tippe auf ein Haus, um es zu besuchen. Folge ihm und sieh, wie es wächst.|اضغط على منزل لزيارته وتابعه لترى كيف ينمو.|家をタップして訪問。フォローすると成長を見られます。|点按房屋来参观，关注它来了解成长动态。|Ketuk rumah untuk berkunjung. Ikuti untuk melihat perkembangannya.',
+ nextHome:'Prossima casa|Next home|Siguiente casa|Maison suivante|Próxima casa|Nächstes Haus|المنزل التالي|次の家|下一栋房屋|Rumah berikutnya',
  copy:'Copia link|Copy link|Copiar enlace|Copier le lien|Copiar link|Link kopieren|نسخ الرابط|リンクをコピー|复制链接|Salin tautan',
  resume:'Riprendi|Resume|Continuar|Reprendre|Continuar|Fortsetzen|متابعة|再開|继续|Lanjutkan',
  away:'Mentre eri via|While you were away|Mientras no estabas|En ton absence|Enquanto você estava fora|In deiner Abwesenheit|أثناء غيابك|留守中の変化|离开期间|Selama kamu pergi',
@@ -153,12 +160,13 @@
    resume.classList.toggle('mj-here',v.id===currentCity.id);
    stage.querySelector('.hub-launch').append(resume);
   }else starter.hidden=!!read('introduced',false);
+  starter.parentElement.classList.toggle('mj-first',!starter.hidden);
   stage.querySelector('.xp-places').classList.toggle('mj-new',!!read('unread',0));
  }
  // Only keep the destination of a successful search. Never persist free text.
  async function chosen(type,item){
   const row=type==='person'?{type,user:item.user,cityName:item.cityName,cityId:item.cityId,countryCode:item.countryCode}
-   :type==='city'?{type,id:item.id,name:item.name,countryCode:item.countryCode}:{type,code:item.code,name:item.name};
+   :type==='city'?{type,id:item.id,name:item.name,countryCode:item.countryCode,region:item.region}:{type,code:item.code,name:item.name};
   if(type==='person')await WorldSearch.openResident(row);
   else if(type==='city')await WorldSearch.openCity(row);
   else await WorldSearch.showCountry(row.code);
@@ -184,7 +192,7 @@
   for(const v of list){
    const b=btn('',()=>select(()=>chosen(v.type,v)),'mj-pick');
    b.append(el('span','',v.user?'⌂':flag(v.countryCode||v.code)),
-    el('bdi','',v.user?'@'+v.user+' · '+v.cityName:v.code?GameI18n.country(v.code,v.name):v.name));
+    el('bdi','',v.user?'@'+v.user+' · '+v.cityName:v.code?GameI18n.country(v.code,v.name):[v.name,v.region].filter(Boolean).join(' · ')));
    results.append(b);
   }
   if(recent.length)results.append(btn(t('remove')+' · '+t('recent'),()=>{store('search',null);refresh()},'mj-reset'));
@@ -335,6 +343,7 @@
   const pose=lastView();
   if(pose&&!active)body.append(resumeButton(pose));
   const n=read('unread',0);
+  body.append(dailyButton(active?currentCity:destination()));
   body.append(btn('✦  '+t('away')+(n?'  ·  '+num(n):''),news,n?gold:sub));
   if(active)body.append(btn('◎  '+t('square'),()=>{ui().close();ui().square()}));
   body.append(box('mj-grid',illustrated('journal',t('passport'),passport,gold),illustrated('heart',t('following'),followPage)));
@@ -869,8 +878,7 @@
   }
   draw();
  }
- function details(h){
-  const a=page(showName(h));
+ function followButton(h){
   const toggle=btn('',()=>{
    const list=follows(),yes=list.some(x=>code(x)===code(h));
    if(!store('follows',yes?list.filter(x=>code(x)!==code(h)):[h,...list].slice(0,48))){toggle.textContent=t('retry');return}
@@ -878,15 +886,26 @@
     observeHome(h);
     milestone(h,$('#card'));
    }
-   render();pulse();
+   render();
+   const walk=$('#card .mj-walk [aria-pressed]');
+   if(walk&&walk!==toggle&&walk.dataset.house===code(h)){
+    walk.textContent=toggle.textContent;
+    walk.setAttribute('aria-pressed',toggle.getAttribute('aria-pressed'));
+   }
+   pulse();
   });
   function render(){
    const yes=follows().some(x=>code(x)===code(h));
    toggle.textContent=yes?'✓ '+t('unfollow'):'♡ '+t('follow');
    toggle.setAttribute('aria-pressed',String(yes));
   }
+  toggle.dataset.house=code(h);
   render();
-  a.append(box('mj-grid',toggle,btn(t('compare'),()=>comparison(h))));
+  return toggle;
+ }
+ function details(h){
+  const a=page(showName(h));
+  a.append(box('mj-grid',followButton(h),btn(t('compare'),()=>comparison(h))));
   if(h.real)a.append(btn('♥ '+t('guest'),()=>guest(h),gold));
   preview(a,h);
   if(group?.cityModels?.preview&&homes[h.lot-1]?.architectureModel){
@@ -990,18 +1009,91 @@
    u.animate(0);updateCamera();
   }catch{finishTrip(true);page(t('film')).append(muted(t('retry')))}
  }
+ // Everyone sees the same itinerary on a given UTC day. No visit counters,
+ // background polling, extra storage or additional rendering contexts.
+ const today=()=>Math.floor(Date.now()/86400000);
+ function destination(){
+  const seeds=WorldAtlas.meta.seeds;
+  for(let i=0;i<seeds.length;i++){
+   const row=seeds[(today()+i)%seeds.length];
+   const city=WorldAtlas.byId.get('gn-'+row[1]);
+   if(city&&city.geoVerified!==false&&city.pop>=300)return city;
+  }
+  return currentCity;
+ }
+ function dailyButton(city,close){
+  const b=btn('',async()=>{
+   if(b.disabled||travel||cityEntryPromise)return;
+   b.disabled=true;
+   close?.();ui().close();
+   try{
+    if(active&&currentCity.id!==city.id)back();
+    if(!active){
+     selectCity(city.id,false);
+     if(!await enter())return;
+    }
+    if(active&&city.id===currentCity.id)dailyPage();
+   }finally{b.disabled=false}
+  },'mj-daily');
+  b.append(CityUI.landscape(city,null,true),box('',el('strong','',t('daily')),el('bdi','',flag(city.countryCode)+' '+city.name)),el('b','','›'));
+  return b;
+ }
+ function dailyPage(){
+  const city=currentCity,n=homes.length,a=page(t('daily'));
+  if(!n){a.append(muted(t('empty')));return}
+  const date=today(),levels=new Set(),stops=[],seen=new Set();
+  const add=owner=>{
+   if(!owner?.user||seen.has(owner.id)||stops.length===3)return;
+   seen.add(owner.id);levels.add(houseTier(owner.points));stops.push(ref(owner));
+  };
+  // Use the already public city roster only when this sheet is requested.
+  // Rotate through registered homes before filling spare slots with demos.
+  const publicHomes=homes.filter(h=>h.verifiedHouseId);
+  for(let i=0;i<Math.min(publicHomes.length,3);i++)add(publicHomes[(date+i)%publicHomes.length]);
+  const start=date%n;
+  for(let i=0;i<Math.min(n,48)&&stops.length<3;i++){
+   const owner=homes[(start+i)%n];
+   if(!levels.has(houseTier(owner.points)))add(owner);
+  }
+  for(let i=0;i<Math.min(n,3)&&stops.length<3;i++)add(homes[(start+i)%n]);
+  a.append(box('mj-guide',el('b','',flag(city.countryCode)+' '+city.name),el('span','',t('dropin'))));
+  if(!stops.length)a.append(muted(t('empty')));
+  const visit=async index=>{
+   const h=stops[index];
+   if(!active||currentCity.id!==city.id||!homes[h.lot-1]||!matches(h,ref(homes[h.lot-1])))return ui().close();
+   ui().close();
+   if(!await CityUI.openLot(city,h.lot))return;
+   const card=$('#card .mc-summary');
+   if(!card||!active||currentCity.id!==city.id)return;
+   const next=index+1<stops.length;
+   const step=btn((index+1)+'/'+stops.length+' · '+t(next?'nextHome':'daily')+' ›',
+    ()=>next?visit(index+1):dailyPage(),gold);
+   const row=box('mj-home mj-walk',followButton(h),step);
+   card.prepend(row);
+  };
+  stops.forEach((h,i)=>{
+   const level=houseTier(h.points),b=btn('',()=>visit(i),'mj-btn mj-stop mj-house-stop');
+   const picture=model(h,level,.54,el('canvas'),124);
+   picture.setAttribute('aria-hidden','true');
+   b.append(picture,box('',el('bdi','',showName(h)),el('small','',t('level')+' '+(level+1)+' · '+num(HOUSE_TIERS[level].levels)+' '+(HOUSE_TIERS[level].levels===1?t('floor'):ui().floors()))),el('b','','›'));
+   a.append(b);
+  });
+  a.append(btn('♡ '+t('following'),followPage,sub));
+ }
  function tourPage(){
   const a=page(t('tour'));
-  const hero=box('mj-book mj-intro',el('span','mj-earth','🌍'),el('strong','',t('yours')),el('small','','MUNDOCITY · 3D'));
-  a.append(hero,head(t('start')));
-  const ids=new Set(),places=[currentCity,...['gn-2643743','gn-1850147','gn-2988507','br-vila-velha','gn-5128581'].map(id=>WorldAtlas.byId.get(id))];
+  a.append(box('mj-guide',el('b','',t('pick'))),head(t('start')));
+  const ids=new Set(),places=[destination(),currentCity,...['gn-2643743','gn-1850147','gn-2988507','br-vila-velha','gn-5128581'].map(id=>WorldAtlas.byId.get(id))];
   for(const city of places){
    if(!city||city.geoVerified===false||ids.has(city.id))continue;
-   ids.add(city.id);const b=link(mark(city),city.name);b.onclick=()=>begin(city);a.append(b);
+   ids.add(city.id);
+   const b=btn('',()=>begin(city),'mj-btn mj-stop');
+   b.append(CityUI.landscape(city,null,true),box('',el('bdi','',city.name),el('small','',flag(city.countryCode)+' '+GameI18n.country(city.countryCode,city.country))),el('b','','›'));
+   a.append(b);
   }
   a.append(btn(t('skip'),()=>{ui().close();hideStart()},sub));
  }
- function hideStart(){store('introduced',true);starter.hidden=true}
+ function hideStart(){store('introduced',true);starter.hidden=true;starter.parentElement.classList.remove('mj-first')}
  async function begin(city){
   ui().close();hideStart();
   if(travel||cityEntryPromise)return;
@@ -1009,7 +1101,7 @@
   try{
    if(active)back();
    selectCity(city.id,false);
-   if(!noMotion.matches){
+   if(!noMotion.matches&&v4.motion){
     map.flyTo([city.lat,city.lng],8,{duration:.86});
     await new Promise(resolve=>setTimeout(resolve,910));
    }
@@ -1036,7 +1128,7 @@
     const welcome=box('mj-welcome',el('b','',t('yours')),btn(t('join')+' ›',e=>ShowcaseUI.openRequest(owner,e.currentTarget),gold));
     card.prepend(welcome);pulse();
    };
-   if(noMotion.matches){u.animate(1);updateCamera();finishTrip(false)}
+   if(noMotion.matches||!v4.motion){u.animate(1);updateCamera();finishTrip(false)}
   }catch{if(travel===u)finishTrip(true)}
  }
  function init(root){
@@ -1048,12 +1140,20 @@
    $('.hub-drawer-links')?.prepend(setting);
    GameI18n.onChange(()=>{setting.textContent=t('haptic')});
   }
-  starter=btn('▶  '+t('tour'),tourPage,'mj-start');
+  starter=btn('',tourPage,'mj-start mj-tour');
   starter.hidden=!!read('introduced',false);
-  stage.querySelector('.hub-launch').append(starter);
+  const welcome=box('mj-hello',el('strong'),el('span'));
+  const greet=()=>{
+   starter.textContent='▶  '+t('flight');
+   starter.title=t('tour');
+   welcome.firstChild.textContent=t('welcome');
+   welcome.lastChild.textContent=t('hint');
+  };
+  stage.querySelector('.hub-launch').append(welcome,starter);
+  greet();
   updateResume();
   GameI18n.onChange(updateResume);
-  GameI18n.onChange(()=>{starter.textContent='▶  '+t('tour')});
+  GameI18n.onChange(greet);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&travel){e.preventDefault();finishTrip(true)}},true);
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&travel)finishTrip(true)});
   const resize=()=>{
@@ -1067,7 +1167,7 @@
   window.visualViewport?.addEventListener('resize',resize,{passive:true});
  }
  window.CityJourney={init,smallMenu,entered,property,ranking,boards,release,step,passport,details,ref,pulse,
-  saveView,observeCity,observeHome,milestone,suggestions,chosen,
+  saveView,observeCity,observeHome,milestone,suggestions,chosen,dailyButton,
   miniature:(owner,i)=>model(ref(owner),i,.54,el('canvas','mj-mini'),144),
   get running(){return !!travel},cancel:()=>finishTrip(true)};
 })();

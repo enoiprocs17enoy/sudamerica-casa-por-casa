@@ -13,7 +13,7 @@
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
   ['city-models.js','CityModels','city-return1']
  ];
- let scenePromise;
+ let scenePromise,plazaPromise;
 
  function script(source,globalName){
   if(window[globalName])return Promise.resolve();
@@ -37,12 +37,26 @@
   return script('releases/9.36.1/'+file+'?v='+assetVersion,globalName);
  }
 
+ // Public works can be opened from the map, independently of WebGL.
+ function plazas(){
+  if(!plazaPromise)plazaPromise=Promise.all([
+   script('square-details.js?v=9.36.1-civic-priority-models6','SquareDetails'),
+   script('square-details-data.js?v=9.36.1-world2','SQUARE_DETAIL_DATA'),
+   script('city-square-resolver.js?v=9.36.1-civic-evidence2','PlazaMapResolver'),
+   script('city-squares-data.js?v=9.36.1-world2','CITY_SQUARE_DATA')
+  ]).catch(error=>{
+   // Keep the built-in square usable offline. Failed resources can be retried.
+   plazaPromise=null;
+   console.warn('Piazze',error);
+  });
+  return plazaPromise;
+ }
  function load(){
   if(scenePromise)return scenePromise;
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
-  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','city-return1').catch(()=>{}));
+  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','welcome2').catch(()=>{}));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
    script('world-visual-profile.js?v=mobile-postcard1','MundoVisualProfile'),
@@ -81,5 +95,5 @@
   link.rel='prefetch';link.as='script';link.href='vendor/three-0.152.2/three.min.js';
   document.head.append(link);
  }
- window.SceneAssets=Object.freeze({load,centre,levels,warm});
+ window.SceneAssets=Object.freeze({load,centre,levels,warm,plazas});
 })();

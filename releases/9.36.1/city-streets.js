@@ -6,30 +6,46 @@
  function carBody(T,code){
   const cab=code==='GB',compact=['JP','IT','FR','GR'].includes(code);
   const height=cab?1.83:compact?1.41:1.55,roof=cab?3.12:compact?2.16:2.52;
-  const pos=[],norm=[],colors=[],idx=[],paint=new T.Color(),cube=new T.BoxGeometry();
-  function box(x,y,z,w,h,d,c){
+  const pos=[],norm=[],colors=[],signals=[],idx=[],paint=new T.Color(),cube=new T.BoxGeometry();
+  // Keep the outside faces only. Trim and lights use one quad each.
+  function box(x,y,z,w,h,d,c,faces='012345',glow=0){
    const start=pos.length/3,vertex=cube.attributes.position,normal=cube.attributes.normal;
    paint.setHex(c);
-   for(let j=0;j<vertex.count;j++){
-    pos.push(x+vertex.getX(j)*w,y+vertex.getY(j)*h,z+vertex.getZ(j)*d);
-    norm.push(normal.getX(j),normal.getY(j),normal.getZ(j));
-    colors.push(paint.r,paint.g,paint.b);
+   for(let k=0;k<faces.length;k++){
+    const face=Number(faces[k]),offset=start+4*k;
+    for(let i=0;i<4;i++){
+     const j=face*4+i;
+     pos.push(x+vertex.getX(j)*w,y+vertex.getY(j)*h,z+vertex.getZ(j)*d);
+     norm.push(normal.getX(j),normal.getY(j),normal.getZ(j));
+     colors.push(paint.r,paint.g,paint.b);
+     signals.push(glow);
+    }
+    idx.push(offset,offset+2,offset+1,offset+2,offset+3,offset+1);
    }
-   for(const i of cube.index.array)idx.push(start+i);
   }
-  box(0,.42,0,1.8,.34,4.12,0x29354a);
-  box(0,.77,0,1.86,.55,4.06,0xffffff);
-  box(0,(height+.94)*.5,-.19,1.66,height-1,roof,0x496b8c);
-  box(0,height,-.19,1.71,.12,roof-.08,0xfffcf4);
+  box(0,.42,0,1.8,.34,4.12,0x29354a,'01345');
+  box(0,.77,0,1.86,.55,4.06,0xffffff,'01245');
+  box(0,(height+1)*.5,-.19,1.66,height-1,roof,0x496b8c,'0145');
+  box(0,height,-.19,1.71,.12,roof+.05,0xfffcf4,'01245');
+  box(0,.73,2.04,.63,.24,0,0x222940,'4');
+  box(0,.72,-2.04,.54,.19,0,0xfff0cc,'5');
+  if(cab||code==='US')box(0,height+.15,.28,.7,.2,.26,0xffc543,'01245',.65);
   for(const a of [-1,1]){
-   box(a*.843,(height+.94)*.5,-.33,.06,height-1,.12,0x17293b);
-   box(a*.58,.8,2.04,.45,.22,.07,0xfff9c5);
-   box(a*.65,.82,-2.04,.4,.22,.07,0xfe3830);
-   for(const z of [-1.34,1.34])box(a*.89,.33,z,.18,.65,.68,0x1b1b2b);
+   const side=a===1?'0':'1';
+   box(a*.836,(height+1)*.5,-.33,0,height-1,.12,0x17293b,side);
+   box(a*.58,.81,2.041,.46,.24,0,0xfff6d2,'4',1);
+   box(a*.65,.84,-2.041,.42,.27,0,0xfe3830,'5',-1);
+   box(a*.878,.98,1.81,.12,.08,.42,0xffefd7,side+'2',.65);
+   box(a*.94,.98,-1.89,0,.12,.25,0xfe3830,side,-1);
+   for(const z of [-1.34,1.34]){
+    box(a*.89,.33,z,.18,.65,.68,0x1b1b2b,side+'245');
+    box(a*.984,.33,z,0,.29,.29,0xb7c7d7,side);
+   }
   }
   cube.dispose();
   const g=new T.BufferGeometry();
   for(const [key,data] of [['position',pos],['normal',norm],['color',colors]])g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+  g.setAttribute('signal',new T.Float32BufferAttribute(signals,1));
   g.setIndex(idx);return g;
  }
  function prepare(T,root,cells,code){
@@ -41,6 +57,17 @@
   }
   if(!loops.size)return;
   const mesh=new T.InstancedMesh(carBody(T,code),new T.MeshLambertMaterial({vertexColors:true}),9);
+  // The bulbs emit colour in the existing traffic pass without dynamic
+  // lights, transparency, reflection targets or additional draw calls.
+  const lamps={value:0};
+  mesh.material.onBeforeCompile=shader=>{
+   shader.uniforms.streetLamps=lamps;
+   shader.vertexShader='attribute float signal; varying float bulb;\n'+shader.vertexShader.replace(
+    '#include <color_vertex>','#include <color_vertex>\n bulb=signal;');
+   shader.fragmentShader='uniform float streetLamps; varying float bulb;\n'+shader.fragmentShader.replace(
+    '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     totalEmissiveRadiance+=streetLamps*(max(bulb,0.)*vec3(1.,.79,.40)+max(-bulb,0.)*vec3(.98,.024,.009));`);
+  };
   mesh.name='neighborhood-cars';mesh.frustumCulled=false;mesh.visible=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.raycast=()=>{};
   const taxi={GB:0x424357,US:0xffbb15,BR:0xffcf28,AR:0xffd848,MA:0xf85b42,JP:0x4ab589,FR:0x528bb2,IT:0xfff9f0,AE:0xf4dda3,AU:0xffe681}[code];
@@ -58,7 +85,7 @@
    let s=(phase*6.4+3.1*Math.sin(.53*phase))%total;
    if(left)s=total-s;
    for(let j=0;j<4;j++){
-    const [cx,cz]=turns[j],len=lengths[j];
+    const [cx,cz]=turns[j],len=lengths[j%2];
     if(s<=len+arc||j===3){
      const theta=j*Math.PI/2+Math.max(0,s-len)/R;
      const back=Math.min(0,s-len);
@@ -71,20 +98,28 @@
    }
   }
   let elapsed=0,previous=0;
+  const paints=new Int8Array(9).fill(-1);
   root.streetTraffic=now=>{
    if(distance>215||!v4.motion||still.matches){mesh.visible=false;previous=0;return}
+   const light=window.CityLight?.weights.value;
+   lamps.value=light?light.y+.55*light.x+.3*wetness.value:0;
    if(previous)elapsed+=Math.min(.075,(now-previous)*.001);
    previous=now;
    const x=Math.round(target.x/(2*BLOCK_X))*2,z=Math.round(target.z/(2*BLOCK_Z))*2;
-   let count=0;
+   let count=0,changed=false;
    for(let i=x-2;i<=x+2;i+=2)for(let k=z-2;k<=z+2;k+=2){
     const loop=loops.get(i*65536+k);if(!loop)continue;
     position(loop,elapsed);
     if(transform.position.distanceToSquared(camera.position)>280*280)continue;
-    mesh.setMatrixAt(count,transform.matrix);mesh.setColorAt(count,palette[loop.paint]);count++;
+    mesh.setMatrixAt(count,transform.matrix);
+    if(paints[count]!==loop.paint){
+     paints[count]=loop.paint;changed=true;mesh.setColorAt(count,palette[loop.paint]);
+    }
+    count++;
    }
    mesh.count=count;mesh.visible=count>0;
-   if(count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true}
+   if(count)mesh.instanceMatrix.needsUpdate=true;
+   if(changed)mesh.instanceColor.needsUpdate=true;
   };
   root.add(mesh);
  }

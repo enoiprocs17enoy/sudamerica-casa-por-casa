@@ -5,6 +5,8 @@
  aside.dataset.i18nSkip='true';
  const codes=['en','es','fr','pt-BR','de','ar','ja','zh-Hans','id'];
  const translations={
+  'abitanti':['residents','habitantes','habitants','habitantes','Einwohner','نسمة','人','人','penduduk'],
+  'Città, paese o @nome':['City, country or @name','Ciudad, país, @usuario','Ville, pays ou @nom','Cidade, país, @nome','Stadt, Land, @Name','مدينة أو بلد أو @اسم','都市・国・@名前','城市、国家或@名称','Kota, negara, @nama'],
  'Nascondi i comandi':['Hide controls','Ocultar controles','Masquer les commandes','Ocultar controles','Steuerung ausblenden','إخفاء أدوات التحكم','操作ボタンを隠す','隐藏控件','Sembunyikan kontrol'],
  'Mostra i comandi':['Show controls','Mostrar controles','Afficher les commandes','Mostrar controles','Steuerung einblenden','إظهار أدوات التحكم','操作ボタンを表示','显示控件','Tampilkan kontrol'],
  'Come funziona?':['How does it work?','¿Cómo funciona?','Comment ça marche ?','Como funciona?','Wie funktioniert es?','كيف تعمل؟','遊び方','怎么玩？','Bagaimana cara bermain?'],
@@ -176,6 +178,7 @@
  }
  function activateMainAction(){if(!hasCityContext()){if(WorldSearch.getSelectedCountry())openDrawer(true);else showExplore();return;}$('v4Panel').hidden=true;closeResults();$(active?'back':'enter').click();}
  function showCity(){openDialog('city',currentCity.name);window.MundoExplore?.cityStar(dialog);dialog.append(label(el('p'),'La città in un colpo d’occhio'));const stats=el('div','hub-dashboard-stats');for(const [value,text]of [[homes.length,'Case'],[shopPurchases.length,'Attività'],[PUBLIC_STEPS.filter(s=>count>=s.at).length,'Opere']]){const box=el('div');box.append(el('strong','',value.toLocaleString(window.GameI18n?.locale||'it')),label(el('small'),text));stats.append(box);}dialog.append(stats);
+  if(window.CityJourney?.dailyButton)dialog.append(CityJourney.dailyButton(currentCity,closeDialog));
   const next=PUBLIC_STEPS.find(s=>s.at>count),progress=el('div','hub-progress');progress.append(el('strong','',tr(next?.name||'Strutture e obiettivi')));if(next){progress.append(el('p','',count.toLocaleString()+' / '+next.at.toLocaleString()+' '+tr('Case')));const bar=el('progress');bar.max=next.at;bar.value=count;bar.setAttribute('aria-label',tr(next.name));progress.append(bar);}dialog.append(progress);
   const cards=el('div','hub-action-grid');for(const [tab,text,sub,action]of [['home','La mia casa','Nome utente',()=>openV4('home')],['shop','Attività','Esplora le attività',()=>openCityDirectory('shop')],['works','Opere','Strutture e obiettivi',()=>openPublicWorks()],['ranking','Classifica','Classifica',()=>openV4('ranking')],['avatar','Il mio personaggio','Nome utente',()=>openV4('avatar')],['world','Scegli una città','Esplora il mondo',openDrawer]]){const b=el('button');b.type='button';const icon=document.querySelector('[data-v4="'+tab+'"] .mc-symbol');if(icon)b.append(icon.cloneNode(true));b.append(label(el('strong'),text),label(el('small'),sub));b.onclick=()=>{closeDialog();action();};cards.append(b);}dialog.append(cards,label(el('p','hub-guide-note'),'Città in anteprima: dati di gioco dimostrativi.'));
  }
@@ -191,7 +194,7 @@
   return WorldSearch.openCity(item);
  }
  async function runSearchAction(action){const fromResults=results.contains(document.activeElement);closeResults();try{await action();searchOpen(false);if(fromResults&&document.activeElement===document.body)(hasCityContext()?cityButton:enterButton).focus({preventScroll:true});}catch(e){console.warn('Ricerca',e);showSearchMessage('error');if(fromResults)input.focus();}}
- async function renderSearch(){
+ async function renderSearch(submit=false){
   const request=++searchRequest,raw=input.value.trim(),q=raw.replace(/^@/,'');
   if(!q){
    closeResults();
@@ -205,26 +208,44 @@
    const onlyPeople=raw.startsWith('@');
    const [remote,cities]=await Promise.all([
     (window.CommunityHomes?.search(q)||Promise.resolve([])).catch(()=>[]),
-    onlyPeople||[...q].length<2?[]:WorldSearch.searchCities(q,6)
+    onlyPeople||(!submit&&[...q].length<2)?[]:WorldSearch.searchCities(q,6)
    ]);
    const people=[...new Map([...remote,...WorldSearch.searchResidents(q)].map(h=>[h.user.toLowerCase(),h])).values()];
    const countries=onlyPeople?[]:WorldSearch.searchCountries(q,3);
    if(request!==searchRequest||input.value.trim()!==raw)return;
+   let choose=false;
+   if(submit===true){
+    const person=people.find(h=>h.user.toLowerCase()===q.toLowerCase());
+    if(person)return runSearchAction(()=>openResult('person',person));
+    const country=countries.find(c=>WorldSearch.countryExact(c,q));
+    if(country)return runSearchAction(()=>openResult('country',country));
+    const exact=cities.filter(c=>WorldSearch.cityExact(c,q));
+    if(exact.length===1)return runSearchAction(()=>openResult('city',exact[0]));
+    choose=exact.length>1;
+   }
    const items=[
     ...people.map(h=>['🏡','@'+h.user,h.cityName,()=>openResult('person',h)]),
-    ...countries.map(c=>['🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c)]),
+    ...countries.map(c=>[window.CityUI?.flag(c.code)||'🌍',GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c)]),
     ...cities.map(c=>{
      const country=GameI18n.country(c.countryCode,WorldAtlas.countries.get(c.countryCode)?.name||c.countryCode);
-     return ['📍',c.matchedName||c.name,c.region?c.region+' · '+country:country,()=>openResult('city',c)];
+     const extra=c.tie&&c.population?c.population.toLocaleString(GameI18n.locale)+' '+tr('abitanti'):'';
+     return [window.CityUI?.flag(c.countryCode)||'📍',c.matchedName||c.name,[c.region,country,extra].filter(Boolean).join(' · '),()=>openResult('city',c),c];
     })
    ];
    results.replaceChildren();results.removeAttribute('aria-busy');
-   searchStatus.textContent='';
-   for(const [icon,title,subtitle,action] of items){
+   results.scrollTop=0;
+   searchStatus.textContent=choose?tr('Scegli una città'):'';
+   if(choose)results.append(el('h3','xp-kicker',tr('Scegli una città')));
+   for(const [icon,title,subtitle,action,city] of items){
     const row=el('button'),glyph=el('span','',icon),text=el('span');
     row.type='button';glyph.setAttribute('aria-hidden','true');text.dir='auto';
     text.append(el('strong','',title),el('small','',subtitle));
-    row.append(glyph,text);row.onclick=()=>void runSearchAction(action);results.append(row);
+    row.append(glyph,text);
+    if(city&&window.CityUI?.landscape){
+     row.className='mj-result';
+     row.append(CityUI.landscape(WorldAtlas.byId.get(city.id)||city,null,true));
+    }
+    row.onclick=()=>void runSearchAction(action);results.append(row);
    }
    if(!items.length)showSearchMessage([...q].length<2&&!onlyPeople?'hint':'empty');
   }catch{
@@ -235,26 +256,10 @@
  input.addEventListener('click',()=>{if(results.hidden&&!input.value.trim())void renderSearch()});
  input.addEventListener('input',()=>{searchRequest++;clearTimeout(timer);timer=setTimeout(()=>void renderSearch(),160);});input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&!results.hidden&&results.querySelector('button')){e.preventDefault();results.querySelector('button').focus();}if(e.key==='Escape')closeResults();});
  results.addEventListener('keydown',e=>{const buttons=[...results.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);if(e.key==='Escape'){e.stopPropagation();closeResults();input.focus();}if(e.key==='ArrowDown'&&buttons.length){e.preventDefault();buttons[(index+1)%buttons.length]?.focus();}if(e.key==='ArrowUp'){e.preventDefault();if(index===0)input.focus();else buttons[index-1]?.focus();}});
- form.addEventListener('submit',async event=>{
+ form.addEventListener('submit',event=>{
   event.preventDefault();clearTimeout(timer);
-  const raw=input.value.trim(),query=raw.replace(/^@/,'');
-  if(!query){input.focus();return;}
-  const remote=await (window.CommunityHomes?.search(query)||Promise.resolve([])).catch(()=>[]);if(input.value.trim()!==raw)return;const resident=[...remote,...WorldSearch.searchResidents(query)].find(h=>h.user.toLowerCase()===query.toLowerCase());
-  if(resident){void runSearchAction(()=>openResult('person',resident));return;}
-  if(!raw.startsWith('@')){
-   const country=WorldSearch.searchCountries(query).find(c=>WorldSearch.countryExact(c,query));
-   if(country){void runSearchAction(()=>openResult('country',country));return;}
-   const request=++searchRequest;showSearchMessage('loading');
-   try{
-    const city=(await WorldSearch.searchCities(query)).find(c=>WorldSearch.cityExact(c,query));
-    if(request!==searchRequest||input.value.trim()!==raw)return;
-    if(city){void runSearchAction(()=>openResult('city',city));return;}
-   }catch{
-    if(request===searchRequest)showSearchMessage('error');
-    return;
-   }
-  }
-  void renderSearch();
+  if(!input.value.trim().replace(/^@/,'')){input.focus();return}
+  void renderSearch(true);
  });
  document.addEventListener('pointerdown',e=>{if(!searchArea.contains(e.target))closeResults();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeResults();closeDrawer();}if(e.key==='Tab'&&document.body.classList.contains('hub-drawer-open')){const nodes=[...aside.querySelectorAll('button,input,select,a[href]')].filter(n=>!n.disabled&&n.getClientRects().length),first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
  const nav=document.querySelector('.v4Nav'),tabs=[...nav.querySelectorAll('[data-v4]')];nav.dataset.i18nSkip='true';nav.setAttribute('role','navigation');
@@ -307,8 +312,8 @@
   for(const node of [...shell.querySelectorAll('[data-hub-text]'),drawerTitle,languageLabel,citySelectLabel,showSelectedCity,...tabLabels]){
    if(node&&node!==cityButton&&node!==nextButton&&node!==help&&node!==menu)node.textContent=tr(node.dataset.hubText);
   }
-  input.placeholder=tr('@nomeutente, città o paese');
-  input.setAttribute('aria-label',input.placeholder);
+  input.placeholder=tr('Città, paese o @nome');
+  input.setAttribute('aria-label',tr('@nomeutente, città o paese'));
   results.setAttribute('aria-label',tr('Cerca'));
   for(const [button,key] of [[help,'Come funziona?'],[menu,'Impostazioni']]){
    button.title=tr(key);button.setAttribute('aria-label',button.title);

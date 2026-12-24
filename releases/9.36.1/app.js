@@ -1066,10 +1066,8 @@ function refreshCityMarkers(){
 // Leaflet ends a zoom with moveend too. Rebuild pins only once.
 map.on('moveend',refreshCityMarkers);
 function updateCitySelection(){
- for(const city of CITY_CATALOG){
-  const marker=cityMarkers.get(city.id);
-  if(marker?.getElement())marker.getElement().classList.toggle('active-city',city.id===currentCity.id);
- }
+ // Only mounted markers can carry an active state, even in a large country.
+ for(const [id,marker] of cityMarkers)marker.getElement()?.classList.toggle('active-city',id===currentCity.id);
  const select=$('citySelect');if(select){if(![...select.options].some(o=>o.value===currentCity.id)){const option=document.createElement('option');option.value=currentCity.id;option.textContent=currentCity.name;select.append(option);}select.value=currentCity.id;}
  const label=$('cityLabel');if(label)label.textContent=currentCity.name+' · '+(window.GameI18n?.country(currentCity.countryCode,currentCity.country)||currentCity.country);
  const name=$('currentCityName');if(name)name.textContent=currentCity.name;
@@ -10784,8 +10782,20 @@ function openPublicWorks(selected=null,focusHeading=true,phaseStates=new Map()){
  const plazaDetails=document.createElement('button');
  plazaDetails.type='button';
  plazaDetails.textContent=citySquareProfile(currentCity).name;
+ const ready=window.SceneAssets?.plazas?.();
+ ready?.then(()=>{
+  if(!plazaDetails.isConnected||currentCity.id!==cityId)return;
+  const updated=citySquareProfile(currentCity);
+  if(updated.realGeometry){
+   plazaDetails.dataset.i18nSkip='true';
+   plazaDetails.textContent=updated.name;
+  }
+ });
  if(!plazaDetails.textContent.startsWith('Piazza civica di '))plazaDetails.dataset.i18nSkip='true';
- plazaDetails.onclick=()=>openSquareDetailPanel();
+ plazaDetails.onclick=async()=>{
+  await ready;
+  if(plazaDetails.isConnected&&currentCity.id===cityId&&!panel.hidden)openSquareDetailPanel();
+ };
  const publicDirectory=document.createElement('button');
  publicDirectory.type='button';
  publicDirectory.textContent='Strutture pubbliche';
@@ -11198,7 +11208,8 @@ function enter(){
   const buildings=assets.then(()=>currentCity.id===id&&stage('Architettura locale',()=>window.CityModels?.load(city)));
   const [,,updatedRegion]=await Promise.all([assets,
    stage('Dati delle case',()=>window.HouseShowcase?.loadCity(city)),
-   region,stage('Catalogo piazze',()=>loadWorldSquareCatalog(city)),buildings]);
+   region,stage('Catalogo piazze',()=>loadWorldSquareCatalog(city)),buildings,
+   stage('Modelli piazze',()=>window.SceneAssets?.plazas?.())]);
   if(currentCity.id!==id)return false;
   if(updatedRegion)WorldRoads.sync(true);
   await Promise.all([

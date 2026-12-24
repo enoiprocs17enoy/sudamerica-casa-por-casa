@@ -201,17 +201,18 @@
  }
 
  // Illustration made from the lot's paint and storeys. All SVG inputs are numbers or internal constants.
- function landscape(city,h) {
+ function landscape(city,h,mini=false) {
   const box = make('div','mc-art');
   box.setAttribute('aria-hidden','true');
   const london = city.id==='gn-2643743';
   const tropical = Math.abs(city.lat)<24;
   const paris=city.countryCode==='FR'&&city.name==='Paris';
   const mountain=city.elevationMeters>=700;
-  const seed = Math.round(Math.abs(city.lng)*90);
+  const seed = Number.isFinite(city.lng)?Math.round(Math.abs(city.lng)*90):
+   Array.from(city.id).reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,1);
   let svg = '<svg viewBox="0 0 320 144" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="248" cy="43" r="31" fill="#fff19b"/><circle cx="248" cy="43" r="35" stroke="#fff9cd" stroke-width="2"/><path fill="#fff" opacity=".8" d="M17 53q1-12 17-11a17 17 0 0 1 32-1q20-2 23 12ZM260 72q0-9 12-9a13 13 0 0 1 25 0q13-1 16 9Z"/>';
   if(mountain)svg+='<path d="M0 93 76 8l33 38 27-23 44 43 40-27 53 36 47-18v70H0Z" fill="#6d83bf"/><path d="m49 38 27-30 20 23-22-9-6 10-5-4Z" fill="#fffae8"/>';
-  for (let i=0;i<18;i++) {
+  for (let i=0;i<(mini?0:18);i++) {
    const y = 55+((seed+i*23+i*i*9)%51);
    svg += '<path fill="#5855ad" opacity=".28" d="M'+i*18+' '+y+'h18v72h-18z"/>';
   }
@@ -230,6 +231,7 @@
    let b = '<g transform="translate('+x+' '+y+')"><path fill="'+wall+'" d="M0 0h'+width+'v'+height+'H0z"/><path fill="#481c76" fill-opacity=".29" d="M'+width*.7+' 0h'+width*.3+'v'+height+'h-'+width*.3+'z"/>';
    const apex = n<=4 ? 20 : 6;
    b += '<path fill="'+roof+'" d="M-5 2L'+width*.35+' -'+apex+'H'+width*.72+'L'+(width+5)+' 2Z"/>';
+   if(mini)return b+'<path stroke="#624e91" stroke-width="8" stroke-dasharray="7 8" d="M8 11h34M8 25h34"/></g>';
    const rows = Math.min(n,7);
    for(let j=0;j<rows;j++) {
     for(let i=0;i<3;i++) {
@@ -247,7 +249,7 @@
    svg += building(112,96,h._romanFloors||HOUSE_TIERS[houseTier(h.points)].levels,hex(h.architecturePaint??paint.wall),hex(paint.roof));
   }
   svg += '<path d="M0 127h320v17H0Z" fill="#5b428e"/><path d="M0 136h320" stroke="#fff2b0" stroke-dasharray="14 12" stroke-width="2"/>';
-  for(const x of [25,100,219,292]){
+  for(const x of mini?[]:[25,100,219,292]){
    const crown=tropical?'<path fill="#118573" d="M0-12Q-10-28-24-11L-6-10Q-21-9-18 6L0-8 15 4Q17-5 9-9L23-8Q19-24 0-12Z"/><path fill="#9ad951" d="M0-11Q-14-26-5-29L2-17Q10-29 17-22Z"/>':'<ellipse cy="-3" rx="13" ry="19" fill="#188c7d"/><ellipse cx="-4" cy="-9" rx="10" ry="13" fill="#75d365"/>';
    svg+='<g transform="translate('+x+' 101)"><path stroke="#6b3f71" stroke-width="5" d="M0 27V-11"/>'+crown+'</g>';
   }
@@ -405,5 +407,5 @@
    tick();
   }
  }
- window.CityUI={init,sync,explore,endGesture,pin,choose,arrival,loading,card,goSaved,openLot,get ready(){return !!stage},get favorite(){return saved?.city;},get bookmark(){return saved},get savedLot(){return saved?.city===currentCity.id?saved.lot:null;}};
+ window.CityUI={init,sync,explore,endGesture,pin,choose,arrival,loading,card,goSaved,openLot,landscape,flag,get ready(){return !!stage},get favorite(){return saved?.city;},get bookmark(){return saved},get savedLot(){return saved?.city===currentCity.id?saved.lot:null;}};
 })();
