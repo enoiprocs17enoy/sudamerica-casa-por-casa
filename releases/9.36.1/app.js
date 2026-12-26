@@ -6672,6 +6672,7 @@ function drawServicePlan(plan,kit){
      if(access!==null)slab(0x777775,access,side*edge,5.2,gap-w,road,0,.16);
     }
    }
+   let firstBay=null,paired=false;
    // The light and planting grid remains stable across upgrades. The
    // temporary driveway is reserved before placing cars or street trees.
    for(let i=0;i<LOT_COLS;i++){
@@ -6697,8 +6698,16 @@ function drawServicePlan(plan,kit){
     stats.bays++;
     if((i+block)%3===0)compactCar(x,d,Math.PI/2,[0x5278a4,0xbe5041,0xe4d3ad,0x457764][i%4]);
     else if((i+block)%3===1&&group.streetNetwork){
-     group.streetNetwork.park(x,d,sideOfBay);
+     const bay=group.streetNetwork.park(x,d,sideOfBay);
+     if(!firstBay)firstBay=bay;
      stats.vehicles.push({x,z:d,w:4.58,d:1.88});
+    }else if(firstBay&&!paired&&firstBay.curb===d&&x-firstBay.from>22){
+     // Reserve one empty destination on this very same service road.
+     // Both spaces have already passed driveway and road-end exclusions.
+     firstBay.length=x-firstBay.from;
+     if(firstBay.dir<0)firstBay.x=firstBay.from=x;
+     firstBay.roadZ=z+sideOfBay*w*.5;
+     paired=true;
     }
    }
   }
@@ -7062,7 +7071,10 @@ function drawRoadNetwork(selected,safe){
     safe('Rete del traffico',()=>{
       traffic=CityTraffic.create(roadEdges.values(),{
         x:streetEdgeX,z:streetEdgeZ,width:baseStreetWidth,stepX:BLOCK_X,stepZ:BLOCK_Z
-      },currentCity.countryCode);
+      },currentCity.countryCode,currentCity);
+      for(const zone of publicZones()){
+       const {col,row}=spiralCell(zone.block);traffic.landmark(col,row);
+      }
       for(const shop of shopPurchases)traffic.shop(shop.col,shop.row-(shop.slot<LOT_COLS?1:0));
       group.streetNetwork=traffic;
     });

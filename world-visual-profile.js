@@ -119,6 +119,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(!timeZone)continue;
     try{
      formatter.time=new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+     formatter.civil=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
      formatter.date=new Intl.DateTimeFormat(locale,{timeZone,day:'numeric',month:'short',weekday:'short'});
      break;
     }catch{/* Leave the civil clock blank if no zone is supported. */}
@@ -178,6 +179,28 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    case 'sunset':return set;
    default:return wrap(set+180);
   }
+ }
+ // Use the visited city's civil date. Resolve weekend conventions once
+ // per city/day, including regions whose rest days differ from Saturday/Sunday.
+ function restDay(now){
+  const date=new Date(now);
+  if(formatter.civil){
+   const parts=formatter.civil.formatToParts(now);
+   const get=k=>Number(parts.find(p=>p.type===k).value);
+   date.setUTCFullYear(get('year'),get('month')-1,get('day'));
+  }
+  const country=place?.countryCode;
+  const day=date.getUTCDay()||7,md=100*(date.getUTCMonth()+1)+date.getUTCDate();
+  let weekend=[6,7];
+  try{
+   const loc=new Intl.Locale('und-'+country);
+   weekend=(loc.getWeekInfo?.()||loc.weekInfo)?.weekend||weekend;
+  }catch{}
+  if(weekend.includes(day)||md===101)return true;
+  // A small explicit set of fixed-date holidays. No network calendar.
+  const fixed={IT:[106,425,501,602,815,1101,1208,1225,1226],GB:[1225,1226],
+   US:[704,1225],FR:[501,508,714,815,1101,1111,1225],ES:[106,501,815,1012,1101,1206,1208,1225]};
+  return !!fixed[country]?.includes(md);
  }
  let trafficMinute=720;
  function directSun(minute,solar){
@@ -450,7 +473,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    localMinute=time?toMinutes(time):located?wrap(Math.round(720+sunAt(minute).angle*1440/turn)):720;
    const date=time?formatter.date.format(now):'';
    if(!calendar||calendar.place!==place||calendar.date!==date||calendar.zone!==formatter.zone||calendar.year!==new Date(now).getUTCFullYear()){
-    calendar={place,date,zone:formatter.zone,year:new Date(now).getUTCFullYear(),
+    calendar={place,date,rest:restDay(now),zone:formatter.zone,year:new Date(now).getUTCFullYear(),
      ...(located?daylight(minute,localMinute):{mid:0,swing:1,declination:0,peak:720,polar:0,transitMinute:minute/60000})};
     if(calendar.rise&&time){
      calendar.riseMinute=toMinutes(localTime(calendar.rise));
@@ -838,5 +861,5 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   map?.dispose();fields.delete(group);
   environment.clear();oldCity=null;
  }
- return {phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
+ return {phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get restDay(){return !!calendar?.rest},get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
 })();

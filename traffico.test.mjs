@@ -78,18 +78,21 @@ function drive(size,code,pan=false){
   assert.ok(net.phase.value.x===0||net.phase.value.y===0);
   for(let i=0;i<net.cars.length;i++){
    const car=net.cars[i],{lane,x,z,dx,dz}=car;
+   if(car.testId!==car.id){
+    car.testId=car.id;car.was=car.lastX=undefined;car.wait=0;
+   }
    if(car.was&&car.was!==lane){
     if(car.was.d!==lane.d)turns++;else straight++;
    }
    car.was=lane;
    if(car.crossing){
-    assert.ok(lane.to.owner===car);
+    assert.ok((lane.to.owner===car||lane.to.parallel===car));
     for(const f of [-2.33,0,2.33])for(const w of [-1.06,1.06]){
      const px=Math.abs(x-lane.to.x+f*dx-w*dz),pz=Math.abs(z-lane.to.z+f*dz+w*dx);
      assert.ok(px<=lane.to.w/2||pz<=lane.to.h/2,'marciapiede');
     }
    }else{
-    assert.ok(car.s<=lane.end-2.99||lane.to.owner===car,'linea di arresto');
+    assert.ok(car.s<=lane.end-2.99||(lane.to.owner===car||lane.to.parallel===car),'linea di arresto');
     const lateral=(z-lane.to.z)*dx-(x-lane.to.x)*dz;
     assert.equal(Math.sign(lateral),net.sign);
     if(car.speed<.01&&car.braking)stops++;
@@ -166,7 +169,7 @@ test('Panoramica diurna e notturna, zoom e passaggio allo stesso veicolo dettagl
  look(790,0);
  assert.equal(root.children.filter(m=>m.visible).length,1);
  assert.ok(low.count>25&&low.visible);
- assert.ok(low.geometry.index.count<=30*3);
+ assert.ok(low.geometry.index.count===32*3);
  assert.ok(net.cars.length<=168);
  const car=net.cars.find(c=>Math.hypot(c.x,c.z)<100);
  const start=car.s;
@@ -207,7 +210,7 @@ test('Una sola simulazione rispetta distanze e precedenze anche durante gli spos
    if(car.ahead)assert.ok(car.ahead.behind===car&&car.ahead.lane===car.lane);
    if(car.behind)assert.ok(car.behind.ahead===car&&car.behind.lane===car.lane);
    else assert.ok(car.lane.tail===car);
-   if(car.crossing)assert.ok(car.lane.to.owner===car);
+   if(car.crossing)assert.ok((car.lane.to.owner===car||car.lane.to.parallel===car));
    for(let k=0;k<j;k++)assert.ok(!overlap(car,net.cars[k]));
   }
  }
@@ -227,9 +230,11 @@ test('Taxi nero a ogni distanza, emissione limitata ai fanali e indicatori indip
   assert.equal(color.getHexString(),'262b38');
   seen.add(mesh.name);
   const {signal,tint}=mesh.geometry.attributes;
-  for(let i=0;i<signal.count;i++)if(tint.getX(i))assert.equal(signal.getX(i),0);
+  for(let i=0;i<signal.count;i++)if(tint.getX(i)===1)assert.equal(signal.getX(i),0);
   if(mesh.name==='panorama-cars'){
-   assert.equal(signal.array.filter(n=>n!==0).length,16);
+   assert.equal(signal.array.filter(n=>n!==0&&n!==4).length,16);
+   assert.equal(signal.array.filter(n=>n===4).length,4);
+   assert.equal(brake.array[0],19);
    const m=new T.Matrix4();mesh.getMatrixAt(0,m);
    assert.ok(Math.abs(m.elements[8]*4.24-4.58)<.001);
   }else{
@@ -318,4 +323,166 @@ test('Frecce durante le svolte e distanze variabili anche sotto la neve',()=>{
   }
  }
  assert.equal(turns.size,2);assert.ok(gaps.size>20);
+});
+test('Flotta condivisa con budget di dettaglio e insegna riservata ai taxi',()=>{
+ const fleet=WorldVehicles.build(T,{countryCode:'GB'},180);
+ const kind=WorldVehicles.selector({countryCode:'GB'});
+ const roles=new Set();
+ for(let id=1;id<=100;id++){
+  const car={id,kind:kind(id),x:id,z:0,dx:1,dz:0,travel:Math.PI*.16};
+  roles.add(car.kind);
+  fleet.draw(car,0,1);
+ }
+ assert.equal(roles.size,7);
+ fleet.finish();
+ const far=fleet.all.filter(b=>b.mesh.visible);
+ assert.equal(far.length,1);assert.equal(far[0].mesh.count,100);
+ for(let i=0;i<100;i++){
+  const type=kind(i+1);
+  assert.equal(far[0].brake.array[i],type==='taxi'?16:type==='ambulance'?32:0);
+ }
+ for(const b of fleet.all){
+  b.count=0;
+  if(b.mesh.name==='panorama-cars')continue;
+  const g=b.mesh.geometry;g.computeBoundingBox();
+  assert.ok(g.index.count/3<=(b.mesh.name==='district-cars'?120:270));
+  const {min,max}=g.boundingBox;
+  assert.ok(max.x<1.06&&max.z<2.33&&min.z> -2.33&&min.y>=0&&max.y<2.3);
+  assert.equal(g.attributes.movement.itemSize,4);
+ }
+ fleet.draw({id:11,kind:'taxi',x:0,z:0,dx:1,dz:0,travel:.32*Math.PI/2},0);
+ const wheel=fleet.all.find(b=>b.count);
+ assert.ok(wheel.mesh.geometry.attributes.signal.array.includes(-3));
+ assert.ok(Math.abs(wheel.motion.array[0])<.00001);
+ assert.equal(wheel.motion.array[1],1);
+});
+test('Servizi con soste, circuito chiuso, svolte compatibili e partenze differite',()=>{
+ const net=layout(40,'GB'),stops=new Set(),routes=new Map();
+ for(let c=-4;c<4;c++)for(let r=-4;r<4;r++){net.shop(c,r);net.landmark(c,r)}
+ let simultaneous=0,reaction=0,loops=0;
+ for(let i=0;i<3600;i++){
+  net.tick(.075,0,0);
+  for(const car of net.cars){
+   const {lane,kind}=car,node=lane.to;
+   if(car.dwell>0&&car.stopAt){
+    assert.ok(car.speed<.05&&Math.abs(car.s-car.stopAt)<.02);
+    stops.add(kind);
+   }
+   if(kind==='bus'){
+    let route=routes.get(car.id);
+    if(!route){route=[];routes.set(car.id,route)}
+    if(route.at(-1)!==lane){
+     if(route.length>=4){assert.equal(lane,route.at(-4));loops++}
+     route.push(lane);
+    }
+   }
+   if(car.reaction>0){assert.ok(car.speed<.05);reaction++}
+   if(node.parallel){
+    assert.ok(node.owner&&!node.parallel.turn&&!node.owner.turn);
+    assert.equal(node.parallel.lane.d,node.owner.lane.d^2);
+    simultaneous++;
+   }
+  }
+ }
+ assert.ok(simultaneous>0&&reaction>0&&loops>0);
+ for(const type of ['bus','taxi','van'])assert.ok(stops.has(type),type);
+});
+test('Onda verde sui viali e densità diversa nei giorni di riposo',()=>{
+ const net=layout(64,'IT'),axes='xyzw';
+ const a=net.signal(0,0),b=net.signal(1,0),c=net.signal(0,1);
+ const advance=n=>{for(let i=0;i<n;i++)net.tick(.05,0,0)};
+ advance(20);
+ assert.equal(net.vertical.value[axes[a]],2);
+ advance(184);
+ assert.equal(net.vertical.value[axes[c]],2);
+ advance(184);
+ assert.equal(net.horizontal.value[axes[a]],2);
+ advance(368);
+ assert.equal(net.horizontal.value[axes[b]],2);
+ function density(minute,rest){
+  const n=layout(320,'IT');n.conditions(minute,0,0,rest);
+  n.tick(0,0,0,1550,96);return n.cars.length;
+ }
+ assert.ok(density(480,true)<density(480,false));
+ assert.ok(density(900,true)>density(900,false));
+});
+test('Manovra fra due stalli della stessa via e ritorno a luci spente',()=>{
+ for(const code of ['GB','IT']){
+  const net=layout(6,code);const bay=net.park(-40,3,1,40,.8);
+  net.tick(0,0,0);const start=bay.x;
+  assert.ok(bay.parked);
+  let progress=false;
+  for(let i=0;i<2200;i++){
+   const x=bay.x,z=bay.z;net.tick(.05,0,0);
+   assert.ok(Math.hypot(bay.x-x,bay.z-z)<.28);
+   assert.ok(bay.z>=.79&&bay.z<=3.01);
+   if(!bay.parked&&bay.z<1)progress=true;
+  }
+  assert.ok(progress&&bay.done&&bay.parked);
+  assert.equal(bay.x,-start);assert.equal(bay.z,3);
+ }
+});
+test('Intervalli tra aggiornamenti, zoom in pixel e sospensione degli effetti meteo',()=>{
+ const camera=new T.PerspectiveCamera(53,360/740,1,48000);
+ const target=new T.Vector3(),root=new T.Group(),net=layout(320,'GB');
+ const weather={precipitation:0,snow:0},sky={weather,fog:0};
+ Object.assign(sandbox,{camera,target,v4:{motion:true},CityStreets:sky,innerHeight:740});
+ CityTraffic.mount(T,root,net,{countryCode:'GB'},.186);
+ function look(d,ms){
+  sandbox.distance=d;camera.position.set(target.x,d*.8,target.z+d*.6);
+  camera.lookAt(target);camera.updateMatrixWorld();root.streetTraffic(ms);
+ }
+ look(810,0);look(810,50);
+ const mesh=root.getObjectByName('panorama-cars'),shader={uniforms:{},vertexShader:'',fragmentShader:''};
+ mesh.material.onBeforeCompile(shader);
+ const version=mesh.instanceMatrix.version;
+ assert.equal(shader.uniforms.mcLag.value,1);
+ assert.ok(mesh.geometry.attributes.movement.array.some((v,i)=>i%4>1&&Math.abs(v)>.001));
+ look(810,70);
+ assert.ok(shader.uniforms.mcLag.value>0&&shader.uniforms.mcLag.value<1);
+ assert.equal(mesh.instanceMatrix.version,version);
+ const car=net.cars.find(c=>Math.hypot(c.x,c.z)<120&&c.kind==='car');
+ target.set(car.x,0,car.z);look(148,200);
+ assert.ok(!car.simple&&car.medium);
+ sandbox.innerHeight=415;look(148,210);assert.ok(car.simple);
+ sandbox.innerHeight=740;weather.precipitation=1;look(48,400);
+ const effects=root.getObjectByName('traffic-weather');assert.ok(effects.visible);
+ weather.snow=1;look(48,455);assert.ok(effects.count>0&&effects.count<=192);
+ root.panorama={limited:true};look(48,505);assert.ok(!effects.visible);
+ root.panorama.limited=false;look(48,555);assert.ok(effects.visible);
+ look(75,575);assert.ok(!effects.visible);
+ sandbox.v4.motion=false;look(75,712);
+ assert.ok(root.children.every(m=>!m.visible));
+ delete sandbox.CityStreets;delete sandbox.innerHeight;
+});
+test('La strada secondaria attende un veicolo in arrivo sul viale e poi riparte',()=>{
+ const net=layout(6,'IT');net.tick(0,0,0);
+ const minor=net.cars.find(c=>!c.lane.to.signal&&c.lane.to.incoming.some(l=>l.width>c.lane.width&&l.head));
+ assert.ok(minor);
+ const node=minor.lane.to,main=node.incoming.find(l=>l.width>minor.lane.width&&l.head).head;
+ minor.s=minor.lane.end-3;minor.speed=0;
+ main.s=main.lane.end-12;main.speed=6;
+ net.tick(.05,0,0);
+ assert.ok(node.owner!==minor&&minor.speed===0);
+ let first;
+ for(let i=0;i<500;i++){
+  net.tick(.05,0,0);
+  if(!first&&node.owner)first=node.owner;
+  if(node.owner===minor)break;
+ }
+ assert.ok(first===main);assert.ok(node.owner===minor);
+});
+test('Le auto vengono riutilizzate dopo grandi spostamenti senza ereditare traiettoria o fermata',()=>{
+ const net=layout(320,'GB');net.tick(0,-900,0);
+ const ids=new Map(net.cars.map(car=>[car,car.id]));
+ net.tick(0,900,0);
+ let recycled=0;
+ for(const car of net.cars){
+  if(ids.has(car)){
+   assert.notEqual(car.id,ids.get(car));recycled++;
+   assert.equal(car.travel,0);assert.equal(car.dwell,0);
+   assert.ok(!car.crossing&&!car.braking);
+  }
+ }
+ assert.ok(recycled>0);
 });

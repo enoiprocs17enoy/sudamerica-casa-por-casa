@@ -16,16 +16,25 @@ Per creare una sagoma nuova si aggiunge una voce in `bodies`. Le misure sono in 
 
 Per una carrozzeria interamente personalizzata si può fornire una funzione `build(T)` nella specifica di un veicolo della flotta. Deve restituire una nuova `BufferGeometry` con posizione, normale, colore RGB e due attributi scalari per vertice. `tint` vale 1 sulla vernice e 0 sulle parti a colore fisso. Per `signal` si usano 1 sui fari, −1 sugli stop, 2 sulla freccia sinistra e −2 sulla destra. Carrozzeria e vetri hanno valore 0. Ogni veicolo ha un solo valore dinamico che controlla frenata, lampeggio e luci spente in sosta. Anche con `build(T)` occorre indicare una voce `body` con le dimensioni per le due viste semplificate. Controllare le dimensioni con i test prima di integrare veicoli più grandi.
 
-## Circolazione e prestazioni
+## Veicoli e fermate
 
-- `drawRoadNetwork` in `app.js` passa al simulatore i segmenti realmente disegnati e la larghezza delle carreggiate. Segnaletica e svolte usano il lato di guida del Paese.
-- Le auto rallentano prima della svolta. La distanza dipende dal guidatore, dalla velocità e dal maltempo. Pioggia e neve al suolo riducono la velocità. Le strade residenziali, quelle intermedie e i viali hanno limiti diversi.
-- Gli incroci usano quattro cicli semaforici sfalsati. Il segnale disegnato e il permesso di passare provengono dallo stesso ciclo. Un pedone pronto ad attraversare attende che il veicolo impegnato liberi le strisce. Mentre attraversa, blocca nuovi ingressi. I pedoni sulle strisce conservano la priorità nel gruppo di 120 persone animate anche se la vista si sposta.
-- La densità segue l'ora mostrata in città, con punte dalle 7 alle 9 e dalle 17 alle 19. In automatico si usa l'ora locale. La circolazione privilegia le strade davanti ai negozi. La panoramica distribuisce i veicoli tra zone diverse prima di riempire di nuovo la stessa zona.
-- Il limite di veicoli in movimento è 72 nella vista ravvicinata e 168 in panoramica. Sotto carico il secondo limite scende a 128. Nelle viste vicine si aggiungono fino a 12 auto ferme negli stalli residenziali liberi. Condividono le geometrie della flotta e hanno le luci spente.
-- Allontanandosi, il modello passa al dettaglio intermedio oltre 94 unità dalla fotocamera e alla sagoma da 30 triangoli oltre 200. Al ritorno le soglie sono 170 e 78 per evitare sfarfallii. Colore, proporzioni, posizione e orientamento seguono lo stesso veicolo a tutte le distanze. Le frecce e l'ombra di contatto restano nei primi due livelli.
-- Le sagome visibili condividono una chiamata di disegno. Oltre 420 unità di zoom il traffico si aggiorna con intervalli di almeno 46 ms, oppure 65 ms se il dispositivo è sotto carico. La vista segue sempre i movimenti della fotocamera. La simulazione si sospende oltre 3.200 unità e con movimento disattivato o ridotto.
-- Le luci condividono i dati di orario e meteo. I veicoli non aggiungono sorgenti luminose alla scena.
+Il ruolo viene scelto all'ingresso nella simulazione. La flotta locale fornisce i taxi e i furgoni quando già previsti. Le categorie mancanti usano modelli comuni. Il minibus lungo 4,60 m percorre un circuito chiuso di quattro segmenti e si ferma sui lati orizzontali. Se il circuito è incompleto, viene scelto un altro veicolo. I taxi sostano presso negozi e punti di interesse, i furgoni lungo le strade commerciali. Scooter e biciclette occupano meno spazio e le biciclette viaggiano vicino al bordo. L'ambulanza ha un lampeggiante e rispetta le precedenze.
+
+Le strade di servizio conservano gli stalli generati da `drawServicePlan`. Quando due posti liberi sullo stesso lato distano abbastanza, una vettura può uscire dal primo, percorrere la via ed entrare nel secondo. Entrambi sono riservati durante la manovra. Le altre auto in sosta hanno le luci spente.
+
+## Circolazione
+
+- `drawRoadNetwork` fornisce al simulatore i segmenti della città e le larghezze delle carreggiate. Segnaletica e svolte seguono il lato di guida del Paese.
+- I tempi di reazione, la velocità e la distanza di sicurezza variano per guidatore. Pioggia e neve al suolo rallentano la marcia.
+- Quattro fasi sfalsate coordinano i viali alla velocità di circa 36 km/h. La luce visibile e il permesso di entrare usano lo stesso orologio. Due veicoli in direzioni opposte possono attraversare insieme se entrambi procedono dritti. Le strade più larghe hanno precedenza agli incroci senza semafori, con un limite all'attesa. Il pedone aspetta che le auto impegnate liberino le strisce, poi blocca nuovi ingressi fino alla fine dell'attraversamento.
+- Nei giorni feriali le punte cadono fra le 7 e le 9 e fra le 17 e le 19. Nei giorni di riposo il traffico si concentra nel pomeriggio e privilegia i punti di interesse. L'ora segue il controllo della città. La data civile usa il fuso locale quando disponibile. Il calendario riconosce i fine settimana tramite il browser, il primo gennaio e alcune feste fisse in Italia, Regno Unito, Stati Uniti, Francia e Spagna. Le festività mobili e locali restano escluse.
+
+## Prestazioni
+
+- La simulazione riutilizza le auto uscite dalla zona. Il limite è 72 veicoli in strada da vicino, 168 in panoramica e 128 in panoramica sotto carico. Fino a 12 veicoli aggiuntivi usano gli stalli nelle vicinanze.
+- I tre livelli dipendono dalla dimensione proiettata in pixel CSS. Durante lo zoom le soglie di andata e ritorno sono distinte. La sagoma lontana ha 32 triangoli, inclusi i due dell'insegna riservata ai taxi o al lampeggiante. Tutte le sagome lontane condividono una chiamata di disegno.
+- In panoramica i passi di simulazione sono distanziati di almeno 46 ms o 65 ms sotto carico. Nei primi piani sotto carico l'intervallo scende a 24 o 33 ms. La scheda grafica interpola le posizioni fra due passi. La visuale continua a seguire la fotocamera e il dettaglio si adatta ai gesti rapidi. Oltre 3.200 unità e con movimento disattivato o ridotto, la simulazione si sospende.
+- Le ruote girano in base allo spazio percorso. Riflessi e fari sfruttano i dati di luce e meteo senza sorgenti luminose individuali. Spruzzi e tracce nella neve usano un unico gruppo di geometrie riutilizzabili, solo da vicino. Si disattivano durante i gesti rapidi e sotto carico.
 
 ## Verifiche
 

@@ -3,6 +3,10 @@
 (()=>{
  'use strict';
  const bodies={
+  bus:{length:4.60,width:1.88,top:2.22,back:-2.19,front:2.02,slope:.17,bus:true},
+  ambulance:{length:4.52,width:1.87,top:2.06,back:-2.12,front:1.60,slope:.36,delivery:true,rescue:true},
+  scooter:{length:2.02,width:.70,top:1.65,rider:true,scooter:true},
+  bike:{length:1.91,width:.60,top:1.72,rider:true},
   hatch: {length:3.72,width:1.75,top:1.47,back:-1.55,front:1.02,slope:.53},
   saloon:{length:4.54,width:1.86,top:1.49,back:-1.53,front:1.23,slope:.63},
   estate:{length:4.55,width:1.87,top:1.73,back:-2.06,front:1.28,slope:.52},
@@ -49,6 +53,27 @@
  function forCity(city){
   return profiles[window.WorldArchitecture?.forCity(city)?.id]||standard;
  }
+ // Assign service vehicles once on entry. The same city profile and id
+ // choose the base body in the solver and all three render distances.
+ function selector(city){
+  const specs=forCity(city),total=specs.reduce((sum,s)=>sum+s.weight,0);
+  return id=>{
+   const duty=(id*43+17)%100;
+   if(duty===0)return 'ambulance';
+   if(duty<5)return 'bus';
+   if(duty<11)return 'bike';
+   if(duty<17)return 'scooter';
+   if(duty<20)return 'van';
+   if(duty<24)return 'taxi';
+   let pick=id*61%total;
+   for(const spec of specs){
+    if((pick-=spec.weight)>=0)continue;
+    const model=bodies[spec.body];
+    return model?.sign?'taxi':model?.delivery?'van':'car';
+   }
+   return 'car';
+  };
+ }
  function body(T,model,medium=false){
   const {length:L,width:W,top:H,back:B,front:F,slope:S}=model;
   const pos=[],norm=[],colors=[],signals=[],paints=[],idx=[],paint=new T.Color(),cube=new T.BoxGeometry();
@@ -70,58 +95,114 @@
    }
   }
   const w=W/2,l=L/2,ink=0x202c40,glass=0x496884;
-  // A contact patch in the same mesh keeps tyres grounded on bright roads.
-  part(0,.008,0,W+.13,0,L-.10,0x393e4a,'2');
-  part(0,.013,0,W-.09,0,L-.37,0x272d3b,'2');
-  part(0,.39,0,W-.06,.24,L,ink,'01345');
-  part(0,.752,0,W,.55,L-.06,null,'01245');
-  part(0,(H+1)/2,(F+B)/2,W-.10,H-1,F-B,glass,'0145',0,true);
-  part(0,H,(F+B+.17-S)/2,W-.2,.105,F-B-S-.09,null,'01245');
-  if(!medium){
-   part(0,.74,l-.012,W*.45,.22,.025,ink,'4');
-   part(0,.52,l,.48,.12,.02,0xfffcf4,'4');
-   for(const end of [-1,1])part(0,.46,end*l,W*.90,.065,.028,0xa7b0be,end===1?'4':'5');
-   part(0,.69,-l+.02,.49,.16,.03,0xfff1d0,'5');
-  }
-  if(model.sign)part(0,H+.155,.10,.65,.21,.33,0xffbc28,'01245',.48);
-  for(const a of [-1,1]){
-   const side=a===1?'0':'1';
-   part(a*(w-.045),(H+1)/2,-.25,.04,H-1,.095,ink,medium?side:side+'45');
-   if(model.delivery)part(a*(w-.09),(H+1)/2,(B-.31)/2,.16,H-1,-B-.31,null,side+'245');
-   part(a*(w-.31),.81,l,.32,.205,.05,0xfff6e2,'4',1);
-   part(a*(w-.27),.84,-l+.012,.27,.226,.04,0xeb322b,'5',-1);
-   // Wraparound amber corners. Local +X is the driver's left.
-   for(const end of [-1,1])
-    part(a*(w-.064),.86,end*(l-.055),.138,.22,.164,0xb97730,(end>0?'4':'5')+side,a*2);
-   if(medium){
-    for(const z of [-L*.31,L*.31])part(a*(w-.07),.32,z,.18,.57,.60,0x20232b,side+'45');
-    continue;
-   }
-   part(a*(w-.26),.8,-l,.14,.08,.04,0xffe6bc,'5');
-   part(a*(w+.006),.53,0,.02,.055,L*.42,0x2d3440,side);
-   part(a*(w+.008),.85,-l+.14,.02,.15,.22,0xc53836,side,-1);
-   part(a*(w+.04),1.04,F-.26,.15,.115,.20,ink,'01245');
-   part(a*(w+.005),.935,.02,.02,.044,.18,0xd1dbe5,side);
-   for(const z of [-L*.31,L*.31]){
-    // Octagonal wheel and hub, with the hidden inner face omitted.
-    const base=pos.length/3;
-    for(const [x,r,col] of [[w-.17,.32,0x20232b],[w+.025,.32,0x20232b],[w+.026,.164,0xc1cedc]]){
-     paint.setHex(col);
-     for(let j=0;j<8;j++){
-      const t=(j+.5)*Math.PI/4;
-      pos.push(a*x,.322+Math.cos(t)*r,z+Math.sin(t)*r);
-      norm.push(a,0,0);colors.push(paint.r,paint.g,paint.b);signals.push(0);paints.push(0);
-     }
-    }
+  // The wheel pivot is stored on the wheel vertices only. A single
+  // sine/cosine pair per near vehicle rotates all its wheels together.
+  function wheel(a,z,inner,outer,hub){
+   const base=pos.length/3;
+   for(const [x,r,col] of [[inner,.32,0x20232b],[outer,.32,0x20232b],[outer+.002,hub,0xc1cedc]]){
+    paint.setHex(col);
     for(let j=0;j<8;j++){
-     const i=base+j,k=base+(j+1)%8;
-     if(a>0)idx.push(i,k,i+8,k,k+8,i+8);
-     else idx.push(i,i+8,k,k,i+8,k+8);
+     const t=(j+.5)*Math.PI/4;
+     pos.push(a*x,.322+Math.cos(t)*r,z+Math.sin(t)*r);
+     const spoke=r===hub&&j%2===0?.37:1;
+     norm.push(a,0,0);colors.push(paint.r*spoke,paint.g*spoke,paint.b*spoke);
+     signals.push(-3);paints.push(z);
     }
-    for(let j=1;j<7;j++)for(const ring of [8,16]){
-     const i=base+ring;
-     idx.push(i,i+j+(a<0?1:0),i+j+(a<0?0:1));
+   }
+   for(let j=0;j<8;j++){
+    const i=base+j,k=base+(j+1)%8;
+    if(a>0)idx.push(i,k,i+8,k,k+8,i+8);
+    else idx.push(i,i+8,k,k,i+8,k+8);
+   }
+   for(let j=1;j<7;j++)for(const ring of [8,16]){
+    const i=base+ring;
+    idx.push(i,i+j+(a<0?1:0),i+j+(a<0?0:1));
+   }
+  }
+  function bar(x,y,z,toY,toZ,size,c){
+   const length=Math.hypot(toY-y,toZ-z),cs=(toY-y)/length,sn=(toZ-z)/length;
+   const start=pos.length;
+   part(x,0,0,size,length,size,c,'0145');
+   for(let j=start+1;j<pos.length;j+=3){
+    const v=pos[j],u=pos[j+1],ny=norm[j],nz=norm[j+1];
+    pos[j]=y+cs*(v+length/2)-sn*u;pos[j+1]=z+sn*(v+length/2)+cs*u;
+    norm[j]=cs*ny-sn*nz;norm[j+1]=sn*ny+cs*nz;
+   }
+  }
+  if(model.rider){
+   const motor=model.scooter;
+   part(0,.01,0,.49,0,L-.3,0x343945,'2');
+   for(const a of [-1,1]){
+    if(medium)part(0,.32,L*.32*a,.15,.56,.52,ink,'01');
+    else for(const side of [-1,1])wheel(side,L*.32*a,0,motor?.115:.045,motor?.16:.23);
+   }
+   if(motor)part(0,.58,-.16,.45,.4,1.22,null,'01245');
+   else{
+    bar(0,.32,-.61,.80,-.21,.085,null);
+    bar(0,.37,0,.79,.42,.086,null);
+    if(!medium)bar(0,.32,-.61,.37,0,.085,ink);
+   }
+   bar(0,.32,L*.32,.99,.43,motor?.25:.075,null);
+   part(0,.82,-.26,.34,.12,.43,ink,'01245');
+   part(0,1.01,.44,.62,.06,.06,ink,'01245');
+   bar(0,.91,-.22,1.36,.018,.35,null);
+   part(0,1.52,.092,.35,.34,.39,0xffda73,'01245');
+   part(0,1.52,.29,.327,.134,.05,ink,'4');
+   for(const side of [-1,1]){
+    bar(.174*side,.86,-.2,.43,.11,.14,ink);
+    bar(.19*side,1.31,0,1.01,.44,.106,0x344564);
+   }
+   if(!motor)part(0,.755,-.54,.21,.065,.51,ink,medium?'2':'0125');
+   part(0,.89,motor?.596:.52,.18,.135,.094,0xfff6df,'24',1);
+   part(0,.765,-.78,.16,.12,.13,0xcd2c29,'25',-1);
+  }else{
+   // A contact patch in the same mesh keeps tyres grounded on bright roads.
+   part(0,.008,0,W+.13,0,L-.10,0x393e4a,'2');
+   part(0,.013,0,W-.09,0,L-.37,0x272d3b,'2');
+   part(0,.39,0,W-.06,.24,L,ink,medium?'0145':'01345');
+   part(0,.752,0,W,.55,L-.06,null,'01245');
+   part(0,(H+1)/2,(F+B)/2,W-.10,H-1,F-B,glass,'0145',0,true);
+   part(0,H,(F+B+.17-S)/2,W-.2,.105,F-B-S-.09,null,'01245');
+   if(!medium){
+    part(0,.74,l-.012,W*.45,.22,.025,ink,'4');
+    part(0,.52,l,.48,.12,.02,0xfffcf4,'4');
+    for(const end of [-1,1])part(0,.46,end*l,W*.90,.065,.028,0xa7b0be,end===1?'4':'5');
+    part(0,.69,-l+.02,.49,.16,.03,0xfff1d0,'5');
+   }
+   if(model.sign)part(0,H+.155,.10,.68,.21,.36,0xffb521,'01245',.48);
+   if(model.rescue)part(0,H+.14,.77,1.28,.17,.28,0x278eef,medium?'245':'01245',5);
+   if(model.bus)part(0,H-.22,F-.03,.93,.24,.14,ink,'24');
+   for(const end of [-1,1]){
+    for(const side of [-1,1])
+     part(side*(w-.315),1.032,end*(l-.125),.31,0,.15,end>0?0xfff6e2:0xde352e,'2',end*.78);
+   }
+   for(const a of [-1,1]){
+    const side=a===1?'0':'1';
+    part(a*(w-.045),(H+1)/2,-.25,.04,H-1,.095,ink,medium?side:side+'45');
+    if(model.bus){
+     for(const z of [-1.26,.81,1.49])part(a*(w-.055),(H+1)/2,z,.05,H-1,.073,ink,side);
+     part(a*(w+.006),.64,0,.02,.13,L-.1,0xffc634,side);
     }
+    if(model.rescue){
+     part(a*(w+.01),.78,0,.03,.19,L-.06,0xee4e26,side);
+     if(!medium)for(const j of [0,1])part(a*(w+.014),1.53,-1,.02,j?.28:.74,j?.74:.28,0x2681b8,side);
+    }
+    if(model.delivery)part(a*(w-.09),(H+1)/2,(B-.31)/2,.16,H-1,-B-.31,null,side+'2');
+    part(a*(w-.31),.81,l,.32,.205,.05,0xfff6e2,'4',1);
+    part(a*(w-.27),.84,-l+.012,.27,.226,.04,0xeb322b,'5',-1);
+    // Wraparound amber corners. Local +X is the driver's left.
+    for(const end of [-1,1])
+     part(a*(w-.064),.86,end*(l-.055),.138,.22,.164,0xb97730,(end>0?'4':'5')+side,a*2);
+    if(medium){
+     for(const z of [-L*.31,L*.31])part(a*(w-.07),.32,z,.18,.57,.60,0x20232b,side+'45');
+     continue;
+    }
+    part(a*(w-.26),.8,-l,.14,.08,.04,0xffe6bc,'5');
+    part(a*(w+.006),.53,0,.02,.055,L*.42,0x2d3440,side);
+    part(a*(w+.008),.85,-l+.14,.02,.15,.22,0xc53836,side,-1);
+    part(a*(w+.04),1.04,F-.26,.15,.115,.20,ink,side+'245');
+    part(a*(w+.005),.935,.02,.02,.044,.18,0xd1dbe5,side);
+    for(const z of [-L*.31,L*.31])wheel(a,z,w-.17,w+.025,.164);
    }
   }
   cube.dispose();
@@ -156,6 +237,8 @@
      s>0?[1,.92,.78]:[.82,.044,.035],0,s*.73);
    }
   }
+  // Retract this patch inside unmarked roofs in the vertex shader.
+  quad([-.54,1.60,.43],[.54,1.60,.43],[.54,1.60,-.32],[-.54,1.60,-.32],[1,.47,.02],0,4);
   quad([-.82,1.52,1.27],[.82,1.52,1.27],[.82,1.52,-1.27],[-.82,1.52,-1.27],enamel,1);
   const g=new T.BufferGeometry();
   for(const [name,values,size] of [['position',pos,3],['color',rgb,3],['tint',tint,1],['signal',signal,1]])
@@ -163,20 +246,38 @@
   g.setIndex(indices);g.computeVertexNormals();return g;
  }
  function build(T,city,capacity){
-  const lamps={value:0},mat=new T.MeshLambertMaterial({vertexColors:true});
+  const lamps={value:0},lag={value:0},flash={value:0},gloss={value:0},mat=new T.MeshLambertMaterial({vertexColors:true});
   mat.onBeforeCompile=shader=>{
-   shader.uniforms.streetLamps=lamps;
-   // Pack brake, blink side and lights-off into the existing instance float.
-   // Resolve lamp colours per vertex, with no individual lights or extra passes.
-   shader.vertexShader='uniform float streetLamps; attribute float signal,tint,brake; varying vec3 bulb;\n'+
-    shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
-     vColor.xyz=color*mix(vec3(1.),instanceColor,tint);
+   Object.assign(shader.uniforms,{streetLamps:lamps,mcLag:lag,mcBeacon:flash,mcGloss:gloss});
+   shader.vertexShader=`uniform float streetLamps,mcLag,mcBeacon,mcGloss;
+    attribute float signal,tint,brake;
+    attribute vec4 movement;
+    varying vec3 bulb;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     if(signal==-3.){
+      vec2 pivot=vec2(.322,tint);
+      transformed.yz=pivot+mat2(movement.x,movement.y,-movement.y,movement.x)*(position.yz-pivot);
+     }
+     if(signal==4.&&brake<16.)transformed=vec3(0.);
+     transformed.xz-=movement.zw*mcLag;
+    `).replace('#include <color_vertex>',`#include <color_vertex>
+     bool enamel=tint==1.&&signal!=-3.;
+     vColor.xyz=color*(enamel?instanceColor:vec3(1.));
      bulb=vec3(0.);
-     if(brake<8. && signal!=0.){
+     float state=mod(brake,16.);
+     if(enamel){
+      float shine=mcGloss*(.38+.62*max(normal.y,0.));
+      vColor.xyz+=shine*(vec3(.48,.66,1.)-vColor.xyz);
+     }else if(signal==5.||(signal==4.&&brake>=32.)){
+      vColor.xyz=vec3(.02,.23,.7);
+      bulb=vec3(.04,.65,2.4)*mcBeacon;
+     }else if(signal==4.||signal==.48){
+      bulb=vec3(.41,.165,.003)+streetLamps*vec3(.89,.38,.012);
+     }else if(state<8.&&abs(signal)<=2.&&signal!=0.){
       if(abs(signal)>1.5){
-       if(floor(brake*.5)==(signal>0.?1.:2.))bulb=vec3(4.,.88,.015);
+       if(floor(state*.5)==(signal>0.?1.:2.))bulb=vec3(4.,.88,.015);
       }else if(signal>0.)bulb=streetLamps*signal*vec3(2.4,2.2,1.91);
-      else bulb=(streetLamps+mod(brake,2.)*1.35)*(-signal)*vec3(3.35,.032,.009);
+      else bulb=(streetLamps*.67+mod(state,2.)*1.72)*(-signal)*vec3(3.35,.032,.009);
      }`);
    shader.fragmentShader='varying vec3 bulb;\n'+shader.fragmentShader.replace(
     '#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=bulb;');
@@ -184,41 +285,61 @@
   function batch(geo,name,palette){
    const mesh=new T.InstancedMesh(geo,mat,capacity);
    const brake=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
+   const motion=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4);
    geo.setAttribute('brake',brake.setUsage(T.DynamicDrawUsage));
+   geo.setAttribute('movement',motion.setUsage(T.DynamicDrawUsage));
    mesh.name=name;mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.raycast=()=>{};
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.setColorAt(0,palette[0]);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
-   return {mesh,brake,palette,count:0,colors:new Int16Array(capacity).fill(-1),changed:false,stops:false};
+   return {mesh,brake,motion,palette,count:0,colors:new Int16Array(capacity).fill(-1),changed:false,stops:false};
   }
   let total=0;
-  const colors=[];
-  const batches=forCity(city).map(spec=>{
-   const geo=spec.build?spec.build(T):body(T,bodies[spec.body]);
-   const b=batch(geo,'neighborhood-cars',spec.colors.map(c=>new T.Color(c)));
+  const colors=[],styles=[],services={};
+  function pair(spec){
    const model=bodies[spec.body]||bodies.hatch;
+   const geo=spec.build?spec.build(T):body(T,model);
+   const b=batch(geo,'neighborhood-cars',spec.colors.map(c=>new T.Color(c)));
    b.mid=batch(body(T,model,true),'district-cars',b.palette);
    b.mesh.userData.vehicle=b.mid.mesh.userData.vehicle=spec.body;
    b.sx=model.width/1.88;b.sz=model.length/4.24;b.sy=model.top/1.52;
+   b.roof=model.sign?16:model.rescue?32:0;
    b.offset=colors.length;colors.push(...b.palette);
+   b.index=styles.length;styles.push(b);
+   return b;
+  }
+  const batches=forCity(city).map(spec=>{
+   const b=pair(spec);
+   if(b.roof===16)services.taxi=b;
+   if(spec.body==='van')services.van=b;
    total+=spec.weight;b.limit=total;
    return b;
   });
+  const special={
+   taxi:[0xffbd19],van:light,bus:[0x228881,0x4c60a4,0xbe4945],ambulance:[0xfffbf1],
+   bike:[0x2479aa,0xea6434,0x378559],scooter:[0xc93833,0x4d6096,0x168785]
+  };
+  for(const key in special)services[key]??=pair({body:key,colors:special[key]});
   const distant=batch(silhouette(T),'panorama-cars',colors);
-  const all=[...batches,...batches.map(b=>b.mid),distant],matrix=new T.Matrix4();
-  function draw(car,y,scale=0,medium=false){
-   const choice=car.id*61%total;
-   let b=0;
-   while(choice>=batches[b].limit)b++;
-   const style=batches[b],batch=scale?distant:medium?style.mid:style,i=batch.count++;
-   const index=(car.id*17+b)%style.palette.length+(scale?style.offset:0);
+  const all=[...styles,...styles.map(b=>b.mid),distant],matrix=new T.Matrix4();
+  function draw(car,y,scale=0,medium=false,interpolate=false){
+   let style=services[car.kind];
+   if(!style){
+    const choice=car.id*61%total;
+    style=choice<batches[0].limit?batches[0]:batches[1];
+   }
+   const batch=scale?distant:medium?style.mid:style,i=batch.count++;
+   const index=(car.id*17+style.index)%style.palette.length+(scale?style.offset:0);
    const {dx,dz}=car,sx=scale?scale*style.sx:1,sz=scale?scale*style.sz:1;
    matrix.set(dz*sx,0,dx*sz,car.x,0,scale?style.sy:1,0,y,-dx*sx,0,dz*sz,car.z,0,0,0,1);
    batch.mesh.setMatrixAt(i,matrix);
    if(batch.colors[i]!==index){
     batch.colors[i]=index;batch.mesh.setColorAt(i,batch.palette[index]);batch.changed=true;
    }
-   const brake=car.parked?8:(car.braking?1:0)+(car.blink>0?2:car.blink<0?4:0);
+   const brake=(scale?style.roof:0)+(car.parked?8:(car.braking?1:0)+(car.blink>0?2:car.blink<0?4:0));
    if(batch.brake.array[i]!==brake){batch.brake.array[i]=brake;batch.stops=true}
+   const roll=scale||medium?0:(car.travel||0)/.32;
+   const x=interpolate?car.x-car.prevX:0,z=interpolate?car.z-car.prevZ:0;
+   batch.motion.setXYZW(i,roll?Math.cos(roll):1,roll?Math.sin(roll):0,(x*dz-z*dx)/sx,(x*dx+z*dz)/sz);
   }
   function finish(){
    for(const batch of all){
@@ -226,11 +347,12 @@
     mesh.count=count;mesh.visible=count>0;
     if(!count)continue;
     mesh.instanceMatrix.updateRange.count=count*16;mesh.instanceMatrix.needsUpdate=true;
+    batch.motion.updateRange.count=count*4;batch.motion.needsUpdate=true;
     if(batch.changed){mesh.instanceColor.updateRange.count=count*3;mesh.instanceColor.needsUpdate=true;batch.changed=false}
     if(batch.stops){batch.brake.updateRange.count=count;batch.brake.needsUpdate=true;batch.stops=false}
    }
   }
-  return {lamps,batches,all,draw,finish};
+  return {lamps,lag,flash,gloss,batches,all,draw,finish};
  }
- window.WorldVehicles=Object.freeze({forCity,build});
+ window.WorldVehicles=Object.freeze({forCity,selector,build});
 })();
