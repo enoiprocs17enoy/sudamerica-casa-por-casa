@@ -2738,7 +2738,9 @@ function* buildRegionalStages(houses){
   window.WorldRoads.draw3D(roadPlan,group,terrainHeight,(x,z)=>region?region.landDistance(x,z)>15:!coast||x*east+z*south<shore-20,(a,b)=>roadQuadOverlapsDevelopedBlocks(a,b,cleared));
   for(let i=firstRoadMesh;i<group.children.length;i++){
    const roadMesh=group.children[i];
-   if(roadMesh.userData.intercityRoad&&roadMesh.material.color?.getHex()===0x474d58)applyStreetTexture(roadMesh.material,true);
+   if(!roadMesh.userData.intercityRoad)continue;
+   if(roadMesh.material.color?.getHex()===0x474d58)applyStreetTexture(roadMesh.material,true);
+   applyRegionalHaze(roadMesh.material);
   }
  }
  markRegion('Strade esterne');
@@ -2796,12 +2798,12 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcMoonDir:CityLight.moonPath,mcBlueHour:CityLight.twilight,mcAir:window.CityStreets?.sparkle||{value:new THREE.Vector2()},mcSun:CityLight.sunPath,mcMoon:CityLight.moonPhase,mcCloudZ:{value:0},mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:true,uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),mcMoonDir:CityLight.moonPath,mcBlueHour:CityLight.twilight,mcAir:window.CityStreets?.sparkle||{value:new THREE.Vector2()},mcSun:CityLight.sunPath,mcMoon:CityLight.moonPhase,mcCloudZ:{value:0},mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
  uniform vec2 ridgeDirection;
- uniform vec3 mcHaze,mcBlue;
+ uniform vec3 mcHaze,mcBlue,fogColor;
  uniform float ridgeStrength;
  uniform float romanSky;uniform vec2 mcHour,mcWeather;
  uniform vec3 mcSun,mcMoonDir;uniform float mcBlueHour;uniform vec2 mcAir,mcMoon;uniform float mcCloudZ;
@@ -2818,7 +2820,12 @@ function installReleaseSky(){
    float height=ray.y;
    vec3 horizon=mcHaze;
    vec3 color=mix(horizon,mcBlue,smoothstep(-.015,.31,height));
-   vec2 cloudPlane=ray.xz/max(height+.10,.09)+vec2(mcWeather.x,mcCloudZ);
+   // Project onto a curved cloud deck. There is no clamped strip along
+   // the horizon, even when the camera is kilometres above the city.
+   float deckHeight=height+min(.19,max(0.,cameraPosition.y)/84000.);
+   float up=max(0.,deckHeight);
+   float cloudDepth=romanSky>.5?max(height+.10,.09):sqrt(up*up+.012)+.046;
+   vec2 cloudPlane=ray.xz/cloudDepth+vec2(mcWeather.x,mcCloudZ);
    float cloudBase=noise(cloudPlane*3.),cloudDetail=noise(cloudPlane*7.+vec2(9.7,-3.1));
    float cloud=mcWeather.y+.63*cloudBase+.26*cloudDetail+.11*noise(cloudPlane*15.+vec2(-2.4,11.8));
    color=mix(color,mix(vec3(.69,.79,.87),vec3(1.,.99,.95),smoothstep(.56,.77,cloud)),
@@ -2856,9 +2863,11 @@ function installReleaseSky(){
      }
    }
    // Reuse the cloud samples to shade rain fronts without another sky pass.
-   if(mcSkyFx.w>.36){
-     float bank=smoothstep(.36,.72,mcSkyFx.w)*(.53+.47*smoothstep(.0,.14,height));
-     vec3 overcast=mix(vec3(.18,.22,.33),vec3(.50,.57,.67),.65*cloudBase+.35*cloudDetail);
+   if(mcSkyFx.w>.36&&romanSky<.5){
+     float bank=smoothstep(.36,.51,mcSkyFx.w);
+     float front=smoothstep(.12,.89,.73*cloudBase+.27*cloudDetail);
+     vec3 overcast=mix(vec3(.36,.43,.55),vec3(.80,.85,.89),front);
+     overcast*=1.-.31*smoothstep(.48,.72,mcSkyFx.w);
      color=mix(color,overcast,bank);
    }
    vec3 daySky=color;
@@ -2919,6 +2928,13 @@ function installReleaseSky(){
    }
    vec3 mist=mix(vec3(.81,.85,.89),vec3(.20,.22,.35),mcHour.y);
    color=mix(color,mist,mcSkyFx.x*.88);
+   // Three supplies the same output-space fog colour to terrain, water
+   // and sky. Lose contrast in distant clouds before reaching the horizon.
+   if(romanSky<.5){
+     float atmosphere=smoothstep(.0,.09+.045*mcSkyFx.w,deckHeight);
+     float veil=max(atmosphere,.55*clearSky*smoothstep(.0,.02,height));
+     color=mix(fogColor,color,veil);
+   }
    if(mcSkyFx.y>.0){
      // A single short fork in the same cloud layer, visible above the horizon.
      vec2 axis=vec2(sin(mcAir.y),cos(mcAir.y));
@@ -3364,11 +3380,115 @@ function animate(now=0){
    probe.triangles=renderer.info.render.triangles;
   }
 }
+// Roads and distant settlements must disappear into the same air as the
+// ground. Otherwise subpixel segments leave a dotted line over the sky.
+function applyRegionalHaze(material){
+ const setup=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.customProgramCacheKey=()=>key+'-regional-haze';
+ material.onBeforeCompile=(shader,renderer)=>{
+  setup.call(material,shader,renderer);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
+   #ifdef USE_FOG
+    float depthFade=smoothstep(11500.,44000.,vFogDepth);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,depthFade);
+   #endif`);
+ };
+}
+
+// At regional scale individual facades, street furniture and tree cards
+// alias into static. Draw one batch of block silhouettes on a separate
+// camera layer. Keep the original scene and picking data intact.
+function buildRegionalOverview(root){
+ const blocks=new Map();
+ function parcel(id){
+  let b=blocks.get(id);
+  if(!b){
+   const {col,row}=spiralCell(id);
+   b={x:col*BLOCK_X,z:row*BLOCK_Z,levels:[0,0,0,0]};
+   blocks.set(id,b);
+  }
+  return b;
+ }
+ function occupy(id,slot,levels){
+  const b=parcel(id),part=(slot<LOT_COLS?0:2)+(slot%LOT_COLS>=LOT_COLS/2?1:0);
+  b.levels[part]=Math.max(b.levels[part],levels);
+ }
+ for(const h of homes)occupy(h.blockIndex,h.slot,HOUSE_TIERS[houseTier(h.points)].levels);
+ for(const shop of shopPurchases)occupy(shop.block,shop.slot,2);
+ for(const zone of publicZones())parcel(zone.block);
+ // Neighbour previews have already been checked against roads and water.
+ // Sample their actual positions, with a fixed budget across all towns.
+ const neighbors=root.neighborBlocks||root.children.find(m=>m.isInstancedMesh&&m.userData.neighborCities)?.instanceMatrix.array;
+ const count=neighbors?neighbors.length/16:0,step=Math.max(5,Math.ceil(count/4000));
+ const capacity=blocks.size*5+Math.ceil(count/step);
+ const mat=new THREE.MeshLambertMaterial();
+ const overview=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat,capacity);
+ const matrix=new THREE.Matrix4(),ink=new THREE.Color();
+ const roofs=[0xbd9780,0xab7861,0xc0ad9a,0x8998a1,0xa8826e];
+ const towers=[0x92a6b0,0xb7bbb4,0x788e9a];
+ let i=0;
+ function box(x,z,y,w,h,d,color){
+  matrix.makeScale(w,h,d);matrix.setPosition(x,y+h*.5,z);
+  overview.setMatrixAt(i,matrix);overview.setColorAt(i++,ink.setHex(color));
+ }
+ for(const [id,b] of blocks){
+  const built=b.levels.some(Boolean);
+  box(b.x,b.z,0,184,1.5,92,built?0x687570:0x7f996f);
+  for(let k=0;k<4;k++){
+   const levels=b.levels[k];if(!levels)continue;
+   const palette=levels>=17?towers:roofs;
+   const seed=(id*137+k*47)%101;
+   const height=levels*3.15+5;
+   box(b.x+(k%2?40:-40),b.z+(k<2?-20:20),1.5,68,height,32,palette[seed%palette.length]);
+  }
+ }
+ if(neighbors){
+  const data=neighbors,land=root.userData.geography;
+  for(let j=0;j<count;j+=step){
+   const ix=j*16,x=data[ix+12],z=data[ix+14],h=data[ix+5];
+   const w=land&&land.landDistance(x,z)<29?15:38;
+   box(x,z,data[ix+13]-h*.5,w,h+6,w,roofs[(j+Math.floor(j/step))%roofs.length]);
+  }
+ }
+ overview.count=i;overview.name='regional-blocks';overview.raycast=()=>{};
+ overview.layers.set(29);overview.frustumCulled=false;
+ // Keep snow cover and warm, subdued windows at night on the same batch.
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.mcBlockLight=CityLight.weights;
+  shader.uniforms.mcBlockSnow={get value(){return window.CityStreets?.weather?.snow||0}};
+  shader.vertexShader='varying float mcRoof;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nmcRoof=max(normal.y,0.);');
+  shader.fragmentShader='varying float mcRoof;uniform vec2 mcBlockLight;uniform float mcBlockSnow;\n'+
+   shader.fragmentShader.replace('#include <color_fragment>',
+    '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.83,.94),mcRoof*mcBlockSnow*.88);')
+   .replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.36,.16,.04)*mcBlockLight.y*(1.-mcRoof)*diffuseColor.r;');
+ };
+ applyRegionalHaze(mat);
+ scene.traverse(m=>{
+  const data=m.userData;
+  if(m.isLight||m===releaseSky||m.name==='city-weather'||data.regionalGround||data.regionalWater||
+     data.regionalMountain||data.intercityRoad)m.layers.enable(29);
+ });
+ root.add(overview);
+ return overview;
+}
+function updateRegionalOverview(){
+ const eye=camera.position;
+ const far=eye.y>(group.regionalView?1300:1450)&&
+  eye.distanceToSquared(target)>(group.regionalView?7000**2:7800**2);
+ if(far&&!group.regionalBlocks&&!romanDistrictActive()&&window.MundoExplore&&group.userData.geography){
+  group.regionalBlocks=buildRegionalOverview(group);
+ }
+ group.regionalView=far&&!!group.regionalBlocks;
+}
+
 function drawCityFrame(minInterval=1000/60){
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
   // The entry frame is drawn before the animation loop resumes.
   const now=performance.now();
   // Deliberately spaced idle frames aren't evidence of GPU pressure.
+  updateRegionalOverview();
   group.panorama?.step(now,camera.position.y,minInterval>30);
   group.weather?.(now,minInterval);
   group.streetTraffic?.(now,minInterval);
@@ -3404,7 +3524,7 @@ function disposeGroup() {
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
   });
   geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map&&!Object.values(homeTextures).includes(m.map))m.map.dispose();if(!streetSurfaceMaterials||![...streetSurfaceMaterials.values()].includes(m))m.dispose()});
-  group.updateViewBatches=group.arrivalShot=null;
+  group.updateViewBatches=group.arrivalShot=group.regionalBlocks=group.neighborBlocks=null;
   group.clear();
   // The renderer retains the previous root until the next city frame.
   group.cityModels=group.weather=group.fountainTime=group.streetTraffic=group.panorama=group.courtLamps=null;
@@ -9805,6 +9925,9 @@ function cityViewBatches(city,residents){
   }
   if(runs.length<2)return;
   const matrices=new Float32Array(src.length),tints=c?new Float32Array(colors.length):null;
+  // The draw buffer is compacted for the current frustum. The overview
+  // needs the original placements, including towns behind the camera.
+  if(owners&&mesh.geometry.type==='BoxGeometry')city.neighborBlocks=matrices;
   if(!tiles){matrices.set(src);if(c)tints.set(colors)}
   let pos=0;
   for(const r of runs){

@@ -591,7 +591,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   if(!sky||!sun)return;
   if(oldScene!==scene){
    oldScene=scene;oldCity=null;lastPhase=null;
-   lights={sun:sun.color.clone(),sky:sky.color.clone(),ground:sky.groundColor.clone(),fog:scene.fog?.color.clone(),bounce:scene.children.find(o=>o.userData.mundoBounce)};
+   lights={sun:sun.color.clone(),sky:sky.color.clone(),ground:sky.groundColor.clone(),fog:scene.fog?.color.clone(),horizon:scene.fog?.color.clone(),bounce:scene.children.find(o=>o.userData.mundoBounce)};
    lights.temp=sun.color.clone();
    mount();
   }
@@ -639,15 +639,21 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    if(blue)sky.color.lerp(lights.temp.setHex(0x779fff),.66*blue);
    tint(sky.groundColor,lights.ground,evening?0xf0a180:0xf9aa8b,0x967ea7);
    if(lights.fog){
-    tint(scene.fog.color,lights.fog,evening?0xffad86:0xffceac,0x33396b);
-    if(blue)scene.fog.color.lerp(lights.temp.setHex(0x637dce),.79*blue);
+    tint(lights.horizon,lights.fog,evening?0xffad86:0xffceac,0x33396b);
+    if(blue)lights.horizon.lerp(lights.temp.setHex(0x637dce),.79*blue);
    }
   }
   // One cached shadow map. Preserve the key during long spells of low sun.
   const blend=.94+.06*Math.min(1,Math.abs(dawn-.5)*5);
   const flash=window.CityStreets?.flash||0;
   if(scene.fog?.isFogExp2&&scene.fog.mcBase!=null){
-   scene.fog.density=scene.fog.mcBase*(1+4.4*(window.CityStreets?.fog||0));
+   const mist=window.CityStreets?.fog||0;
+   scene.fog.density=scene.fog.mcBase*(1+4.4*mist+.66*cover);
+   scene.fog.color.copy(lights.horizon);
+   if(cover>0||mist>0){
+    const cloud=lights.temp.setHex(0x9cadbd).multiplyScalar(day+.81*dawn+.075*night);
+    scene.fog.color.lerp(cloud,Math.min(.94,cover*1.14+mist*.22));
+   }
   }
   const shade=window.CityStreets?.shade||0;
   sun.intensity=key*(1.58*day+2.09*dawn+.024*night)*blend*(1-shade)+flash*.50;

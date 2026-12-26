@@ -211,6 +211,7 @@ float regionDistance=(dot(coastSample.rg,vec2(256.,1.))/257.-.5)*4096.+(coastSam
 vec3 broad=texture2D(terrainTileMap,regionXZ/1381.).rgb-.5;
 vec3 localGrain=texture2D(terrainTileMap,mat2(.8,.6,-.6,.8)*regionXZ/76.).rgb-.5;
 float warm=regionClimate.x,dry=regionClimate.y,cool=regionClimate.z;
+float regionalDepth=vViewPosition.z;
 #ifdef REGIONAL_WATER
  if(regionDistance>0.)discard;
 #else
@@ -220,6 +221,19 @@ float warm=regionClimate.x,dry=regionClimate.y,cool=regionClimate.z;
  float biomeInfluence=${altitude};
  float dapple=dot(broad,vec3(.39,.18,.08))+dot(localGrain,vec3(.14,.08,.05));
  vec3 earth=linearTint*(1.+dapple)+vec3(.039,.017,-.014)*broad.r;
+ // At altitude the small-scale grass and tree textures fall below one
+ // pixel. Reuse the mipmapped noise map at the scale of hills and fields.
+ float aerial=smoothstep(1300.,6200.,regionalDepth);
+ if(aerial>0.){
+  vec2 hills=texture2D(terrainTileMap,regionXZ/24000.).rg-.5;
+  vec2 valley=texture2D(terrainTileMap,mat2(.71,-.70,.70,.71)*regionXZ/10470.+hills*.037).rg-.5;
+  float canopy=smoothstep(-.065,.08,hills.x+.48*valley.x+.18*hills.y+.15*broad.r);
+  vec3 meadow=mix(vec3(1.15,1.04,.89),vec3(.31,.60,.70),canopy);
+  float pasture=smoothstep(-.19,.13,valley.x+.30*hills.y-.16*valley.y);
+  meadow+=vec3(.43,.11,.015)*pasture*(1.-canopy);
+  meadow*=1.+.25*valley.y+.24*valley.x+.18*hills.y;
+  earth*=mix(vec3(1.),meadow,aerial*(1.-.78*dry)*(1.-.76*cool));
+ }
  diffuseColor.rgb=mix(diffuseColor.rgb,earth,terrainTint.a*biomeInfluence);
  diffuseColor.rgb*=1.+(1.-biomeInfluence)*dapple*.63;
  float width=(19.+10.*dry-11.*cool)*(1.+broad.r*.66+localGrain.r*.24);
@@ -236,7 +250,16 @@ float warm=regionClimate.x,dry=regionClimate.y,cool=regionClimate.z;
  shader.uniforms.terrainTileMap={value:terrainTile()};
  shader.fragmentShader=(mode==='water'?'#define REGIONAL_WATER\n':'')+
   'uniform vec3 regionClimate; uniform sampler2D terrainTileMap;\n'+
-  shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code);
+  shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code)
+   .replace('#include <fog_fragment>',`#include <fog_fragment>
+    #ifdef USE_FOG
+    // Fade distant ground and water together, before the edge of the
+    // regional plane. Preserve nearby coastlines when panning off centre.
+    float rim=max(abs(regionXZ.x),abs(regionXZ.y))/regionExtent;
+    float air=smoothstep(13000.,50000.,regionalDepth);
+    float edgeMist=smoothstep(.58,.994,rim)*smoothstep(2600.,12500.,regionalDepth);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,max(air,edgeMist));
+    #endif`);
  };material.customProgramCacheKey=()=> 'landscape-v4-'+mode;material.needsUpdate=true;
 }
 function heightSampler(terrain,ax,az,edge){const a=terrain.attributes.position,nx=240,nz=112;return(x,z)=>{const u=az*x-ax*z,inland=ax*x+az*z-edge-160;if(Math.abs(u)>50000||inland<0||inland>48000)return 0;const au=Math.abs(u),oldU=au<=9600?u:Math.sign(u)*(9600+(au-9600)/40400*2400),t=inland<=8400?inland/8400*.7:.7+(inland-8400)/39600*.3,px=(oldU/24000+.5)*nx,pz=t*nz,ix=Math.min(nx-1,Math.max(0,Math.floor(px))),iz=Math.min(nz-1,Math.max(0,Math.floor(pz))),fx=px-ix,fz=pz-iz,id=iz*(nx+1)+ix,A=a.getY(id),B=a.getY(id+nx+1),C=a.getY(id+nx+2),D=a.getY(id+1);return Math.max(0,fx+fz<=1?A+fx*(D-A)+fz*(B-A):C+(1-fx)*(B-C)+(1-fz)*(D-C));};}

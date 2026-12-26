@@ -257,6 +257,23 @@
    }
   }
 
+  // At extreme zoom render only the regional layer. Preserve the cached
+  // street shadow maps and the normal camera mask for picking and zoom-in.
+  if(city?.regionalView){
+   const mask=camera.layers.mask,shadows=renderer.shadowMap;
+   const auto=shadows.autoUpdate,dirty=shadows.needsUpdate;
+   try{
+    camera.layers.set(29);
+    shadows.autoUpdate=shadows.needsUpdate=false;
+    renderer.setRenderTarget(null);renderer.render(scene,camera);
+   }finally{
+    camera.layers.mask=mask;
+    shadows.autoUpdate=auto;shadows.needsUpdate=dirty;
+   }
+   const {calls,triangles}=renderer.info.render;
+   metrics={calls,triangles,pixelRatio:renderer.getPixelRatio(),contactShading:false};
+   return;
+  }
   const needsShadowRefresh=shadowDirty;
   const cityBounds=city?.userData?.cityShadowBounds;
   if(sun&&cityBounds&&shadowDirty){

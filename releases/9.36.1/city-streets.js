@@ -136,6 +136,9 @@
   if(kind==='grove'){
    // The distant forest is a pair of cutout layers without lit normals.
    shader.fragmentShader=header+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    #ifdef USE_FOG
+     diffuseColor.a*=1.-smoothstep(4100.,13000.,vFogDepth);
+    #endif
     if(mcWet>0.)diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.65,.76),mcWet);
     if(mcClimate.w>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.82,.94),mcClimate.w*(.48+.38*vMapUv.y));
    `);
@@ -170,8 +173,12 @@
    float mcFilmLight=0.;
    if(mcCloudShadow.y>0.){
     vec2 p=cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz;
-    vec2 band=fract(p*vec2(.0021,.0033)+p.yx*vec2(.0013,-.0017)+mcCloudShadow.xz)-.5;
-    diffuseColor.rgb*=1.-mcCloudShadow.y*(1.-smoothstep(.017,.168,dot(band,band)));
+    // Give the shadow front a continuous, wind-driven contour. Circular
+    // spots repeated every block form a visible lattice from above.
+    vec2 cloud=p*.0021+mcCloudShadow.xz;
+    float fold=sin(dot(cloud,vec2(.46,-.71)));
+    float cover=.54*sin(cloud.x+fold)+.31*sin(.82*cloud.y-.4*cloud.x)+.15*fold;
+    diffuseColor.rgb*=1.-mcCloudShadow.y*smoothstep(-.58,.81,cover);
    }
    ${road?`
     float lane=abs(mcAcross);
