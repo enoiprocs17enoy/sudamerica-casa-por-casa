@@ -6949,7 +6949,7 @@ function drawServicePlan(plan,kit){
  }
 }
 
-function drawRoadNetwork(selected){
+function drawRoadNetwork(selected,safe){
   const service=servicePlan(currentCity,shopPurchases,selected,publicZones());
   group.userData.serviceEntrance=service.entrance;
   const kit=streetKits[WorldArchitecture.forCity(currentCity).id];
@@ -6968,17 +6968,18 @@ function drawRoadNetwork(selected){
     const {col,row}=spiralCell(zone.block);occupied.add(`${col},${row}`);
   }
   const cells=[...occupied].map(k=>k.split(',').map(Number));
-  if(window.MundoExplore&&!romanDistrictActive())group.streetCells=cells;
   // Warm concrete, fine asphalt and clear curb edge (no change to roads).
   const asphalt=0x474d58,sidewalk=kit?.[1]??0xc4a99e,lane=0xfff7e9;
   const walkTop=CITY_SIDEWALK_TOP,streetTop=CITY_STREET_TOP;
   const walkDepth=walkTop-REGIONAL_GROUND_Y+.01;
   const markChunks=new Map(),markSize=160;
-  function mark(w,h,d,x,y,z,color){
+  function mark(w,h,d,x,y,z,color,aspect){
     const cx=Math.floor(x/markSize),cz=Math.floor(z/markSize);
     const key=cx+','+cz+','+color;
     if(!markChunks.has(key))markChunks.set(key,{cx,cz,color,entries:[]});
-    markChunks.get(key).entries.push({x,y,z,w,h,d});
+    const entry={x,y,z,w,h,d};
+    if(aspect!==undefined)entry.aspect=aspect;
+    markChunks.get(key).entries.push(entry);
   }
   const curbFace=0x99958c,curbTop=0xf0e8da;
   // The sidewalk reaches the parcel edge and stops at the junction's paving.
@@ -7050,6 +7051,18 @@ function drawRoadNetwork(selected){
       roadEdges.set(key,{vertical:false,c,r:hr});
     }
   }
+  // The graph uses exactly the edges that are about to be drawn. Keep the
+  // separate historic district and the non-interactive viewer unchanged.
+  let traffic=null;
+  if(window.MundoExplore&&!romanDistrictActive()&&window.CityTraffic&&window.WorldVehicles){
+    safe('Rete del traffico',()=>{
+      traffic=CityTraffic.create(roadEdges.values(),{
+        x:streetEdgeX,z:streetEdgeZ,width:baseStreetWidth,stepX:BLOCK_X,stepZ:BLOCK_Z
+      },currentCity.countryCode);
+      group.streetNetwork=traffic;
+    });
+  }
+  const drivingSide=traffic?.sign||1;
   // Road segments meet the solid asphalt junction at shared endpoints.
   for(const edge of roadEdges.values()){
     const {vertical,c,r}=edge;
@@ -7099,6 +7112,7 @@ function drawRoadNetwork(selected){
     const east=roadEdges.has(`h:${c+1}:${r}`);
     // Compact signals and bollards sit beyond the crosswalk ends.
     if(north&&south&&west&&east&&(isAvenueV(c)||isAvenueH(r))){
+      traffic?.signal(c,r);
       for(const side of [-1,1]){
         const px=x+side*(vW/2+streetWalkWidth(vW)-.22),pz=z+side*(hW/2+streetWalkWidth(hW)-.22);
         mark(.22,3.10,.22,px,walkTop+1.55,pz,0x344340);
@@ -7107,6 +7121,14 @@ function drawRoadNetwork(selected){
         mark(.36,.91,.29,sx,3.28,pz,0x2c3635);
         for(const face of [-1,1]){
           const sz=pz+face*.153;
+          if(traffic){
+            for(let lamp=0;lamp<3;lamp++){
+              const sy=3.57-lamp*.28;
+              mark(.17,.17,.025,sx,sy,sz,'signals',lamp+3);
+              mark(.025,.17,.17,sx+face*.19,sy,pz,'signals',lamp);
+            }
+            continue;
+          }
           mark(.17,.17,.025,sx,3.57,sz,0xe94c40);
           mark(.17,.17,.025,sx,3.29,sz,0x845d31);
           mark(.17,.17,.025,sx,3.01,sz,0x325a43);
@@ -7130,7 +7152,7 @@ function drawRoadNetwork(selected){
         }
         // Stop line beyond the zebra, on the incoming lane. It is deliberately
         // separated from the crosswalk to prevent the striped-grid effect.
-        mark(vW/2-.62,stopThickness,.18,x+side*vW/4,stopY,
+        mark(vW/2-.62,stopThickness,.18,x+drivingSide*side*vW/4,stopY,
           z+side*(hW/2+depth+1.05),stopColor);
       }
       if((side<0&&west)||(side>0&&east)){
@@ -7145,7 +7167,7 @@ function drawRoadNetwork(selected){
           mark(depth,stripeThickness,bar,xx,stripeY,zz,stripe);
         }
         mark(.18,stopThickness,hW/2-.62,x+side*(vW/2+depth+1.05),
-          stopY,z-side*hW/4,stopColor);
+          stopY,z-drivingSide*side*hW/4,stopColor);
       }
     }
   }
@@ -7182,14 +7204,19 @@ function drawRoadNetwork(selected){
   // chunks close to the camera focus AND intersecting the view frustum.
   // Geometry is shared and GPU-instanced, not one draw call per stripe.
   const markGeo=new THREE.BoxGeometry(1,1,1),markDummy=new THREE.Object3D();
+  let signalMaterial;
+  const signalCode=new THREE.Color();
   for(const chunk of markChunks.values()){
+    const signals=chunk.color==='signals';
+    if(signals&&!signalMaterial)signalMaterial=CityTraffic.signalMaterial(THREE,traffic);
     const mesh=new THREE.InstancedMesh(markGeo,
-      new THREE.MeshLambertMaterial({color:chunk.color}),chunk.entries.length);
+      signals?signalMaterial:new THREE.MeshLambertMaterial({color:chunk.color}),chunk.entries.length);
     chunk.entries.forEach((e,i)=>{
       markDummy.position.set(e.x,e.y,e.z);
       markDummy.rotation.set(0,0,0);
       markDummy.scale.set(e.w,e.h,e.d);
       markDummy.updateMatrix();mesh.setMatrixAt(i,markDummy.matrix);
+      if(signals)mesh.setColorAt(i,signalCode.setRGB(e.aspect>=3?1:0,e.aspect%3,0));
     });
     mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();
@@ -9102,7 +9129,7 @@ function* rebuildStages(){
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
  if(!romanDistrictActive())group.panorama=cityPanorama();
  group.cityModels=CityModels.start(THREE,group,currentCity);
- safe('Strade',()=>drawRoadNetwork(selected));
+ safe('Strade',()=>drawRoadNetwork(selected,safe));
  if(group.cityModels)yield* group.cityModels.flush();
  yield;
  const buildingsStarted=window.ReviewPerformance?performance.now():null;
@@ -9155,9 +9182,9 @@ function* rebuildStages(){
   });
   yield;
  }
- if(group.streetCells){
-  window.CityStreets?.prepare(THREE,group,group.streetCells,currentCity.countryCode);
-  delete group.streetCells;
+ if(group.streetNetwork){
+  safe('Traffico',()=>CityTraffic.mount(THREE,group,group.streetNetwork,currentCity,CITY_STREET_TOP+.01));
+  delete group.streetNetwork;
  }
  const builtGroup=group,builtHouseMeshes=houseMeshes;
  group=previousGroup;

@@ -1,128 +1,7 @@
-// Small loops around actual occupied blocks. One batch only at street range.
+// City surfaces, foliage and weather. Traffic uses the same weather state.
 (()=>{
  'use strict';
  const still=matchMedia('(prefers-reduced-motion: reduce)');
- const leftHand=new Set(['GB','IE','JP','AU','NZ','ZA','IN','SG','ID','MY','TH','KE']);
- function carBody(T,code){
-  const cab=code==='GB',compact=['JP','IT','FR','GR'].includes(code);
-  const height=cab?1.83:compact?1.41:1.55,roof=cab?3.12:compact?2.16:2.52;
-  const pos=[],norm=[],colors=[],signals=[],idx=[],paint=new T.Color(),cube=new T.BoxGeometry();
-  // Keep the outside faces only. Trim and lights use one quad each.
-  function box(x,y,z,w,h,d,c,faces='012345',glow=0){
-   const start=pos.length/3,vertex=cube.attributes.position,normal=cube.attributes.normal;
-   paint.setHex(c);
-   for(let k=0;k<faces.length;k++){
-    const face=Number(faces[k]),offset=start+4*k;
-    for(let i=0;i<4;i++){
-     const j=face*4+i;
-     pos.push(x+vertex.getX(j)*w,y+vertex.getY(j)*h,z+vertex.getZ(j)*d);
-     norm.push(normal.getX(j),normal.getY(j),normal.getZ(j));
-     colors.push(paint.r,paint.g,paint.b);
-     signals.push(glow);
-    }
-    idx.push(offset,offset+2,offset+1,offset+2,offset+3,offset+1);
-   }
-  }
-  box(0,.42,0,1.8,.34,4.12,0x29354a,'01345');
-  box(0,.77,0,1.86,.55,4.06,0xffffff,'01245');
-  box(0,(height+1)*.5,-.19,1.66,height-1,roof,0x496b8c,'0145');
-  box(0,height,-.19,1.71,.12,roof+.05,0xfffcf4,'01245');
-  box(0,.73,2.04,.63,.24,0,0x222940,'4');
-  box(0,.72,-2.04,.54,.19,0,0xfff0cc,'5');
-  if(cab||code==='US')box(0,height+.15,.28,.7,.2,.26,0xffc543,'01245',.65);
-  for(const a of [-1,1]){
-   const side=a===1?'0':'1';
-   box(a*.836,(height+1)*.5,-.33,0,height-1,.12,0x17293b,side);
-   box(a*.58,.81,2.041,.46,.24,0,0xfff6d2,'4',1);
-   box(a*.65,.84,-2.041,.42,.27,0,0xfe3830,'5',-1);
-   box(a*.878,.98,1.81,.12,.08,.42,0xffefd7,side+'2',.65);
-   box(a*.94,.98,-1.89,0,.12,.25,0xfe3830,side,-1);
-   for(const z of [-1.34,1.34]){
-    box(a*.89,.33,z,.18,.65,.68,0x1b1b2b,side+'245');
-    box(a*.984,.33,z,0,.29,.29,0xb7c7d7,side);
-   }
-  }
-  cube.dispose();
-  const g=new T.BufferGeometry();
-  for(const [key,data] of [['position',pos],['normal',norm],['color',colors]])g.setAttribute(key,new T.Float32BufferAttribute(data,3));
-  g.setAttribute('signal',new T.Float32BufferAttribute(signals,1));
-  g.setIndex(idx);return g;
- }
- function prepare(T,root,cells,code){
-  const loops=new Map(),left=leftHand.has(code);
-  for(const [x,z] of cells){
-   // Nonadjacent routes keep cars on separate junctions and sidewalks free.
-   if((x&1)||(z&1))continue;
-   loops.set(x*65536+z,{x:x*BLOCK_X,z:z*BLOCK_Z,phase:Math.abs(41*x+71*z+17)%125,paint:Math.abs(7*x+z+3)%6});
-  }
-  if(!loops.size)return;
-  const mesh=new T.InstancedMesh(carBody(T,code),new T.MeshLambertMaterial({vertexColors:true}),9);
-  // The bulbs emit colour in the existing traffic pass without dynamic
-  // lights, transparency, reflection targets or additional draw calls.
-  const lamps={value:0};
-  mesh.material.onBeforeCompile=shader=>{
-   shader.uniforms.streetLamps=lamps;
-   shader.vertexShader='attribute float signal; varying float bulb;\n'+shader.vertexShader.replace(
-    '#include <color_vertex>','#include <color_vertex>\n bulb=signal;');
-   shader.fragmentShader='uniform float streetLamps; varying float bulb;\n'+shader.fragmentShader.replace(
-    '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-     totalEmissiveRadiance+=streetLamps*(max(bulb,0.)*vec3(2.6,2.14,1.42)+max(-bulb,0.)*vec3(3.35,.032,.009));`);
-  };
-  mesh.name='neighborhood-cars';mesh.frustumCulled=false;mesh.visible=false;
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.raycast=()=>{};
-  const taxi={GB:0x424357,US:0xffbb15,BR:0xffcf28,AR:0xffd848,MA:0xf85b42,JP:0x4ab589,FR:0x528bb2,IT:0xfff9f0,AE:0xf4dda3,AU:0xffe681}[code];
-  const palette=[taxi||0xff8375,0xaed1ff,taxi||0xffde74,0xfff7f0,0x67d2af,0xe7beff].map(c=>new T.Color(c));
-  const transform=new T.Object3D();
-  const halfX=BLOCK_X*.5-1.72,halfZ=BLOCK_Z*.5-1.72,R=4.4;
-  const lengths=[(halfX-R)*2,(halfZ-R)*2];
-  const arc=Math.PI*R/2,total=2*(lengths[0]+lengths[1])+4*arc;
-  const turns=[[halfX-R,-halfZ+R],[halfX-R,halfZ-R],[-halfX+R,halfZ-R],[-halfX+R,-halfZ+R]];
-  const dir=[[1,0],[0,1],[-1,0],[0,-1]];
-  function position(loop,time){
-   // Smooth periodic acceleration and gradual cornering. Direction follows
-   // the local driving side, using the inside lane in both directions.
-   const phase=time+loop.phase;
-   let s=(phase*6.4+3.1*Math.sin(.53*phase))%total;
-   if(left)s=total-s;
-   for(let j=0;j<4;j++){
-    const [cx,cz]=turns[j],len=lengths[j%2];
-    if(s<=len+arc||j===3){
-     const theta=j*Math.PI/2+Math.max(0,s-len)/R;
-     const back=Math.min(0,s-len);
-     transform.position.set(loop.x+cx+R*Math.sin(theta)+dir[j][0]*back,CITY_STREET_TOP+.01,
-      loop.z+cz-R*Math.cos(theta)+dir[j][1]*back);
-     transform.rotation.y=Math.PI/2-theta+(left?Math.PI:0);
-     transform.updateMatrix();return;
-    }
-    s-=len+arc;
-   }
-  }
-  let elapsed=0,previous=0;
-  const paints=new Int8Array(9).fill(-1);
-  root.streetTraffic=now=>{
-   if(distance>215||!v4.motion||still.matches){mesh.visible=false;previous=0;return}
-   const light=window.CityLight?.weights.value;
-   lamps.value=light?Math.min(1.35,light.y*1.14+.58*light.x+weather.precipitation*.9+weather.dark*.44+fog*.8):0;
-   if(previous)elapsed+=Math.min(.075,(now-previous)*.001);
-   previous=now;
-   const x=Math.round(target.x/(2*BLOCK_X))*2,z=Math.round(target.z/(2*BLOCK_Z))*2;
-   let count=0,changed=false;
-   for(let i=x-2;i<=x+2;i+=2)for(let k=z-2;k<=z+2;k+=2){
-    const loop=loops.get(i*65536+k);if(!loop)continue;
-    position(loop,elapsed);
-    if(transform.position.distanceToSquared(camera.position)>280*280)continue;
-    mesh.setMatrixAt(count,transform.matrix);
-    if(paints[count]!==loop.paint){
-     paints[count]=loop.paint;changed=true;mesh.setColorAt(count,palette[loop.paint]);
-    }
-    count++;
-   }
-   mesh.count=count;mesh.visible=count>0;
-   if(count)mesh.instanceMatrix.needsUpdate=true;
-   if(changed)mesh.instanceColor.needsUpdate=true;
-  };
-  root.add(mesh);
- }
  // A preference for this browser. Automatic follows the city on each visit.
  const modes=['auto','clear','cloudy','rain','snow','storm','fog'];
  const icons={auto:'🔄',clear:'🌤️',cloudy:'☁️',rain:'🌧️',snow:'❄️',storm:'⛈️',fog:'🌫️'};
@@ -642,7 +521,7 @@
   };
  }
 
- window.CityStreets={prepare,atmosphere,mountWeather,surface,foliage,
+ window.CityStreets={atmosphere,mountWeather,surface,foliage,
   currentConditions,iconsSvg,observeWeather(fn){notify=fn},
   weatherName(key,lang){return (labels[lang]||labels.it)[modes.indexOf(key)+1]},
   wind,weather,air,sparkle,get flash(){return flash},get fog(){return Math.max(fog,mist)},get shade(){return shade}
