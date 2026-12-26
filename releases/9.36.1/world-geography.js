@@ -273,8 +273,7 @@ float regionalDepth=vViewPosition.z;
    float slope=1.-smoothstep(80.,560.,regionPosition.y);
    vec2 outside=max(max(cityBox.xy-regionXZ,regionXZ-cityBox.zw),vec2(0.));
    float fringe=smoothstep(40.,740.,length(outside));
-   float urban=smoothstep(-.30,.42,.18+valley.y-.6*broad.r)*(1.-fringe);
-   settlement=max(1.-coastSample.a,urban)*smoothstep(600.,2400.,regionalDepth);
+   settlement=(1.-coastSample.a)*smoothstep(600.,2400.,regionalDepth);
    settlement*=smoothstep(20.,90.,regionDistance);
    float farm=regionFields.x*fringe*slope*smoothstep(.02,.31,.16-hills.x+.82*valley.y-.21*broad.g);
    farm*=smoothstep(55.,250.,regionDistance)*(1.-.95*dry)*(1.-.9*cool);
@@ -282,7 +281,7 @@ float regionalDepth=vViewPosition.z;
    vec3 crops=texture2D(regionCrops,plot).rgb;
    vec3 hay=vec3(crops.r*(.78+.6*regionFields.y),crops.g,crops.b*.82);
    earth=mix(earth,hay*hay*(.97+.28*broad.x),aerial*farm);
-   // Irregular belts of access roads, gravel and gardens under the hamlets.
+   // Ground tint for the neighbouring town previews.
    vec3 suburb=mix(vec3(.124,.171,.094),vec3(.439,.364,.266),smoothstep(-.26,.24,broad.r+valley.x));
    suburb*=.76+.41*crops.r+.33*broad.y;
    earth=mix(earth,suburb,settlement);

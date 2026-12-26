@@ -7,7 +7,7 @@
  const sceneModules=[
   ['world-place-kinds.js','CityPlaceKinds'],
   ['world-biomes.js','WorldBiomes','citta-standard-20261204'],
-  ['world-geography.js','WorldGeography','terra1'],
+  ['world-geography.js','WorldGeography','terra2'],
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','city-return1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
@@ -57,7 +57,7 @@
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
   if(window.MundoExplore){
-   geography.push(releaseScript('world-landscape.js','WorldLandscape','terra1').catch(()=>{}));
+   geography.push(releaseScript('world-landscape.js','WorldLandscape','terra2').catch(()=>{}));
    for(const [file,name] of [['city-streets.js','CityStreets'],['city-vehicles.js','WorldVehicles'],['city-traffic.js','CityTraffic']]){
     geography.push(releaseScript(file,name,name==='CityStreets'?'horizon1':'traffic-live1').catch(()=>{}));
    }

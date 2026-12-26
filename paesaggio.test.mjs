@@ -119,8 +119,23 @@ test('London preserves dry playable lots, grouped routes and bounded regional tr
  const height=m.terrain(region,new T.Mesh(new T.PlaneGeometry(10,10)),27);
  for(const step of m.surroundings(scene,region,{roads:[],neighbors:[]},height,()=>{}))void step;
  const info=scene.userData.connections;
- for(const k of ['trains','vehicles','streets','rails','farms','bridges','cottages'])assert.ok(info[k]>0,k);
- assert.ok(scene.children.length<=5);
+ for(const k of ['trains','vehicles','streets','rails','bridges','trees'])assert.ok(info[k]>0,k);
+ // Without neighbouring towns there must be no outlying buildings,
+ // driveways or emissive patches in either landscape texture.
+ assert.equal(scene.getObjectByName('regional-hamlets'),undefined);
+ assert.ok(scene.children.length<=4);
+ const scenery=scene.getObjectByName('regional-trees-and-bridges');
+ assert.ok(scenery);
+ const allowed=new Set([0x765844,0x496e3c,0x365c3b,0xc7bfb1,0xe3ddd1]);
+ const ink=new T.Color();
+ for(let i=0;i<scenery.count;i++){
+  scenery.getColorAt(i,ink);
+  assert.ok(allowed.has(ink.getHex()),'Unexpected countryside structure');
+ }
+ for(const tex of [region.texture,region.nearTexture]){
+  const bytes=tex.image.data;
+  for(let i=3;i<bytes.length;i+=4)if(bytes[i]!==255)assert.fail('Glow outside a settlement');
+ }
  const camera={position:{y:250}};
  for(let i=0;i<4;i++)scene.moveRegionalTraffic(i*50,camera,true);
  const fleet=scene.getObjectByName('regional-traffic');

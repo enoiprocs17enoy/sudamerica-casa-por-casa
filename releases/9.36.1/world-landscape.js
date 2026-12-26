@@ -298,7 +298,7 @@ function* surroundings(root,region,plan,height,haze){
  const {bounds:b,profile:p}=region,atlas=b.atlas;
  if(!atlas)return;
  const T=THREE;
- const stats=root.userData.connections={streets:0,rails:0,bridges:0,roundabouts:0,farms:0,cottages:0,trees:0};
+ const stats=root.userData.connections={streets:0,rails:0,bridges:0,roundabouts:0,trees:0};
  const gap=(x,z)=>Math.max(0,b.minX-x,x-b.maxX,b.minZ-z,z-b.maxZ);
  const near=(x,z)=>Math.max(Math.abs(x),Math.abs(z));
  const roads=[],branches=[],trains=[],cars=[],extras=[];
@@ -470,9 +470,8 @@ function* surroundings(root,region,plan,height,haze){
   root.add(mesh);
  }
  network(0,indexStart,false);
- // Small rural buildings grow in clusters towards the city edge and along
- // actual roads. They are scenery only and cannot be picked as user homes.
- // Reuse the otherwise opaque alpha channel for a soft settlement mask.
+ network(indexStart,indices.length,true);
+ // Only catalogued neighbouring towns receive ground tint and night glow.
  // Distances, coast smoothing and gameplay continue to use RGB only.
  function settle(x,z,radius,amount){
   for(const near of [false,true]){
@@ -492,7 +491,6 @@ function* surroundings(root,region,plan,height,haze){
   }
  }
  for(const n of plan?.neighbors||[])settle(n.x,n.z,Math.min(850,(n.radius||150)*1.6+110),188);
- const reserved=new Set();
  function vacant(x,z){
   return gap(x,z)>58&&region.landDistance(x,z)>42&&!occupied(x,z)&&
    (!plan||(!WorldRoads.nearSettlement(x,z,plan,70)&&WorldRoads.distanceToRoad(x,z,plan)>27));
@@ -505,84 +503,32 @@ function* surroundings(root,region,plan,height,haze){
   box(x,z,y+h*.32,h*.65,h*.76,h*.65,rand()<.5?0x496e3c:0x365c3b,rand()*3);
   stats.trees++;
  }
- function cluster(x,z,angle,farm){
-  const size=farm?3:3+Math.floor(rand()*6),ct=Math.cos(angle),st=Math.sin(angle);
-  const a=height(x,z);
-  if(a>750||!vacant(x,z)||Math.abs(a-height(x+55,z+55))>11)return;
-  const road=[];
-  for(let j=-1;j<size;j++){
-   const u=27*(j-size*.5),cx=x+u*ct,cz=z+u*st;
-   if(!vacant(cx,cz))break;
-   road.push({x:cx,z:cz});
-   if(j<0)continue;
-   const v=rand()<.55?18:-18,px=cx-st*v,pz=cz+ct*v,key=cell(px,pz);
-   if(reserved.has(key)||!vacant(px,pz))continue;
-   reserved.add(key);
-   const w=farm?21:13,d=farm?12:15,h=farm?7:6+rand()*7;
-   const y=height(px,pz);
-   box(px,pz,y-1,w,h+1,d,rand()<.5?0xdbc0a0:0xe8dbc4,-angle);
-   const roof=p.type==='desert'?0xc79c69:rand()<.5?0xa8553c:0x765545;
-   box(px,pz,y+h,w+2,2,d+1,roof,-angle);
-   if(p.type!=='desert')box(px,pz,y+h+2,w,2,d*.6,roof,-angle);
-   if(rand()<p.tree)plant(px-st*11,pz+ct*11,7+rand()*7);
-   stats.cottages++;
-  }
-  if(road.length>1){
-   settle(x,z,farm?145:240+Math.min(200,road.length*23),farm?115:245);
-   // A narrow lane links each hamlet back towards the edge of town.
-   if(!farm){
-    const first=road[0];
-    const end={x:clamp(first.x,b.minX,b.maxX),z:clamp(first.z,b.minZ,b.maxZ)};
-    const mid={x:(first.x+end.x)*.5,z:(first.z+end.z)*.5};
-    if(region.landDistance(mid.x,mid.z)>34)road.unshift(end,mid);
-   }
-   ribbon(road,4.5,0xc5ac78,.22);
-   if(farm)stats.farms++;
-  }
- }
- const laneEnd=indices.length;
- // Light-weight bands of homes leave green spaces and sightlines in between.
- const hx=(b.maxX-b.minX)/2,hz=(b.maxZ-b.minZ)/2;
- const cx=(b.maxX+b.minX)/2,cz=(b.maxZ+b.minZ)/2;
- const total=Math.min(125,Math.ceil((hx+hz)/20));
- for(let j=0;j<total;j++){
-  const side=j%4,u=rand()*2-1;
-  const r=68+rand()**2*(540+360*Math.cos(8*u+side));
-  const x=cx+(side<2?u*(hx+130):side===2?hx+r:-hx-r);
-  const z=cz+(side>=2?u*(hz+130):side===0?hz+r:-hz-r);
-  cluster(x,z,(side<2?0:1.571)+.36*(rand()-.5),false);
-  if(j%45===0)yield;
- }
  for(let j=0;j<140&&branches.length;j++){
   const {q,prev}=branches[Math.floor(rand()*branches.length)];
   const angle=Math.atan2(q.z-prev.z,q.x-prev.x),d=rand()<.5?75:-75;
   const x=q.x-Math.sin(angle)*d,z=q.z+Math.cos(angle)*d;
-  if(j%3===0&&p.fields&&region.aridity(x,z)<.5)cluster(x,z,angle,true);
-  else if(rand()<p.tree)for(let k=-2;k<=2;k++)plant(x+Math.cos(angle)*k*19,z+Math.sin(angle)*k*19,9+rand()*6);
+  if(rand()<p.tree)for(let k=-2;k<=2;k++)plant(x+Math.cos(angle)*k*19,z+Math.sin(angle)*k*19,9+rand()*6);
  }
  region.texture.needsUpdate=true;
  if(region.nearTexture)region.nearTexture.needsUpdate=true;
- network(indexStart,laneEnd,true);
- network(laneEnd,indices.length,false);
  yield;
  if(extras.length){
   const mat=new T.MeshLambertMaterial();
   mat.onBeforeCompile=shader=>{
-   shader.uniforms.mcNight=CityLight.weights;
    shader.uniforms.mcSnow={get value(){return window.CityStreets?.weather?.snow||0}};
-   shader.fragmentShader='uniform vec2 mcNight;uniform float mcSnow;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',
-    '#include <emissivemap_fragment>\nfloat top=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.87,.94),mcSnow*max(top,0.));totalEmissiveRadiance+=vec3(.23,.094,.013)*mcNight.y*step(.6,diffuseColor.r)*(1.-max(top,0.));');
+   shader.fragmentShader='uniform float mcSnow;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\nfloat top=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.87,.94),mcSnow*max(top,0.));');
   };
   haze(mat);
-  const building=new T.BoxGeometry(),faces=building.index.array;
-  building.setIndex([...faces.slice(0,18),...faces.slice(24)]);
-  const mesh=new T.InstancedMesh(building,mat,extras.length),m=new T.Matrix4(),v=new T.Vector3();
+  const geometry=new T.BoxGeometry(),faces=geometry.index.array;
+  geometry.setIndex([...faces.slice(0,18),...faces.slice(24)]);
+  const mesh=new T.InstancedMesh(geometry,mat,extras.length),m=new T.Matrix4(),v=new T.Vector3();
   for(let i=0;i<extras.length;i++){
    const o=extras[i];
    m.makeRotationY(o.angle).scale(v.set(o.w,o.h,o.d)).setPosition(o.x,o.y+o.h*.5,o.z);
    mesh.setMatrixAt(i,m);mesh.setColorAt(i,color.setHex(o.c));
   }
-  mesh.name='regional-hamlets';mesh.raycast=()=>{};mesh.layers.enable(29);
+  mesh.name='regional-trees-and-bridges';mesh.raycast=()=>{};mesh.layers.enable(29);
   root.add(mesh);
  }
  root.moveRegionalTraffic=traffic(root,cars,trains,height,haze,stats);
