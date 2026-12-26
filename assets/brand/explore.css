@@ -76,6 +76,8 @@ body.game-hub.city-view .xp-live.mc-moving .xp-camera{opacity:0;pointer-events:n
 }
 .xp-dialog[open]{display:flex;flex-direction:column}
 .xp-dialog::backdrop{background:#2007427d}
+/* Keep the same sky and lighting colours before and after closing the sheet. */
+body dialog.xp-climate::backdrop{background:transparent!important}
 .xp-heading{background:#ffefb8!important;box-shadow:none!important;color:#42157c!important;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 15px;border-bottom:1px solid var(--xp-line);flex-shrink:0}
 .xp-heading h2{margin:0;color:inherit;font:950 21px/1.15 Nunito,sans-serif;overflow-wrap:anywhere}
 .xp-heading .xp-close,.xp-dialog .xp-star{min-width:44px;font-size:23px;padding:5px}

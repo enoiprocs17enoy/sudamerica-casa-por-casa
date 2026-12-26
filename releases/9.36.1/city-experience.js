@@ -84,6 +84,7 @@
  }
  function show(kind,name){
   window.CityJourney?.release();dialogKind=kind;
+  dialog.classList.toggle('xp-climate',kind==='climate');
   const h=el('h2','xp-caption',name);
   h.id='xpTitle';
   const x=button('×',()=>dialog.close(),'xp-close');title(x,t('close'));
@@ -599,6 +600,7 @@
  window.MundoExplore={init,property,ranking,cityStar,update,entered,favorite,step,points,restore,pose,square,
   get recent(){return places.recent},rankOf,linkFor,aim,trips,tripsLabel:()=>t('trips'),floors:()=>t('floors'),
   outline:visible=>{if(outline)outline.visible=visible},
-  page:name=>{show('journey',name);return content},close:()=>dialog.close(),
+  page:(name,kind='journey')=>{show(kind,name);return content},close:()=>dialog.close(),
+  get previewingClimate(){return dialogKind==='climate'&&dialog.open},
   get reading(){return !!dialog?.open},get flying(){return !!flight},get shooting(){return photoOpen}};
 })();

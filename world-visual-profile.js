@@ -164,7 +164,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    trigger.onclick=()=>{
     updateHour();
     if(preference==='auto')loadZones();
-    const page=MundoExplore.page(trigger.title);
+    const page=MundoExplore.page(trigger.title,'climate');
     page.append(fields);fields.hidden=false;
     page.closest('dialog').addEventListener('close',()=>{
      fields.hidden=true;box.append(fields);

@@ -3262,9 +3262,10 @@ function animate(now=0){
   if(!renderer||!active||document.hidden)return;
   cityFrame=requestAnimationFrame(animate);
   if(cityBuildDepth>0)return;
-  // Leave the last city frame behind the modal. The model and photos have
-  // their own canvases and don't require a continuously moving background.
-  if(window.MundoExplore?.reading&&!MundoExplore.flying&&!group.motionProbe){restCity(500);return}
+  // The climate sheet previews the active scene. Other sheets can keep
+  // the last frame while their own content is displayed.
+  const preview=window.MundoExplore?.previewingClimate;
+  if(!preview&&window.MundoExplore?.reading&&!MundoExplore.flying&&!group.motionProbe){restCity(500);return}
   // enterNow draws the first frame while the loading overlay still covers the city.
   // Let the overlay finish its paint and fade without rendering that scene repeatedly.
   if(document.documentElement.dataset.loadingState==='visible'&&$('cityLoading')?.dataset.phase==='city')return;
@@ -3272,8 +3273,8 @@ function animate(now=0){
   const rome=romanDistrictActive();
   const quietRome=rome&&distance>220&&!romeCameraChanged&&now-lastRomeCameraInput>=650;
   const idle=touchDisplay.matches&&!dragging&&!group.motionProbe&&!window.MundoExplore?.flying&&!window.CityJourney?.running&&now-lastInput>9500;
-  const resting=idle&&now-lastInput>45000;
-  const minInterval=1000/(resting?(reduceCityMotion.matches||!v4.motion?4:15):quietRome||idle?24:60);
+  const resting=idle&&(preview||now-lastInput>45000);
+  const minInterval=1000/(resting?(reduceCityMotion.matches||!v4.motion?4:15):quietRome||idle?24:preview?30:60);
   if(rome)updateProgressiveDetails();
   // The next animation callback already yields to input and the browser.
   // Never add a second, proportional pause after a slow GPU submission.
