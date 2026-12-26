@@ -471,26 +471,6 @@ function* surroundings(root,region,plan,height,haze){
  }
  network(0,indexStart,false);
  network(indexStart,indices.length,true);
- // Only catalogued neighbouring towns receive ground tint and night glow.
- // Distances, coast smoothing and gameplay continue to use RGB only.
- function settle(x,z,radius,amount){
-  for(const near of [false,true]){
-   const texture=near?region.nearTexture:region.texture;if(!texture)continue;
-   const size=near?region.nearExtent:region.extent;
-   const {data,width:n}=texture.image;
-   const step=size*2/n,cx=x/step+n*.5-.5,cz=z/step+n*.5-.5,r=radius/step;
-   for(let j=Math.max(0,Math.floor(cz-r));j<=Math.min(n-1,cz+r);j++){
-    for(let i=Math.max(0,Math.floor(cx-r));i<=Math.min(n-1,cx+r);i++){
-     const a=1-((i-cx)**2+(j-cz)**2)/(r*r);
-     if(a>0){
-      const k=(j*n+i)*4+3;
-      data[k]=Math.min(data[k],255-amount*a*a);
-     }
-    }
-   }
-  }
- }
- for(const n of plan?.neighbors||[])settle(n.x,n.z,Math.min(850,(n.radius||150)*1.6+110),188);
  function vacant(x,z){
   return gap(x,z)>58&&region.landDistance(x,z)>42&&!occupied(x,z)&&
    (!plan||(!WorldRoads.nearSettlement(x,z,plan,70)&&WorldRoads.distanceToRoad(x,z,plan)>27));
@@ -509,8 +489,6 @@ function* surroundings(root,region,plan,height,haze){
   const x=q.x-Math.sin(angle)*d,z=q.z+Math.cos(angle)*d;
   if(rand()<p.tree)for(let k=-2;k<=2;k++)plant(x+Math.cos(angle)*k*19,z+Math.sin(angle)*k*19,9+rand()*6);
  }
- region.texture.needsUpdate=true;
- if(region.nearTexture)region.nearTexture.needsUpdate=true;
  yield;
  if(extras.length){
   const mat=new T.MeshLambertMaterial();

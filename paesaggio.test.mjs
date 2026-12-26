@@ -147,3 +147,22 @@ test('London preserves dry playable lots, grouped routes and bounded regional tr
  scene.moveRegionalTraffic(240,camera,false);
  assert.equal(fleet.visible,false);
 });
+test('Neighbouring towns remain reachable by name without drawing placeholder homes',()=>{
+ const site=sandbox();
+ site.performance={now:()=>100};
+ runInNewContext(file(root+'world-neighbors.js').toString(),site);
+ const group=new site.THREE.Group(),api=site.WorldNeighbors;
+ let state={target:{x:0,y:0,z:0},distance:5000,azimuth:0,elevation:.6},entered;
+ const town={city:{id:'gn-123',name:'North'},x:2700,z:-1600};
+ api.build({group,plan:{neighbors:[town]},height:()=>32,getCamera:()=>state,
+  setCamera:value=>{state=value},onEnter:entry=>{entered=entry.city.id}});
+ assert.equal(group.children.length,0);
+ assert.equal(api.list()[0].city.name,'North');
+ api.focus(town.city.id);
+ api.update(1500);
+ assert.equal(entered,town.city.id);
+ assert.equal(state.target.x,town.x);
+ assert.equal(state.target.z,town.z);
+ api.release();
+ assert.equal(api.list().length,0);
+});

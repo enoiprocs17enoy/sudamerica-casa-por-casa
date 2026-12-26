@@ -236,7 +236,6 @@ float regionBlend=regionNearExtent<regionExtent?smoothstep(${DETAIL_START}.0,${D
 vec2 regionNearUV=.5+regionXZ/(2.*regionNearExtent);
 vec2 regionUV=.5+regionXZ/(2.*regionExtent);
 vec4 coastSample=mix(texture2D(regionNearLand,regionNearUV),texture2D(regionLand,regionUV),regionBlend);
-float settlement=0.;
 float regionDistance=(dot(coastSample.rg,vec2(256.,1.))/257.-.5)*4096.+(coastSample.b*255.-128.)*.25;
 vec3 broad=texture2D(terrainTileMap,regionXZ/1381.).rgb-.5;
 vec3 localGrain=texture2D(terrainTileMap,mat2(.8,.6,-.6,.8)*regionXZ/76.).rgb-.5;
@@ -273,18 +272,12 @@ float regionalDepth=vViewPosition.z;
    float slope=1.-smoothstep(80.,560.,regionPosition.y);
    vec2 outside=max(max(cityBox.xy-regionXZ,regionXZ-cityBox.zw),vec2(0.));
    float fringe=smoothstep(40.,740.,length(outside));
-   settlement=(1.-coastSample.a)*smoothstep(600.,2400.,regionalDepth);
-   settlement*=smoothstep(20.,90.,regionDistance);
    float farm=regionFields.x*fringe*slope*smoothstep(.02,.31,.16-hills.x+.82*valley.y-.21*broad.g);
    farm*=smoothstep(55.,250.,regionDistance)*(1.-.95*dry)*(1.-.9*cool);
    vec2 plot=mat2(.926,.378,-.378,.926)*regionXZ/(regionFields.z*8450.)+hills*.12+valley*.056;
    vec3 crops=texture2D(regionCrops,plot).rgb;
    vec3 hay=vec3(crops.r*(.78+.6*regionFields.y),crops.g,crops.b*.82);
    earth=mix(earth,hay*hay*(.97+.28*broad.x),aerial*farm);
-   // Ground tint for the neighbouring town previews.
-   vec3 suburb=mix(vec3(.124,.171,.094),vec3(.439,.364,.266),smoothstep(-.26,.24,broad.r+valley.x));
-   suburb*=.76+.41*crops.r+.33*broad.y;
-   earth=mix(earth,suburb,settlement);
    vec3 rock=mix(vec3(.23,.27,.25),vec3(.44,.30,.21),dry);
    earth=mix(earth,rock*(1.+valley.x+localGrain.g*.42),.72*smoothstep(410.,1600.,regionPosition.y));
    float ice=smoothstep(1730.,2450.,regionPosition.y+cool*660.-warm*550.+310.*broad.y);
@@ -304,16 +297,13 @@ float regionalDepth=vViewPosition.z;
 #endif
 `;
  shader.uniforms.regionClimate={value:climateWeights(region)};
- shader.uniforms.regionLight=window.CityLight?.weights||{value:new THREE.Vector2()};
  shader.uniforms.regionFields={value:window.WorldLandscape?.appearance(region)||new THREE.Vector4()};
  shader.uniforms.regionCrops={value:window.WorldLandscape?.cropTexture()||terrainTile()};
  shader.uniforms.cityBox={value:new THREE.Vector4(region.bounds.minX,region.bounds.minZ,region.bounds.maxX,region.bounds.maxZ)};
  shader.uniforms.terrainTileMap={value:terrainTile()};
  shader.fragmentShader=(mode==='water'?'#define REGIONAL_WATER\n':'')+
-  'uniform vec2 regionLight; uniform vec3 regionClimate; uniform sampler2D terrainTileMap,regionCrops; uniform vec4 regionFields,cityBox;\n'+
+  'uniform vec3 regionClimate; uniform sampler2D terrainTileMap,regionCrops; uniform vec4 regionFields,cityBox;\n'+
   shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code)
-   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-    totalEmissiveRadiance+=vec3(.12,.046,.008)*regionLight.y*settlement;`)
    .replace('#include <fog_fragment>',`#include <fog_fragment>
     #ifdef USE_FOG
     // Fade distant ground and water together, before the edge of the

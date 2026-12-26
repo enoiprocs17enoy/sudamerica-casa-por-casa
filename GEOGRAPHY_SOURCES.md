@@ -125,7 +125,7 @@ Shapely 2 and pyshp installed, run the following from the repository root.
 Each 5° cell includes a latitude-adjusted margin for the 100 km scene.
 Rows start at the south pole and columns at longitude −180°. Linear features
 and polygon rings use millidegree offsets stored as signed 16-bit integers.
-The tile cache holds three entries. The material reuses the alpha channel of
-the existing coastline textures for neighbouring towns only. Distant roofs
+The tile cache holds three entries. Nearby towns use interactive geographic labels
+without placeholder buildings or emissive patches. Distant roofs
 merge into blocks and street-level meshes are excluded from the regional
 camera layer. The mobile renderer still adjusts resolution under sustained load.

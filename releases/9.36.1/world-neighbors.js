@@ -1,8 +1,6 @@
-/* Region-wide city previews, screen-space labels and geographically rebased handoff. */
+/* Region-wide city directory, screen-space labels and geographically rebased handoff. */
 (function(){'use strict';
 let entries=[],callbacks=null,flight=null,busy=false,cooldown=0,labelsRoot=null,labelPool=[];
-function occupiedByCity(plan,x,z,half=0){if(!plan.previewDevelopedCells)plan.previewDevelopedCells=new Set((plan.cells||[]).map(c=>c.col+':'+c.row));for(let col=Math.floor((x-half+92)/184);col<=Math.floor((x+half+92)/184);col++)for(let row=Math.floor((z-half+46)/92);row<=Math.floor((z+half+46)/92);row++)if(plan.previewDevelopedCells.has(col+':'+row))return true;return false;}
-
 const messages={
  it:{within:'Centri nell’area urbana',outside:'Altri centri vicini',district:'Quartiere',shared:'Area urbana condivisa',explanation:"Ogni centro ha il proprio spazio di crescita nel mondo 3D. Le distanze si adattano agli ingombri; sulla mappa restano le coordinate reali."},
  en:{within:'Places within the urban area',outside:'Other nearby places',district:'District',shared:'Shared urban area',explanation:"Each place has its own growth space in the 3D world. Distances adapt to city footprints; the map keeps real coordinates."},
@@ -17,23 +15,19 @@ const messages={
 };
 function text(key){const locale=(window.GameI18n?.locale||'it').split('-')[0];return (messages[locale]||messages.en)[key];}
 function placeKind(city){const id=Number(city.geonameId||String(city.id).replace(/^gn-/,''));return window.CityPlaceKinds?.districts.has(id)?'district':'place';}
-function build({group,plan,height,getCamera,setCamera,onEnter,states,camera,container,city,footprintFor,previewLots}){
+function build({group,plan,height,getCamera,setCamera,onEnter,camera,container}){
  labelsRoot?.remove();labelsRoot=null;labelPool=[];entries=[];flight=null;lastLabels=-Infinity;lastCameraSignature='';visibleLabelIds.clear();callbacks={getCamera,setCamera,onEnter,camera,container,height};
  if(container&&!document.getElementById('regionalLabelStyle')){const style=document.createElement('style');style.id='regionalLabelStyle';style.textContent='.regional-city-labels button{position:absolute;display:none;pointer-events:auto;background:transparent;color:#18372f;border:0;border-radius:5px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 3px #fff,0 0 5px #fff;transform:translate(-50%,-50%);cursor:pointer;touch-action:manipulation;-webkit-text-stroke:3px #fff;paint-order:stroke fill}.regional-city-labels button:focus-visible{outline:2px solid #12685a;outline-offset:2px;background:#fffffff2}.regional-city-labels button:hover{color:#00644b}';document.head.append(style);}
  if(container){labelsRoot=document.createElement('div');labelsRoot.className='regional-city-labels';labelsRoot.style.cssText='position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4';container.append(labelsRoot);}
- const positions=[],dummy=new THREE.Object3D(),placed=new Map(),geography=group.userData.geography,stats={candidates:0,blockedByActiveCity:0,blockedByRoad:0,blockedByWater:0,blockedByPreview:0,groupedCenters:0,placed:0};
- const neighbors=[...(plan.neighbors||[])].sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z)||String(a.city.id).localeCompare(String(b.city.id))),areas={records:neighbors.map(n=>{const pop=states?.get(n.city.id)?.count??n.city.pop??80,range=Math.hypot(n.x,n.z),count=Math.min(range>44000?16:range>18000?48:range>7000?120:256,Math.max(16,pop)),nx=Math.ceil(Math.sqrt(count*1.45)),nz=Math.ceil(count/nx);return{n,city:n.city,count,nx,nz,integrated:false,representative:true,groupSize:1,groupId:n.city.id,groupName:n.city.name};}),metadata:[]};
- function reserve(x,z){const half=9.2;stats.candidates++;if(occupiedByCity(plan,x,z,half)){stats.blockedByActiveCity++;return false;}if(geography?.landDistance(x,z)<Math.SQRT2*half){stats.blockedByWater++;return false;}if(plan?.nearCorridor?.(x,z)||window.WorldRoads?.distanceToRoad(x,z,plan)<18){stats.blockedByRoad++;return false;}const ix=Math.floor(x/24),iz=Math.floor(z/24);for(let a=ix-1;a<=ix+1;a++)for(let b=iz-1;b<=iz+1;b++)for(const p of placed.get(a+':'+b)||[])if(Math.abs(p.x-x)<half*2&&Math.abs(p.z-z)<half*2){stats.blockedByPreview++;return false;}const key=ix+':'+iz;if(!placed.has(key))placed.set(key,[]);placed.get(key).push({x,z});stats.placed++;return true;}
- for(const record of areas.records){const {n,city,count,nx,nz,integrated,representative}=record,begin=positions.length;
-  const pop=states?.get(city.id)?.count??city.pop??80,lots=previewLots?previewLots(pop,count):Array.from({length:count},(_,i)=>({x:(i%nx-(nx-1)/2)*26,z:(Math.floor(i/nx)-(nz-1)/2)*26,index:i}));
-  for(const p of lots){if(!previewLots&&(Math.abs(p.x)<14||Math.abs(p.z)<14))continue;if(!reserve(n.x+p.x,n.z+p.z))continue;const i=p.index,h=i%19===0?45:i%7===0?22:6+i%3*3;positions.push({city,x:n.x+p.x,z:n.z+p.z,h,y:height(n.x+p.x,n.z+p.z)});}
-  entries.push({...n,y:height(n.x,n.z),radius:n.radius||220,label:null,integrated,representative,groupSize:record.groupSize,groupId:record.groupId,groupName:record.groupName,placeKind:placeKind(city),buildings:positions.length-begin});
- }
- const body=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe0cc9a}),positions.length),roofGeo=new THREE.ConeGeometry(.72,1,4);roofGeo.rotateY(Math.PI/4);const roofs=new THREE.InstancedMesh(roofGeo,new THREE.MeshLambertMaterial({color:0xac5944}),positions.length);
- positions.forEach((p,i)=>{dummy.position.set(p.x,p.y+p.h/2,p.z);dummy.scale.set(15,p.h,15);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);dummy.position.y=p.y+p.h+1.6;dummy.scale.set(18,3.2,18);dummy.updateMatrix();roofs.setMatrixAt(i,dummy.matrix);});
- roofs.material.onBeforeCompile=shader=>window.CityStreets?.surface?.(shader,'paving');
- const owners=positions.map(p=>p.city);for(const m of [body,roofs]){m.computeBoundingSphere();m.receiveShadow=false;m.userData.neighborCities=owners;group.add(m);}
- group.userData.urbanAreas=areas.metadata;group.userData.neighborPreviewPlacement=stats;group.userData.neighborPreviews=entries.map(e=>({id:e.city.id,name:e.city.name,x:e.x,z:e.z,buildings:e.buildings,integrated:e.integrated,representative:e.representative,groupId:e.groupId,groupSize:e.groupSize,placeKind:e.placeKind}));
+ // Navigation is anchored to the catalogue, independent of any 3D meshes.
+ const neighbors=[...(plan.neighbors||[])].sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z)||String(a.city.id).localeCompare(String(b.city.id)));
+ entries=neighbors.map(n=>({...n,y:height(n.x,n.z),radius:n.radius||220,label:null,
+  integrated:false,representative:true,groupSize:1,groupId:n.city.id,
+  groupName:n.city.name,placeKind:placeKind(n.city),buildings:0}));
+ group.userData.urbanAreas=[];
+ group.userData.neighborPreviewPlacement={candidates:0,placed:0,blockedByActiveCity:0,blockedByRoad:0,blockedByWater:0,blockedByPreview:0,groupedCenters:0};
+ group.userData.neighborPreviews=entries.map(e=>({id:e.city.id,name:e.city.name,x:e.x,z:e.z,buildings:0,
+  integrated:e.integrated,representative:e.representative,groupId:e.groupId,groupSize:e.groupSize,placeKind:e.placeKind}));
 }
 function list(){return entries.map(e=>({...e,distance:Math.hypot(e.geoX??e.x,e.geoZ??e.z)})).sort((a,b)=>a.distance-b.distance);}
 function focus(id){const e=entries.find(e=>e.city.id===id);if(!e||!callbacks||busy)return;const from=callbacks.getCamera();if(Math.hypot(e.x,e.z)>44000){busy=true;flight=null;cooldown=performance.now()+4500;const state={target:{x:e.x,y:e.y+6,z:e.z},distance:650,azimuth:from.azimuth,elevation:.73};Promise.resolve().then(()=>callbacks.onEnter(e,state)).catch(error=>console.error('Passaggio città',error)).finally(()=>{busy=false;});return;}flight={from,to:{target:{x:e.x,y:e.y+6,z:e.z},distance:650,azimuth:from.azimuth,elevation:.73},start:performance.now(),duration:1300};}

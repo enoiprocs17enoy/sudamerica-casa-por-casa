@@ -2621,7 +2621,6 @@ function cityGrowthBounds(population,shopCount){
  for(let i=PUBLIC_STEPS.length;n>=6000+(i-PUBLIC_STEPS.length)*1000;i++)include(facilityBlock(i));
  const result={minX,maxX,minZ,maxZ};if(cityGrowthBoundsCache.size>=256)cityGrowthBoundsCache.delete(cityGrowthBoundsCache.keys().next().value);cityGrowthBoundsCache.set(key,result);return {...result};
 }
-function cityPreviewLots(population,limit){const n=Math.max(1,Math.floor(population)),m=Math.min(n,Math.max(1,Math.floor(limit))),wanted=new Set(Array.from({length:m},(_,i)=>Math.round(i*(n-1)/Math.max(1,m-1)))),out=[];let index=0,block=0;while(index<n){const cell=spiralCell(block);for(let slot=0;slot<LOT_COLS*LOT_ROWS&&index<n;slot++)if(slotType(block,slot)==='house'){if(wanted.has(index))out.push({x:cell.col*BLOCK_X+(slot%LOT_COLS-(LOT_COLS-1)/2)*LOT_X,z:cell.row*BLOCK_Z+(Math.floor(slot/LOT_COLS)-(LOT_ROWS-1)/2)*LOT_Z,index});index++;}block++;}return out;}
 function worldCityCells(selected=homes){
  const cells=new Map();for(const h of selected){const p=spiralCell(h.blockIndex);cells.set(p.col+':'+p.row,p);}for(const shop of shopPurchases){const p=spiralCell(shop.block);cells.set(p.col+':'+p.row,p);}for(const zone of publicZones()){const p=spiralCell(zone.block);cells.set(p.col+':'+p.row,p);}return [...cells.values()];
 }
@@ -2801,7 +2800,7 @@ function* buildRegionalStages(houses){
  if(region&&window.WorldForest){const options={group,region,plan:roadPlan,height:terrainHeight,city,bounds:{minX,maxX,minZ,maxZ}};if(WorldForest.buildSteps)yield* WorldForest.buildSteps(options);else WorldForest.build(options);}
  markRegion('Bosco lontano');
  yield;
- if(roadPlan&&window.WorldNeighbors)WorldNeighbors.build({group,city,footprintFor:cityGrowthBounds,previewLots:cityPreviewLots,camera,container:$('threeLayer'),plan:roadPlan,height:terrainHeight,states:cityStates,getCamera:()=>({target:{...target},distance,azimuth,elevation}),setCamera:state=>{Object.assign(target,state.target);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();},onEnter:enterNeighborCity});
+ if(roadPlan&&window.WorldNeighbors)WorldNeighbors.build({group,camera,container:$('threeLayer'),plan:roadPlan,height:terrainHeight,getCamera:()=>({target:{...target},distance,azimuth,elevation}),setCamera:state=>{Object.assign(target,state.target);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();},onEnter:enterNeighborCity});
  markRegion('Anteprime città vicine');
 }
 function regionalMountain(city){
@@ -3446,11 +3445,7 @@ function buildRegionalOverview(root){
  for(const h of homes)occupy(h.blockIndex,h.slot,HOUSE_TIERS[houseTier(h.points)].levels);
  for(const shop of shopPurchases)occupy(shop.block,shop.slot,2);
  for(const zone of publicZones())parcel(zone.block);
- // Neighbour previews have already been checked against roads and water.
- // Sample their actual positions, with a fixed budget across all towns.
- const neighbors=root.neighborBlocks||root.children.find(m=>m.isInstancedMesh&&m.userData.neighborCities)?.instanceMatrix.array;
- const count=neighbors?neighbors.length/16:0,step=Math.max(5,Math.ceil(count/3000));
- const capacity=blocks.size*2+homes.length+shopPurchases.length+Math.ceil(count/step);
+ const capacity=blocks.size*2+homes.length+shopPurchases.length;
  const mat=new THREE.MeshLambertMaterial();
  const geo=new THREE.BoxGeometry();
  // The lower face of a building is always below its foundation.
@@ -3487,14 +3482,6 @@ function buildRegionalOverview(root){
    merge[i*2]=(1.5-(k-start))*LOT_X;merge[i*2+1]=1;
    box(x,z,.69,16,height,24,palette[seed%palette.length]);
    }
-  }
- }
- if(neighbors){
-  const data=neighbors,land=root.userData.geography;
-  for(let j=0;j<count;j+=step){
-   const ix=j*16,x=data[ix+12],z=data[ix+14],h=data[ix+5];
-   const w=land&&land.landDistance(x,z)<29?15:38;
-   box(x,z,data[ix+13]-h*.5,w,h+6,w,roofs[(j+Math.floor(j/step))%roofs.length]);
   }
  }
  const reduced=i;
@@ -3592,7 +3579,7 @@ function disposeGroup() {
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
   });
   geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map&&!Object.values(homeTextures).includes(m.map))m.map.dispose();if(!streetSurfaceMaterials||![...streetSurfaceMaterials.values()].includes(m))m.dispose()});
-  group.updateViewBatches=group.arrivalShot=group.regionalBlocks=group.neighborBlocks=null;
+  group.updateViewBatches=group.arrivalShot=group.regionalBlocks=null;
   group.clear();
   // The renderer retains the previous root until the next city frame.
   group.cityModels=group.weather=group.updateCountryside=group.moveRegionalTraffic=group.fountainTime=group.streetTraffic=group.panorama=group.courtLamps=null;
@@ -9960,9 +9947,7 @@ function cityViewBatches(city,residents){
   const n=mesh.count,m=mesh.instanceMatrix,c=mesh.instanceColor;
   if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
   if(!mesh.boundingSphere)mesh.computeBoundingSphere();
-  const src=m.array,colors=c?.array,owners=mesh.userData.neighborCities;
-  const output=owners?owners.slice():null;
-  if(output)mesh.userData.neighborCities=output;
+  const src=m.array,colors=c?.array;
   const runs=[];
   let run;
   const trees=mesh.userData.regionalForest;
@@ -9993,9 +9978,6 @@ function cityViewBatches(city,residents){
   }
   if(runs.length<2)return;
   const matrices=new Float32Array(src.length),tints=c?new Float32Array(colors.length):null;
-  // The draw buffer is compacted for the current frustum. The overview
-  // needs the original placements, including towns behind the camera.
-  if(owners&&mesh.geometry.type==='BoxGeometry')city.neighborBlocks=matrices;
   if(!tiles){matrices.set(src);if(c)tints.set(colors)}
   let pos=0;
   for(const r of runs){
@@ -10020,7 +10002,7 @@ function cityViewBatches(city,residents){
   }
   m.setUsage(THREE.DynamicDrawUsage);
   if(c)c.setUsage(THREE.DynamicDrawUsage);
-  staticBatches.push({mesh,runs,owners,output});
+  staticBatches.push({mesh,runs});
  }
  for(const mesh of city.children){
   if(!mesh.isInstancedMesh)continue;
@@ -10031,7 +10013,7 @@ function cityViewBatches(city,residents){
   if(city.panorama)prepareStreet(mesh);
   if(mesh.count<24||mesh.material.transparent)continue;
   const u=mesh.userData;
-  if(!(u.neighborCities||u.regionalForest&&!u.treeContact||u.streetKit||
+  if(!(u.regionalForest&&!u.treeContact||u.streetKit||
     mesh.name==='court-lamps'||mesh.name==='service-trees'||mesh.name==='service-furniture'||mesh.name==='service-paving'))continue;
   if(!mesh.matrix.equals(matrix.identity()))continue;
   prepare(mesh);
@@ -10042,7 +10024,7 @@ function cityViewBatches(city,residents){
   return e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15];
  }
  function beyond(sphere,limit){return depth(sphere.center)-sphere.radius>viewport*limit}
- function updateStatic({mesh,runs,owners,output},full){
+ function updateStatic({mesh,runs},full){
   const m=mesh.instanceMatrix,c=mesh.instanceColor;
   if(!full&&!frustum.intersectsSphere(mesh.boundingSphere)){mesh.visible=false;return}
   let count=0,start=Infinity,end=0;
@@ -10053,7 +10035,6 @@ function cityViewBatches(city,residents){
     r.slot=count;
     m.array.set(r.matrix,count*16);
     if(c)c.array.set(r.tint,count*3);
-    if(owners)for(let i=0;i<r.count;i++)output[count+i]=owners[r.start+i];
     start=Math.min(start,count);end=count+r.count;
    }
    count+=r.count;
