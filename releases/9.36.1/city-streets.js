@@ -124,30 +124,32 @@
   root.add(mesh);
  }
  // A preference for this browser. Automatic follows the city on each visit.
- const modes=['auto','clear','cloudy','rain','snow'];
- const icons={auto:'🔄',clear:'🌤️',cloudy:'☁️',rain:'🌧️',snow:'❄️'};
+ const modes=['auto','clear','cloudy','rain','snow','storm','fog'];
+ const icons={auto:'🔄',clear:'🌤️',cloudy:'☁️',rain:'🌧️',snow:'❄️',storm:'⛈️',fog:'🌫️'};
  // Keep the native menu legible with emoji and draw the current conditions in the city sheet.
  const cloud='<path fill="#d4edff" d="M7 18a5 5 0 0 1-.4-10A7.6 7.6 0 0 1 21 9a4.5 4.5 0 0 1 0 9Z"/><path d="M10 9a4.3 4.3 0 0 1 4-3" stroke="#fff" stroke-width="2.4"/>';
  const glyphs={
+  storm:cloud+'<path fill="#ffc114" d="m14 11-6 10h5l-1 6 8-11h-5l2-5Z"/>',
+  fog:'<path stroke="#607992" stroke-width="2.6" d="M3 6h12m4 0h5M6 11h20M2 16h6m4 0h10M5 21h19"/>',
   clear:'<g stroke="#d56d04" fill="#ffcd26"><circle cx="11" cy="11" r="6.1"/><path d="M11 1v2m-7 1 1.4 1.4M1 11h2m1 7 1.4-1.4M18 4l-1.4 1.4M11 19v2m8-10h2"/></g><g transform="translate(6 9) scale(.8)" stroke-width="2">'+cloud+'</g>',
   cloudy:'<path fill="#adbefa" d="M5 14a5 5 0 0 1 3-9 5 5 0 0 1 9 2l2 7Z"/><g transform="translate(1 6) scale(.96)">'+cloud+'</g>',
   rain:cloud+'<path stroke="#1660cb" stroke-width="2.5" d="m8 21-1 2.5m7-1-1 3m7-4.5-1 2.5"/>',
   snow:'<g stroke="#2550af" stroke-width="2"><path d="M14 2v24M4 8l20 12M4 20 24 8M11 4l3 3 3-3M11 24l3-3 3 3M4 12l4-1-1-4M21 21l-1-4 4-1M4 16l4 1-1 4M21 7l-1 4 4 1"/><circle cx="14" cy="14" r="3" fill="#91ebff"/></g>'
  };
  const labels={
-  it:['Meteo','Automatico','Sereno','Nuvoloso','Pioggia','Neve'],
-  en:['Weather','Automatic','Clear','Cloudy','Rain','Snow'],
-  es:['Clima','Automático','Despejado','Nublado','Lluvia','Nieve'],
-  fr:['Météo','Automatique','Ciel dégagé','Nuageux','Pluie','Neige'],
-  de:['Wetter','Automatisch','Klar','Bewölkt','Regen','Schnee'],
-  pt:['Clima','Automático','Céu limpo','Nublado','Chuva','Neve'],
-  ar:['الطقس','تلقائي','صافٍ','غائم','مطر','ثلج'],
-  id:['Cuaca','Otomatis','Cerah','Berawan','Hujan','Salju'],
-  ja:['天気','自動','晴れ','曇り','雨','雪'],
-  zh:['天气','自动','晴天','多云','下雨','下雪']
+  it:['Meteo','Automatico','Sereno','Nuvoloso','Pioggia','Neve','Temporale','Nebbia'],
+  en:['Weather','Automatic','Clear','Cloudy','Rain','Snow','Thunderstorm','Fog'],
+  es:['Clima','Automático','Despejado','Nublado','Lluvia','Nieve','Tormenta','Niebla'],
+  fr:['Météo','Automatique','Ciel dégagé','Nuageux','Pluie','Neige','Orage','Brouillard'],
+  de:['Wetter','Automatisch','Klar','Bewölkt','Regen','Schnee','Gewitter','Nebel'],
+  pt:['Clima','Automático','Céu limpo','Nublado','Chuva','Neve','Trovoada','Nevoeiro'],
+  ar:['الطقس','تلقائي','صافٍ','غائم','مطر','ثلج','عاصفة رعدية','ضباب'],
+  id:['Cuaca','Otomatis','Cerah','Berawan','Hujan','Salju','Badai petir','Kabut'],
+  ja:['天気','自動','晴れ','曇り','雨','雪','雷雨','霧'],
+  zh:['天气','自动','晴天','多云','下雨','下雪','雷雨','雾']
  };
  const simulated={it:'simulato',en:'simulated',es:'simulado',fr:'simulé',pt:'simulado',de:'simuliert',ar:'محاكاة',ja:'シミュレーション',zh:'模拟',id:'simulasi'};
- let mode='auto',forecast='clear',source='',refreshPicker;
+ let mode='auto',forecast='clear',source='',refreshPicker,live;
  try{const saved=localStorage.getItem('mc.weather');if(modes.includes(saved))mode=saved}catch{}
  function mountWeather({icon,caption,value,select}){
   let words,fallbackText;
@@ -160,11 +162,12 @@
   refreshPicker=()=>{
    select.setAttribute('aria-label',words[0]);
    const current=words[modes.indexOf(forecast)+1];
-   const detail=source==='live'?current+' · MET Norway':source==='fallback'?current+' · '+fallbackText:'…';
+   const degrees=Number.isFinite(live?.temperature)?' · '+Math.round(live.temperature)+' °C':'';
+   const detail=source==='live'?current+degrees+' · MET Norway':source==='fallback'?current+' · '+fallbackText:'…';
    select.replaceChildren(...modes.map((key,i)=>new Option(icons[key]+' '+words[i+1]+(i===0&&mode==='auto'?' ('+detail+')':''),key)));
    select.value=mode;
-   caption.textContent=words[0];
-   value.textContent=mode==='auto'?words[1]+' · '+detail:words[modes.indexOf(mode)+1];
+   caption.textContent=words[0]+(mode==='auto'?' · '+words[1]:'');
+   value.textContent=mode==='auto'?detail:words[modes.indexOf(mode)+1];
    icon.innerHTML='<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[mode==='auto'?forecast:mode]+'</svg>';
   };
   return lang=>{words=labels[lang]||labels.it;fallbackText=simulated[lang]||simulated.it;refreshPicker()};
@@ -192,7 +195,11 @@
    if(response.ok){
     const data=await response.json();
     if(data?.hour===Math.floor(Date.now()/hourMs)&&modes.indexOf(data.condition)>0){
-     entry={hour:data.hour,condition:data.condition};
+     const effect=data.phenomenon;
+     entry={hour:data.hour,condition:effect==='storm'||effect==='fog'?effect:data.condition};
+     for(const field of ['temperature','wind','direction','precipitation']){
+      if(Number.isFinite(data[field]))entry[field]=data[field];
+     }
     }
    }
   }catch{}finally{clearTimeout(timer)}
@@ -222,7 +229,8 @@
   }};
  }
  const climate={value:{x:0,y:0,z:0,w:0}},wetness={value:0},cloudShadow={value:{x:0,y:0}};
- let surfaceCity,shade=0;
+ let surfaceCity,shade=0,fog=0,flash=0;
+ const wind={x:0,z:0};
  function surface(shader,kind){
   if(shader.uniforms.mcClimate)return;
   shader.uniforms.mcClimate=climate;
@@ -312,6 +320,9 @@
   const moist=zone?.climate<=3||['GB','IE','NL'].includes(city.countryCode);
   const trees=(city.countryCode==='JP'||city.countryCode==='KR')&&foliage(city).spring;
   const haze=sky.material.uniforms.mcWeather;
+  const fx=sky.material.uniforms.mcSkyFx?.value||new T.Vector4();
+  fx.set(0,0,0,0);
+  fog=flash=wind.x=wind.z=0;
   const key=city.id??(city.lat+','+city.lng);
   if(surfaceCity!==key){
    surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
@@ -326,6 +337,7 @@
   }
   function receive(entry){
    if(mode!=='auto'||syncWeather!==sync)return;
+   live=entry;
    forecast=entry?entry.condition:simulatedWeather();
    source=entry?'live':'fallback';
    failures=entry?0:failures+1;
@@ -335,7 +347,7 @@
   }
   function sync(){
    cancelRequest();
-   nextForecast=Infinity;
+   nextForecast=Infinity;live=null;
    if(mode!=='auto')return;
    const saved=hourly.get(point);
    if(saved?.hour===Math.floor(Date.now()/hourMs)){receive(saved);return}
@@ -351,7 +363,7 @@
    if(navigator.onLine===false){receive(null);return}
    report(point,receive);
   }
-  const cover={clear:-.46,cloudy:.36,rain:.42,snow:.33};
+  const cover={clear:-.46,cloudy:.36,rain:.42,snow:.33,storm:.62,fog:.45};
   // Keep the same buffer and program when switching between presets.
   const points=new Float32Array(720*3);
   for(let i=0;i<points.length;i++)points[i]=Math.random();
@@ -361,11 +373,12 @@
   const mat=new T.ShaderMaterial({
    transparent:true,depthWrite:false,uniforms:{
     seconds:{value:0},style:{value:0},amount:{value:0},night:{value:0},
-    shift:{value:shift},span:{value:1},pixels:{value:1}
+    air:{value:new T.Vector2()},shift:{value:shift},span:{value:1},pixels:{value:1}
    },
    vertexShader:`
     uniform float seconds,style,night,span,pixels;
     uniform vec3 shift;
+    uniform vec2 air;
     varying vec3 ink;
     varying vec2 axis;
     varying float alpha;
@@ -373,9 +386,9 @@
      bool rain=style==1.;
      bool snow=style==2.;
      float wave=sin(seconds*1.72+position.x*145.);
-     vec3 wind=rain?vec3(.079,-.54,.038):vec3(.033,-.071-position.x*.039,.017);
-     if(style==0.)wind.y=mix(wind.y,.008,night);
-     vec3 p=fract(position+wind*seconds-shift+vec3(wave*(rain?.001:.022),0.,0.))-.5;
+     float fall=rain?-.54:-.071-position.x*.039;
+     if(style==0.)fall=mix(fall,.008,night);
+     vec3 p=fract(position-shift+vec3(wave*(rain?.001:.022),fall*seconds,0.))-.5;
      vec4 mv=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*mv;
      float depth=max(.01,-mv.z/span);
@@ -384,7 +397,7 @@
      axis=vec2(0.,1.);
      float size=clamp(2.1/depth,1.8,5.6);
      if(rain){
-      vec3 velocity=mat3(viewMatrix)*wind;
+      vec3 velocity=mat3(viewMatrix)*vec3(air.x,fall,air.y);
       vec2 projected=velocity.xy+mv.xy*velocity.z/max(.01,-mv.z);
       float speed=length(projected);
       if(speed>.001)axis=vec2(projected.x,-projected.y)/speed;
@@ -417,6 +430,8 @@
   const u=mat.uniforms;
   let elapsed=0,prev=0,applied,rain,snow,changing,started;
   let startSnow,startWet,startShade,startCover,endShade,endCover;
+  let storm,foggy,startFog,gustX,gustZ,rate,nextFlash=Infinity,bolt=-Infinity;
+  let rainbow=-Infinity,lastBow=-Infinity,quality=1,sampleMs=0,budget=0;
   function configure(){
    if(mode==='auto'&&source==='loading'&&applied){
     // Keep the manual scene until the report arrives, even during a thaw.
@@ -424,15 +439,28 @@
    }
    applied=mode;
    const chosen=mode==='auto'?forecast:mode;
-   rain=chosen==='rain';snow=chosen==='snow';
+   if(rain&&chosen==='clear'&&elapsed-lastBow>90&&CityLight.weights.value.y<.16){
+    rainbow=lastBow=elapsed;
+   }
+   if(chosen!=='clear')rainbow=-Infinity;
+   const wasStorm=storm;
+   storm=chosen==='storm';foggy=chosen==='fog';startFog=fog;
+   if(storm&&!wasStorm)nextFlash=elapsed+3.5;
+   if(!storm)bolt=-Infinity;
+   rain=chosen==='rain'||storm;snow=chosen==='snow';
+   // MET wind bearings point to the source. World north is negative Z.
+   const data=mode==='auto'?live:null;
+   const strength=Number.isFinite(data?.wind)?Math.min(1.9,.12+data.wind*.14):storm?1.8:rain?1.05:snow?.67:foggy?.18:.48;
+   const bearing=(data?.direction??245)*Math.PI/180;
+   gustX=-Math.sin(bearing)*strength;gustZ=Math.cos(bearing)*strength;
+   rate=Number.isFinite(data?.precipitation)?Math.min(1,.43+.37*Math.sqrt(Math.max(0,data.precipitation))):storm?1:.86;
    startSnow=climate.value.w;startWet=wetness.value;
    startShade=shade;startCover=haze.value.y;
    const fallback=mode==='auto'&&source==='fallback';
-   endShade=rain?.48:snow?.2:chosen==='cloudy'&&!fallback?.36:0;
+   endShade=storm?.72:foggy?.56:rain?.48:snow?.2:chosen==='cloudy'&&!fallback?.36:0;
    endCover=!fallback?cover[chosen]:flat?-.08:rain?.14:snow?.1:moist?.065:0;
    changing=true;started=null;
    u.style.value=rain?1:snow?2:0;
-   geo.setDrawRange(0,rain?720:snow?480:144);
   }
   // Sample the current levels on every change, including a reversal halfway
   // through a thaw. The render clock drives the whole city at any frame rate.
@@ -440,6 +468,7 @@
    if(started===null)started=now;
    const seconds=instant?Infinity:Math.max(0,now-started)*.001;
    const t=Math.min(1,seconds/1.5),blend=t*t*(3-2*t);
+   fog=startFog+((foggy?1:0)-startFog)*blend;
    shade=startShade+(endShade-startShade)*blend;
    haze.value.y=startCover+(endCover-startCover)*blend;
    const depth=snow?Math.min(1,startSnow+seconds/snowIn):Math.max(0,startSnow-seconds/thaw);
@@ -461,7 +490,7 @@
    if(syncWeather===sync){cancelRequest();syncWeather=null}
   });
   configure();
-  root.weather=now=>{
+  root.weather=(now,interval=1000/60)=>{
    // Start networking after the frame, never inside a slow WebGL draw.
    if(now>=nextForecast){
     nextForecast=Infinity;
@@ -471,10 +500,34 @@
    const instant=!v4.motion||still.matches;
    if(changing)transition(now,instant);
    const limited=root.panorama?.limited;
-   cloudShadow.value.x=elapsed*.017;
-   cloudShadow.value.y=shade*(limited?.23:.39)*(1-CityLight.weights.value.y);
-   const particles=rain?720:snow?480:144;
-   const total=limited?particles*2/3:particles;
+   const dt=prev?Math.max(0,now-prev):0;
+   const step=instant?0:Math.min(.1,dt*.001);
+   elapsed+=step;
+   // Ignore intentionally spaced idle frames and time in background tabs.
+   if(interval<=34&&dt>0&&dt<250){
+    sampleMs+=dt;budget+=interval;
+    if(sampleMs>1500){
+     if(sampleMs>budget*1.52)quality=Math.max(.5,quality-.125);
+     else if(sampleMs<budget*1.16)quality=Math.min(1,quality+.0625);
+     sampleMs=budget=0;
+    }
+   }else sampleMs=budget=0;
+   const gust=.86+.14*Math.sin(elapsed*.81);
+   const pull=instant||!prev?1:step*2.4;
+   wind.x+=(gustX*gust-wind.x)*pull;wind.z+=(gustZ*gust-wind.z)*pull;
+   const night=CityLight.weights.value.y;
+   cloudShadow.value.x+=step*.017*(1+wind.x*.5);
+   cloudShadow.value.y=shade*(limited?.23:.39)*(1-night);
+   // One gentle pulse, never a sequence of rapid flashes or a white overlay.
+   if(!instant&&storm&&elapsed>=nextFlash){
+    bolt=elapsed;nextFlash=elapsed+9+Math.random()*7;
+   }
+   const age=elapsed-bolt,arc=elapsed-rainbow;
+   flash=instant||age>1.1?0:Math.min(1,age*5)*(1-age/1.1);
+   const bow=instant||arc>23?0:Math.min(1,arc*.36,(23-arc)*.18)*(1-night);
+   fx.set(fog,flash,bow,shade);
+   const density=(rain||snow)?rate*(.91+.09*Math.sin(elapsed*.67)):1;
+   const total=8*Math.round((rain?90:snow?60:18)*density*quality*(limited?.67:1));
    if(geo.drawRange.count!==total)geo.setDrawRange(0,total);
    if(wetness.value>0){
     const light=CityLight.weights.value,sky=climate.value;
@@ -483,13 +536,11 @@
     sky.z=.79-.48*light.x-.66*light.y;
    }
    if(instant){drift.visible=false;prev=0;return}
-   if(prev)elapsed+=Math.min(.1,(now-prev)*.001);
-   prev=now;haze.value.x=elapsed*.009;
-   const night=CityLight.weights.value.y;
+   prev=now;haze.value.x+=step*.009*(1+wind.x*.5);
    // Petals and fireflies stay close to the ground. Precipitation also covers panoramas.
    const eye=camera.position.distanceTo(target);
    const detail=Math.max(0,Math.min(1,(178-eye)/55));
-   u.amount.value=rain?.61:snow?.86:detail*(trees?.77:Math.max(0,night-.5)*1.24);
+   u.amount.value=rain?(storm?.77:.61):snow?.86:foggy?0:detail*(trees?.77:Math.max(0,night-.5)*1.24);
    drift.visible=u.amount.value>0;
    if(!drift.visible)return;
    // Scale with the clipped orbit and near plane, keeping density stable at every zoom.
@@ -500,6 +551,9 @@
    // Accumulate small deltas, avoiding jitter and texture-like sliding far from the origin.
    delta.sub(drift.position);
    shift.addScaledVector(delta,-1/span);
+   const speed=rain?.104:.054;
+   u.air.value.set(speed*wind.x,speed*wind.z);
+   shift.x-=u.air.value.x*step;shift.z-=u.air.value.y*step;
    shift.set(shift.x%1,shift.y%1,shift.z%1);
    u.span.value=span;u.seconds.value=elapsed;u.night.value=night;
    u.pixels.value=Math.min(2,renderer.getPixelRatio());
@@ -507,6 +561,6 @@
  }
 
  window.CityStreets={prepare,atmosphere,mountWeather,surface,foliage,
-  get shade(){return shade}
+  wind,get flash(){return flash},get fog(){return fog},get shade(){return shade}
  };
 })();

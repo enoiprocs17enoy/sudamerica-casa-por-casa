@@ -2795,7 +2795,7 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
@@ -2803,6 +2803,7 @@ function installReleaseSky(){
  uniform vec3 mcHaze,mcBlue;
  uniform float ridgeStrength;
  uniform float romanSky;uniform vec2 mcHour,mcWeather;
+ uniform vec4 mcSkyFx; // fog, sheet lightning, rainbow, overcast
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
    vec2 i=floor(p),f=fract(p);
@@ -2852,23 +2853,41 @@ function installReleaseSky(){
        color=mix(color,slope,haze*smoothstep(.015,.10,influence)*skyline);
      }
    }
-      vec3 daySky=color;
+   // Reuse the cloud samples to shade rain fronts without another sky pass.
+   if(mcSkyFx.w>.36){
+     float bank=smoothstep(.36,.72,mcSkyFx.w)*(.53+.47*smoothstep(.0,.14,height));
+     vec3 overcast=mix(vec3(.18,.22,.33),vec3(.50,.57,.67),.65*cloudBase+.35*cloudDetail);
+     color=mix(color,overcast,bank);
+   }
+   vec3 daySky=color;
+   float clearSky=1.-min(1.,mcSkyFx.w*2.5);
    if(mcHour.x>0.){
      float band=1.-smoothstep(.0,.48,height);
      vec3 rose=mix(vec3(.40,.37,.72),vec3(1.,.72,.51),band);
      float sunDisk=distance(ray,normalize(vec3(-.94,.15,.19)));
-     rose+=vec3(.82,.48,.19)*(.32*exp(-sunDisk*4.)+1.-smoothstep(.032,.035,sunDisk));
+     rose+=clearSky*vec3(.82,.48,.19)*(.32*exp(-sunDisk*4.)+1.-smoothstep(.032,.035,sunDisk));
      color+=mcHour.x*(mix(rose,daySky*vec3(1.1,.81,.76),.34)-daySky);
    }
    if(mcHour.y>0.){
      vec2 stars=ray.xz/max(.12,ray.y+.56)*126.;
      float pinpoint=smoothstep(.983,1.,hash(floor(stars)))*(1.-smoothstep(.02,.18,length(fract(stars)-.5)));
-     float disk=distance(ray,normalize(vec3(-.72,.38,.91)));
+     float disk=distance(ray,normalize(vec3(-.60,.149,-.79)));
      vec3 night=daySky*vec3(.11,.15,.25)+vec3(.043,.047,.146);
-     night+=vec3(.89,.93,1.)*(pinpoint*smoothstep(.04,.26,height)+1.-smoothstep(.021,.023,disk)+.17*exp(-disk*19.));
+     night+=clearSky*vec3(.89,.93,1.)*(pinpoint*smoothstep(.025,.16,height)
+            +1.-smoothstep(.025,.027,disk)+.23*exp(-disk*14.));
      color+=mcHour.y*(night-daySky);
    }
-gl_FragColor=vec4(color,1.);
+   if(mcSkyFx.z>.0&&height>.0){
+     float arc=distance(ray,normalize(vec3(-.72,-.13,-.69)));
+     float u=(arc-.279)*27.;
+     vec3 band=clamp(1.43-abs(vec3(.86,.52,.19)-u)*3.2,0.,1.);
+     float fade=smoothstep(.0,.2,u)*(1.-smoothstep(.78,1.,u))*smoothstep(.0,.075,height);
+     color=mix(color,band,.43*fade*mcSkyFx.z);
+   }
+   vec3 mist=mix(vec3(.81,.85,.89),vec3(.20,.22,.35),mcHour.y);
+   color=mix(color,mist,mcSkyFx.x*.88);
+   color+=vec3(.38,.41,.53)*mcSkyFx.y;
+   gl_FragColor=vec4(color,1.);
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=1000;scene.add(releaseSky);
 }
@@ -3099,7 +3118,7 @@ function updateCamera(){
 
  const romanLandscape=romanDistrictActive();
  romanTerrainTone.value=romanLandscape?1:0;
- if(scene?.fog?.isFogExp2)scene.fog.density=romanLandscape
+ if(scene?.fog?.isFogExp2)scene.fog.density=scene.fog.mcBase=romanLandscape
   ?.00058*Math.min(1,850/distance)
   :.00158/Math.hypot(1,distance/104);
  azimuth=Number.isFinite(azimuth)?azimuth:.72;
@@ -3305,7 +3324,7 @@ function drawCityFrame(minInterval=1000/60){
   // Deliberately spaced idle frames aren't evidence of GPU pressure.
   group.panorama?.step(now,camera.position.y,minInterval>30);
   group.streetTraffic?.(now);
-  group.weather?.(now);
+  group.weather?.(now,minInterval);
   if(group.fountainTime&&distance<245&&v4.motion&&!reduceCityMotion.matches)group.fountainTime.value=now*.001;
   group.cityModels?.update(camera);
   updateRoadDetailLOD(now);
@@ -10637,10 +10656,12 @@ function animateLife(t){if(!active||!v4.motion)return;
 
  }
  if(!birdBatches?.cull)updateBirdBatches();
+ // Keep each balloon inside its reserved flight envelope, even in a storm.
+ const breeze=window.CityStreets?.wind;
  for(const b of life.balloons){
   b.g.position.y=b.baseY+Math.sin(t*.45+b.i)*BALLOON_BOB;
-  b.g.position.x=b.x+Math.sin(t*.13+b.i)*BALLOON_SWAY_X;
-  b.g.position.z=b.z+Math.cos(t*.11+b.i)*BALLOON_SWAY_Z;
+  b.g.position.x=b.x+(.68*Math.sin(t*.13+b.i)+.16*(breeze?.x||0))*BALLOON_SWAY_X;
+  b.g.position.z=b.z+(.68*Math.cos(t*.11+b.i)+.16*(breeze?.z||0))*BALLOON_SWAY_Z;
   b.g.rotation.y=t*.08;
  }
  updateFlightBatches(balloonBatches);

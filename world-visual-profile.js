@@ -26,32 +26,42 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   ar:['الوقت والطقس','وقت اليوم','الفجر','بعد الظهر','الليل'],id:['Waktu dan cuaca','Waktu','Fajar','Siang','Malam'],
   ja:['時間帯と天気','時間帯','夜明け','午後','夜'],zh:['时段和天气','时段','黎明','下午','夜晚']
  };
- const hours=['dawn','day','sunset','night'],icons=['🌅','☀️','🌇','🌙'];
- const sunsets={it:'Tramonto',en:'Sunset',es:'Atardecer',fr:'Coucher du soleil',de:'Sonnenuntergang',pt:'Pôr do sol',ar:'الغروب',id:'Matahari terbenam',ja:'夕暮れ',zh:'日落'};
- const automatic={
-  it:['Automatico','Giorno'],en:['Automatic','Daytime'],es:['Automático','Día'],fr:['Automatique','Journée'],
-  de:['Automatisch','Tag'],pt:['Automático','Dia'],ar:['تلقائي','النهار'],id:['Otomatis','Siang'],
-  ja:['自動','昼間'],zh:['自动','白天']
+ const hours=['dawn','morning','noon','day','golden','sunset','night','custom'];
+ const icons=['🌅','🌤️','☀️','☀️','🌆','🌇','🌙','🕘'];
+ const words={
+  it:['Automatico','Mattina','Mezzogiorno','Ora dorata','Tramonto','Ora simulata','Ora locale','Ripristina orario e meteo reali','Sole di mezzanotte','Notte polare'],
+  en:['Automatic','Morning','Noon','Golden hour','Sunset','Simulated time','Local time','Restore real time and weather','Midnight sun','Polar night'],
+  es:['Automático','Mañana','Mediodía','Hora dorada','Atardecer','Hora simulada','Hora local','Restaurar hora y clima reales','Sol de medianoche','Noche polar'],
+  fr:['Automatique','Matin','Midi','Heure dorée','Coucher du soleil','Heure simulée','Heure locale','Rétablir l’heure et la météo réelles','Soleil de minuit','Nuit polaire'],
+  de:['Automatisch','Morgen','Mittag','Goldene Stunde','Sonnenuntergang','Simulierte Zeit','Ortszeit','Aktuelle Ortszeit und Wetter übernehmen','Mitternachtssonne','Polarnacht'],
+  pt:['Automático','Manhã','Meio-dia','Hora dourada','Pôr do sol','Hora simulada','Hora local','Restaurar hora e clima reais','Sol da meia-noite','Noite polar'],
+  ar:['تلقائي','الصباح','الظهر','الساعة الذهبية','الغروب','وقت المحاكاة','التوقيت المحلي','استعادة الوقت والطقس الفعليين','شمس منتصف الليل','الليل القطبي'],
+  id:['Otomatis','Pagi','Tengah hari','Jam keemasan','Matahari terbenam','Waktu simulasi','Waktu setempat','Pulihkan waktu dan cuaca aktual','Matahari tengah malam','Malam kutub'],
+  ja:['自動','朝','正午','夕方','夕暮れ','指定時刻','現地時刻','実際の時刻と天気に戻す','白夜','極夜'],
+  zh:['自动','早晨','正午','黄金时刻','日落','模拟时间','当地时间','恢复实际时间和天气','极昼','极夜']
  };
  const phase={value:0};
- let hour='day',control,clock,lights,oldScene,oldCity,lastPhase;
+ let hour='day',control,clock,lights,oldScene,oldCity,lastPhase,lastEvening;
  const halos=new WeakMap(),environment=new Map(),weights={value:{x:0,y:0}},wind={value:{x:0,y:0}};
- let fromX=0,fromY=0,started=-Infinity,motion;
+ let fromX=0,fromY=0,toX=0,toY=0,started=-Infinity,motion;
  function tick(){
   const time=performance.now(),w=weights.value;
-  const u=motion?.matches?1:Math.min(1,(time-started)/920),t=u*u*(3-2*u);
-  w.x=fromX*(1-t)+(hour==='sunset'?.73:phase.value<0?1:0)*t;
-  w.y=fromY*(1-t)+(hour==='sunset'?.27:phase.value>0?1:0)*t;
-  const a=motion?.matches?0:time*.001;
-  wind.value.x=.73*Math.sin(1.72*a)+.27*Math.sin(3*a);
-  wind.value.y=.4*Math.sin(2.35*a);
+  const still=motion?.matches||(typeof v4!=='undefined'&&!v4.motion);
+  const u=still?1:Math.min(1,(time-started)/920),t=u*u*(3-2*u);
+  w.x=fromX*(1-t)+toX*t;
+  w.y=fromY*(1-t)+toY*t;
+  const a=still?0:time*.001,breeze=window.CityStreets?.wind;
+  const sway=.73*Math.sin(1.72*a)+.27*Math.sin(3*a);
+  wind.value.x=sway*.56+(breeze?.x||0)*(.62+.38*sway);
+  wind.value.y=.34*Math.sin(2.35*a)+(breeze?.z||0)*(.62+.38*sway);
  }
- // Solar elevation uses UTC and the city's coordinates. It also works
- // across midnight, daylight saving changes and continuous polar day/night.
- function solarHour(place,now){
-  if(!Number.isFinite(place?.lat)||!Number.isFinite(place?.lng))return 'day';
-  const rad=Math.PI/180,days=now/86400000-10957.5; // days since J2000 noon
-  const anomaly=(357.528+.9856003*days)*rad;
+ // Sample once per minute, outside the draw loop. Find the local transit
+ // closest to civil noon, then refine both horizon crossings separately.
+ const rad=Math.PI/180,turn=Math.PI*2,dayMs=86400000,horizon=Math.sin(-.833*rad);
+ const wrap=m=>(m%1440+1440)%1440;
+ const display=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ function sunAt(now){
+  const days=now/dayMs-10957.5,anomaly=(357.528+.9856003*days)*rad;
   const longitude=(280.46+.9856474*days+1.915*Math.sin(anomaly)+.020*Math.sin(2*anomaly))*rad;
   const tilt=(23.439-.0000004*days)*rad;
   const ascension=Math.atan2(Math.cos(tilt)*Math.sin(longitude),Math.cos(longitude));
@@ -59,35 +69,58 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   const angle=(280.46061837+360.98564736629*days+place.lng)*rad-ascension;
   const lat=place.lat*rad;
   const mid=Math.sin(lat)*Math.sin(declination),swing=Math.cos(lat)*Math.cos(declination);
-  const low=mid-swing,high=mid+swing,horizon=Math.sin(-.833*rad);
-  // No sunrise or sunset when even the daily extremes stay on one side
-  // of the apparent horizon. Short days still need a daylight interval.
-  if(low>=horizon)return 'day';
-  if(high<=horizon)return 'night';
-  const height=mid+swing*Math.cos(angle),twilight=Math.sin(6*rad);
-  if(height< -twilight)return 'night';
-  if(height>Math.min(twilight,(high+horizon)/2))return 'day';
-  return Math.sin(angle)<0?'dawn':'sunset';
+  return {mid,swing,angle:Math.atan2(Math.sin(angle),Math.cos(angle))};
  }
-
- // The IANA table is only for the clock in the sheet. Lighting works offline
- // from the first frame and never waits on the table or a weather report.
- let preference='auto',place,minuteTimer,zones,loadingZones,formatter;
- try{const saved=localStorage.getItem('mc.light');if(hours.includes(saved))preference=saved}catch{}
+ function daylight(now,minute){
+  const noon=now+(720-minute)*60000;
+  const transit=noon-sunAt(noon).angle/turn*dayMs;
+  const {mid,swing}=sunAt(transit);
+  const polar=mid-swing>=horizon?1:mid+swing<=horizon?-1:0;
+  function crossing(sign){
+   let at=transit;
+   for(let i=0;i<2;i++){
+    const s=sunAt(at);
+    const arc=Math.acos(Math.max(-1,Math.min(1,(horizon-s.mid)/s.swing)));
+    at+=Math.atan2(Math.sin(sign*arc-s.angle),Math.cos(sign*arc-s.angle))/turn*dayMs;
+   }
+   return Math.round(at/60000)*60000;
+  }
+  const localPeak=localTime(Math.round(transit/60000)*60000);
+  return {mid,swing,polar,peak:localPeak?toMinutes(localPeak):720,
+   rise:polar?null:crossing(-1),set:polar?null:crossing(1)};
+ }
+ const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+ function lightAt(s){
+  const height=s.mid+s.swing*Math.cos(s.angle),morning=Math.sin(s.angle)<0;
+  const night=1-smooth(-.147,.075,height);
+  const warmth=(1-night)*(1-smooth(.045,.5,height));
+  const name=height<-.12?'night':height<.06?(morning?'dawn':'sunset'):
+   !morning&&height<.23?'golden':Math.cos(s.angle)>.94?'noon':morning?'morning':'day';
+  return [name,warmth,night];
+ }
+ const presets={dawn:[1,0,360],morning:[.24,0,540],noon:[0,0,720],day:[0,0,900],
+  golden:[.88,0,1050],sunset:[.73,.27,1080],night:[0,1,1320]};
+ let preference='auto',place,minuteTimer,zones,loadingZones,formatter,calendar,custom=720,ui;
+ let copy=words.it,parts,localMinute=720;
+ try{
+  const saved=localStorage.getItem('mc.light'),n=Number(localStorage.getItem('mc.minute')??720);
+  if(Number.isInteger(n)&&n>=0&&n<1440)custom=n;
+  if(hours.includes(saved)&&(saved!=='custom'||window.MundoExplore))preference=saved;
+ }catch{}
  function localTime(now){
   const area=zones?.[place?.countryCode];
-  if(!area)return '';
-  const zone=typeof area==='string'?area:area[place.id]||area[place.adminCode]||area['*'];
+  const zone=typeof area==='string'?area:area?.[place?.id]||area?.[place?.adminCode]||area?.['*'];
   const locale=document.documentElement.lang||'it';
-  if(formatter?.zone!==zone||formatter.locale!==locale){
+  if(!formatter||formatter.zone!==zone||formatter.locale!==locale){
    formatter={zone,locale};
    const aliases={'Europe/Kyiv':'Europe/Kiev','America/Coyhaique':'America/Punta_Arenas','Pacific/Kanton':'Pacific/Enderbury','America/Ciudad_Juarez':'America/Denver'};
    for(const timeZone of [zone,aliases[zone]]){
     if(!timeZone)continue;
     try{
-     formatter.time=new Intl.DateTimeFormat(locale,{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+     formatter.time=new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+     formatter.date=new Intl.DateTimeFormat(locale,{timeZone,day:'numeric',month:'short',weekday:'short'});
      break;
-    }catch{/* An older browser can still show the solar phase. */}
+    }catch{/* Leave the civil clock blank if no zone is supported. */}
    }
   }
   return formatter.time?.format(now)||'';
@@ -96,46 +129,138 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   if(zones||loadingZones)return;
   loadingZones=fetch('releases/9.36.1/city-zones-v1.json')
    .then(response=>response.ok?response.json():null)
-   .then(data=>{if(data){zones=data;showHour(Date.now())}})
+   .then(data=>{if(data){zones=data;updateHour()}})
    .catch(()=>{}).finally(()=>{loadingZones=null});
  }
- function showHour(now){
-  if(!control||!control.options.length)return;
-  control.value=preference;
-  const option=control.selectedOptions[0];
-  let label=option.dataset.name;
-  if(preference==='auto'){
-   const lang=document.documentElement.lang.split('-')[0];
-   const day=(automatic[lang]||automatic.it)[1];
-   const part=hour==='day'?day:control.options[hours.indexOf(hour)+1].dataset.name;
-   const detail=[localTime(now),part].filter(Boolean).join(' · ');
-   label+=' · '+detail;
-   const text='🔄 '+option.dataset.name+' ('+detail+')';
-   if(option.textContent!==text)option.textContent=text;
-  }
-  if(clock)clock.value.textContent=label;
-  else{
-   control.parentNode.firstChild.textContent=icons[hours.indexOf(hour)];
-   control.parentNode.title=label;
-  }
+ function makePanel(fields,weather){
+  const info=document.createElement('div'),timeline=document.createElement('div');
+  info.className='mc-local';
+  info.innerHTML='<div><strong><span></span><bdi></bdi></strong><span></span></div><div class="mc-sun-times"><span></span><span></span></div>';
+  const [city,times]=info.children;
+  const arc='<svg width="20" height="18" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 17h20M6 17a6 6 0 0 1 12 0" fill="#ffbd26"/><path d="M12 1v7m-3 -4 3 -3 3 3"';
+  times.firstChild.innerHTML=arc+'/></svg><bdi></bdi>';
+  times.lastChild.innerHTML=arc+' transform="translate(0 9) scale(1 -1)"/></svg><bdi></bdi>';
+  timeline.className='mc-timeline';
+  timeline.innerHTML='<div><span></span><bdi></bdi></div><input id="mcMinutes" type="range" dir="ltr" min="0" max="1439" step="1">';
+  const slider=timeline.lastChild,reset=document.createElement('button');
+  reset.type='button';reset.className='mc-real';
+  fields.prepend(info);fields.append(timeline,reset);
+  slider.oninput=()=>{
+   custom=slider.valueAsNumber;preference='custom';
+   updateHour(false,true);
+  };
+  slider.onchange=()=>{try{localStorage.setItem('mc.minute',custom);localStorage.setItem('mc.light','custom')}catch{}};
+  reset.onclick=()=>{
+   for(const select of [control,weather])if(select.value!=='auto'){
+    select.value='auto';select.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+  };
+  return {fields,city,times,timeline,slider,reset};
  }
- function updateHour(instant=false){
-  clearTimeout(minuteTimer);
+ const toMinutes=s=>Number(s.slice(0,2))%24*60+Number(s.slice(-2));
+ function atMinute(m){
+  return lightAt({mid:calendar.mid,swing:calendar.swing,angle:(m-calendar.peak)*turn/1440});
+ }
+ // Sample the real length of daylight for the native range track, including
+ // seasons where sunset is after midnight. No work during a drag or frame.
+ function skyTrack(){
+  const stops=[];
+  for(let m=0;m<=1440;m+=30){
+   const [,warm,night]=atMinute(m),day=1-warm-night;
+   const channel=(d,w,n)=>Math.round(day*d+warm*w+night*n);
+   stops.push('rgb('+channel(255,255,41)+','+channel(222,141,37)+','+channel(99,80,103)+')');
+  }
+  return 'linear-gradient(90deg,'+stops.join(',')+')';
+ }
+ function showHour(time,sliding){
+  const changed=control.value!==preference;
+  if(changed)control.value=preference;
+  const i=hours.indexOf(hour),part=parts[i],manual=preference==='custom';
+  if(!clock){
+   const label=preference==='auto'?copy[0]+' · '+part:part;
+   control.parentNode.firstChild.textContent=icons[i];control.parentNode.title=label;return;
+  }
+  if(ui.fields.hidden)return;
+  const {city,times,timeline,slider,reset}=ui;
+  if(clock.value.textContent!==part)clock.value.textContent=part;
+  if(!sliding||changed){
+   clock.caption.textContent=control.getAttribute('aria-label')+(preference==='auto'?' · '+copy[0]:'');
+   timeline.firstChild.firstChild.textContent=preference==='auto'&&time?copy[6]:copy[5];
+   const auto='🔄 '+copy[0]+' ('+[time,part].filter(Boolean).join(' · ')+')';
+   control.options[0].textContent=preference==='auto'?auto:'🔄 '+copy[0];
+  }
+  if(!sliding){
+   if(ui.calendar!==calendar){
+    slider.style.setProperty('--sky',skyTrack());
+    ui.calendar=calendar;
+   }
+   const header=city.firstChild,code=place?.countryCode;
+   if(header.dataset.code!==code){
+    header.firstChild.replaceChildren();
+    if(code&&window.WorldAtlas?.flag)header.firstChild.append(WorldAtlas.flag(code));
+    header.dataset.code=code||'';
+   }
+   header.lastChild.textContent=place&&(window.GameI18n?.city?.(place)||place.name)||'';
+   city.lastChild.textContent=time?time+' · '+calendar.date:'';
+   city.lastChild.setAttribute('aria-label',copy[6]+' '+city.lastChild.textContent);
+   times.hidden=!time||!calendar;
+   if(!times.hidden){
+    const polar=calendar.polar;
+    const rise=polar?copy[polar>0?8:9]:localTime(calendar.rise);
+    const set=polar?'':localTime(calendar.set);
+    times.firstChild.lastChild.textContent=rise;times.lastChild.lastChild.textContent=set;
+    times.lastChild.hidden=!!polar;
+    times.firstChild.firstChild.style.display=polar?'none':'';
+    for(const [el,text] of [[times.firstChild,polar?rise:parts[0]+' '+rise],[times.lastChild,copy[4]+' '+set]]){
+     el.title=text;el.setAttribute('aria-label',text);
+    }
+   }
+   reset.textContent=copy[7];
+   slider.setAttribute('aria-label',copy[5]);
+  }
+  let m=manual?custom:preference==='auto'?localMinute:presets[preference][2];
+  if(time&&calendar&&!calendar.polar&&presets[preference]){
+   const rise=toMinutes(localTime(calendar.rise)),set=toMinutes(localTime(calendar.set));
+   const peak=calendar.peak;
+   m={dawn:rise,morning:wrap(peak-Math.round(wrap(peak-rise)/2)),noon:peak,day:wrap(peak+Math.round(wrap(set-peak)/2)),
+    golden:wrap(set-40),sunset:set,night:wrap(set+180)}[preference];
+  }
+  if(!sliding)slider.value=m;
+  slider.setAttribute('aria-valuetext',display(m)+' · '+part);
+  timeline.firstChild.lastChild.textContent=display(m);
+ }
+ function updateHour(instant=false,sliding=false){
+  if(!control||!parts)return;
   const now=Date.now(),auto=preference==='auto';
-  const next=auto?solarHour(place,now):preference;
-  if(instant)started=-Infinity;
-  else if(next!==hour&&control){
+  const located=Number.isFinite(place?.lat)&&Number.isFinite(place?.lng);
+  const time=sliding?'':localTime(now);
+  if(!sliding){
+   const minute=now-now%60000;
+   localMinute=time?toMinutes(time):located?wrap(Math.round(720+sunAt(minute).angle*1440/turn)):720;
+   const date=time?formatter.date.format(now):'';
+   if(!calendar||calendar.place!==place||calendar.date!==date||calendar.zone!==formatter.zone||calendar.year!==new Date(now).getUTCFullYear()){
+    calendar={place,date,zone:formatter.zone,year:new Date(now).getUTCFullYear(),
+     ...(located?daylight(minute,localMinute):{mid:0,swing:1,peak:720,polar:0})};
+   }
+  }
+  const [next,x,y]=auto?(located?lightAt(sunAt(now)):['day',0,0]):
+   preference==='custom'?atMinute(custom):
+   [preference,...presets[preference]];
+  // A drag follows the thumb exactly, even when input is faster than drawing.
+  if(instant||sliding)started=-Infinity;
+  else if(x!==toX||y!==toY){
    fromX=weights.value.x;fromY=weights.value.y;started=performance.now();
   }
-  hour=next;phase.value=hour==='day'?0:hour==='night'?1:-1;
-  showHour(now);
-  if(auto&&place&&!document.hidden){
+  toX=x;toY=y;hour=next;phase.value=next==='night'?1:x>.5?-1:0;
+  showHour(time,sliding);
+  if(sliding)return;
+  clearTimeout(minuteTimer);
+  if((auto||ui&&!ui.fields.hidden)&&place&&!document.hidden){
    minuteTimer=setTimeout(()=>{
     if(document.body.classList.contains('city-view'))updateHour();
    },60000-now%60000+15);
   }
  }
- updateHour(true);
  function mount(){
   if(control)return;
   motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -159,15 +284,15 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    }
    clock=field('mcHour');control=clock.select;
    clock.icon.innerHTML='<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#50228b" stroke-width="2" stroke-linecap="round"><circle cx="14" cy="14" r="11" fill="#fffaf0"/><path d="M14 7v7l5 3"/><circle cx="14" cy="14" r="1.5" fill="#ffca16" stroke-width="1.3"/></svg>';
-   weatherLanguage=window.CityStreets.mountWeather(field('mcWeather'));
+   const weather=field('mcWeather');
+   weatherLanguage=window.CityStreets.mountWeather(weather);
+   ui=makePanel(fields,weather.select);
    // Reuse the city sheet, its Back gesture and the same two native pickers.
    trigger.onclick=()=>{
-    updateHour();
-    if(preference==='auto')loadZones();
     const page=MundoExplore.page(trigger.title,'climate');
-    page.append(fields);fields.hidden=false;
+    page.append(fields);fields.hidden=false;updateHour();loadZones();
     page.closest('dialog').addEventListener('close',()=>{
-     fields.hidden=true;box.append(fields);
+     fields.hidden=true;box.append(fields);updateHour();
     },{once:true});
    };
   }else{
@@ -178,8 +303,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   function language(){
    const lang=document.documentElement.lang.split('-')[0];
    weatherLanguage?.(lang);
-   const [heading,label,...labels]=names[lang]||names.it;
-   labels.splice(2,0,sunsets[lang]||sunsets.it);
+   const [heading,label,dawn,day,night]=names[lang]||names.it;
+   copy=words[lang]||words.it;
+   parts=[dawn,copy[1],copy[2],day,copy[3],copy[4],night,copy[5]];
    if(trigger){
     trigger.setAttribute('aria-label',heading);trigger.title=heading;
     clock.caption.textContent=label;
@@ -187,10 +313,10 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(title)title.textContent=heading;
    }
    control.setAttribute('aria-label',label);
-   const auto=(automatic[lang]||automatic.it)[0];
+   const auto=copy[0];
    const first=new Option('🔄 '+auto,'auto');first.dataset.name=auto;
-   control.replaceChildren(first,...labels.map((v,i)=>{
-    const option=new Option(icons[i]+' '+v,hours[i]);option.dataset.name=v;return option;
+   control.replaceChildren(first,...parts.slice(0,clock?8:7).map((v,i)=>{
+    return new Option(icons[i]+' '+v,hours[i]);
    }));
    updateHour();
   }
@@ -202,7 +328,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   });
   control.onchange=()=>{
    preference=control.value;
-   if(preference==='auto')loadZones();
+   if(preference==='auto'||preference==='custom')loadZones();
    else control.options[0].textContent='🔄 '+control.options[0].dataset.name;
    updateHour();
    try{localStorage.setItem('mc.light',preference)}catch{}
@@ -222,12 +348,14 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   if(city&&oldCity!==city){
    place=window.WorldAtlas?.byId.get(city.userData.cityId)??(typeof currentCity!=='undefined'?currentCity:city);
    updateHour(true);
+   if(preference==='custom')loadZones();
   }
   // The shadow camera switches direction once, at the midpoint of the fade.
   tick();
   const {x:dawn,y:night}=weights.value,day=1-dawn-night;
   const ambient=day+.68*dawn+.065*night;
-  if(oldCity!==city||lastPhase!==ambient){
+  const evening=hour==='sunset'||hour==='golden'||hour==='day';
+  if(oldCity!==city||lastPhase!==ambient||lastEvening!==evening){
    if(oldCity!==city){
     environment.clear();
     const add=mat=>{
@@ -244,17 +372,22 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(dawn)target.add(lights.temp.setHex(morning).multiplyScalar(dawn));
     if(night)target.add(lights.temp.setHex(dark).multiplyScalar(night));
    }
-   const evening=hour==='sunset';
+   lastEvening=evening;
    tint(sun.color,lights.sun,evening?0xffa251:0xffb77c,0xb5ccff);
+   if(hour==='day')sun.color.lerp(lights.temp.setHex(0xffbf80),.11*day);
    tint(sky.color,lights.sky,evening?0xf0dcff:0xffe3dc,0xb4beff);
    tint(sky.groundColor,lights.ground,evening?0xf0a180:0xf9aa8b,0x967ea7);
    if(lights.fog)tint(scene.fog.color,lights.fog,evening?0xffad86:0xffceac,0x33396b);
   }
-  // Fade the key through the horizon before the single shadow refit.
-  const blend=Math.min(1,Math.abs(dawn-.5)*5);
+  // One cached shadow map. Preserve the key during long spells of low sun.
+  const blend=.94+.06*Math.min(1,Math.abs(dawn-.5)*5);
+  const flash=window.CityStreets?.flash||0;
+  if(scene.fog?.isFogExp2&&scene.fog.mcBase!=null){
+   scene.fog.density=scene.fog.mcBase*(1+4.4*(window.CityStreets?.fog||0));
+  }
   const shade=window.CityStreets?.shade||0;
-  sun.intensity=key*(1.58*day+2.09*dawn+.024*night)*blend*(1-shade);
-  sky.intensity=fill*(day+.78*dawn+.42*night)*(1+shade*.4);
+  sun.intensity=key*(1.58*day+2.09*dawn+.024*night)*blend*(1-shade)+flash*.50;
+  sky.intensity=fill*(day+.78*dawn+.42*night)*(1+shade*.4)+flash*.58;
   if(lights.bounce)lights.bounce.intensity=.05*day+.038*dawn+.018*night;
  }
  function streets(T,group,batches,top,style){
