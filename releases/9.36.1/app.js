@@ -3371,7 +3371,7 @@ function drawCityFrame(minInterval=1000/60){
   // Deliberately spaced idle frames aren't evidence of GPU pressure.
   group.panorama?.step(now,camera.position.y,minInterval>30);
   group.weather?.(now,minInterval);
-  group.streetTraffic?.(now);
+  group.streetTraffic?.(now,minInterval);
   if(!v4.motion&&balloonBatches&&balloonBatches.grounded!==(window.CityStreets?.weather.storm>.995))updateBalloonWeather(0);
   if(group.fountainTime&&distance<245&&v4.motion&&!reduceCityMotion.matches)group.fountainTime.value=now*.001;
   group.cityModels?.update(camera);
@@ -7075,7 +7075,7 @@ function drawRoadNetwork(selected,safe){
       for(const zone of publicZones()){
        const {col,row}=spiralCell(zone.block);traffic.landmark(col,row);
       }
-      for(const shop of shopPurchases)traffic.shop(shop.col,shop.row-(shop.slot<LOT_COLS?1:0));
+      for(const shop of shopPurchases)traffic.shop(shop.col,shop.row-(shop.slot<LOT_COLS?1:0),shop.x,shop.z);
       group.streetNetwork=traffic;
     });
   }
@@ -10289,7 +10289,7 @@ function residentWalkPoint(a,t){
   // Wait on the pavement for the last car. Continue refreshing the
   // reservation while crossing, even if the camera turns away.
   if(edge?.crossing&&a.pause<=0&&group.streetTraffic?.walk){
-   if(group.streetTraffic.walk(residentNavigation.nodes[a.node],dest))a.inRoad=true;
+   if(group.streetTraffic.walk(residentNavigation.nodes[a.node],dest,a))a.inRoad=true;
    else budget=0;
   }
   if(budget>0&&length>.001){const yaw=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(yaw-a.g.rotation.y),Math.cos(yaw-a.g.rotation.y));a.g.rotation.y+=Math.max(-dt*4,Math.min(dt*4,turn*(1-Math.exp(-dt*12))));if(Math.abs(turn)<.75){

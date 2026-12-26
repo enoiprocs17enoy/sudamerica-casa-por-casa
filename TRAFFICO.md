@@ -18,15 +18,18 @@ Per una carrozzeria interamente personalizzata si può fornire una funzione `bui
 
 ## Veicoli e fermate
 
-Il ruolo viene scelto all'ingresso nella simulazione. La flotta locale fornisce i taxi e i furgoni quando già previsti. Le categorie mancanti usano modelli comuni. Il minibus lungo 4,60 m percorre un circuito chiuso di quattro segmenti e si ferma sui lati orizzontali. Se il circuito è incompleto, viene scelto un altro veicolo. I taxi sostano presso negozi e punti di interesse, i furgoni lungo le strade commerciali. Scooter e biciclette occupano meno spazio e le biciclette viaggiano vicino al bordo. L'ambulanza ha un lampeggiante e rispetta le precedenze.
+La flotta locale fornisce i taxi e i furgoni quando già previsti. Le categorie mancanti usano modelli comuni. Il minibus lungo 4,60 m percorre un circuito chiuso di dieci, otto, sei o quattro segmenti, secondo le strade disponibili. Se il circuito è incompleto, viene scelto un altro veicolo. Le fermate si trovano sui lati orizzontali. Vicino alla fermata si vedono due passeggeri in attesa che salgono uno alla volta. I taxi caricano o lasciano una persona. I corrieri portano il pacco dal furgone al marciapiede davanti al negozio e tornano al veicolo. Sono animazioni locali, indipendenti dai residenti e dagli acquisti reali.
+
+Il simulatore usa le ore della città. Dalle 8 alle 20 privilegia le strade commerciali. Nei giorni feriali dalle 5 alle 9 circolano più furgoni per le consegne. Gli orari sono convenzioni della simulazione. La presenza delle auto negli stalli residenziali varia gradualmente al mattino e alla sera. Il cambio di occupazione si applica fuori inquadratura per evitare sparizioni sotto gli occhi di chi guarda.
 
 Le strade di servizio conservano gli stalli generati da `drawServicePlan`. Quando due posti liberi sullo stesso lato distano abbastanza, una vettura può uscire dal primo, percorrere la via ed entrare nel secondo. Entrambi sono riservati durante la manovra. Le altre auto in sosta hanno le luci spente.
 
 ## Circolazione
 
 - `drawRoadNetwork` fornisce al simulatore i segmenti della città e le larghezze delle carreggiate. Segnaletica e svolte seguono il lato di guida del Paese.
-- I tempi di reazione, la velocità e la distanza di sicurezza variano per guidatore. Pioggia e neve al suolo rallentano la marcia.
-- Quattro fasi sfalsate coordinano i viali alla velocità di circa 36 km/h. La luce visibile e il permesso di entrare usano lo stesso orologio. Due veicoli in direzioni opposte possono attraversare insieme se entrambi procedono dritti. Le strade più larghe hanno precedenza agli incroci senza semafori, con un limite all'attesa. Il pedone aspetta che le auto impegnate liberino le strisce, poi blocca nuovi ingressi fino alla fine dell'attraversamento.
+- Sui viali da 11,5 m si possono superare bici o veicoli in sosta di servizio. La coppia rimane nella propria metà strada. Il sorpasso inizia solo con spazio sufficiente prima del prossimo incrocio e con buona aderenza. I conducenti si accostano per l’ambulanza, che rispetta semafori e strisce pedonali.
+- Le curve sono cubiche e tangenti alle corsie. I tempi di reazione, la traiettoria, la velocità e la distanza di sicurezza variano per guidatore. Pioggia e neve al suolo rallentano la marcia.
+- Quattro fasi sfalsate coordinano i viali alla velocità di circa 36 km/h. La luce visibile e il permesso di entrare usano lo stesso orologio. Due veicoli in direzioni opposte possono attraversare insieme se entrambi procedono dritti. Le strade più larghe hanno precedenza agli incroci senza semafori, con un limite all'attesa. I pedoni attraversano a gruppi di massimo quattro. I veicoli già impegnati liberano prima le strisce. Se l’uscita è occupata, il conducente può cambiare strada prima di impegnare l’incrocio. Gli autobus rispettano il proprio percorso.
 - Nei giorni feriali le punte cadono fra le 7 e le 9 e fra le 17 e le 19. Nei giorni di riposo il traffico si concentra nel pomeriggio e privilegia i punti di interesse. L'ora segue il controllo della città. La data civile usa il fuso locale quando disponibile. Il calendario riconosce i fine settimana tramite il browser, il primo gennaio e alcune feste fisse in Italia, Regno Unito, Stati Uniti, Francia e Spagna. Le festività mobili e locali restano escluse.
 
 ## Prestazioni
@@ -35,6 +38,16 @@ Le strade di servizio conservano gli stalli generati da `drawServicePlan`. Quand
 - I tre livelli dipendono dalla dimensione proiettata in pixel CSS. Durante lo zoom le soglie di andata e ritorno sono distinte. La sagoma lontana ha 32 triangoli, inclusi i due dell'insegna riservata ai taxi o al lampeggiante. Tutte le sagome lontane condividono una chiamata di disegno.
 - In panoramica i passi di simulazione sono distanziati di almeno 46 ms o 65 ms sotto carico. Nei primi piani sotto carico l'intervallo scende a 24 o 33 ms. La scheda grafica interpola le posizioni fra due passi. La visuale continua a seguire la fotocamera e il dettaglio si adatta ai gesti rapidi. Oltre 3.200 unità e con movimento disattivato o ridotto, la simulazione si sospende.
 - Le ruote girano in base allo spazio percorso. Riflessi e fari sfruttano i dati di luce e meteo senza sorgenti luminose individuali. Spruzzi e tracce nella neve usano un unico gruppo di geometrie riutilizzabili, solo da vicino. Si disattivano durante i gesti rapidi e sotto carico.
+- La vernice resta associata al guidatore durante lo zoom. Per 24 secondi di simulazione si conservano fino a 96 veicoli usciti dalla zona, limitatamente ai rettilinei liberi. Al ritorno si recuperano identità, posizione e percorso solo se la strada è ancora libera.
+- Se il tempo tra i fotogrammi supera ripetutamente il ritmo richiesto, il traffico riduce il lavoro anche da vicino. Il recupero richiede una sequenza di fotogrammi regolari. Passeggeri e corrieri condividono un solo gruppo di massimo 64 elementi, visibile da vicino e sospeso nei gesti rapidi e sotto carico.
+
+## Prova sul telefono
+
+Aprire [Londra](https://mundo.city/?city=gn-2643743&country=GB&prova=traffico) e premere **Prova traffico**. In alternativa aggiungere `&prova=traffico` a un collegamento con città e Paese. Il test richiede le animazioni attive ed è caricato soltanto su richiesta. I risultati restano sul dispositivo.
+
+La prova dura circa 28 secondi. Quattro giri con la stessa traiettoria alternano traffico attivo, spento, spento e attivo. Si esclude il primo secondo di ogni giro. Restano visibili strade, edifici, veicoli statici dell’arredo e residenti. Il confronto include la simulazione e il disegno dei veicoli dinamici, le soste, i passeggeri e le tracce meteo. Un tocco fuori dal pannello, un cambio di scheda o una rotazione dello schermo interrompono la prova.
+
+Gli FPS misurano i fotogrammi inviati dal gioco al browser. Il P95 è il tempo entro cui si conclude il 95% degli intervalli tra fotogrammi. Valori più bassi e meno intervalli oltre 50 ms indicano meno scatti. Per confronti ripetibili tenere uguali orario, meteo e orientamento e fare due prove a dispositivo fresco.
 
 ## Verifiche
 

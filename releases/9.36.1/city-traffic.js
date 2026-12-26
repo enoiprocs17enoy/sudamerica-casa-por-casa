@@ -34,11 +34,12 @@
    // Stop behind the painted line. Start steering only at the zebra.
    const start=(vertical?a.h:a.w)*.5+1.9;
    const end=(b.x-a.x)*dx+(b.z-a.z)*dz-(vertical?b.h:b.w)*.5-1.9;
-   const lane=a.links[d]={width,head:null,to:b,d,dx,dz,x:a.x-dz*offset,z:a.z+dx*offset,start,end,
-    seed:mix(key+d+863),tail:null,nextSpawn:0,limit:width>10?10.6:width>8?8.7:7.3,busy:false};
+   const lane=a.links[d]={width,head:null,from:a,to:b,d,dx,dz,x:a.x-dz*offset,z:a.z+dx*offset,start,end,
+    seed:mix(key+d+863),tail:null,nextSpawn:0,limit:width>10?10.6:width>8?8.7:7.3,busy:false,passing:null,saved:null};
    b.incoming.push(lane);
    // Shuffle candidates inside each neighbourhood before interleaving tiles.
    if(lane.seed%3===0){
+    lane.farS=start+(.15+.65*(lane.seed%997)/997)*(end-start);
     const tile=Math.floor((a.x+b.x)/(2*grid.stepX))*65536+Math.floor((a.z+b.z)/(4*grid.stepZ));
     let list=tiles.get(tile);
     if(!list)tiles.set(tile,list=[]);
@@ -63,21 +64,30 @@
   const horizontal={value:{x:0,y:0,z:0,w:0}},vertical={value:{x:2,y:2,z:2,w:2}};
   let clock=0,refreshAt=0,lastX=Infinity,lastZ=Infinity,serial=0,lastSpan=0,lastQuota=0;
   let demand=1,pace=1,previousDemand=1,lastMinute=-1,spaces=0;
-  let holiday=false;
+  let holiday=false,open=true,deliveries=false,occupancy=1;
   function conditions(minute,rain=0,snow=0,restDay=false){
    pace=1-.18*clamp(rain,0,1)-.14*clamp(snow,0,1);
    if((minute===lastMinute&&holiday===restDay)||!Number.isFinite(minute))return;
    holiday=restDay;
    lastMinute=minute;
    const hour=minute/60;
+   open=hour>=8&&hour<20;
+   deliveries=!holiday&&hour>=5&&hour<9;
+   // Residential bays empty during the morning commute and fill at dusk.
+   occupancy=.46+.52*clamp(Math.max((9-hour)/3,(hour-16)/4),0,1)+(holiday?.1:0);
    const daylight=clamp(Math.min((hour-5)/2,(24-hour)/4),0,1);
    const rush=clamp(2-Math.min(Math.abs(hour-8),Math.abs(hour-18)),0,1);
    const leisure=clamp(1-Math.abs(hour-15)/5,0,1);
    demand=holiday?.40+.28*daylight+.22*leisure:.44+.40*daylight+.16*rush;
   }
-  function shop(c,r){
+  function shop(c,r,x,z){
    const east=columns.get(c-1)?.get(r)?.links[0],west=columns.get(c)?.get(r)?.links[2];
-   if(east&&west)east.busy=west.busy=true;
+   if(!east||!west)return;
+   east.busy=west.busy=true;
+   if(!Number.isFinite(x)||!Number.isFinite(z))return;
+   const lane=(z-east.to.z)*sign>0?east:west;
+   const slot=(x-lane.x)*lane.dx;
+   if(slot>lane.start+16&&slot<lane.end-18)lane.shopAt=slot;
   }
   function landmark(c,r){
    for(const node of [columns.get(c)?.get(r),columns.get(c-1)?.get(r-1)]){
@@ -92,7 +102,7 @@
    spaces++;
    const dir=side*sign,from=dir>0?Math.min(x,end):Math.max(x,end);
    const bay={x:from,z,size:4.24,dx:dir,dz:0,parked:true,id:1000000+spaces,
-    from,curb:z,dir,length:Math.abs(end-x),roadZ,depart:6+mix(spaces)%65,travel:0};
+    from,curb:z,dir,load:(mix(spaces+1023)%100)/100,length:Math.abs(end-x),roadZ,depart:6+mix(spaces)%65,travel:0};
    (node.spaces??=[]).push(bay);return bay;
   }
   function manoeuvre(car){
@@ -111,56 +121,84 @@
   }
   // An approaching resident closes the junction to new reservations. Let
   // committed turns and their rear bumpers pass before allowing the walk.
-  function walk(from,to){
+  function walk(from,to,walker){
    const c=Math.floor((from.x+to.x)*.5/grid.stepX),r=Math.floor((from.z+to.z)*.5/grid.stepZ);
    const node=columns.get(c)?.get(r);
    if(!node)return true;
+   // Gather a small group, then leave a gap for vehicles. A resident
+   // already on the crossing keeps priority until reaching the pavement.
+   if(walker&&!walker.inRoad){
+    if(node.batchEnd===undefined||clock>node.walkUntil+2.2){
+     node.batchEnd=clock+.65;node.admitted=0;
+    }
+    if(node.admitted>=4||node.admitted&&clock>node.batchEnd)return false;
+    node.walkUntil=clock+.38;
+    if(!node.admitted&&clock<node.batchEnd)return false;
+   }
    node.walkUntil=clock+.38;
    if(node.owner)return false;
    for(const lane of node.links)if(lane?.tail&&lane.tail.s<lane.start+2.7)return false;
+   if(walker&&!walker.inRoad){
+    if(!node.admitted)node.batchEnd=clock+.85;
+    node.admitted++;
+   }
    return true;
   }
   // A minibus follows a closed, directed block circuit. Missing edges
   // disqualify a route instead of allowing an arbitrary U-turn.
   function loop(lane){
-   for(const step of [sign,-sign]){
+   if(lane.circuit!==undefined)return lane.circuit;
+   for(const [w,h] of [[3,2],[2,2],[2,1],[1,1]])for(const step of [sign,-sign]){
+    const path=[];
     let at=lane;
-    for(let i=0;i<4&&at;i++)at=at.to.links[(at.d+step)&3];
-    if(at===lane)return step;
+    for(let side=0;side<4&&at;side++){
+     for(let k=side%2?h:w;k&&at;k--){
+      path.push(at);
+      at=at.to.links[(at.d+(k===1?step:0))&3];
+     }
+    }
+    if(at===lane)return lane.circuit=path;
    }
-   return 0;
+   return lane.circuit=null;
   }
   function choose(car){
    const lane=car.lane,links=lane.to.links,d=lane.d;
    car.seed=mix(car.seed+1);
-   if(car.route)return links[(d+car.route)&3];
+   if(car.route)return car.route[(car.route.indexOf(lane)+1)%car.route.length];
    const straight=links[d],right=links[(d+1)&3],left=links[(d+3)&3];
    if((car.seed%100)<(holiday?67:38)){
     if(straight?.poi)return straight;
     if(right?.poi)return right;
     if(left?.poi)return left;
    }
-   if(straight&&(!(left||right)||car.seed%100<(straight.busy?77:right?.busy||left?.busy?39:59)))return straight;
-   if(right&&left&&right.busy!==left.busy&&car.seed%4!==0)return right.busy?right:left;
+   const shopping=open||deliveries&&car.kind==='van';
+   if(straight&&(!(left||right)||car.seed%100<(!shopping?59:straight.busy?83:right?.busy||left?.busy?32:59)))return straight;
+   if(shopping&&right&&left&&right.busy!==left.busy&&car.seed%4!==0)return right.busy?right:left;
    return (car.seed&128?right:left)||right||left;
   }
+  function planTurn(car,lane){
+   car.turn=car.next.d===lane.d?0:(car.next.d-lane.d+4)%4===1?-1:1;
+   const inside=((car.next.d-lane.d+4)%4===1)===(sign>0);
+   car.bend=car.next.d===lane.d?car.cruise:(inside?3.1:5.2)*(.55+.45*car.driver);
+  }
   function join(car,lane,s){
+   if(lane.saved){lane.saved.lane=null;lane.saved=null}
    car.lane=lane;car.s=s;car.ahead=lane.tail;car.behind=null;
    if(car.ahead)car.ahead.behind=car;else lane.head=car;
    lane.tail=car;
-   car.next=choose(car);car.crossing=false;
+   car.next=choose(car);car.crossing=car.diverted=false;
    car.cruise=lane.limit*car.driver;
    const kind=car.kind;
    car.reaction=car.waiting=car.dwell=0;
-   const service=kind==='bus'&&!(lane.d&1)||kind==='taxi'&&(lane.busy||lane.poi)||
-    kind==='van'&&lane.busy&&car.seed%3===0;
-   car.stopAt=service?lane.start+(lane.end-lane.start)*.53:0;
+   const service=kind==='bus'&&!(lane.d&1)||kind==='taxi'&&(open&&lane.busy||lane.poi)||
+    kind==='van'&&lane.busy&&(deliveries||open&&car.seed%3===0)&&
+    (lane.shopAt||!lane.to.links[lane.d^2]?.shopAt);
+   car.slot=kind==='van'&&lane.shopAt||lane.start+(lane.end-lane.start)*.53;
+   car.stopAt=service?car.slot:0;
    car.edge=kind==='bike'?Math.min(1.3,lane.width/4-.52):kind==='scooter'?.28:0;
    car.curb=clamp(lane.width/4-1.17,0,.92);
-   car.turn=car.next.d===lane.d?0:(car.next.d-lane.d+4)%4===1?-1:1;
-   car.blink=0;
-   const inside=((car.next.d-lane.d+4)%4===1)===(sign>0);
-   car.bend=car.next.d===lane.d?car.cruise:inside?3.1:5.2;
+   car.offset=car.blink=0;
+   planTurn(car,lane);
    car.x=lane.x+s*lane.dx;car.z=lane.z+s*lane.dz;
    car.dx=lane.dx;car.dz=lane.dz;
   }
@@ -169,6 +207,7 @@
   function leave(car){
    const {lane,ahead,behind}=car;
    const node=lane.to;
+   if(lane.passing===car||lane.passing?.ahead===car)lane.passing=null;
    if(node.owner===car){node.owner=node.parallel;node.parallel=null}
    else if(node.parallel===car)node.parallel=null;
    if(lane.head===car)lane.head=behind;
@@ -176,23 +215,39 @@
    if(behind)behind.ahead=ahead;
    else lane.tail=ahead;
   }
+  // Cache only independent drivers on clear straights. No references
+  // to recycled cars, queues or intersection reservations are retained.
+  const memory=[];
+  let cursor=0;
   function remove(i){
-   const car=cars[i];
+   const car=cars[i],lane=car.lane;
+   if(!car.crossing&&!car.ahead&&!car.behind&&car.s>lane.start+6&&car.s<lane.end-26){
+    const saved=memory[cursor]??={};
+    cursor=(cursor+1)%96;
+    if(saved.lane)saved.lane.saved=null;
+    saved.lane=lane;lane.saved=saved;saved.until=clock+24;
+    saved.id=car.id;saved.s=car.s;saved.seed=car.seed;saved.initial=car.initial;
+    saved.kind=car.kind;saved.speed=car.speed;saved.travel=car.travel;
+    saved.next=car.next;saved.route=car.route;saved.dwell=car.dwell;saved.stop=car.stopAt;
+    saved.offset=car.offset;saved.paint=car.paint;
+   }
    leave(car);
-   if(!car.lane.tail)car.lane.nextSpawn=clock;
+   if(!lane.tail)lane.nextSpawn=clock;
    cars[i]=cars[cars.length-1];cars.pop();pool.push(car);
   }
-  function spawn(lane,s,nearStop){
+  function spawn(lane,s,nearStop,saved){
    lane.nextSpawn=clock+10+(lane.seed%7);
-   // Keep the same object layout through zoom, sorting and the first turn.
    const car=pool.pop()||{u:0,ax:0,az:0,bx:0,bz:0,mx:0,mz:0,focusDist:0};
-   car.id=++serial;car.seed=mix(lane.seed+serial);
-   car.kind=role(serial);
-   car.route=car.kind==='bus'?loop(lane):0;
+   car.id=saved?saved.id:++serial;car.paint=saved?.paint;
+   car.seed=car.initial=saved?saved.initial:mix(lane.seed+serial);
+   car.kind=saved?saved.kind:role(serial);
+   if(!saved&&deliveries&&car.kind==='car'&&car.seed%6===0)car.kind='van';
+   car.route=saved?saved.route:car.kind==='bus'?loop(lane):null;
    if(car.kind==='bus'&&!car.route)car.kind='van';
-   const style=(car.seed%101)/100;
+   const style=(car.initial%101)/100;
    car.driver=car.kind==='bike'?.48:car.kind==='bus'?.79:car.kind==='ambulance'?1:
     car.kind==='scooter'?.97:.82+.17*style;
+   car.handle=.667+.055*style;
    car.twoWheels=car.kind==='bike'||car.kind==='scooter';
    car.size=car.twoWheels?2:car.kind==='bus'?4.60:4.24;
    car.delay=.23+.47*(1-style);
@@ -201,9 +256,15 @@
    car.speed=(nearStop?3:4)*pace;car.travel=0;
    car.braking=car.simple=car.medium=car.queued=false;
    join(car,lane,s);cars.push(car);
+   if(saved){
+    car.next=saved.next;car.seed=saved.seed;planTurn(car,lane);
+    car.speed=saved.speed;car.travel=saved.travel;car.offset=saved.offset;
+    car.x-=lane.dz*car.offset*sign;car.z+=lane.dx*car.offset*sign;
+    car.dwell=saved.dwell;car.stopAt=saved.stop;
+   }
    car.speed=Math.min(car.speed,car.cruise*pace);
    car.prevX=car.x;car.prevZ=car.z;
-   if(car.stopAt<s+6)car.stopAt=0;
+   if(!saved&&car.stopAt<s+6)car.stopAt=0;
   }
   function populate(x,z,span,quota,clip,bounds){
    const reset=(x-lastX)**2+(z-lastZ)**2>range*range;
@@ -252,7 +313,14 @@
      const node=column.get(r);if(!node)continue;
      if(node.spaces&&parked.length<parkingLimit){
       for(const bay of node.spaces){
-       if((bay.x-x)**2+(bay.z-z)**2<220*220)parked.push(bay);
+       if((bay.x-x)**2+(bay.z-z)**2>=220*220)continue;
+       const occupied=bay.load<occupancy;
+       if(bay.present===undefined)bay.present=occupied;
+       if(bay.parked&&occupied!==bay.present){
+        if(clip)bounds.center.set(bay.x,1,bay.z);
+        if(!clip||!clip.intersectsSphere(bounds))bay.present=occupied;
+       }
+       if(bay.present)parked.push(bay);
        if(parked.length===parkingLimit)break;
       }
      }
@@ -262,17 +330,18 @@
       if(!lane||lane.tail||clock<lane.nextSpawn)continue;
       const seed=lane.seed;
       const nearStop=lane.to.signal&&lane.d%2===0;
-      const s=nearStop?lane.end-5-seed%18:lane.start+(.09+.79*(seed%997)/997)*(lane.end-lane.start);
+      const saved=lane.saved?.until>clock?lane.saved:null;
+      const s=saved?saved.s:nearStop?lane.end-5-seed%18:lane.start+(.09+.79*(seed%997)/997)*(lane.end-lane.start);
       const px=lane.x+s*lane.dx-x,pz=lane.z+s*lane.dz-z;
       const dist=px*px+pz*pz;
       if(dist>margin*margin)continue;
-      if(!reset&&!filling&&(dist<(range+12)**2||px*lane.dx+pz*lane.dz>=0))continue;
-      if(reset&&!lane.busy&&!lane.poi&&!nearStop&&seed%4===0)continue;
+      if(!saved&&!reset&&!filling&&(dist<(range+12)**2||px*lane.dx+pz*lane.dz>=0))continue;
+      if(!saved&&reset&&!lane.poi&&!nearStop&&seed%4===0&&!(lane.busy&&(open||deliveries)))continue;
       // Preserve the inspected street when the driver pool refills.
       if(filling&&!reset&&clip&&dist<120*120){
        bounds.center.set(px+x,1,pz+z);if(clip.intersectsSphere(bounds))continue;
       }
-      spawn(lane,s,nearStop);local++;
+      spawn(lane,s,nearStop,saved);local++;
      }
     }
    }
@@ -282,7 +351,8 @@
    for(const lane of outskirts){
     if(cars.length>=limit+quota||outer>=quota)break;
     if(lane.tail||clock<lane.nextSpawn)continue;
-    const s=lane.start+(.15+.65*(lane.seed%997)/997)*(lane.end-lane.start);
+    const saved=lane.saved?.until>clock?lane.saved:null;
+    const s=saved?saved.s:lane.farS;
     const px=lane.x+s*lane.dx,pz=lane.z+s*lane.dz;
     const d=(px-x)**2+(pz-z)**2;
     if(d<=margin*margin||d>span*span)continue;
@@ -290,7 +360,7 @@
      bounds.center.set(px,1,pz);
      if(!clip.intersectsSphere(bounds))continue;
     }
-    spawn(lane,s,false);outer++;
+    spawn(lane,s,false,saved);outer++;
    }
   }
   function green(lane){
@@ -302,28 +372,63 @@
    // even with the longest vehicle in the narrowest pair of lanes.
    const owner=node.owner;
    if(owner)return !node.parallel&&!owner.turn&&!car.turn&&owner.lane.d===(lane.d^2);
-   if(!node.signal&&car.waiting<3.2){
+   if(!node.signal&&car.waiting<3.2&&car.kind!=='ambulance'){
     for(const other of node.incoming){
-     if(other.width<=lane.width||!other.head)continue;
+     if(other===lane||!other.head)continue;
      const leader=other.head;
-     if(other.end-leader.s<5+leader.speed*1.65)return false;
+     if((other.width>lane.width||leader.kind==='ambulance')&&other.end-leader.s<5+leader.speed*1.65)return false;
     }
    }
    return true;
   }
+  function clearExit(lane,gap){
+   return !lane.passing&&(!lane.tail||lane.tail.s>lane.start+gap+1);
+  }
+  // The passing pair owns the entire half of a wide boulevard. Exchange
+  // queue links only after the rear bumper is safely ahead of the leader.
+  function completePass(lane,car){
+   const leader=car.ahead,third=car.behind;
+   lane.head=car;car.ahead=null;car.behind=leader;
+   leader.ahead=car;leader.behind=third;
+   if(third)third.ahead=leader;else lane.tail=leader;
+   lane.passing=null;
+  }
   function move(car,dt){
-   const lane=car.lane,node=lane.to,next=car.next;
-   let speed=car.cruise*pace,space=Infinity;
-   car.blink=car.turn&&(car.crossing||lane.end-car.s<21)&&(clock*1.52+car.id*.27)%1<.52?car.turn:0;
+   const lane=car.lane,node=lane.to;
+   const before=lane.end-car.s;
+   let speed=car.cruise*pace;
+   // Most unobserved vehicles cruise alone on a straight road. Integrate
+   // those exactly, without any intersection, signal or steering work.
+   if(before>26&&car.speed===speed&&!car.ahead&&!car.behind&&!car.stopAt&&
+      !car.edge&&!car.offset&&!car.dwell&&!car.blink){
+    const step=speed*dt;
+    car.s+=step;car.travel+=step;car.x+=lane.dx*step;car.z+=lane.dz*step;
+    return;
+   }
+   let next=car.next,space=Infinity;
+   let signal=car.turn&&(car.crossing||before<21)?car.turn:0;
    if(!car.crossing){
-    if(car.ahead){
+    const front=car.ahead;
+    if(front&&!front.ahead&&!car.behind&&!lane.passing&&lane.width>=11.4&&pace>.9&&
+       !car.stopAt&&lane.from.owner?.next!==lane&&lane.from.parallel?.next!==lane&&
+       car.kind!=='bike'&&car.s>lane.start+12&&front.s<lane.end-48&&
+       front.s-car.s<17&&(front.kind==='bike'||front.stopAt&&front.dwell>0||car.kind==='ambulance')){
+     lane.passing=car;
+    }
+    if(lane.passing===car){
+     signal=sign;
+     if(car.s>front.s+7){completePass(lane,car);signal=-sign}
+    }else if(lane.passing?.ahead===car){
+     signal=-sign;speed=Math.min(speed,2.1);
+    }
+    if(!lane.passing&&!signal&&car.offset<-.12)signal=-sign;
+    if(car.ahead&&!(lane.passing===car&&front.offset-car.offset>=2.4)){
      space=Math.max(0,car.ahead.s-car.s-car.spacing);
      const headway=car.speed*(.75+(1-pace));
      if(space<headway+6)speed=Math.min(speed,Math.max(0,car.ahead.speed+(space-headway)*.7));
     }
     // Even at 10.6 m/s the longest stopping approach is under 25 m.
     // Skip reservation and turn-speed calculations along the open street.
-    const before=lane.end-car.s;
     if(car.stopAt){
      const left=car.stopAt-car.s;
      if(left<.01&&car.speed<.05){
@@ -335,8 +440,16 @@
     if(before<25&&node.owner!==car&&node.parallel!==car){
      const stop=before-3;
      if(stop<1&&car.speed<.1)car.waiting+=dt;
-     if(!car.ahead&&stop<2+car.speed*car.speed/6&&
-        (!next.tail||next.tail.s>next.start+car.spacing+1)&&mayEnter(car,node,lane)){
+     // Choose another free street before committing to a blocked exit.
+     // Scheduled buses wait for their own route to clear.
+     if(!car.ahead&&!car.route&&!car.diverted&&!clearExit(next,car.spacing)&&(before>18||car.waiting>4)){
+      for(const exit of node.links){
+       if(!exit||exit.d===(lane.d^2)||!clearExit(exit,car.spacing))continue;
+       car.next=next=exit;planTurn(car,lane);car.diverted=true;signal=before<21?car.turn:0;break;
+      }
+     }
+     if(!car.ahead&&!lane.passing&&stop<2+car.speed*car.speed/6&&
+        clearExit(next,car.spacing)&&mayEnter(car,node,lane)){
       if(node.owner)node.parallel=car;else node.owner=car;
      }else space=Math.min(space,Math.max(0,stop));
     }
@@ -345,6 +458,7 @@
      speed=Math.min(speed,Math.sqrt(bend*bend+6*before));
     }
    }else speed=car.bend*pace;
+   car.blink=signal&&(clock*1.52+car.id*.27)%1<.52?signal:0;
    if(space<21)speed=Math.min(speed,Math.sqrt(6*space));
    if(car.speed<.04&&speed<.1)car.queued=true;
    if(car.queued&&speed>.1){
@@ -366,9 +480,16 @@
      let side=0;
      if(car.edge)side=car.edge*clamp(Math.min(car.s-lane.start,lane.end-car.s)/9,0,1);
      if(car.stopAt||car.dwell){
-      const offset=car.s-(lane.start+(lane.end-lane.start)*.53);
+      const offset=car.s-car.slot;
       side=car.curb*clamp(1-Math.abs(offset)/10,0,1);
      }
+     if(lane.passing===car)side=-1.32;
+     else if(lane.passing?.ahead===car)side=1.32;
+     else if(car.behind?.kind==='ambulance'&&car.s-car.behind.s<24){
+      const room=clamp(Math.min(car.s-lane.start,lane.end-car.s)/12,0,1);
+      side=Math.max(side,Math.min(1.3,lane.width/4-1.14)*room);
+     }
+     if(side||car.offset)side=car.offset+=clamp(side-car.offset,-dt*1.5,dt*1.5);
      car.x=lane.x+lane.dx*car.s-lane.dz*side*sign;
      car.z=lane.z+lane.dz*car.s+lane.dx*side*sign;return;
     }
@@ -379,17 +500,21 @@
     car.mx=turn?(lane.dx?car.bx:car.ax):(car.ax+car.bx)*.5;
     car.mz=turn?(lane.dz?car.bz:car.az):(car.az+car.bz)*.5;
    }
-   // A quadratic tangent to the two lanes. Divide by the local derivative
-   // so that short turns and long diagonals both travel at road speed.
+   // Cubic with control points along both road axes. Longer handles
+   // turn later. A straight crossing keeps constant parameter speed.
    const dx=car.mx-car.ax,dz=car.mz-car.az,ex=car.bx-car.mx,ez=car.bz-car.mz;
-   const vx=dx+(ex-dx)*car.u,vz=dz+(ez-dz)*car.u;
-   const u=car.u+=travel/(2*Math.sqrt(vx*vx+vz*vz));
+   const h=car.turn?3*car.handle:2,k=h-2,t=car.u;
+   const f=h+t*(6-4*h+3*k*t),g=t*(6-2*h+3*k*t);
+   const vx=f*dx+g*ex,vz=f*dz+g*ez;
+   const u=car.u+=travel/Math.sqrt(vx*vx+vz*vz);
    if(u>=1){
     leave(car);
-    join(car,next,next.start+(u-1)*2*Math.sqrt(ex*ex+ez*ez));return;
+    join(car,next,next.start+(u-1)*h*Math.sqrt(ex*ex+ez*ez));return;
    }
-   car.x=car.ax+u*(2*dx+u*(ex-dx));car.z=car.az+u*(2*dz+u*(ez-dz));
-   const fx=dx+(ex-dx)*u,fz=dz+(ez-dz)*u,inv=1/Math.sqrt(fx*fx+fz*fz);
+   const a=u*(h+u*(3-2*h+k*u)),b=u*u*(3-h+k*u);
+   car.x=car.ax+a*dx+b*ex;car.z=car.az+a*dz+b*ez;
+   const p=h+u*(6-4*h+3*k*u),q=u*(6-2*h+3*k*u);
+   const fx=p*dx+q*ex,fz=p*dz+q*ez,inv=1/Math.sqrt(fx*fx+fz*fz);
    car.dx=fx*inv;car.dz=fz*inv;
   }
   function tick(dt,x,z,span=0,quota=0,clip,bounds){
@@ -490,6 +615,75 @@
   }
   return {mesh,begin,stamp,finish};
  }
+ // A single, reusable draw for passengers and couriers. Coordinates are
+ // measured along the road and outwards from its centre, on either side.
+ function streetPeople(T,root,y,sign){
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),64);
+  mesh.name='traffic-people';mesh.raycast=()=>{};mesh.frustumCulled=false;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.count=0;
+  const m=new T.Matrix4(),color=new T.Color();
+  mesh.setColorAt(0,color);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+  root.add(mesh);
+  let road,x,z;
+  function box(along,out,h,w,d,height,tint){
+   const wx=x+road.dx*along-road.dz*sign*out,wz=z+road.dz*along+road.dx*sign*out;
+   m.set(w*road.dx,0,-d*road.dz,wx, 0,height,0,y+h,
+    w*road.dz,0,d*road.dx,wz, 0,0,0,1);
+   mesh.setMatrixAt(mesh.count,m);mesh.setColorAt(mesh.count++,color.setHex(tint));
+  }
+  function person(a,b,coat,progress,facing,parcel=false){
+   const wave=progress>0&&progress<1?Math.sin(progress*18):0;
+   const lift=.05+.035*Math.abs(wave);
+   const hair=0x38293a,skin=coat===0xf6a735?0xb6744c:0xedb487;
+   for(let i=-1;i<=1;i+=2){
+    box(a+i*.11,b+i*.135*wave,lift+.31,.166,.19,.50,0x293d62);
+    box(a+i*.11,b+i*.135*wave+facing*.035,lift+.065,.18,.27,.13,0x252232);
+    box(a+i*.09*sign,b+facing*.215,lift+1.36,.046,.026,.07,hair);
+    box(a+i*.246,b-(parcel?-.16:i*.13*wave),lift+.78,.114,parcel?.36:.18,parcel?.15:.43,coat);
+   }
+   box(a,b,lift+.83,.41,.32,.6,coat);
+   box(a,b,lift+1.36,.43,.42,.45,skin);
+   box(a,b,lift+1.58,.46,.45,.17,hair);
+   box(a,b-facing*.185,lift+1.43,.45,.11,.21,hair);
+   if(coat===0xf6a735)box(a,b-facing*.21,lift+.84,.32,.16,.42,0x2d687e);
+   if(parcel){
+    box(a,b+.41,lift+.82,.52,.45,.43,0xbb7439);
+    box(a,b+.41,lift+.82,.085,.46,.44,0xffd68c);
+   }
+  }
+  function add(car){
+   // Reserve enough slots for the complete group before writing.
+   if(mesh.count+(car.kind==='bus'?32:15)>64)return;
+   road=car.lane;x=road.x+road.dx*car.slot;z=road.z+road.dz*car.slot;
+   const curb=road.width/4+.7,door=(car.dwell?car.offset:car.curb)+1.15,time=car.dwell;
+   if(car.kind==='bus'){
+    box(2.5,curb,.99,.1,.1,2,0x445470);
+    box(2.5,curb,2.1,.62,.12,.62,0x1569b9);
+    box(2.5,curb,2.12,.4,.14,.26,0xfff8de);
+    box(2.5,curb,2.16,.31,.16,.11,0x1569b9);
+    for(let i=-1;i<=1;i+=2)box(2.5+i*.12,curb,1.98,.075,.14,.09,0xfff8de);
+    for(let i=0;i<2;i++){
+     const t=clamp((time-.25-i*1.52)/1.44,0,1);
+     if(t<1)person(1.34-(.3+i*1.04)*(1-t),curb+(door-curb)*t,i?0xf6a735:0xb34b86,t,-1);
+    }
+   }else if(car.kind==='taxi'){
+    const pickup=car.seed&1;
+    if((!pickup&&!time)||(pickup&&time>=2.2))return;
+    const t=clamp(time/2.2,0,1),p=pickup?1-t:t;
+    person(-.62+p*1.5,door+(curb-door)*p,0x139180,t,pickup?-1:1);
+   }else if(time>0){
+    const t=clamp(time/2.5,0,2),p=t<=1?t:2-t;
+    person(-1.35+p,door+(curb+1.05-door)*p,0x267ac4,p,t<1?1:-1,t<1);
+   }
+  }
+  function finish(){
+   mesh.visible=mesh.count>0;
+   if(!mesh.visible)return;
+   mesh.instanceMatrix.updateRange.count=mesh.count*16;mesh.instanceMatrix.needsUpdate=true;
+   mesh.instanceColor.updateRange.count=mesh.count*3;mesh.instanceColor.needsUpdate=true;
+  }
+  return {mesh,add,finish};
+ }
  const still=matchMedia('(prefers-reduced-motion: reduce)');
  function mount(T,root,net,city,y){
   const fleet=WorldVehicles.build(T,city,capacity+extra+parkingLimit);
@@ -497,16 +691,27 @@
   const clip=new T.Frustum(),pv=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),4);
   const buffer=new T.Sphere(new T.Vector3(),115);
   const view=new T.Matrix4(),projection=new T.Matrix4();
-  let previous=null,lastDraw=null,lastLimited=false,marks=null;
+  let previous=null,lastDraw=null,lastLimited=false,marks=null,people=null;
   let lastZoom=0,gestureUntil=0,previousInterval=0;
-  root.streetTraffic=now=>{
-   if(distance>3200||!v4.motion||still.matches){
+  let frameAt=0,pressure=0,throttle=false;
+  root.streetTraffic=(now,minInterval=0)=>{
+   if(root.motionProbe?.trafficOff||distance>3200||!v4.motion||still.matches){
     if(previous!==null)for(const batch of fleet.all){batch.mesh.visible=false;batch.mesh.count=0}
     if(marks)marks.mesh.visible=false;
-    previous=lastDraw=null;return;
+    if(people)people.mesh.visible=false;
+    frameAt=0;previous=lastDraw=null;return;
    }
    const eye=camera.position,wide=distance>420;
-   const limited=!!root.panorama?.limited;
+   // Compare submitted frames with the requested cadence. Ignore idle
+   // caps, single spikes and tab resumes. Recover more slowly than we shed.
+   const gap=now-frameAt;
+   if(frameAt&&minInterval>0&&minInterval<25&&gap>0&&gap<500){
+    pressure=clamp(pressure+(gap>minInterval*1.75?3:-1),0,64);
+    if(pressure>=48)throttle=true;
+    if(pressure<=6)throttle=false;
+   }
+   frameAt=now;
+   const limited=!!root.panorama?.limited||throttle;
    const current=camera.matrixWorldInverse,old=view.elements,next=current.elements;
    const elapsed=previous===null?0:now-previous;
    // Ignore isolated teleports, including the first frame after a pause.
@@ -515,7 +720,7 @@
     gestureUntil=now+145;
    lastZoom=distance;
    const fast=now<gestureUntil;
-   const interval=wide?(limited?65:46):limited?(distance<85?24:33):fast&&distance>110?33:0;
+   const interval=wide?(limited?65:46):minInterval>=40?40:limited?(distance<85?24:33):fast&&distance>110?33:0;
    const advance=previous===null||limited!==lastLimited||elapsed>=interval||elapsed<0||interval!==previousInterval;
    // Blend the last two poses in the vertex shader. On a stationary camera
    // only uniforms change between steps, with no new instance-buffer upload.
@@ -537,7 +742,9 @@
     (weather?.dark||0)*.44+(sky?.fog||0)*1.24):0;
    fleet.gloss.value=.021-.018*(light?.y||0)+.009*(weather?.precipitation||0);
    const snow=weather?.snow>.12;
-   const decorate=distance<145&&!limited&&!fast&&(snow||weather?.precipitation>.35);
+   const close=distance<145&&!limited&&!fast;
+   const decorate=close&&(snow||weather?.precipitation>.35);
+   if(people)people.mesh.count=0;
    if(decorate){
     marks??=roadMarks(T,root,y);marks.begin(snow);
    }else if(marks)marks.mesh.visible=false;
@@ -564,12 +771,18 @@
     }
     const scale=car.simple?clamp(.96+depth*depth*.00000042,1,1.36):0;
     fleet.draw(car,i>=moving?y+.006:y,scale,car.medium,interval>0&&i<moving);
-    if(decorate&&i<moving&&depth<88)marks.stamp(car,now);
+    if(close&&i<moving&&depth<88){
+     if(decorate)marks.stamp(car,now);
+     if((car.stopAt&&car.stopAt-car.s<34)||(car.kind==='bus'&&car.dwell&&car.s-car.slot<18)){
+      people??=streetPeople(T,root,y,net.sign);people.add(car);
+     }
+    }
    }
+   if(people)people.finish();
    if(decorate)marks.finish(now);
    fleet.finish();
   };
-  root.streetTraffic.walk=(from,to)=>previous===null||net.walk(from,to);
+  root.streetTraffic.walk=(from,to,walker)=>previous===null||net.walk(from,to,walker);
  }
  window.CityTraffic=Object.freeze({create,signalMaterial,mount});
 })();

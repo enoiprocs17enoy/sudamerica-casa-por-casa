@@ -372,7 +372,7 @@ test('Servizi con soste, circuito chiuso, svolte compatibili e partenze differit
     let route=routes.get(car.id);
     if(!route){route=[];routes.set(car.id,route)}
     if(route.at(-1)!==lane){
-     if(route.length>=4){assert.equal(lane,route.at(-4));loops++}
+     if(route.length>=car.route.length){assert.equal(lane,route.at(-car.route.length));loops++}
      route.push(lane);
     }
    }
@@ -544,4 +544,164 @@ test('Zoom mobile a Istanbul, le due ruote conservano il dettaglio anche durante
   }
  }
  delete sandbox.innerHeight;
+});
+
+test('Sorpassi nella propria metà strada, consegne lato negozio e percorsi fra quartieri',()=>{
+ const passed=new Set();
+ for(const code of ['IT','GB']){
+  const net=layout(320,code);net.conditions(480);
+  for(let c=-4;c<4;c++)for(let r=-4;r<4;r++)net.shop(c,r,c*184,(r+.5)*92-13);
+  let longLine=false,detour=false,delivery=false;
+  const pairs=new Set();
+  for(let i=0;i<1400;i++){
+   net.tick(.1,0,0,1550,96);
+   for(const car of net.cars){
+    const lane=car.lane;
+    if(car.diverted)detour=true;
+    if(car.route?.length>4)longLine=true;
+    if(car.kind==='van'&&car.stopAt&&car.dwell>0){
+     assert.equal(car.stopAt,lane.shopAt);
+     assert.ok(car.z<lane.to.z);
+     delivery=true;
+    }
+    if(lane.passing!==car)continue;
+    assert.ok(lane.width>=11.4&&!car.crossing);
+    assert.ok(!overlap(car,car.ahead));
+    assert.ok(Math.abs(car.offset)+1.06<lane.width/4);
+    assert.ok(Math.abs(car.ahead.offset)+1.06<lane.width/4);
+    pairs.add(car.id);
+    if(car.s>car.ahead.s+5)passed.add(car.ahead.kind);
+   }
+  }
+  assert.ok(pairs.size&&longLine&&detour&&delivery);
+ }
+ assert.ok(passed.has('bike')&&(passed.has('van')||passed.has('taxi')));
+});
+
+test('Il gruppo sulle strisce finisce di passare prima del gruppo successivo',()=>{
+ const net=layout(1,'IT'),a={x:90,z:46},b={x:94,z:46};
+ const walkers=Array.from({length:5},()=>({inRoad:false}));
+ net.tick(0,0,0);
+ assert.equal(net.walk(a,b,walkers[0]),false);
+ for(let i=0;i<150&&!walkers[0].inRoad;i++){
+  net.tick(.05,0,0);
+  for(const walker of walkers)walker.inRoad=net.walk(a,b,walker);
+ }
+ assert.equal(walkers.filter(w=>w.inRoad).length,4);
+ for(let i=0;i<60;i++){
+  net.tick(.05,0,0);
+  assert.ok(net.walk(a,b,walkers[1]));
+  assert.equal(net.walk(a,b,walkers[4]),false);
+ }
+ let admitted=false;
+ for(let i=0;i<350&&!admitted;i++){
+  net.tick(.05,0,0);admitted=net.walk(a,b,walkers[4]);
+ }
+ assert.ok(admitted);
+});
+
+test('Ritorno al quartiere, nessun duplicato e scadenza della memoria locale',()=>{
+ const net=layout(320,'TR');
+ net.tick(.05,-850,0);
+ const old=new Map(net.cars.map(c=>[c.id,[c.kind,c.x,c.z,c.driver,c.next]]));
+ net.tick(.05,850,0);net.tick(0,-850,0);
+ let hits=0;
+ for(const c of net.cars)if(old.has(c.id)){
+  const [kind,x,z,driver,next]=old.get(c.id);
+  assert.equal(kind,c.kind);assert.equal(c.driver,driver);assert.equal(next,c.next);
+  assert.ok(Math.hypot(c.x-x,c.z-z)<.001);hits++;
+ }
+ assert.ok(hits>10);
+ assert.equal(new Set(net.cars.map(c=>c.id)).size,net.cars.length);
+ net.tick(.05,850,0);
+ for(let i=0;i<250;i++)net.tick(.1,850,0);
+ net.tick(0,-850,0);
+ assert.ok(net.cars.every(c=>!old.has(c.id)));
+});
+
+test('Più furgoni alle prime ore di lavoro, più parcheggi occupati di notte',()=>{
+ function sample(hour){
+  const net=layout(320,'GB');
+  for(let i=0;i<12;i++)net.park(i*8,3,1);
+  net.conditions(hour*60);
+  net.tick(0,0,0,1550,96);
+  return {vans:net.cars.filter(c=>c.kind==='van').length,bays:net.parked.length};
+ }
+ assert.ok(sample(7).vans>sample(14).vans);
+ assert.ok(sample(2).bays>sample(14).bays);
+});
+
+test('Inquadratura mobile, passeggeri e riduzione automatica del carico reversibile',()=>{
+ const camera=new T.PerspectiveCamera(53,360/740,1,48000);
+ const target=new T.Vector3(),root=new T.Group(),net=layout(320,'GB');
+ Object.assign(sandbox,{camera,target,v4:{motion:true},CityLight:{weights:{value:{x:0,y:0}},trafficMinute:480}});
+ CityTraffic.mount(T,root,net,{countryCode:'GB'},.186);
+ const tick=net.tick;
+ let time=0,quota=0;
+ net.tick=(...args)=>{quota=args[4];tick(...args)};
+ function look(d,gap){
+  sandbox.distance=d;camera.position.set(target.x,d*.8,target.z+d*.6);
+  camera.lookAt(target);camera.updateMatrixWorld();root.streetTraffic(time+=gap,1000/60);
+ }
+ look(810,0);
+ let bus;
+ for(let i=0;i<600&&!bus;i++){
+  look(810,17);
+  bus=net.cars.find(c=>c.kind==='bus'&&c.stopAt);
+ }
+ assert.ok(bus);
+ target.set(bus.x,0,bus.z);
+ for(let i=0;i<600&&!bus.dwell;i++){
+  target.set(bus.x,0,bus.z);look(36,17);
+ }
+ const people=root.getObjectByName('traffic-people');
+ assert.ok(people.visible&&people.count>3&&people.count<=64);
+ for(let i=0;i<18;i++)look(36,40);
+ assert.ok(!people.visible);
+ look(790,180);
+ assert.equal(quota,56);assert.ok(net.cars.length<=128);
+ for(let i=0;i<70;i++)look(790,17);
+ assert.equal(quota,96);
+ root.motionProbe={trafficOff:true};
+ look(790,17);assert.ok(root.children.every(c=>!c.visible));
+ root.motionProbe.trafficOff=false;
+ look(790,17);assert.ok(root.getObjectByName('panorama-cars').visible);
+ delete sandbox.CityLight;
+});
+
+test('Quando arriva un’ambulanza il veicolo davanti libera spazio dal lato giusto',()=>{
+ for(const code of ['IT','GB']){
+  const net=layout(320,code);
+  let leader;
+  for(let i=0;i<800&&!leader;i++){
+   net.tick(.1,0,0,1550,96);
+   leader=net.cars.find(c=>c.kind==='car'&&!c.ahead&&c.behind&&!c.behind.behind&&
+    c.lane.width<10&&!c.lane.passing&&c.lane.end-c.s>32&&c.s-c.behind.s<16);
+  }
+  assert.ok(leader);
+  const ambulance=leader.behind;
+  ambulance.kind='ambulance';ambulance.stopAt=0;ambulance.cruise=leader.lane.limit;
+  for(let i=0;i<5;i++){
+   net.tick(.1,0,0,1550,96);
+   assert.ok(!overlap(leader,ambulance));
+   assert.equal(leader.lane.passing,null);
+  }
+  const {lane}=leader;
+  const lateral=(leader.z-lane.z)*lane.dx-(leader.x-lane.x)*lane.dz;
+  assert.ok(lateral*net.sign>.2&&Math.abs(lateral)+1.06<lane.width/4);
+ }
+});
+
+test('Vernici diverse per le utilitarie consecutive, conservate al cambio di dettaglio',()=>{
+ const fleet=WorldVehicles.build(T,{countryCode:'GB'},12);
+ const colors=new Set();
+ for(const id of [2,102,202]){
+  const car={id,initial:7,kind:'car',x:0,z:0,dx:1,dz:0};
+  fleet.draw(car,0,1);
+  colors.add(car.paint);
+  const saved=car.paint;
+  fleet.draw(car,0,0,true);fleet.draw(car,0);
+  assert.equal(car.paint,saved);
+ }
+ assert.equal(colors.size,3);
 });

@@ -58,7 +58,8 @@
  function selector(city){
   const specs=forCity(city),total=specs.reduce((sum,s)=>sum+s.weight,0);
   return id=>{
-   const duty=(id*43+17)%100;
+   // Spread special vehicles across small night fleets as well as rush hour.
+   const duty=(id*93+17)%100;
    if(duty===0)return 'ambulance';
    if(duty<5)return 'bus';
    if(duty<11)return 'bike';
@@ -282,13 +283,13 @@
    quad([-x,1,z],[x,1,z],[x,1,1.64*s],[-x,1,1.64*s],enamel,1);
    quad([-x,1,1.64*s],[x,1,1.64*s],[.82*s,1.52,1.27*s],[-.82*s,1.52,1.27*s],glass);
    for(const a of [-1,1]){
-    const p=(a*.61-.175)*s,q=(a*.61+.175)*s;
-    quad([p,.78,2.205*s],[q,.78,2.205*s],[q,1.04,2.11*s],[p,1.04,2.11*s],
-     s>0?[1,.92,.78]:[.82,.044,.035],0,s*.73);
+    const p=(a*.6-.21)*s,q=(a*.6+.21)*s;
+    quad([p,.735,2.205*s],[q,.735,2.205*s],[q,1.04,2.11*s],[p,1.04,2.11*s],
+     s>0?[1,.92,.78]:[.82,.044,.035],0,s*.54);
    }
   }
   // Retract this patch inside unmarked roofs in the vertex shader.
-  quad([-.54,1.60,.43],[.54,1.60,.43],[.54,1.60,-.32],[-.54,1.60,-.32],[1,.47,.02],0,4);
+  quad([-.57,1.60,.5],[.57,1.60,.5],[.57,1.60,-.41],[-.57,1.60,-.41],[1,.47,.02],0,4);
   quad([-.82,1.52,1.27],[.82,1.52,1.27],[.82,1.52,-1.27],[-.82,1.52,-1.27],enamel,1);
   const g=new T.BufferGeometry();
   for(const [name,values,size] of [['position',pos,3],['color',rgb,3],['tint',tint,1],['signal',signal,1]])
@@ -318,11 +319,12 @@
      if(enamel){
       float shine=mcGloss*(.38+.62*max(normal.y,0.));
       vColor.xyz+=shine*(vec3(.48,.66,1.)-vColor.xyz);
+      bulb=streetLamps*(.008+.038*instanceColor);
      }else if(signal==5.||(signal==4.&&brake>=32.)){
       vColor.xyz=vec3(.02,.23,.7);
       bulb=vec3(.04,.65,2.4)*mcBeacon;
      }else if(signal==4.||signal==.48){
-      bulb=vec3(.41,.165,.003)+streetLamps*vec3(.89,.38,.012);
+      bulb=(signal==4.?.8:1.)*(vec3(.41,.165,.003)+streetLamps*vec3(.89,.38,.012));
      }else if(state<8.&&abs(signal)<=2.&&signal!=0.){
       if(abs(signal)>1.5){
        if(floor(state*.5)==(signal>0.?1.:2.))bulb=vec3(4.,.88,.015);
@@ -378,7 +380,14 @@
     style=choice<batches[0].limit?batches[0]:batches[1];
    }
    const batch=scale?distant:medium?style.mid:style,i=batch.count++;
-   const index=(car.id*17+style.index)%style.palette.length+(scale?style.offset:0);
+   // Pick once per driver, independent of zoom, sorting and mesh slot.
+   const n=style.palette.length;
+   if(car.initial!==undefined&&car.paint===undefined){
+    let paint=car.initial%n;
+    for(let j=0;j<2&&(paint===style.last||n>2&&paint===style.penultimate);j++)paint=(paint+1)%n;
+    style.penultimate=style.last;style.last=paint;car.paint=paint;
+   }
+   const index=(car.paint??(car.id*17+style.index)%n)+(scale?style.offset:0);
    const {dx,dz}=car,sx=scale?scale*style.sx:1,sz=scale?scale*style.sz:1;
    matrix.set(dz*sx,0,dx*sz,car.x,0,scale?style.sy:1,0,y,-dx*sx,0,dz*sz,car.z,0,0,0,1);
    batch.mesh.setMatrixAt(i,matrix);
