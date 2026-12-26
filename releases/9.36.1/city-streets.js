@@ -325,8 +325,15 @@
      ${road?`
      // Shallow hollows between tyre tracks. Fade the small rings before they alias.
      if(damp>.04&&streetPixel<.95){
-      vec2 patchUV=fract(citySurface*.173+vec2(.17,.61))-.5;
-      float pool=smoothstep(.41,.72,.72+mcGrainValue+bank*.35-tracks*.32-3.6*dot(patchUV,patchUV));
+      // Interpolate four heights across the asphalt. Unlike a tiled disk,
+      // a hollow can branch, cross a tile boundary and shrink as the street dries.
+      vec2 q=citySurface*vec2(.36,.43)+citySurface.yx*vec2(.12,-.17)+surfaceTone*.32;
+      vec2 f=fract(q);f=f*f*(3.-2.*f);
+      vec4 h=fract(dot(floor(q),vec2(.163,.237))+vec4(0.,.163,.237,.4));
+      h=fract(h*(h+17.27)*9.13);
+      vec2 rows=mix(h.xz,h.yw,f.x);
+      float depth=mix(rows.x,rows.y,f.y)+.38*mcGrainValue+.16*bank-.13*tracks;
+      float pool=smoothstep(.78,.93,depth+.19*mcWet);
       pool*=damp*(1.-smoothstep(.26,.95,streetPixel));
       mcFilmLight+=pool*(.16+.42*grazing);
       mcWater=mix(mcWater,.92,pool);
