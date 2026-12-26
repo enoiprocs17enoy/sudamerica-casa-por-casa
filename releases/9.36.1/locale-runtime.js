@@ -79,13 +79,58 @@ function matchLocale(preference,available){
 ,originalTitle=document.title;
  let translator=createTranslator('it',italian),displayNames=null,manifest=null,select=null,binding=null,generation=0;
  const country=(code,fallback='')=>{if(!code)return fallback;try{return displayNames?.of(code)||fallback||code;}catch{return fallback||code;}};
- const api={get locale(){return translator.locale;},get dir(){return translator.dir;},t:value=>translator.translate(value),number:(value,options)=>new Intl.NumberFormat(translator.locale,options).format(value),country,onChange:listener=>{listeners.add(listener);return()=>listeners.delete(listener);},registerAudit:listener=>{if(review)auditors.add(listener);},setLocale,diagnostics:()=>({locale:translator.locale,untranslated:[...missing].sort(),scene:review?[...auditors].map(audit=>audit()):[]})};
+ // Labels are a view of the catalogue. Never rename an atlas entry: search,
+ // saved lots, building profiles and procedural generation depend on that data.
+ const placeCache=new Map();
+ let places=null;
+ async function placeCatalogue(code){
+  if(placeCache.has(code))return placeCache.get(code);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+  try{
+   const url=new URL('locales/places-v1/'+encodeURIComponent(code)+'.json',catalogueBase);
+   const response=await fetch(url,{signal:controller.signal});
+   if(!response.ok)return null;
+   const data=await response.json();
+   if(!data.cities||!data.regions)return null;
+   placeCache.set(code,data);
+   if(placeCache.size>2)placeCache.delete(placeCache.keys().next().value);
+   return data;
+  }catch{return null}finally{clearTimeout(timer)}
+ }
+ function city(place){
+  if(!place)return '';
+  const fallback=place.cityName||place.name||'';
+  const geo=place.geonameId||place.geo;
+  if(geo)return places?.cities[geo]||fallback;
+  const id=place.cityId||place.id;
+  const loaded=window.WorldAtlas?.byId.get(id);
+  const key=loaded?.geonameId||(typeof id==='string'&&id.startsWith('gn-')?id.slice(3):null);
+  return (key&&places?.cities[key])||loaded?.name||fallback;
+ }
+ // Atlas entries carry admin codes, while search and saved results carry
+ // names. Build a reverse index only for countries that need one.
+ const regionNames=new WeakMap();
+ function region(countryCode,name,adminCode){
+  const areas=places?.regions[countryCode];
+  if(!areas)return name;
+  const entry=areas[adminCode];
+  if(entry)return Array.isArray(entry)?entry[1]:entry;
+  if(!name)return name;
+  if(!regionNames.has(areas)){
+   const names=new Map();
+   for(const area of Object.values(areas))if(Array.isArray(area))names.set(area[0],area[1]);
+   if(countryCode==='ES'&&names.has('Castille and León'))names.set('Castilla y León',names.get('Castille and León'));
+   regionNames.set(areas,names);
+  }
+  return regionNames.get(areas).get(name)||name;
+ }
+ const api={get locale(){return translator.locale;},get dir(){return translator.dir;},t:value=>translator.translate(value),number:(value,options)=>new Intl.NumberFormat(translator.locale,options).format(value),country,city,region,onChange:listener=>{listeners.add(listener);return()=>listeners.delete(listener);},registerAudit:listener=>{if(review)auditors.add(listener);},setLocale,diagnostics:()=>({locale:translator.locale,untranslated:[...missing].sort(),scene:review?[...auditors].map(audit=>audit()):[]})};
  window.GameI18n=Object.freeze(api);
  function notify(text){let node=document.getElementById('languageNotice');if(!node){node=document.createElement('p');node.id='languageNotice';node.setAttribute('role','status');document.body.append(node);}node.textContent=text;clearTimeout(notify.timer);notify.timer=setTimeout(()=>{node.remove();},6000);}
  async function catalogue(code){if(code==='it')return italian;if(cache.has(code))return cache.get(code);const response=await fetch(new URL('locales/'+encodeURIComponent(code)+'.json?v='+revision,catalogueBase).href);if(!response.ok)throw Error('Catalogue not available');const data=await response.json();if(data.locale!==code||!data.messages)throw Error('Invalid catalogue');cache.set(code,data);return data;}
- async function setLocale(code,{remember=true}={}){if(!manifest?.languages.some(language=>language.code===code&&(language.complete||review)))throw Error('Language is not ready');const sequence=++generation,previous=translator,previousDisplayNames=displayNames;let applied=false;const ticket=window.CityLoading?.begin({phase:'language',priority:20,title:'Prepariamo la tua lingua.',detail:'Aggiorniamo testi e cartelli della città.'});if(select)select.disabled=true;
-  try{const data=await catalogue(code);if(sequence!==generation)return false;translator=createTranslator(code,data);displayNames=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([code],{type:'region'}):null;document.documentElement.lang=code;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);applied=true;for(const node of document.querySelectorAll('#username,#currentCityName'))node.dir='auto';missing.clear();if(select){select.value=code;select.setAttribute('aria-label',translator.translate('Lingua'));}const jobs=[...listeners].map(listener=>Promise.resolve().then(()=>listener(code))),results=await Promise.allSettled(jobs),failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;if(sequence!==generation)return false;binding?.refresh();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(sequence!==generation)return false;if(remember){try{localStorage.setItem(preferenceKey,code);}catch{}const url=new URL(location.href);url.searchParams.set('lang',code);history.replaceState(history.state,'',url);}return true;
-  }catch(error){if(sequence===generation){if(applied){translator=previous;displayNames=previousDisplayNames;document.documentElement.lang=translator.locale;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);await Promise.allSettled([...listeners].map(listener=>Promise.resolve().then(()=>listener(translator.locale))));binding?.refresh();}if(select){select.value=translator.locale;select.setAttribute('aria-label',translator.translate('Lingua'));}notify('Lingua non disponibile. Controlla la connessione e riprova.');}console.warn('Language catalogue unavailable',code);return false;
+ async function setLocale(code,{remember=true}={}){if(!manifest?.languages.some(language=>language.code===code&&(language.complete||review)))throw Error('Language is not ready');const sequence=++generation,previous=translator,previousDisplayNames=displayNames,previousPlaces=places;let applied=false;const ticket=window.CityLoading?.begin({phase:'language',priority:20,title:'Prepariamo la tua lingua.',detail:'Aggiorniamo testi e cartelli della città.'});if(select)select.disabled=true;
+  try{const [data,labels]=await Promise.all([catalogue(code),placeCatalogue(code)]);if(sequence!==generation)return false;places=labels;translator=createTranslator(code,data);displayNames=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([code],{type:'region'}):null;document.documentElement.lang=code;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);applied=true;for(const node of document.querySelectorAll('#username,#currentCityName'))node.dir='auto';missing.clear();if(select){select.value=code;select.setAttribute('aria-label',translator.translate('Lingua'));}const jobs=[...listeners].map(listener=>Promise.resolve().then(()=>listener(code))),results=await Promise.allSettled(jobs),failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;if(sequence!==generation)return false;binding?.refresh();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(sequence!==generation)return false;if(remember){try{localStorage.setItem(preferenceKey,code);}catch{}const url=new URL(location.href);url.searchParams.set('lang',code);history.replaceState(history.state,'',url);}return true;
+  }catch(error){if(sequence===generation){if(applied){translator=previous;displayNames=previousDisplayNames;places=previousPlaces;document.documentElement.lang=translator.locale;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);await Promise.allSettled([...listeners].map(listener=>Promise.resolve().then(()=>listener(translator.locale))));binding?.refresh();}if(select){select.value=translator.locale;select.setAttribute('aria-label',translator.translate('Lingua'));}notify('Lingua non disponibile. Controlla la connessione e riprova.');}console.warn('Language catalogue unavailable',code);return false;
   }finally{if(sequence===generation&&select)select.disabled=false;if(ticket)await window.CityLoading.end(ticket);}
  }
  function picker(){const controls=document.getElementById('earthControls');if(!controls)return;const container=document.createElement('div');container.id='languageSwitcher';const icon=document.createElement('span');icon.textContent='🌐';icon.setAttribute('aria-hidden','true');select=document.createElement('select');select.id='languagePicker';select.dataset.i18nSkip='true';select.setAttribute('aria-label','Lingua');for(const language of manifest.languages){if(!language.complete&&!review)continue;const option=document.createElement('option');option.value=language.code;option.textContent=language.name+(!language.complete?' · preview':'');option.lang=language.code;select.append(option);}select.onchange=()=>void setLocale(select.value);container.append(icon,select);controls.append(container);}

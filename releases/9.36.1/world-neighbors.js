@@ -61,8 +61,8 @@ function updateLabels(now){
   const d=camera.position.distanceToSquared(projected.set(e.x,e.y,e.z));
   if(d>maxRange*maxRange)continue;
   projected.set(e.x,e.y+3,e.z).project(camera);if(projected.z< -1||projected.z>1)continue;
-  const x=(projected.x*.5+.5)*w,y=(-projected.y*.5+.5)*h,size=labelSize(e.city.name,w<600);
-  if(x<8||x>w-8||y<8||y>h-8)continue;candidates.push({e,x:Math.round(x),y:Math.round(y),...size,d});
+  const x=(projected.x*.5+.5)*w,y=(-projected.y*.5+.5)*h,name=GameI18n.city(e.city),size=labelSize(name,w<600);
+  if(x<8||x>w-8||y<8||y>h-8)continue;candidates.push({e,name,x:Math.round(x),y:Math.round(y),...size,d});
  }
 
  candidates.sort((a,b)=>a.d*(visibleLabelIds.has(a.e.city.id)?.82:1)-b.d*(visibleLabelIds.has(b.e.city.id)?.82:1)||String(a.e.city.id).localeCompare(String(b.e.city.id)));const origin=candidates.length?callbacks.container.getBoundingClientRect():null,hud=!origin?[]:Array.from(document.querySelectorAll('.hub-brand,.hub-search-area,.hub-city-strip,.hub-launch,.hub-tools,.mc-panorama,#mcLighting,.hub-dialog,.hub-drawer,#v4Panel,#card,.v4Nav,#earthControls')).map(el=>el.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0).map(r=>({l:r.left-origin.left-6,r:r.right-origin.left+6,t:r.top-origin.top-6,b:r.bottom-origin.top+6})),clear=candidates.filter(c=>{for(const t of [.25,.5,.75]){const x=camera.position.x+(c.e.x-camera.position.x)*t,z=camera.position.z+(c.e.z-camera.position.z)*t,y=camera.position.y+(c.e.y+3-camera.position.y)*t;if(callbacks.height(x,z)>y+12)return false;}return true;}),shown=placeLabels(clear,hud,w,h);
@@ -72,9 +72,9 @@ function updateLabels(now){
  for(const c of shown){
   let label=labelPool.find(l=>l.dataset.cityId===c.e.city.id);
   if(!label){label=document.createElement('button');label.type='button';label.dir='auto';label.dataset.cityId=c.e.city.id;label.onclick=()=>focus(label.dataset.cityId);labelsRoot.append(label);labelPool.push(label);}
-  if(label.textContent!==c.e.city.name)label.textContent=c.e.city.name;
-  label.title=c.e.city.name+' · '+(window.GameI18n?.country(c.e.city.countryCode,c.e.city.country)||c.e.city.country);
-  label.setAttribute('aria-label',window.GameI18n?.t('Raggiungi '+c.e.city.name)||'Raggiungi '+c.e.city.name);
+  if(label.textContent!==c.name)label.textContent=c.name;
+  label.title=c.name+' · '+(window.GameI18n?.country(c.e.city.countryCode,c.e.city.country)||c.e.city.country);
+  label.setAttribute('aria-label',window.GameI18n?.t('Raggiungi '+c.name)||'Raggiungi '+c.name);
   const styles={left:c.x+'px',top:c.y+'px',width:c.width+'px',height:c.height+'px',font:c.font,display:'block'};
   for(const [key,value]of Object.entries(styles))if(label.style[key]!==value)label.style[key]=value;
  }

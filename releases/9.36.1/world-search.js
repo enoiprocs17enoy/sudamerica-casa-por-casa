@@ -83,6 +83,24 @@ async function namesFor(q){
  }
  return narrowed.items;
 }
+// Some official translations are absent from the older spelling index.
+// Only fetch the small supplement corresponding to the first two characters.
+const termCache=new Map();
+async function localSpellings(q){
+ const pre=[...q].slice(0,2).join('');
+ let key=0;
+ for(const c of pre)key=(key*31+c.codePointAt(0))%64;
+ if(!termCache.has(key)){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2000);
+  const pending=fetch('releases/9.36.1/locales/places-v1/terms/'+key+'.json',{signal:controller.signal})
+   .then(r=>r.ok?r.json():Promise.reject())
+   .catch(()=>{if(termCache.get(key)===pending)termCache.delete(key);return {}})
+   .finally(()=>clearTimeout(timer));
+  termCache.set(key,pending);
+  if(termCache.size>5)termCache.delete(termCache.keys().next().value);
+ }
+ return (await termCache.get(key))[pre]||[];
+}
 async function legacyRows(q){
  let h=0;
  for(const c of [...q].slice(0,2))h=(h*31+c.codePointAt(0))>>>0;
@@ -139,9 +157,10 @@ async function searchCities(query,limit=6,countryCode=''){
    if(single)continue;
    if(q.startsWith(value+' ')){
     const qualifier=q.slice(value.length+1),area=city.region&&norm(city.region);
+    const local=area&&norm(window.GameI18n?.region?.(city.countryCode,city.region)||city.region);
     const parts=countryAliases.get(city.countryCode)||[];
-    const exact=area===qualifier||parts.includes(qualifier);
-    if((rank>0&&exact)||(rank>2&&(area?.startsWith(qualifier)||parts.some(part=>part.startsWith(qualifier))))){
+    const exact=area===qualifier||local===qualifier||parts.includes(qualifier);
+    if((rank>0&&exact)||(rank>2&&(area?.startsWith(qualifier)||local?.startsWith(qualifier)||parts.some(part=>part.startsWith(qualifier))))){
      rank=exact?0:2;matchedName=names[i];qualified=true;
     }
    }else if(rank>1&&value.startsWith(q)){
@@ -162,18 +181,21 @@ async function searchCities(query,limit=6,countryCode=''){
  }
  localOnly??=seeds(false);
  for(const item of localOnly)add(item);
+ const supplement=localSpellings(q);
  let rows;
  try{rows=await namesFor(q);}
  catch{
   for(const item of seeds(true))add(item);
   try{rows=await legacyRows(q);}
-  catch(error){if(![...matches.values()].some(match=>match.rank===0))throw error;}
+  catch(error){if(!(await supplement).length&&![...matches.values()].some(match=>match.rank===0))throw error;}
  }
  if(rows?.length){
   if(prepared?.rows!==rows||prepared.size!==atlas.byId.size)
    prepared={rows,size:atlas.byId.size,promise:prepareRows(rows)};
   for(const item of await prepared.promise)add(item);
  }
+ const extra=await supplement;
+ if(extra.length)for(const item of await prepareRows(extra))add(item);
  function rankPopulation({city,rank,score}){
   const town=city.geo===district&&matches.get('gn-'+municipality);
   return town?.rank===rank?Math.min(score,town.score-.5):score;
@@ -187,13 +209,13 @@ async function searchCities(query,limit=6,countryCode=''){
   top.splice(at,0,match);
   if(top.length>limit)top.pop();
  }
- const keys=top.map(({city,matchedName})=>city.countryCode+':'+norm(matchedName||city.name));
+ const keys=top.map(({city})=>city.countryCode+':'+norm(window.GameI18n?.city?.(city)||city.name));
  return top.map(({city,rank,matchedName,qualified,names},i)=>{
   const same=top.filter((_,j)=>i!==j&&keys[i]===keys[j]);
   const needsRegion=same.some(r=>r.city.region!==city.region)||qualified||city.geo===district||city.geo===municipality;
   const region=needsRegion?city.region:undefined;
-  return {id:city.id,countryCode:city.countryCode,name:city.name,matchedName,region,population:city.population,
-   aliases:qualified&&rank===0?[...names,q]:names,tie:same.some(r=>r.city.region===city.region&&r.city.name===city.name)};
+  return {id:city.id,geo:city.geo,countryCode:city.countryCode,name:city.name,matchedName,region,population:city.population,
+   aliases:qualified&&rank===0?[...names,q]:names,tie:same.some(r=>r.city.region===city.region)};
  });
 }
 function rememberResidents(city,rows){residentCities.delete(city.id);residentCities.set(city.id,rows.map(h=>({user:h.user,cityId:city.id,cityName:city.name,residentId:h.id})));while(residentCities.size>12)residentCities.delete(residentCities.keys().next().value);}
@@ -206,6 +228,12 @@ function clearCountry(){if(focusLayer)map.removeLayer(focusLayer);focusLayer=nul
 function countryFeature(code){return borderData?.features.find(f=>f.properties.code===code);}
 function frameFor(feature,country){const lng=country.center[1],unwrap=x=>x+360*Math.round((lng-x)/360),polys=feature.geometry.coordinates.map(poly=>poly.map(r=>r.map(p=>[unwrap(p[0]),p[1]]))),boxes=polys.map(p=>{const r=p[0];return{w:Math.min(...r.map(p=>p[0])),e:Math.max(...r.map(p=>p[0])),s:Math.min(...r.map(p=>p[1])),n:Math.max(...r.map(p=>p[1]))};}),distance=b=>Math.hypot(Math.max(b.w-lng,0,lng-b.e),Math.max(b.s-country.center[0],0,country.center[0]-b.n)),main=[...boxes].sort((a,b)=>distance(a)-distance(b)||(b.e-b.w)*(b.n-b.s)-(a.e-a.w)*(a.n-a.s))[0],local=boxes.filter(b=>b.e>=main.w-30&&b.w<=main.e+30&&b.n>=main.s-25&&b.s<=main.n+25);return{feature:{...feature,geometry:{type:'MultiPolygon',coordinates:polys}},bounds:[[Math.max(-85,Math.min(...local.map(b=>b.s))),Math.min(...local.map(b=>b.w))],[Math.min(85,Math.max(...local.map(b=>b.n))),Math.max(...local.map(b=>b.e))]]};}
 async function showCountry(code){const country=atlas.countries.get(code);if(!country)return;await Promise.all([loadBorders(),window.WorldDirectory?.selectCountry(code)||atlas.loadCountry(code)]);const feature=countryFeature(code);if(!feature)throw Error('Country boundary not available');if(active)back();clearCountry();selectedCountry=code;document.body.classList.add('country-focus');const frame=frameFor(feature,country);focusLayer=L.geoJSON(frame.feature,{pane:'countryFocus',interactive:false,onEachFeature:typeof WorldMapArt==='undefined'?undefined:WorldMapArt.prepareLand,style:{color:'#5d23af',weight:2.8,opacity:1,fillColor:'#ffd357',fillOpacity:.27}}).addTo(map);focusLayer.bindTooltip(countryName(country),{permanent:true,direction:'center',className:'world-country-label'}).openTooltip([(frame.bounds[0][0]+frame.bounds[1][0])/2,(frame.bounds[0][1]+frame.bounds[1][1])/2]);manualCityNavigation=true;suppressMapEntry=true;try{map.fitBounds(frame.bounds,{paddingTopLeft:[22,225],paddingBottomRight:[22,145],maxZoom:16});}finally{manualCityNavigation=false;suppressMapEntry=false;}document.getElementById('status').textContent=countryName(country);return country;}
+window.GameI18n?.onChange?.(()=>{
+ if(!selectedCountry||!focusLayer)return;
+ const name=countryName(atlas.countries.get(selectedCountry)),status=document.getElementById('status');
+ if(status.textContent===focusLayer.getTooltip()?.getContent())status.textContent=name;
+ focusLayer.setTooltipContent(name);
+});
 window.WorldSearch={normalize:norm,bucket,t,countryExact:(c,q)=>countryAliases.get(c.code)?.includes(norm(q)),cityExact,searchCountries,searchCities,searchResidents,rememberResidents,openCity,openResident,showCountry,clearCountry,loadBorders,frameFor,getSelectedCountry:()=>selectedCountry};rememberResidents(currentCity,homes);window.GameI18n?.onChange(()=>{if(selectedCountry&&focusLayer)focusLayer.setTooltipContent(countryName(atlas.countries.get(selectedCountry)));});void loadBorders().catch(()=>{});
 })();
 

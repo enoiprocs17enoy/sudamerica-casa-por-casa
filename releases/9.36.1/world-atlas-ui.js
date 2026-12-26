@@ -21,11 +21,11 @@ async function render(enter=false){
  const byId=new Map();
  for(const hit of translated){
   const city=atlas.byId.get(hit.id);
-  if(city?.countryCode===code)byId.set(city.id,{...city,matchedName:hit.matchedName});
+  if(city?.countryCode===code)byId.set(city.id,city);
  }
  for(const city of local)if(!byId.has(city.id))byId.set(city.id,city);
  const items=[...byId.values()].slice(0,120);
- picker.replaceChildren();for(const c of items){const option=make('option',(c.matchedName||c.name)+(c.regionName?' · '+c.regionName:c.adminCode?' · '+c.adminCode:''));option.value=c.id;picker.append(option);}if(items.some(c=>c.id===currentCity.id))picker.value=currentCity.id;else{const opt=make('option',window.GameI18n?.t('Seleziona una città…')||'Seleziona una città…');opt.value='';opt.selected=true;picker.prepend(opt);}status.textContent=items.length?items.length+' risultati mostrati'+(items.length===120?' · scrivi per restringere la ricerca':''):'Nessuna località trovata in questo paese';refreshCityMarkers();window.WorldRoads?.refresh();
+ picker.replaceChildren();for(const c of items){const area=GameI18n.region(c.countryCode,c.regionName,c.adminCode);const option=make('option',GameI18n.city(c)+(area?' · '+area:''));option.value=c.id;picker.append(option);}if(items.some(c=>c.id===currentCity.id))picker.value=currentCity.id;else{const opt=make('option',window.GameI18n?.t('Seleziona una città…')||'Seleziona una città…');opt.value='';opt.selected=true;picker.prepend(opt);}status.textContent=items.length?items.length+' risultati mostrati'+(items.length===120?' · scrivi per restringere la ricerca':''):'Nessuna località trovata in questo paese';refreshCityMarkers();window.WorldRoads?.refresh();
  if(enter){
   const exact=translated.filter(c=>WorldSearch.cityExact(c,query)&&byId.has(c.id));
   if(exact.length===1)selectCity(exact[0].id,true);

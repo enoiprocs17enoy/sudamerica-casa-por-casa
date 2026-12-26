@@ -44,7 +44,7 @@
   const trace=peak&&Number.isFinite(peak.work)?
    '\nA '+(peak.at/1000).toFixed(1)+' s · disegno '+Math.round(peak.work)+' ms'+
    '\n'+(peak.triangles/1e6).toFixed(2)+' milioni di triangoli':'';
-  result.textContent=currentCity.name+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms'+split+'\n'+detail+' · Max '+pause+' ms'+trace;
+  result.textContent=GameI18n.city(currentCity)+' · '+homes.length+' case\n'+fps.toFixed(1)+' FPS medi · P95 '+Math.round(p95)+' ms\n'+slow+' intervalli oltre 50 ms'+split+'\n'+detail+' · Max '+pause+' ms'+trace;
   result.style.display='block';action.textContent='Ripeti la prova 4';
  }
  function tick(t){

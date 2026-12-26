@@ -177,7 +177,7 @@
   return previewCityId===currentCity.id||manualCityNavigation||(map.getZoom()>=8&&map.getBounds().contains([currentCity.lat,currentCity.lng]));
  }
  function activateMainAction(){if(!hasCityContext()){if(WorldSearch.getSelectedCountry())openDrawer(true);else showExplore();return;}$('v4Panel').hidden=true;closeResults();$(active?'back':'enter').click();}
- function showCity(){openDialog('city',currentCity.name);window.MundoExplore?.cityStar(dialog);dialog.append(label(el('p'),'La città in un colpo d’occhio'));const stats=el('div','hub-dashboard-stats');for(const [value,text]of [[homes.length,'Case'],[shopPurchases.length,'Attività'],[PUBLIC_STEPS.filter(s=>count>=s.at).length,'Opere']]){const box=el('div');box.append(el('strong','',value.toLocaleString(window.GameI18n?.locale||'it')),label(el('small'),text));stats.append(box);}dialog.append(stats);
+ function showCity(){openDialog('city',GameI18n.city(currentCity));window.MundoExplore?.cityStar(dialog);dialog.append(label(el('p'),'La città in un colpo d’occhio'));const stats=el('div','hub-dashboard-stats');for(const [value,text]of [[homes.length,'Case'],[shopPurchases.length,'Attività'],[PUBLIC_STEPS.filter(s=>count>=s.at).length,'Opere']]){const box=el('div');box.append(el('strong','',value.toLocaleString(window.GameI18n?.locale||'it')),label(el('small'),text));stats.append(box);}dialog.append(stats);
   if(window.CityJourney?.dailyButton)dialog.append(CityJourney.dailyButton(currentCity,closeDialog));
   const next=PUBLIC_STEPS.find(s=>s.at>count),progress=el('div','hub-progress');progress.append(el('strong','',tr(next?.name||'Strutture e obiettivi')));if(next){progress.append(el('p','',count.toLocaleString()+' / '+next.at.toLocaleString()+' '+tr('Case')));const bar=el('progress');bar.max=next.at;bar.value=count;bar.setAttribute('aria-label',tr(next.name));progress.append(bar);}dialog.append(progress);
   const cards=el('div','hub-action-grid');for(const [tab,text,sub,action]of [['home','La mia casa','Nome utente',()=>openV4('home')],['shop','Attività','Esplora le attività',()=>openCityDirectory('shop')],['works','Opere','Strutture e obiettivi',()=>openPublicWorks()],['ranking','Classifica','Classifica',()=>openV4('ranking')],['avatar','Il mio personaggio','Nome utente',()=>openV4('avatar')],['world','Scegli una città','Esplora il mondo',openDrawer]]){const b=el('button');b.type='button';const icon=document.querySelector('[data-v4="'+tab+'"] .mc-symbol');if(icon)b.append(icon.cloneNode(true));b.append(label(el('strong'),text),label(el('small'),sub));b.onclick=()=>{closeDialog();action();};cards.append(b);}dialog.append(cards,label(el('p','hub-guide-note'),'Città in anteprima: dati di gioco dimostrativi.'));
@@ -226,14 +226,13 @@
    // Show exact names above partial matches (e.g. Roma before Romania).
    const items=[],partial=[];
    function add(exact,...row){(exact?items:partial).push(row);}
-   for(const h of people)add(h.user.toLowerCase()===q.toLowerCase(),'🏡','@'+h.user,h.cityName,()=>openResult('person',h));
+   for(const h of people)add(h.user.toLowerCase()===q.toLowerCase(),'🏡','@'+h.user,GameI18n.city(h),()=>openResult('person',h));
    for(const c of countries)add(WorldSearch.countryExact(c,q),WorldAtlas.flag(c.code),GameI18n.country(c.code,c.name),WorldSearch.t('country'),()=>openResult('country',c));
    for(const c of cities){
     const country=GameI18n.country(c.countryCode,WorldAtlas.countries.get(c.countryCode)?.name||c.countryCode);
-    const title=c.matchedName||c.name;
-    const alternate=WorldSearch.normalize(title)!==WorldSearch.normalize(c.name)?c.name:'';
+    const title=GameI18n.city(c),area=GameI18n.region(c.countryCode,c.region);
     const extra=c.tie&&c.population?c.population.toLocaleString(GameI18n.locale)+' '+tr('abitanti'):'';
-    const subtitle=[c.region!==title&&c.region,country,alternate,extra].filter(Boolean).join(' · ');
+    const subtitle=[area!==title&&area,country,extra].filter(Boolean).join(' · ');
     add(WorldSearch.cityExact(c,q),WorldAtlas.flag(c.countryCode),title,subtitle,()=>openResult('city',c),c);
    }
    items.push(...partial);
@@ -283,8 +282,8 @@
  },true);}
  setActiveTab('world');
  let copiedTimer;
- async function shareCity(){const url=new URL('./',location.href);url.searchParams.set('city',currentCity.id);url.searchParams.set('country',currentCity.countryCode||'AR');url.searchParams.set('lang',window.GameI18n?.locale||'it');if(navigator.share){try{await navigator.share({title:currentCity.name+' · MundoCity',url:url.href});return;}catch(error){if(error.name==='AbortError')return;}}try{await navigator.clipboard.writeText(url.href);clearTimeout(copiedTimer);shareButton.textContent=tr('Link copiato!');shareButton.dataset.copied=shareButton.textContent;searchStatus.textContent=tr('Link copiato!');copiedTimer=setTimeout(()=>{delete shareButton.dataset.copied;shareButton.textContent=tr('Condividi');searchStatus.textContent='';},2400);}catch{openDialog('share',tr('Condividi questa città'));const field=el('input');field.readOnly=true;field.value=url.href;field.setAttribute('aria-label',tr('Condividi questa città'));dialog.append(field);field.focus();field.select();}}
- function sync(){syncView();window.CityUI?.sync();window.MundoExplore?.update();const locale=GameI18n.locale,format=n=>n.toLocaleString(locale),cityContext=hasCityContext();strip.hidden=!cityContext;shareButton.hidden=!cityContext;cityName.textContent=currentCity.name;cityName.dir='auto';cityCount.textContent=format(homes.length)+' '+tr('Case');const next=PUBLIC_STEPS.find(s=>s.at>count);nextText.textContent=next?tr(next.name)+' · '+format(count)+'/'+format(next.at):tr('Strutture e obiettivi');enterButton.textContent=active?tr('Torna alla mappa'):cityContext?tr('Entra nel 3D'):WorldSearch.getSelectedCountry()?tr('Scegli una città'):ShowcaseUI.t('explore');
+ async function shareCity(){const url=new URL('./',location.href);url.searchParams.set('city',currentCity.id);url.searchParams.set('country',currentCity.countryCode||'AR');url.searchParams.set('lang',window.GameI18n?.locale||'it');if(navigator.share){try{await navigator.share({title:GameI18n.city(currentCity)+' · MundoCity',url:url.href});return;}catch(error){if(error.name==='AbortError')return;}}try{await navigator.clipboard.writeText(url.href);clearTimeout(copiedTimer);shareButton.textContent=tr('Link copiato!');shareButton.dataset.copied=shareButton.textContent;searchStatus.textContent=tr('Link copiato!');copiedTimer=setTimeout(()=>{delete shareButton.dataset.copied;shareButton.textContent=tr('Condividi');searchStatus.textContent='';},2400);}catch{openDialog('share',tr('Condividi questa città'));const field=el('input');field.readOnly=true;field.value=url.href;field.setAttribute('aria-label',tr('Condividi questa città'));dialog.append(field);field.focus();field.select();}}
+ function sync(){syncView();window.CityUI?.sync();window.MundoExplore?.update();const locale=GameI18n.locale,format=n=>n.toLocaleString(locale),cityContext=hasCityContext();strip.hidden=!cityContext;shareButton.hidden=!cityContext;cityName.textContent=GameI18n.city(currentCity);cityName.dir='auto';cityCount.textContent=format(homes.length)+' '+tr('Case');const next=PUBLIC_STEPS.find(s=>s.at>count);nextText.textContent=next?tr(next.name)+' · '+format(count)+'/'+format(next.at):tr('Strutture e obiettivi');enterButton.textContent=active?tr('Torna alla mappa'):cityContext?tr('Entra nel 3D'):WorldSearch.getSelectedCountry()?tr('Scegli una città'):ShowcaseUI.t('explore');
   enterButton.title=enterButton.textContent;shareButton.title=tr('Condividi');
   enterButton.setAttribute('aria-label',enterButton.title);
   shareButton.setAttribute('aria-label',shareButton.title);
@@ -346,7 +345,7 @@
  document.body.classList.add('game-hub');refresh();requestAnimationFrame(()=>map.invalidateSize());
  if(!isLaboratory&&new URLSearchParams(location.search).get('prova')==='fluidita'){
   const check=document.createElement('script');
-  check.src='releases/9.36.1/city-motion-check.js?v=4';
+  check.src='releases/9.36.1/city-motion-check.js?v=places1';
   document.head.append(check);
  }
  const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&!cityId&&!country)requestAnimationFrame(goHome);if(cityId&&country&&WorldAtlas.countries.has(country))void WorldAtlas.loadCountry(country).then(()=>{if(WorldAtlas.byId.has(cityId)){const city=WorldAtlas.byId.get(cityId);selectCity(cityId,!params.has('home')&&!params.has('lot'));if(params.has('lot')&&!params.has('home'))void window.CityUI?.openLot(city,Number(params.get('lot')));else if(params.has('home'))void window.HouseShowcase.loadCity(city).then(()=>{const record=homes.map(h=>window.CommunityHomes.at(cityId,h.id)).find(h=>h?.id===params.get('home'));if(record)return WorldSearch.openResident(window.CommunityHomes.resident(record));});}}).catch(()=>{});else if(country&&WorldAtlas.countries.has(country))void WorldSearch.showCountry(country).catch(()=>{});

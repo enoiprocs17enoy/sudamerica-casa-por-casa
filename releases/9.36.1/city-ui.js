@@ -127,9 +127,9 @@
    for(const c of list.slice(start,start+24)){
     const b=make('button','mj-btn');
     b.type='button';
-    const name=make('strong','',c.name);name.prepend(flag(c.countryCode),' ');
+    const name=make('strong','',GameI18n.city(c));name.prepend(flag(c.countryCode),' ');
     name.dir='auto';
-    b.append(name,make('small','',c.region||GameI18n.country(c.countryCode,c.country)));
+    b.append(name,make('small','',GameI18n.region(c.countryCode,c.region,c.adminCode)||GameI18n.country(c.countryCode,c.country)));
     b.onclick=()=>{MundoExplore.close();preview(c)};
     batch.append(b);offset++;
    }
@@ -152,11 +152,11 @@
    tile.onclick=showCity;
    launch.append(tile);
   }
-  const key=currentCity.id+'/'+locale()+'/'+count;
+  const key=currentCity.id+'/'+locale()+'/'+GameI18n.city(currentCity)+'/'+count;
   if(tile.dataset.place===key)return;
   tile.dataset.place=key;
   const caption=make('span','mc-place');
-  const name=make('strong','',currentCity.name);name.prepend(flag(currentCity.countryCode),' ');
+  const name=make('strong','',GameI18n.city(currentCity));name.prepend(flag(currentCity.countryCode),' ');
   name.dir='auto';
   caption.append(name,make('small','',GameI18n.country(currentCity.countryCode,currentCity.country)+' · '+fmt(count)+' '+tr('Case')));
   tile.replaceChildren(landscape(currentCity),caption,make('b','','›'));
@@ -171,7 +171,7 @@
   const n=nearby?.length?nearby.length+1:0;
   if(n)el.dataset.group=n>99?'99+':fmt(n);
   else delete el.dataset.group;
-  el.setAttribute('aria-label',n?tr('Scegli una città')+' · '+fmt(n)+' · '+city.name:el.title);
+  el.setAttribute('aria-label',n?tr('Scegli una città')+' · '+fmt(n)+' · '+GameI18n.city(city):el.title);
   if(n)el.title=el.getAttribute('aria-label');
   if (saved?.city===city.id) el.style.zIndex='10001';
  }
@@ -262,7 +262,7 @@
   overlay.classList.toggle('mc-trip',enabled);
   if (!enabled) return;
   const place = document.getElementById('loadingPlace');
-  place.replaceChildren(flag(city.countryCode),' '+city.name);
+  place.replaceChildren(flag(city.countryCode),' '+GameI18n.city(city));
   document.getElementById('loadingTitle').textContent = fmt(city.residents)+' '+text('population');
   document.getElementById('loadingDetail').textContent = city.id==='gn-2643743' ? text('london') :
    Number.isFinite(city.elevationMeters) ? text('high')+' · '+fmt(city.elevationMeters)+' m' :
@@ -285,7 +285,7 @@
   head.dataset.i18nSkip='true';
   const art = active ? null : landscape(city,h);
   const title = document.getElementById('username');
-  title.replaceChildren(flag(city.countryCode),' '+city.name+' · #'+h.id);
+  title.replaceChildren(flag(city.countryCode),' '+GameI18n.city(city)+' · #'+h.id);
   title.title = title.textContent;
   const person = make('div','mc-person');
   const initials = make('span','mc-initials',Array.from(h.user||'?').slice(0,2).join('').toLocaleUpperCase(locale()));
@@ -376,7 +376,7 @@
    url.searchParams.set('lang',locale());
    url.searchParams.set(resident?.id?'home':'lot',resident?.id||h.id);
    try {
-    if (navigator.share) await navigator.share({title:'MundoCity · '+city.name,url:url.href});
+    if (navigator.share) await navigator.share({title:'MundoCity · '+GameI18n.city(city),url:url.href});
     else { await navigator.clipboard.writeText(url.href); confirm(text('copied')); }
    } catch(e) {
     if(e.name!=='AbortError') {

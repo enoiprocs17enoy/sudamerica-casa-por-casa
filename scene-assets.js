@@ -63,7 +63,7 @@
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=city-view-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
-   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','city-return1'))
+   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','places1'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }
