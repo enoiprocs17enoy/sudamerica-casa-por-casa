@@ -125,7 +125,7 @@
  let surfaceCity,shade=0,fog=0,flash=0,mist=0;
  const wind={x:0,z:0};
  // Uniforms and scalar state are shared by all vehicles, windows and jets.
- const air={value:{x:0,y:0}},weather={storm:0,precipitation:0,dark:0};
+ const air={value:{x:0,y:0}},weather={storm:0,precipitation:0,snow:0,dark:0};
  const sparkle={value:{x:0,y:0}};
  function surface(shader,kind){
   if(shader.uniforms.mcClimate)return;
@@ -254,7 +254,7 @@
   fx.set(0,0,0,0);
   mist=fog=flash=wind.x=wind.z=cloudShadow.value.x=cloudShadow.value.z=0;
   air.value.x=air.value.y=sparkle.value.x=sparkle.value.y=0;
-  weather.storm=weather.precipitation=weather.dark=0;
+  weather.storm=weather.precipitation=weather.snow=weather.dark=0;
   const key=city.id??(city.lat+','+city.lng);
   if(surfaceCity!==key){
    surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
@@ -416,7 +416,7 @@
    weather.dark=Math.min(1,Math.max(0,(shade-.44)*3.58));
    haze.value.y=startCover+(endCover-startCover)*blend;
    const depth=snow?Math.min(1,startSnow+seconds/snowIn):Math.max(0,startSnow-seconds/thaw);
-   climate.value.w=depth;
+   climate.value.w=weather.snow=depth;
    if(rain)wetness.value=Math.min(1,startWet+seconds/rainIn);
    else if(snow)wetness.value=Math.max(0,startWet-seconds/snowIn);
    else{

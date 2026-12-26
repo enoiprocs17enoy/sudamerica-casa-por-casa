@@ -6696,6 +6696,10 @@ function drawServicePlan(plan,kit){
     if(phase>=3)for(const edge of [-3.6,3.6])slab(cream,edge,0,.095,2.44,.012);
     stats.bays++;
     if((i+block)%3===0)compactCar(x,d,Math.PI/2,[0x5278a4,0xbe5041,0xe4d3ad,0x457764][i%4]);
+    else if((i+block)%3===1&&group.streetNetwork){
+     group.streetNetwork.park(x,d,sideOfBay);
+     stats.vehicles.push({x,z:d,w:4.58,d:1.88});
+    }
    }
   }
   // Temporary lots are generated from the complement of the real
@@ -7059,6 +7063,7 @@ function drawRoadNetwork(selected,safe){
       traffic=CityTraffic.create(roadEdges.values(),{
         x:streetEdgeX,z:streetEdgeZ,width:baseStreetWidth,stepX:BLOCK_X,stepZ:BLOCK_Z
       },currentCity.countryCode);
+      for(const shop of shopPurchases)traffic.shop(shop.col,shop.row-(shop.slot<LOT_COLS?1:0));
       group.streetNetwork=traffic;
     });
   }
@@ -7112,7 +7117,7 @@ function drawRoadNetwork(selected,safe){
     const east=roadEdges.has(`h:${c+1}:${r}`);
     // Compact signals and bollards sit beyond the crosswalk ends.
     if(north&&south&&west&&east&&(isAvenueV(c)||isAvenueH(r))){
-      traffic?.signal(c,r);
+      const program=(traffic?.signal(c,r)??0)*6;
       for(const side of [-1,1]){
         const px=x+side*(vW/2+streetWalkWidth(vW)-.22),pz=z+side*(hW/2+streetWalkWidth(hW)-.22);
         mark(.22,3.10,.22,px,walkTop+1.55,pz,0x344340);
@@ -7124,8 +7129,8 @@ function drawRoadNetwork(selected,safe){
           if(traffic){
             for(let lamp=0;lamp<3;lamp++){
               const sy=3.57-lamp*.28;
-              mark(.17,.17,.025,sx,sy,sz,'signals',lamp+3);
-              mark(.025,.17,.17,sx+face*.19,sy,pz,'signals',lamp);
+              mark(.17,.17,.025,sx,sy,sz,'signals',program+lamp+3);
+              mark(.025,.17,.17,sx+face*.19,sy,pz,'signals',program+lamp);
             }
             continue;
           }
@@ -7216,7 +7221,7 @@ function drawRoadNetwork(selected,safe){
       markDummy.rotation.set(0,0,0);
       markDummy.scale.set(e.w,e.h,e.d);
       markDummy.updateMatrix();mesh.setMatrixAt(i,markDummy.matrix);
-      if(signals)mesh.setColorAt(i,signalCode.setRGB(e.aspect>=3?1:0,e.aspect%3,0));
+      if(signals)mesh.setColorAt(i,signalCode.setRGB(e.aspect%6>=3?1:0,e.aspect%3,Math.floor(e.aspect/6)));
     });
     mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();
@@ -10269,12 +10274,18 @@ function residentWalkPoint(a,t){
   const next=a.route[0],edge=residentNavigation.nodes[a.node].links.find(e=>e.to===next);
   const dest=residentNavigation.nodes[next],dx=dest.x-a.g.position.x,dz=dest.z-a.g.position.z,length=Math.hypot(dx,dz);
   if(edge?.crossing&&a.crossed!==next){a.crossed=next;a.pause=.9+residentRandom(a)*1.8;a.pauseKind='crossing';a.pauseYaw=Math.atan2(dx,dz);budget=0;}
+  // Wait on the pavement for the last car. Continue refreshing the
+  // reservation while crossing, even if the camera turns away.
+  if(edge?.crossing&&a.pause<=0&&group.streetTraffic?.walk){
+   if(group.streetTraffic.walk(residentNavigation.nodes[a.node],dest))a.inRoad=true;
+   else budget=0;
+  }
   if(budget>0&&length>.001){const yaw=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(yaw-a.g.rotation.y),Math.cos(yaw-a.g.rotation.y));a.g.rotation.y+=Math.max(-dt*4,Math.min(dt*4,turn*(1-Math.exp(-dt*12))));if(Math.abs(turn)<.75){
     const braking=a.route.length===1?Math.min(1,.27+length*.85):1;
     budget*=braking*(1-.45*Math.abs(turn));
     const travel=Math.min(budget,length),u=travel/length;a.g.position.x+=dx*u;a.g.position.z+=dz*u;a.walkDistance+=travel;moving=true;}else budget=0;}
   if(length<=budget+.002){
-   a.g.position.x=dest.x;a.g.position.z=dest.z;a.node=next;a.route.shift();
+   a.inRoad=false;a.g.position.x=dest.x;a.g.position.z=dest.z;a.node=next;a.route.shift();
    if(!a.route.length){a.pause=(a.activity==='public'?4:a.activity==='shop'?5:1.2)+residentRandom(a)*6;a.crossed=null;a.pauseKind=a.activity;a.pauseYaw=dest.entryYaw;}
   }
  }
@@ -10724,9 +10735,9 @@ function animateLife(t){if(!active||!v4.motion)return;
   for(const a of life.people){
    const dx=a.g.position.x-cam.x,dz=a.g.position.z-cam.z;
    const d2=dx*dx+dz*dz;
-   if(d2<230*230){
+   if(a.inRoad||d2<230*230){
     const row=walkerPool[near.length]??={};
-    row.a=a;row.d2=d2;near.push(row);
+    row.a=a;row.d2=a.inRoad?-1:d2;near.push(row);
    }
   }
   near.sort((a,b)=>a.d2-b.d2);

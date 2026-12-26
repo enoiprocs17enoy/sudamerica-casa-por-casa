@@ -152,7 +152,10 @@ test('Panoramica diurna e notturna, zoom e passaggio allo stesso veicolo dettagl
    if(Math.hypot(m.elements[12]-car.x,m.elements[14]-car.z)<.002){
     mesh.getColorAt(i,paint);
     const scale=Math.hypot(m.elements[8],m.elements[10]);
-    assert.ok(scale>=.9999&&scale<=1.3601);
+    // Only the distant instance scales with real body dimensions.
+    if(mesh===low)assert.ok(scale>=3.39/4.24-.001&&scale<=1.36*4.58/4.24+.001);
+    else assert.ok(Math.abs(scale-1)<.00001);
+    if(mesh.name==='district-cars')assert.ok(mesh.geometry.index.count<=120*3);
     assert.ok(Math.hypot(m.elements[8]/scale-car.dx,m.elements[10]/scale-car.dz)<.00001);
     hits.push(paint.getHex());
    }
@@ -163,7 +166,7 @@ test('Panoramica diurna e notturna, zoom e passaggio allo stesso veicolo dettagl
  look(790,0);
  assert.equal(root.children.filter(m=>m.visible).length,1);
  assert.ok(low.count>25&&low.visible);
- assert.equal(low.geometry.index.count,18*3);
+ assert.ok(low.geometry.index.count<=30*3);
  assert.ok(net.cars.length<=168);
  const car=net.cars.find(c=>Math.hypot(c.x,c.z)<100);
  const start=car.s;
@@ -181,6 +184,8 @@ test('Panoramica diurna e notturna, zoom e passaggio allo stesso veicolo dettagl
   assert.ok(net.cars.includes(car));
   assert.deepEqual(sample(car,root.children),original);
   if(d<=155)assert.deepEqual(sample(car,detail),original);
+  if(d===130)assert.deepEqual(sample(car,detail.filter(m=>m.name==='district-cars')),original);
+  if(d===40)assert.deepEqual(sample(car,detail.filter(m=>m.name==='neighborhood-cars')),original);
   if(d>=220)assert.deepEqual(sample(car,[low]),original);
  }
  look(1740,140);
@@ -206,4 +211,111 @@ test('Una sola simulazione rispetta distanze e precedenze anche durante gli spos
    for(let k=0;k<j;k++)assert.ok(!overlap(car,net.cars[k]));
   }
  }
+});
+test('Taxi nero a ogni distanza, emissione limitata ai fanali e indicatori indipendenti',()=>{
+ const fleet=WorldVehicles.build(T,{countryCode:'GB'},8);
+ const car={id:11,x:0,z:0,dx:1,dz:0,braking:true,blink:1};
+ fleet.draw(car,0);
+ fleet.draw({...car,blink:-1},0,0,true);
+ fleet.draw({...car,parked:true},0,0,true);
+ fleet.draw(car,0,1);
+ fleet.finish();
+ const seen=new Set();
+ for(const {mesh,brake} of fleet.all){
+  if(!mesh.count)continue;
+  const color=new T.Color();mesh.getColorAt(0,color);
+  assert.equal(color.getHexString(),'262b38');
+  seen.add(mesh.name);
+  const {signal,tint}=mesh.geometry.attributes;
+  for(let i=0;i<signal.count;i++)if(tint.getX(i))assert.equal(signal.getX(i),0);
+  if(mesh.name==='panorama-cars'){
+   assert.equal(signal.array.filter(n=>n!==0).length,16);
+   const m=new T.Matrix4();mesh.getMatrixAt(0,m);
+   assert.ok(Math.abs(m.elements[8]*4.24-4.58)<.001);
+  }else{
+   assert.ok(signal.array.includes(2)&&signal.array.includes(-2));
+   if(mesh.name==='district-cars')assert.deepEqual([...brake.array.slice(0,2)],[5,8]);
+   else assert.equal(brake.array[0],3);
+  }
+ }
+ assert.equal(seen.size,3);
+});
+test('Cicli sfalsati, fase gialla e precedenza al passaggio di un pedone',()=>{
+ const net=layout(40,'GB');
+ const groups=new Set([0,1,2,3].map(r=>net.signal(0,r-2)));
+ assert.equal(groups.size,4);
+ const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+ CityTraffic.signalMaterial(T,net).onBeforeCompile(shader);
+ assert.equal(shader.uniforms.mcH,net.horizontal);
+ assert.equal(shader.uniforms.mcV,net.vertical);
+ const states=new Set(),offsets=new Set();
+ for(let i=0;i<620;i++){
+  net.tick(.05,0,0);
+  for(const key of 'xyzw'){
+   const h=net.horizontal.value[key],v=net.vertical.value[key];
+   assert.ok(!h||!v);states.add(h);states.add(v);
+  }
+  offsets.add(Object.values(net.horizontal.value).join(''));
+ }
+ assert.equal(states.size,3);assert.ok(offsets.size>6);
+ const crossing=net.cars.find(c=>c.crossing);
+ assert.ok(crossing);const node=crossing.lane.to;
+ const start={x:node.x-7,z:node.z+7},end={x:node.x+7,z:node.z+7};
+ assert.equal(net.walk(start,end),false);
+ let wait=0;
+ while(!net.walk(start,end)&&wait<300){net.tick(.05,0,0);wait++}
+ assert.ok(wait>0&&wait<300);
+ for(let i=0;i<200;i++){
+  assert.equal(net.walk(start,end),true);net.tick(.05,0,0);
+  assert.equal(node.owner,null);
+ }
+ let resumed=false;
+ for(let i=0;i<1200;i++){net.tick(.05,0,0);if(node.owner){resumed=true;break}}
+ assert.ok(resumed);
+});
+test('Affluenza per ora, maltempo, negozi e parcheggi solo negli stalli registrati',()=>{
+ const traffic=(hour,rain=0,snow=0)=>{
+  const net=layout(320,'IT');
+  net.conditions(hour*60,rain,snow);
+  net.shop(0,0);
+  net.tick(0,0,0,1550,96);
+  return net;
+ };
+ const peak=traffic(8),noon=traffic(12),night=traffic(2),evening=traffic(18);
+ assert.ok(peak.cars.length>noon.cars.length&&noon.cars.length>night.cars.length);
+ assert.equal(peak.cars.length,evening.cars.length);
+ assert.ok(peak.cars.length<=168);
+ const rain=traffic(8,1),snow=traffic(8,1,1);
+ const free=peak.cars.findIndex(c=>c.lane.end-c.s>35);
+ for(let i=0;i<20;i++)for(const net of [peak,rain,snow])net.tick(.05,0,0,1550,96);
+ assert.ok(peak.cars[free].speed>rain.cars[free].speed&&rain.cars[free].speed>snow.cars[free].speed);
+ assert.equal(new Set(peak.cars.map(c=>c.lane.limit)).size,3);
+ assert.ok(peak.cars.some(c=>c.lane.busy));
+ assert.equal(peak.parked.length,0);
+ for(let i=0;i<20;i++)peak.park(7*i,3,1);
+ for(let i=0;i<45;i++)peak.tick(.05,0,0,1550,96);
+ assert.equal(peak.parked.length,12);
+ assert.ok(peak.parked.every(c=>c.parked&&c.x%7===0&&c.z===3&&c.dx===1));
+ const small=layout(1,'IT');
+ small.conditions(120);small.tick(.05,0,0);
+ const start=small.cars.length;small.conditions(480);
+ for(let i=0;i<300;i++)small.tick(.05,0,0);
+ assert.ok(small.cars.length>start);
+});
+test('Frecce durante le svolte e distanze variabili anche sotto la neve',()=>{
+ const net=layout(60,'JP'),turns=new Set(),gaps=new Set();
+ net.conditions(480,1,1);
+ for(let i=0;i<900;i++){
+  net.tick(.08,0,0);
+  for(const car of net.cars){
+   if(car.blink){
+    assert.ok(car.crossing||car.lane.end-car.s<21);
+    assert.equal(car.blink,(car.next.d-car.lane.d+4)%4===1?-1:1);
+    turns.add(car.blink);
+   }
+   gaps.add(car.spacing);
+   if(car.ahead)assert.ok(car.ahead.s-car.s>5.6);
+  }
+ }
+ assert.equal(turns.size,2);assert.ok(gaps.size>20);
 });

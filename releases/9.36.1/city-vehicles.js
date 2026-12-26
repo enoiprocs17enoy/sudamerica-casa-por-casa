@@ -49,7 +49,7 @@
  function forCity(city){
   return profiles[window.WorldArchitecture?.forCity(city)?.id]||standard;
  }
- function body(T,model){
+ function body(T,model,medium=false){
   const {length:L,width:W,top:H,back:B,front:F,slope:S}=model;
   const pos=[],norm=[],colors=[],signals=[],paints=[],idx=[],paint=new T.Color(),cube=new T.BoxGeometry();
   // Emit just the visible faces. Paint applies only to body panels, never
@@ -71,25 +71,32 @@
   }
   const w=W/2,l=L/2,ink=0x202c40,glass=0x496884;
   // A contact patch in the same mesh keeps tyres grounded on bright roads.
-  part(0,.013,0,W-.13,0,L-.56,0x272d3b,'2');
+  part(0,.008,0,W+.13,0,L-.10,0x393e4a,'2');
+  part(0,.013,0,W-.09,0,L-.37,0x272d3b,'2');
   part(0,.39,0,W-.06,.24,L,ink,'01345');
   part(0,.752,0,W,.55,L-.06,null,'01245');
   part(0,(H+1)/2,(F+B)/2,W-.10,H-1,F-B,glass,'0145',0,true);
   part(0,H,(F+B+.17-S)/2,W-.2,.105,F-B-S-.09,null,'01245');
-  part(0,.74,l-.012,W*.45,.22,.025,ink,'4');
-  part(0,.52,l,.48,.12,.02,0xfffcf4,'4');
-  for(const end of [-1,1])part(0,.46,end*l,W*.90,.065,.028,0xa7b0be,end===1?'4':'5');
-  for(const side of [-1,1]){
-   part(side*(w-.255),.81,l,.415,.205,.05,0xfff6cf,'4',1);
-   part(side*(w-.14),.81,l+.006,.11,.21,.05,0xffac2a,'4',.4);
+  if(!medium){
+   part(0,.74,l-.012,W*.45,.22,.025,ink,'4');
+   part(0,.52,l,.48,.12,.02,0xfffcf4,'4');
+   for(const end of [-1,1])part(0,.46,end*l,W*.90,.065,.028,0xa7b0be,end===1?'4':'5');
+   part(0,.69,-l+.02,.49,.16,.03,0xfff1d0,'5');
   }
-  part(0,.69,-l+.02,.49,.16,.03,0xfff1d0,'5');
   if(model.sign)part(0,H+.155,.10,.65,.21,.33,0xffbc28,'01245',.48);
   for(const a of [-1,1]){
    const side=a===1?'0':'1';
-   part(a*(w-.045),(H+1)/2,-.25,.04,H-1,.095,ink,side+'45');
+   part(a*(w-.045),(H+1)/2,-.25,.04,H-1,.095,ink,medium?side:side+'45');
    if(model.delivery)part(a*(w-.09),(H+1)/2,(B-.31)/2,.16,H-1,-B-.31,null,side+'245');
-   part(a*(w-.22),.84,-l+.012,.356,.226,.04,0xeb322b,'5',-1);
+   part(a*(w-.31),.81,l,.32,.205,.05,0xfff6e2,'4',1);
+   part(a*(w-.27),.84,-l+.012,.27,.226,.04,0xeb322b,'5',-1);
+   // Wraparound amber corners. Local +X is the driver's left.
+   for(const end of [-1,1])
+    part(a*(w-.064),.86,end*(l-.055),.138,.22,.164,0xb97730,(end>0?'4':'5')+side,a*2);
+   if(medium){
+    for(const z of [-L*.31,L*.31])part(a*(w-.07),.32,z,.18,.57,.60,0x20232b,side+'45');
+    continue;
+   }
    part(a*(w-.26),.8,-l,.14,.08,.04,0xffe6bc,'5');
    part(a*(w+.006),.53,0,.02,.055,L*.42,0x2d3440,side);
    part(a*(w+.008),.85,-l+.14,.02,.15,.22,0xc53836,side,-1);
@@ -124,8 +131,8 @@
   g.setAttribute('tint',new T.Float32BufferAttribute(paints,1));
   g.setIndex(idx);return g;
  }
- // Nine quads, no underbody or transparent parts. The sloping end
- // strips keep both headlights and tail lamps visible from above.
+ // One shared distant mesh with per-model dimensions. Only four small
+ // corner patches emit light, even when the windscreen occupies one pixel.
  function silhouette(T){
   const pos=[],rgb=[],tint=[],signal=[],indices=[];
   function quad(a,b,c,d,shade,paint=0,lamp=0){
@@ -135,15 +142,21 @@
    }
    indices.push(n,n+1,n+2,n,n+2,n+3);
   }
-  const enamel=[1,1,1],glass=[.08,.14,.21],sky=[.35,.53,.65];
+  const enamel=[1,1,1],glass=[.066,.118,.185];
   for(const s of [-1,1]){
    const x=.94*s,z=2.12*s;
-   quad([x,.11,z],[x,.11,-z],[x,.92,-z],[x,.92,z],enamel,1);
-   quad([-x,.11,z],[x,.11,z],[x,.92,z],[-x,.92,z],enamel,1,s*.62);
-   quad([x,.92,z],[x,.92,-z],[x*.86,1.52,-s],[x*.86,1.52,s],enamel,1);
-   quad([-x,.92,z],[x,.92,z],[x*.86,1.52,s],[-x*.86,1.52,s],s>0?sky:glass,0,s*.68);
+   quad([x,.11,z],[x,.11,-z],[x,1,-z],[x,1,z],enamel,1);
+   quad([-x,.11,z],[x,.11,z],[x,1,z],[-x,1,z],enamel,1);
+   quad([x,1,z],[x,1,-z],[.82*s,1.52,-1.27*s],[.82*s,1.52,1.27*s],glass);
+   quad([-x,1,z],[x,1,z],[x,1,1.64*s],[-x,1,1.64*s],enamel,1);
+   quad([-x,1,1.64*s],[x,1,1.64*s],[.82*s,1.52,1.27*s],[-.82*s,1.52,1.27*s],glass);
+   for(const a of [-1,1]){
+    const p=(a*.61-.175)*s,q=(a*.61+.175)*s;
+    quad([p,.78,2.205*s],[q,.78,2.205*s],[q,1.04,2.11*s],[p,1.04,2.11*s],
+     s>0?[1,.92,.78]:[.82,.044,.035],0,s*.73);
+   }
   }
-  quad([-.81,1.52,1],[.81,1.52,1],[.81,1.52,-1],[-.81,1.52,-1],enamel,1);
+  quad([-.82,1.52,1.27],[.82,1.52,1.27],[.82,1.52,-1.27],[-.82,1.52,-1.27],enamel,1);
   const g=new T.BufferGeometry();
   for(const [name,values,size] of [['position',pos,3],['color',rgb,3],['tint',tint,1],['signal',signal,1]])
    g.setAttribute(name,new T.Float32BufferAttribute(values,size));
@@ -153,12 +166,20 @@
   const lamps={value:0},mat=new T.MeshLambertMaterial({vertexColors:true});
   mat.onBeforeCompile=shader=>{
    shader.uniforms.streetLamps=lamps;
-   shader.vertexShader='attribute float signal,tint,brake; varying vec2 bulb;\n'+shader.vertexShader.replace(
-    '#include <color_vertex>','#include <color_vertex>\n vColor.xyz=color*mix(vec3(1.),instanceColor,tint);bulb=vec2(signal,brake);');
-   shader.fragmentShader='uniform float streetLamps; varying vec2 bulb;\n'+shader.fragmentShader.replace(
-    '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-     totalEmissiveRadiance+=streetLamps*max(bulb.x,0.)*vec3(2.6,2.14,1.42)
-       +(streetLamps+bulb.y*1.35)*max(-bulb.x,0.)*vec3(3.35,.032,.009);`);
+   // Pack brake, blink side and lights-off into the existing instance float.
+   // Resolve lamp colours per vertex, with no individual lights or extra passes.
+   shader.vertexShader='uniform float streetLamps; attribute float signal,tint,brake; varying vec3 bulb;\n'+
+    shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+     vColor.xyz=color*mix(vec3(1.),instanceColor,tint);
+     bulb=vec3(0.);
+     if(brake<8. && signal!=0.){
+      if(abs(signal)>1.5){
+       if(floor(brake*.5)==(signal>0.?1.:2.))bulb=vec3(4.,.88,.015);
+      }else if(signal>0.)bulb=streetLamps*signal*vec3(2.4,2.2,1.91);
+      else bulb=(streetLamps+mod(brake,2.)*1.35)*(-signal)*vec3(3.35,.032,.009);
+     }`);
+   shader.fragmentShader='varying vec3 bulb;\n'+shader.fragmentShader.replace(
+    '#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=bulb;');
   };
   function batch(geo,name,palette){
    const mesh=new T.InstancedMesh(geo,mat,capacity);
@@ -174,26 +195,29 @@
   const batches=forCity(city).map(spec=>{
    const geo=spec.build?spec.build(T):body(T,bodies[spec.body]);
    const b=batch(geo,'neighborhood-cars',spec.colors.map(c=>new T.Color(c)));
-   b.mesh.userData.vehicle=spec.body;
+   const model=bodies[spec.body]||bodies.hatch;
+   b.mid=batch(body(T,model,true),'district-cars',b.palette);
+   b.mesh.userData.vehicle=b.mid.mesh.userData.vehicle=spec.body;
+   b.sx=model.width/1.88;b.sz=model.length/4.24;b.sy=model.top/1.52;
    b.offset=colors.length;colors.push(...b.palette);
    total+=spec.weight;b.limit=total;
    return b;
   });
   const distant=batch(silhouette(T),'panorama-cars',colors);
-  const all=[...batches,distant],matrix=new T.Matrix4();
-  function draw(car,y,scale=0){
+  const all=[...batches,...batches.map(b=>b.mid),distant],matrix=new T.Matrix4();
+  function draw(car,y,scale=0,medium=false){
    const choice=car.id*61%total;
    let b=0;
    while(choice>=batches[b].limit)b++;
-   const style=batches[b],batch=scale?distant:style,i=batch.count++;
+   const style=batches[b],batch=scale?distant:medium?style.mid:style,i=batch.count++;
    const index=(car.id*17+b)%style.palette.length+(scale?style.offset:0);
-   const dx=car.dx*(scale||1),dz=car.dz*(scale||1);
-   matrix.set(dz,0,dx,car.x,0,1,0,y,-dx,0,dz,car.z,0,0,0,1);
+   const {dx,dz}=car,sx=scale?scale*style.sx:1,sz=scale?scale*style.sz:1;
+   matrix.set(dz*sx,0,dx*sz,car.x,0,scale?style.sy:1,0,y,-dx*sx,0,dz*sz,car.z,0,0,0,1);
    batch.mesh.setMatrixAt(i,matrix);
    if(batch.colors[i]!==index){
     batch.colors[i]=index;batch.mesh.setColorAt(i,batch.palette[index]);batch.changed=true;
    }
-   const brake=Number(car.braking);
+   const brake=car.parked?8:(car.braking?1:0)+(car.blink>0?2:car.blink<0?4:0);
    if(batch.brake.array[i]!==brake){batch.brake.array[i]=brake;batch.stops=true}
   }
   function finish(){

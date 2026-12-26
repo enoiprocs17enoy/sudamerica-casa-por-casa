@@ -179,7 +179,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    default:return wrap(set+180);
   }
  }
+ let trafficMinute=720;
  function directSun(minute,solar){
+  trafficMinute=minute;
   const angle=solar?solar.angle:(minute-calendar.peak)*turn/1440;
   const declination=solar?solar.declination:calendar.declination;
   const latitude=(place?.lat||0)*rad;
@@ -836,5 +838,5 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   map?.dispose();fields.delete(group);
   environment.clear();oldCity=null;
  }
- return {phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
+ return {phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
 })();
