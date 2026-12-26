@@ -56,10 +56,10 @@
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
-  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','welcome2').catch(()=>{}));
+  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','sun1').catch(()=>{}));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=mobile-postcard1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=sun1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=city-view-1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])

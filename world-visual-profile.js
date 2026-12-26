@@ -20,16 +20,16 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
 ;window.CityLight=(()=>{
  'use strict';
  const names={
-  it:['Luce','Alba','Pomeriggio','Notte'],en:['Lighting','Dawn','Afternoon','Night'],
-  es:['Luz','Amanecer','Tarde','Noche'],fr:['Éclairage','Aube','Après-midi','Nuit'],
-  de:['Licht','Morgendämmerung','Nachmittag','Nacht'],pt:['Luz','Amanhecer','Tarde','Noite'],
-  ar:['الإضاءة','الفجر','بعد الظهر','الليل'],id:['Pencahayaan','Fajar','Siang','Malam'],
-  ja:['光','夜明け','午後','夜'],zh:['光照','黎明','下午','夜晚']
+  it:['Orario e meteo','Orario','Alba','Pomeriggio','Notte'],en:['Time and weather','Time of day','Dawn','Afternoon','Night'],
+  es:['Hora y clima','Hora del día','Amanecer','Tarde','Noche'],fr:['Heure et météo','Heure','Aube','Après-midi','Nuit'],
+  de:['Tageszeit und Wetter','Tageszeit','Morgendämmerung','Nachmittag','Nacht'],pt:['Horário e clima','Horário','Amanhecer','Tarde','Noite'],
+  ar:['الوقت والطقس','وقت اليوم','الفجر','بعد الظهر','الليل'],id:['Waktu dan cuaca','Waktu','Fajar','Siang','Malam'],
+  ja:['時間帯と天気','時間帯','夜明け','午後','夜'],zh:['时段和天气','时段','黎明','下午','夜晚']
  };
  const hours=['dawn','day','sunset','night'],icons=['🌅','☀️','🌇','🌙'];
  const sunsets={it:'Tramonto',en:'Sunset',es:'Atardecer',fr:'Coucher du soleil',de:'Sonnenuntergang',pt:'Pôr do sol',ar:'الغروب',id:'Matahari terbenam',ja:'夕暮れ',zh:'日落'};
  const phase={value:0};
- let hour='day',control,lights,oldScene,oldCity,lastPhase;
+ let hour='day',control,clock,lights,oldScene,oldCity,lastPhase;
  const halos=new WeakMap(),environment=new Map(),weights={value:{x:0,y:0}},wind={value:{x:0,y:0}};
  let fromX=0,fromY=0,started=-Infinity,motion;
  function tick(){
@@ -50,30 +50,66 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   hour=next;phase.value=hour==='day'?0:hour==='night'?1:-1;
   if(control){
    control.value=hour;
-   control.parentNode.firstChild.textContent=icons[hours.indexOf(hour)];
-   control.parentNode.title=control.selectedOptions[0].textContent;
+   if(clock)clock.value.textContent=control.selectedOptions[0].dataset.name;
+   else{
+    control.parentNode.firstChild.textContent=icons[hours.indexOf(hour)];
+    control.parentNode.title=control.selectedOptions[0].textContent;
+   }
   }
  }
  setHour(hour);
  function mount(){
   if(control)return;
   motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const withWeather=window.CityStreets?.mountWeather;
-  const box=document.createElement(withWeather?'div':'label');
+  const combined=window.MundoExplore?.page&&window.CityStreets?.mountWeather;
+  const box=document.createElement(combined?'div':'label');
   box.id='mcLighting';box.dataset.i18nSkip='';
-  const weatherLanguage=withWeather?.(box);
-  const clock=withWeather?document.createElement('label'):box;
-  if(withWeather)box.append(clock);
-  clock.append(document.createElement('span'));
-  control=document.createElement('select');control.id='mcHour';
-  clock.append(control);
+  let weatherLanguage,trigger,fields;
+  if(combined){
+   box.className='mc-climate';
+   trigger=document.createElement('button');trigger.type='button';
+   trigger.setAttribute('aria-haspopup','dialog');
+   trigger.innerHTML='<svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#dc7400" stroke-linecap="round"><path stroke-width="2.7" d="M16 2v3m0 22v3M2 16h3m22 0h3M6 6l2.2 2.2m15.6 15.6L26 26M6 26l2.2-2.2M23.8 8.2 26 6"/><circle cx="16" cy="16" r="8" fill="#ffca16" stroke-width="1.8"/><path d="M11 15q1-4 5-4" stroke="#fff4b1" stroke-width="2.3"/></svg>';
+   fields=document.createElement('div');fields.className='mc-climate-fields';fields.hidden=true;
+   box.append(trigger,fields);
+   function field(id){
+    const row=document.createElement('label'),icon=document.createElement('span'),text=document.createElement('span');
+    const caption=document.createElement('strong'),value=document.createElement('span'),select=document.createElement('select');
+    icon.className='mc-climate-icon';icon.setAttribute('aria-hidden','true');
+    select.id=id;text.append(caption,value);row.append(icon,text,select);fields.append(row);
+    return {icon,caption,value,select};
+   }
+   clock=field('mcHour');control=clock.select;
+   clock.icon.innerHTML='<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#50228b" stroke-width="2" stroke-linecap="round"><circle cx="14" cy="14" r="11" fill="#fffaf0"/><path d="M14 7v7l5 3"/><circle cx="14" cy="14" r="1.5" fill="#ffca16" stroke-width="1.3"/></svg>';
+   weatherLanguage=window.CityStreets.mountWeather(field('mcWeather'));
+   // Reuse the city sheet, its Back gesture and the same two native pickers.
+   trigger.onclick=()=>{
+    const page=MundoExplore.page(trigger.title);
+    page.append(fields);fields.hidden=false;
+    page.closest('dialog').addEventListener('close',()=>{
+     fields.hidden=true;box.append(fields);
+    },{once:true});
+   };
+  }else{
+   // The lighting-only viewer has no weather module or city sheet.
+   control=document.createElement('select');control.id='mcHour';
+   box.append(document.createElement('span'),control);
+  }
   function language(){
    const lang=document.documentElement.lang.split('-')[0];
    weatherLanguage?.(lang);
-   const [label,...labels]=names[lang]||names.it;
+   const [heading,label,...labels]=names[lang]||names.it;
    labels.splice(2,0,sunsets[lang]||sunsets.it);
+   if(trigger){
+    trigger.setAttribute('aria-label',heading);trigger.title=heading;
+    clock.caption.textContent=label;
+    const title=fields.closest('dialog')?.querySelector('#xpTitle');
+    if(title)title.textContent=heading;
+   }
    control.setAttribute('aria-label',label);
-   control.replaceChildren(...labels.map((v,i)=>new Option(icons[i]+' '+v,hours[i])));
+   control.replaceChildren(...labels.map((v,i)=>{
+    const option=new Option(icons[i]+' '+v,hours[i]);option.dataset.name=v;return option;
+   }));
    setHour(hour);
   }
   language();

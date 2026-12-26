@@ -1,25 +1,36 @@
 /* The controls stay outside the WebGL framebuffer, including in photo mode. */
-body.game-hub.city-view #mcLighting.mc-climate{
- display:flex;flex-direction:column;gap:12px;top:calc(50% - 106px);
- width:auto;height:auto;background:none;border:0;box-shadow:none;outline:none;
- border-radius:0;pointer-events:none
+body.game-hub.city-view #mcLighting.mc-climate{padding:0;box-sizing:border-box;place-content:center;outline:none}
+#mcLighting.mc-climate>button{
+ display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;
+ background:transparent;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent
 }
-#mcLighting.mc-climate>label{
- display:grid;place-items:center;position:relative;box-sizing:border-box;width:44px;height:44px;
- border-radius:50%;background:var(--cream);border:2px solid var(--purple);box-shadow:var(--lift);
- pointer-events:auto;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent
+#mcLighting.mc-climate>button:focus-visible,.mc-climate-fields label:focus-within{
+ outline:3px solid var(--honey);outline-offset:2px
 }
-#mcLighting.mc-climate select{inset:-2px;width:44px;height:44px;touch-action:manipulation}
-#mcLighting.mc-climate svg{display:block}
-#mcLighting.mc-climate>label:focus-within{outline:3px solid var(--honey);outline-offset:2px}
-#mcLighting .mc-auto::after{
- content:attr(data-signal);position:absolute;bottom:-4px;right:-4px;pointer-events:none;
- background:var(--honey);color:var(--grape);font:950 11px/15px Nunito,sans-serif;
- text-align:center;width:15px;border-radius:50%;border:1.5px solid var(--purple)
+#mcLighting.mc-climate>button:active{background:#ffed9d}
+.mc-climate-fields:not([hidden]){display:grid;gap:12px;padding:5px 1px 4px}
+.mc-climate-fields label{
+ position:relative;display:grid;grid-template-columns:46px minmax(0,1fr) 12px;align-items:center;
+ gap:12px;min-height:74px;padding:10px 16px 10px 12px;box-sizing:border-box;
+ border:1.5px solid #d5baef;border-radius:19px;background:white;box-shadow:0 3px #e4d7f6;
+ text-align:start;user-select:none
 }
-body.game-hub.city-view .mc-moving #mcLighting.mc-climate>label{pointer-events:none}
-@media(max-height:460px){
- body.game-hub.city-view #mcLighting.mc-climate{top:calc(50% - 50px);flex-direction:row;gap:8px}
+.mc-climate-fields label:active{background:#fff4c9}
+.mc-climate-fields label:after{
+ content:"";width:8px;height:8px;margin-top:-4px;transform:rotate(45deg);
+ border:solid #6025aa;border-width:0 2.5px 2.5px 0
+}
+.mc-climate-fields .mc-climate-icon{
+ display:grid;place-items:center;width:46px;height:46px;border-radius:16px;background:#efe5ff
+}
+.mc-climate-fields label+label .mc-climate-icon{background:#e2f4ff}
+.mc-climate-fields strong{display:block;font:950 17px/1.2 Nunito,sans-serif;color:var(--xp-ink)}
+.mc-climate-fields strong+span{
+ display:block;margin-top:3px;color:#614781;font:750 14px/1.25 Nunito,sans-serif;overflow-wrap:anywhere
+}
+.mc-climate-fields select{
+ position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;
+ font:16px system-ui;touch-action:manipulation;-webkit-tap-highlight-color:transparent
 }
 .xp-live,.xp-dialog{--xp-ink:#3b146f;--xp-sun:#ffcd30;--xp-line:#dfcaf6;--xp-paper:#fffaf0}
 body.game-hub #map.leaflet-container{background:radial-gradient(ellipse at 42% 38%,#c2f5ef,#81cbe5 64%,#76a5ea)}

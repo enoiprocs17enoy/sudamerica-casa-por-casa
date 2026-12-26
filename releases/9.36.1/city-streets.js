@@ -126,7 +126,7 @@
  // A preference for this browser. Automatic follows the city on each visit.
  const modes=['auto','clear','cloudy','rain','snow'];
  const icons={auto:'🔄',clear:'🌤️',cloudy:'☁️',rain:'🌧️',snow:'❄️'};
- // Keep the native menu legible with emoji and draw the map icon on cream.
+ // Keep the native menu legible with emoji and draw the current conditions in the city sheet.
  const cloud='<path fill="#d4edff" d="M7 18a5 5 0 0 1-.4-10A7.6 7.6 0 0 1 21 9a4.5 4.5 0 0 1 0 9Z"/><path d="M10 9a4.3 4.3 0 0 1 4-3" stroke="#fff" stroke-width="2.4"/>';
  const glyphs={
   clear:'<g stroke="#d56d04" fill="#ffcd26"><circle cx="11" cy="11" r="6.1"/><path d="M11 1v2m-7 1 1.4 1.4M1 11h2m1 7 1.4-1.4M18 4l-1.4 1.4M11 19v2m8-10h2"/></g><g transform="translate(6 9) scale(.8)" stroke-width="2">'+cloud+'</g>',
@@ -137,7 +137,7 @@
  const labels={
   it:['Meteo','Automatico','Sereno','Nuvoloso','Pioggia','Neve'],
   en:['Weather','Automatic','Clear','Cloudy','Rain','Snow'],
-  es:['Tiempo','Automático','Despejado','Nublado','Lluvia','Nieve'],
+  es:['Clima','Automático','Despejado','Nublado','Lluvia','Nieve'],
   fr:['Météo','Automatique','Ciel dégagé','Nuageux','Pluie','Neige'],
   de:['Wetter','Automatisch','Klar','Bewölkt','Regen','Schnee'],
   pt:['Clima','Automático','Céu limpo','Nublado','Chuva','Neve'],
@@ -149,22 +149,8 @@
  const simulated={it:'simulato',en:'simulated',es:'simulado',fr:'simulé',pt:'simulado',de:'simuliert',ar:'محاكاة',ja:'シミュレーション',zh:'模拟',id:'simulasi'};
  let mode='auto',forecast='clear',source='',refreshPicker;
  try{const saved=localStorage.getItem('mc.weather');if(modes.includes(saved))mode=saved}catch{}
- function mountWeather(box){
-  box.classList.add('mc-climate');
-  const label=document.createElement('label'),icon=document.createElement('span');
-  const select=document.createElement('select');
-  icon.setAttribute('aria-hidden','true');
-  select.id='mcWeather';
-  label.append(icon,select);
-  box.append(label);
+ function mountWeather({icon,caption,value,select}){
   let words,fallbackText;
-  function show(){
-   select.value=mode;
-   icon.innerHTML='<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[mode==='auto'?forecast:mode]+'</svg>';
-   label.classList.toggle('mc-auto',mode==='auto');
-   label.dataset.signal=source==='live'?'A':source==='fallback'?'≈':'…';
-   label.title=words[0]+' · '+select.selectedOptions[0].textContent;
-  }
   select.onchange=()=>{
    mode=select.value;
    try{localStorage.setItem('mc.weather',mode)}catch{}
@@ -176,7 +162,10 @@
    const current=words[modes.indexOf(forecast)+1];
    const detail=source==='live'?current+' · MET Norway':source==='fallback'?current+' · '+fallbackText:'…';
    select.replaceChildren(...modes.map((key,i)=>new Option(icons[key]+' '+words[i+1]+(i===0&&mode==='auto'?' ('+detail+')':''),key)));
-   show();
+   select.value=mode;
+   caption.textContent=words[0];
+   value.textContent=mode==='auto'?words[1]+' · '+detail:words[modes.indexOf(mode)+1];
+   icon.innerHTML='<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[mode==='auto'?forecast:mode]+'</svg>';
   };
   return lang=>{words=labels[lang]||labels.it;fallbackText=simulated[lang]||simulated.it;refreshPicker()};
  }
