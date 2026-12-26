@@ -28,6 +28,11 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
  };
  const hours=['dawn','day','sunset','night'],icons=['🌅','☀️','🌇','🌙'];
  const sunsets={it:'Tramonto',en:'Sunset',es:'Atardecer',fr:'Coucher du soleil',de:'Sonnenuntergang',pt:'Pôr do sol',ar:'الغروب',id:'Matahari terbenam',ja:'夕暮れ',zh:'日落'};
+ const automatic={
+  it:['Automatico','Giorno'],en:['Automatic','Daytime'],es:['Automático','Día'],fr:['Automatique','Journée'],
+  de:['Automatisch','Tag'],pt:['Automático','Dia'],ar:['تلقائي','النهار'],id:['Otomatis','Siang'],
+  ja:['自動','昼間'],zh:['自动','白天']
+ };
  const phase={value:0};
  let hour='day',control,clock,lights,oldScene,oldCity,lastPhase;
  const halos=new WeakMap(),environment=new Map(),weights={value:{x:0,y:0}},wind={value:{x:0,y:0}};
@@ -41,23 +46,96 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   wind.value.x=.73*Math.sin(1.72*a)+.27*Math.sin(3*a);
   wind.value.y=.4*Math.sin(2.35*a);
  }
- try{const saved=localStorage.getItem('mc.light');if(hours.includes(saved))hour=saved}catch{}
- function setHour(next){
-  if(!hours.includes(next))return;
-  if(next!==hour&&control){
+ // Solar elevation uses UTC and the city's coordinates. It also works
+ // across midnight, daylight saving changes and continuous polar day/night.
+ function solarHour(place,now){
+  if(!Number.isFinite(place?.lat)||!Number.isFinite(place?.lng))return 'day';
+  const rad=Math.PI/180,days=now/86400000-10957.5; // days since J2000 noon
+  const anomaly=(357.528+.9856003*days)*rad;
+  const longitude=(280.46+.9856474*days+1.915*Math.sin(anomaly)+.020*Math.sin(2*anomaly))*rad;
+  const tilt=(23.439-.0000004*days)*rad;
+  const ascension=Math.atan2(Math.cos(tilt)*Math.sin(longitude),Math.cos(longitude));
+  const declination=Math.asin(Math.sin(tilt)*Math.sin(longitude));
+  const angle=(280.46061837+360.98564736629*days+place.lng)*rad-ascension;
+  const lat=place.lat*rad;
+  const mid=Math.sin(lat)*Math.sin(declination),swing=Math.cos(lat)*Math.cos(declination);
+  const low=mid-swing,high=mid+swing,horizon=Math.sin(-.833*rad);
+  // No sunrise or sunset when even the daily extremes stay on one side
+  // of the apparent horizon. Short days still need a daylight interval.
+  if(low>=horizon)return 'day';
+  if(high<=horizon)return 'night';
+  const height=mid+swing*Math.cos(angle),twilight=Math.sin(6*rad);
+  if(height< -twilight)return 'night';
+  if(height>Math.min(twilight,(high+horizon)/2))return 'day';
+  return Math.sin(angle)<0?'dawn':'sunset';
+ }
+
+ // The IANA table is only for the clock in the sheet. Lighting works offline
+ // from the first frame and never waits on the table or a weather report.
+ let preference='auto',place,minuteTimer,zones,loadingZones,formatter;
+ try{const saved=localStorage.getItem('mc.light');if(hours.includes(saved))preference=saved}catch{}
+ function localTime(now){
+  const area=zones?.[place?.countryCode];
+  if(!area)return '';
+  const zone=typeof area==='string'?area:area[place.id]||area[place.adminCode]||area['*'];
+  const locale=document.documentElement.lang||'it';
+  if(formatter?.zone!==zone||formatter.locale!==locale){
+   formatter={zone,locale};
+   const aliases={'Europe/Kyiv':'Europe/Kiev','America/Coyhaique':'America/Punta_Arenas','Pacific/Kanton':'Pacific/Enderbury','America/Ciudad_Juarez':'America/Denver'};
+   for(const timeZone of [zone,aliases[zone]]){
+    if(!timeZone)continue;
+    try{
+     formatter.time=new Intl.DateTimeFormat(locale,{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+     break;
+    }catch{/* An older browser can still show the solar phase. */}
+   }
+  }
+  return formatter.time?.format(now)||'';
+ }
+ function loadZones(){
+  if(zones||loadingZones)return;
+  loadingZones=fetch('releases/9.36.1/city-zones-v1.json')
+   .then(response=>response.ok?response.json():null)
+   .then(data=>{if(data){zones=data;showHour(Date.now())}})
+   .catch(()=>{}).finally(()=>{loadingZones=null});
+ }
+ function showHour(now){
+  if(!control||!control.options.length)return;
+  control.value=preference;
+  const option=control.selectedOptions[0];
+  let label=option.dataset.name;
+  if(preference==='auto'){
+   const lang=document.documentElement.lang.split('-')[0];
+   const day=(automatic[lang]||automatic.it)[1];
+   const part=hour==='day'?day:control.options[hours.indexOf(hour)+1].dataset.name;
+   const detail=[localTime(now),part].filter(Boolean).join(' · ');
+   label+=' · '+detail;
+   const text='🔄 '+option.dataset.name+' ('+detail+')';
+   if(option.textContent!==text)option.textContent=text;
+  }
+  if(clock)clock.value.textContent=label;
+  else{
+   control.parentNode.firstChild.textContent=icons[hours.indexOf(hour)];
+   control.parentNode.title=label;
+  }
+ }
+ function updateHour(instant=false){
+  clearTimeout(minuteTimer);
+  const now=Date.now(),auto=preference==='auto';
+  const next=auto?solarHour(place,now):preference;
+  if(instant)started=-Infinity;
+  else if(next!==hour&&control){
    fromX=weights.value.x;fromY=weights.value.y;started=performance.now();
   }
   hour=next;phase.value=hour==='day'?0:hour==='night'?1:-1;
-  if(control){
-   control.value=hour;
-   if(clock)clock.value.textContent=control.selectedOptions[0].dataset.name;
-   else{
-    control.parentNode.firstChild.textContent=icons[hours.indexOf(hour)];
-    control.parentNode.title=control.selectedOptions[0].textContent;
-   }
+  showHour(now);
+  if(auto&&place&&!document.hidden){
+   minuteTimer=setTimeout(()=>{
+    if(document.body.classList.contains('city-view'))updateHour();
+   },60000-now%60000+15);
   }
  }
- setHour(hour);
+ updateHour(true);
  function mount(){
   if(control)return;
   motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -84,6 +162,8 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    weatherLanguage=window.CityStreets.mountWeather(field('mcWeather'));
    // Reuse the city sheet, its Back gesture and the same two native pickers.
    trigger.onclick=()=>{
+    updateHour();
+    if(preference==='auto')loadZones();
     const page=MundoExplore.page(trigger.title);
     page.append(fields);fields.hidden=false;
     page.closest('dialog').addEventListener('close',()=>{
@@ -107,16 +187,25 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     if(title)title.textContent=heading;
    }
    control.setAttribute('aria-label',label);
-   control.replaceChildren(...labels.map((v,i)=>{
+   const auto=(automatic[lang]||automatic.it)[0];
+   const first=new Option('🔄 '+auto,'auto');first.dataset.name=auto;
+   control.replaceChildren(first,...labels.map((v,i)=>{
     const option=new Option(icons[i]+' '+v,hours[i]);option.dataset.name=v;return option;
    }));
-   setHour(hour);
+   updateHour();
   }
   language();
   new MutationObserver(language).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)clearTimeout(minuteTimer);
+   else if(document.body.classList.contains('city-view'))updateHour(true);
+  });
   control.onchange=()=>{
-   setHour(control.value);
-   try{localStorage.setItem('mc.light',hour)}catch{}
+   preference=control.value;
+   if(preference==='auto')loadZones();
+   else control.options[0].textContent='🔄 '+control.options[0].dataset.name;
+   updateHour();
+   try{localStorage.setItem('mc.light',preference)}catch{}
   };
   const style=document.createElement('style');
   style.textContent='#mcLighting{display:none}body.city-view #mcLighting{display:grid;place-items:center;position:absolute;z-index:805;inset-inline-end:max(12px,env(safe-area-inset-right));top:46%;width:44px;height:44px;border-radius:50%;background:#fffdf5;box-shadow:0 2px 6px #30233444;border:1px solid #392e3021;font-size:21px}#mcLighting:focus-within{outline:3px solid #7715ba}#mcLighting select{cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0;font:16px system-ui} @media(min-width:721px){body.city-view #mcLighting{inset-inline-end:auto;inset-inline-start:18px}}';
@@ -129,6 +218,10 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    lights={sun:sun.color.clone(),sky:sky.color.clone(),ground:sky.groundColor.clone(),fog:scene.fog?.color.clone(),bounce:scene.children.find(o=>o.userData.mundoBounce)};
    lights.temp=sun.color.clone();
    mount();
+  }
+  if(city&&oldCity!==city){
+   place=window.WorldAtlas?.byId.get(city.userData.cityId)??(typeof currentCity!=='undefined'?currentCity:city);
+   updateHour(true);
   }
   // The shadow camera switches direction once, at the midpoint of the fade.
   tick();
@@ -365,6 +458,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   return mat;
  }
  function clear(group){
+  if(group===oldCity){clearTimeout(minuteTimer);place=null}
   const map=fields.get(group)?.map;
   if(map&&map===data.value)install(null);
   map?.dispose();fields.delete(group);
