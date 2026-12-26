@@ -129,6 +129,7 @@
  // Keep the native menu legible with emoji and draw the current conditions in the city sheet.
  const cloud='<path fill="#d4edff" d="M7 18a5 5 0 0 1-.4-10A7.6 7.6 0 0 1 21 9a4.5 4.5 0 0 1 0 9Z"/><path d="M10 9a4.3 4.3 0 0 1 4-3" stroke="#fff" stroke-width="2.4"/>';
  const glyphs={
+  moon:'<path fill="#ffc92d" d="M22 18A11 11 0 0 1 11 4a11 11 0 1 0 11 14Z"/><path d="M20 3v8m-4-4h8m0 5v4m-2-2h4" stroke="#7433c7" stroke-width="2.1"/>',
   storm:cloud+'<path fill="#ffc114" d="m14 11-6 10h5l-1 6 8-11h-5l2-5Z"/>',
   fog:'<path stroke="#607992" stroke-width="2.6" d="M3 6h12m4 0h5M6 11h20M2 16h6m4 0h10M5 21h19"/>',
   clear:'<g stroke="#d56d04" fill="#ffcd26"><circle cx="11" cy="11" r="6.1"/><path d="M11 1v2m-7 1 1.4 1.4M1 11h2m1 7 1.4-1.4M18 4l-1.4 1.4M11 19v2m8-10h2"/></g><g transform="translate(6 9) scale(.8)" stroke-width="2">'+cloud+'</g>',
@@ -150,6 +151,21 @@
  };
  const simulated={it:'simulato',en:'simulated',es:'simulado',fr:'simulé',pt:'simulado',de:'simuliert',ar:'محاكاة',ja:'シミュレーション',zh:'模拟',id:'simulasi'};
  let mode='auto',forecast='clear',source='',refreshPicker,live;
+ let pointKey,notify,manualPending=false,manualError=false;
+ const iconsSvg=key=>'<svg aria-hidden="true" viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[key]+'</svg>';
+ function forecastState(){
+  const item=hourly.get(pointKey);
+  const entry=item?.hour===Math.floor(Date.now()/hourMs)?item:null;
+  return {entry,loading:mode==='auto'?source==='loading':manualPending,error:mode==='auto'?source==='fallback':manualError};
+ }
+ // In manual mode a report is only requested when the visitor opens the outlook.
+ function requestForecast(){
+  if(!pointKey||mode==='auto'||forecastState().entry||manualPending)return;
+  manualPending=true;manualError=false;notify?.();
+  report(pointKey,entry=>{
+   manualPending=false;manualError=!entry;notify?.();
+  });
+ }
  try{const saved=localStorage.getItem('mc.weather');if(modes.includes(saved))mode=saved}catch{}
  function mountWeather({icon,caption,value,select}){
   let words,fallbackText;
@@ -162,13 +178,17 @@
   refreshPicker=()=>{
    select.setAttribute('aria-label',words[0]);
    const current=words[modes.indexOf(forecast)+1];
-   const degrees=Number.isFinite(live?.temperature)?' · '+Math.round(live.temperature)+' °C':'';
-   const detail=source==='live'?current+degrees+' · MET Norway':source==='fallback'?current+' · '+fallbackText:'…';
+   const degrees=Number.isFinite(live?.temperature)?' · '+Math.round(live.temperature)+'\u00a0°C':'';
+   const detail=source==='live'?current+degrees:source==='fallback'?current+' · '+fallbackText:'…';
    select.replaceChildren(...modes.map((key,i)=>new Option(icons[key]+' '+words[i+1]+(i===0&&mode==='auto'?' ('+detail+')':''),key)));
    select.value=mode;
-   caption.textContent=words[0]+(mode==='auto'?' · '+words[1]:'');
+   caption.textContent=words[0];
+   caption.parentNode.parentNode.classList.toggle('mc-auto',mode==='auto');
    value.textContent=mode==='auto'?detail:words[modes.indexOf(mode)+1];
-   icon.innerHTML='<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[mode==='auto'?forecast:mode]+'</svg>';
+   const key=mode==='auto'?forecast:mode;
+   icon.innerHTML=iconsSvg(key==='clear'&&CityLight.sunPath?.value.y<-.014?'moon':key);
+   icon.dataset.sky=key;
+   notify?.();
   };
   return lang=>{words=labels[lang]||labels.it;fallbackText=simulated[lang]||simulated.it;refreshPicker()};
  }
@@ -180,7 +200,7 @@
  const weatherKey='sb_publishable_mO8srQB6CO1U8XQkBqK75Q_psYUHrvI';
  let syncWeather,request,queued;
  function cancelRequest(){
-  clearTimeout(queued);
+  clearTimeout(queued);manualPending=false;manualError=false;
   request?.abort();request=null;
  }
  async function report(point,receive){
@@ -197,7 +217,12 @@
     if(data?.hour===Math.floor(Date.now()/hourMs)&&modes.indexOf(data.condition)>0){
      const effect=data.phenomenon;
      entry={hour:data.hour,condition:effect==='storm'||effect==='fog'?effect:data.condition};
-     for(const field of ['temperature','wind','direction','precipitation']){
+     if(Array.isArray(data.outlook)){
+      entry.outlook=data.outlook.slice(0,24).filter(row=>Number.isInteger(row?.hour)&&
+       row.hour>data.hour&&row.hour<=data.hour+24&&modes.indexOf(row.condition)>0);
+     }
+     if(Number.isFinite(data.updated)&&data.updated>0&&data.updated<=Date.now()+60000)entry.updated=data.updated;
+     for(const field of ['temperature','wind','direction','precipitation','humidity']){
       if(Number.isFinite(data[field]))entry[field]=data[field];
      }
     }
@@ -228,15 +253,16 @@
    else if(spring){color.r*=1+.13*f;color.g*=1+.22*f}
   }};
  }
- const climate={value:{x:0,y:0,z:0,w:0}},wetness={value:0},cloudShadow={value:{x:0,y:0}};
- let surfaceCity,shade=0,fog=0,flash=0;
+ const climate={value:{x:0,y:0,z:0,w:0}},wetness={value:0},cloudShadow={value:{x:0,y:0,z:0}};
+ const ripple={value:{x:0,y:0}};
+ let surfaceCity,shade=0,fog=0,flash=0,mist=0;
  const wind={x:0,z:0};
  function surface(shader,kind){
   if(shader.uniforms.mcClimate)return;
   shader.uniforms.mcClimate=climate;
   shader.uniforms.mcWet=wetness;
   shader.uniforms.mcCloudShadow=cloudShadow;
-  const header='uniform vec4 mcClimate;uniform float mcWet;uniform vec2 mcCloudShadow;\n';
+  const header='uniform vec4 mcClimate;uniform float mcWet;uniform vec3 mcCloudShadow;\n';
   if(kind==='grove'){
    // The distant forest is a pair of cutout layers without lit normals.
    shader.fragmentShader=header+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -248,16 +274,19 @@
   const road=kind==='road',terrain=kind==='terrain',house=kind==='house',tree=kind==='tree';
   // Reuse material grain already sampled for paving, tiles and soil.
   const texture=road?'.42*surfaceTone*broadDetail':terrain?'terrainGrain+1.6*(diffuseColor.g-.51)':house?'relief':'0.';
-  const deposit=road?'.49+.12*mcGrainValue+.28*bank-.24*tracks':tree?'.75':house?'.94*mcAccess':terrain?'.86':'.9';
+  const deposit=road?'.42+.2*mcGrainValue+.39*bank-.30*tracks':tree?'.73*mcSlope+.18':
+   house?'(.72+.26*mcTop)*mcAccess':terrain?'.9+.09*mcGrainValue':'.86';
   const mask=house?'*(1.-step(.5,mcWindow.x))':'';
   const pooling=road?'.55+.44*mcGrainValue+.18*bank+.12*tracks':tree?'.08':terrain?'.12':house?'.42*mcAccess':'.56';
   // Soft ground and tiles collect snow before traffic lanes. Reverse the
   // same mask during a thaw so the last patches stay by the kerbs.
   const settle=road?'-.96+1.6*bank-.89*tracks+mcGrainValue':terrain?'.56+2.8*mcGrainValue':
-   house?'.76+4.*mcGrainValue-(1.-mcTop)':tree?'.82': '-.18';
+   house?'1.25+4.*mcGrainValue-1.6*(1.-mcTop)':tree?'.45+mcSlope': '-.18';
   // Signed lane position from the unit road box. Junctions and external
   // ribbons have no artificial tyre marks, and subpixel tracks fade away.
   if(road){
+   shader.uniforms.mcRipple=ripple;
+   shader.fragmentShader='uniform vec2 mcRipple;\n'+shader.fragmentShader;
    const across='varying float mcAcross;\n';
    shader.vertexShader=across+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     mcAcross=2.;
@@ -271,7 +300,7 @@
    float mcFilmLight=0.;
    if(mcCloudShadow.y>0.){
     vec2 p=cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz;
-    vec2 band=fract(p*vec2(.0021,.0033)+p.yx*vec2(.0013,-.0017)+mcCloudShadow.x*vec2(1.,.63))-.5;
+    vec2 band=fract(p*vec2(.0021,.0033)+p.yx*vec2(.0013,-.0017)+mcCloudShadow.xz)-.5;
     diffuseColor.rgb*=1.-mcCloudShadow.y*(1.-smoothstep(.017,.168,dot(band,band)));
    }
    ${road?`
@@ -293,6 +322,24 @@
      diffuseColor.rgb*=1.-damp*${road?'.62':'.43'};
      float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
      mcFilmLight=mcWater*(.05+.77*grazing*grazing*grazing);
+     ${road?`
+     // Shallow hollows between tyre tracks. Fade the small rings before they alias.
+     if(damp>.04&&streetPixel<.95){
+      vec2 patchUV=fract(citySurface*.173+vec2(.17,.61))-.5;
+      float pool=smoothstep(.41,.72,.72+mcGrainValue+bank*.35-tracks*.32-3.6*dot(patchUV,patchUV));
+      pool*=damp*(1.-smoothstep(.26,.95,streetPixel));
+      mcFilmLight+=pool*(.16+.42*grazing);
+      mcWater=mix(mcWater,.92,pool);
+      if(mcRipple.y>.0&&streetPixel<.21){
+       vec2 grid=citySurface*.62;
+       float seed=fract(dot(floor(grid),vec2(.6781,.3174)));
+       float age=fract(mcRipple.x+seed*3.86);
+       vec2 p=fract(grid)-.5-.39*(fract(seed*vec2(4.,13.))-.5);
+       float ring=abs(dot(p,p)-age*.076);
+       float hit=(1.-smoothstep(.002,.008+streetPixel*.11,ring))*(1.-age);
+       mcFilmLight+=hit*mcRipple.y*(.24+.52*pool)*(1.-smoothstep(.07,.21,streetPixel));
+      }
+     }`:''}
      #ifdef STANDARD
       roughnessFactor=mix(roughnessFactor,.55,mcWater);
      #endif
@@ -322,12 +369,13 @@
   const haze=sky.material.uniforms.mcWeather;
   const fx=sky.material.uniforms.mcSkyFx?.value||new T.Vector4();
   fx.set(0,0,0,0);
-  fog=flash=wind.x=wind.z=0;
+  mist=fog=flash=wind.x=wind.z=cloudShadow.value.x=cloudShadow.value.z=0;
   const key=city.id??(city.lat+','+city.lng);
   if(surfaceCity!==key){
    surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
   }
   const point='lat='+Number(city.lat).toFixed(2)+'&lon='+Number(city.lng).toFixed(2);
+  pointKey=point;
   let nextForecast=Infinity,failures=0;
   function simulatedWeather(){
    const date=new Date(),month=date.getMonth(),ms=date.getTime();
@@ -351,7 +399,7 @@
    if(mode!=='auto')return;
    const saved=hourly.get(point);
    if(saved?.hour===Math.floor(Date.now()/hourMs)){receive(saved);return}
-   source='loading';
+   source='loading';refreshPicker?.();
    // Wait for a visible frame and let the scene finish loading first.
    nextForecast=performance.now()+450;
   }
@@ -428,8 +476,10 @@
   drift.name='city-weather';drift.frustumCulled=false;drift.visible=false;
   drift.raycast=()=>{};root.add(drift);
   const u=mat.uniforms;
+  let pendingStyle=0,opacity=1;
   let elapsed=0,prev=0,applied,rain,snow,changing,started;
   let startSnow,startWet,startShade,startCover,endShade,endCover;
+  let humidity=0;
   let storm,foggy,startFog,gustX,gustZ,rate,nextFlash=Infinity,bolt=-Infinity;
   let rainbow=-Infinity,lastBow=-Infinity,quality=1,sampleMs=0,budget=0;
   function configure(){
@@ -451,6 +501,9 @@
    // MET wind bearings point to the source. World north is negative Z.
    const data=mode==='auto'?live:null;
    const strength=Number.isFinite(data?.wind)?Math.min(1.9,.12+data.wind*.14):storm?1.8:rain?1.05:snow?.67:foggy?.18:.48;
+   // Weak valley mist only on calm, humid mornings. Explicit fog stays independent.
+   humidity=data&&!rain&&!snow&&!foggy?Math.max(0,Math.min(1,((data.humidity||0)-84)/14))*
+    Math.max(0,1-(data.wind??5)/5):0;
    const bearing=(data?.direction??245)*Math.PI/180;
    gustX=-Math.sin(bearing)*strength;gustZ=Math.cos(bearing)*strength;
    rate=Number.isFinite(data?.precipitation)?Math.min(1,.43+.37*Math.sqrt(Math.max(0,data.precipitation))):storm?1:.86;
@@ -460,7 +513,8 @@
    endShade=storm?.72:foggy?.56:rain?.48:snow?.2:chosen==='cloudy'&&!fallback?.36:0;
    endCover=!fallback?cover[chosen]:flat?-.08:rain?.14:snow?.1:moist?.065:0;
    changing=true;started=null;
-   u.style.value=rain?1:snow?2:0;
+   pendingStyle=rain?1:snow?2:0;
+   if(!prev)u.style.value=pendingStyle;
   }
   // Sample the current levels on every change, including a reversal halfway
   // through a thaw. The render clock drives the whole city at any frame rate.
@@ -487,7 +541,7 @@
   sync();
   refreshPicker?.();
   geo.addEventListener('dispose',()=>{
-   if(syncWeather===sync){cancelRequest();syncWeather=null}
+   if(syncWeather===sync){cancelRequest();syncWeather=null;pointKey=null}
   });
   configure();
   root.weather=(now,interval=1000/60)=>{
@@ -516,7 +570,12 @@
    const pull=instant||!prev?1:step*2.4;
    wind.x+=(gustX*gust-wind.x)*pull;wind.z+=(gustZ*gust-wind.z)*pull;
    const night=CityLight.weights.value.y;
-   cloudShadow.value.x+=step*.017*(1+wind.x*.5);
+   cloudShadow.value.x-=step*.021*wind.x;
+   cloudShadow.value.z-=step*.021*wind.z;
+   const targetMist=humidity*(CityLight.morningMist||0);
+   mist+=(targetMist-mist)*(instant||!prev?1:step*.6);
+   ripple.value.x=(elapsed*1.52)%1;
+   ripple.value.y=!instant&&rain&&!limited&&quality>=.75?rate:0;
    cloudShadow.value.y=shade*(limited?.23:.39)*(1-night);
    // One gentle pulse, never a sequence of rapid flashes or a white overlay.
    if(!instant&&storm&&elapsed>=nextFlash){
@@ -525,7 +584,7 @@
    const age=elapsed-bolt,arc=elapsed-rainbow;
    flash=instant||age>1.1?0:Math.min(1,age*5)*(1-age/1.1);
    const bow=instant||arc>23?0:Math.min(1,arc*.36,(23-arc)*.18)*(1-night);
-   fx.set(fog,flash,bow,shade);
+   fx.set(Math.max(fog,mist),flash,bow,shade);
    const density=(rain||snow)?rate*(.91+.09*Math.sin(elapsed*.67)):1;
    const total=8*Math.round((rain?90:snow?60:18)*density*quality*(limited?.67:1));
    if(geo.drawRange.count!==total)geo.setDrawRange(0,total);
@@ -535,12 +594,18 @@
     sky.y=.55-.19*light.x-.50*light.y;
     sky.z=.79-.48*light.x-.66*light.y;
    }
-   if(instant){drift.visible=false;prev=0;return}
-   prev=now;haze.value.x+=step*.009*(1+wind.x*.5);
+   if(instant){drift.visible=false;prev=0;opacity=1;u.style.value=pendingStyle;return}
+   if(dt>900){u.style.value=pendingStyle;opacity=1}
+   else if(u.style.value!==pendingStyle){
+    opacity=Math.max(0,opacity-step*3.5);
+    if(opacity===0)u.style.value=pendingStyle;
+   }else opacity=Math.min(1,opacity+step*1.6);
+   prev=now;haze.value.x-=step*.014*wind.x;
+   if(sky.material.uniforms.mcCloudZ)sky.material.uniforms.mcCloudZ.value-=step*.014*wind.z;
    // Petals and fireflies stay close to the ground. Precipitation also covers panoramas.
    const eye=camera.position.distanceTo(target);
    const detail=Math.max(0,Math.min(1,(178-eye)/55));
-   u.amount.value=rain?(storm?.77:.61):snow?.86:foggy?0:detail*(trees?.77:Math.max(0,night-.5)*1.24);
+   u.amount.value=opacity*(u.style.value===1?(storm?.77:.61):u.style.value===2?.86:foggy?0:detail*(trees?.77:Math.max(0,night-.5)*1.24));
    drift.visible=u.amount.value>0;
    if(!drift.visible)return;
    // Scale with the clipped orbit and near plane, keeping density stable at every zoom.
@@ -561,6 +626,8 @@
  }
 
  window.CityStreets={prepare,atmosphere,mountWeather,surface,foliage,
-  wind,get flash(){return flash},get fog(){return fog},get shade(){return shade}
+  forecastState,requestForecast,iconsSvg,observeForecast(fn){notify=fn},
+  weatherName(key,lang){return (labels[lang]||labels.it)[modes.indexOf(key)+1]},
+  wind,get flash(){return flash},get fog(){return Math.max(fog,mist)},get shade(){return shade}
  };
 })();

@@ -324,6 +324,7 @@
   function lightPanes(shader){
    const varying='varying vec4 mcWindow;\n';
    shader.uniforms.mcHour=clock;
+   shader.uniforms.mcSleep=window.CityLight?.residents||{value:0};
    shader.vertexShader=varying+'attribute vec3 mcPane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     mcWindow=vec4(0.,0.,mcPane.y*.0625,mcPane.z/255.);
     if(mcPane.x>254.)mcWindow.x=3.;
@@ -332,7 +333,7 @@
      float energy=mcPane.x>64.?(mcPane.x>128.?.79:1.):smoothstep(.38,.51,fract(seed*7.37));
      mcWindow=vec4(1.+seed,energy,mcPane.yz/255.);
     }`);
-   shader.fragmentShader=varying+'uniform vec2 mcHour;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+   shader.fragmentShader=varying+'uniform vec2 mcHour;uniform float mcSleep;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
     if(mcWindow.x>2.5)totalEmissiveRadiance+=vec3(4.,2.,.65)*dot(mcHour,vec2(.34,1.));
     else if(mcWindow.x>.5){
      float seed=mcWindow.x-1.,u=mcWindow.z,v=mcWindow.w;
@@ -351,7 +352,8 @@
      float slats=1.+.11*cos(38.*u)*detail*warm;
      vec3 temp=mix(vec3(1.44,.55,.13),vec3(1.09,.84,.59),seed);
      // Unlit windows still reflect the sky. Each facade keeps its own pattern at dusk.
-     float glow=smoothstep(.34*seed,.76+.21*seed,mcHour.y)*(.105+.895*step(.22,seed))+mcHour.x*(.15+.46*warm);
+     float awake=1.-.94*smoothstep(.05+.9*seed,.26+.9*seed,mcSleep)*step(.16,seed);
+     float glow=awake*(smoothstep(.04+.46*seed,.34+.53*seed,mcHour.y)*(.13+.87*step(.10,seed))+mcHour.x*(.10+.37*warm));
      totalEmissiveRadiance+=shade*(tint*(.015+.23*ref)*(1.-mcHour.y)
        +temp*glow*mcWindow.y*(.66+.63*v)*curtain*slats);
      diffuseColor.rgb*=.39+.72*shade;

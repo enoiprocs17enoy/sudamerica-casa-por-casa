@@ -225,7 +225,10 @@
     sun.intensity=keyIntensity-detailSun.intensity;
    }
   }
-  if(!roman&&window.CityLight){window.CityLight.apply(scene,sun,hemisphere,keyIntensity,defaultDiffuseIntensity,city);if(city){const low=window.CityLight.weights.value.x>.5;if(city.userData.mcMorning!==low){city.userData.mcMorning=low;shadowDirty=true;}if(low)offset.set(-252,85.68,47.88);else offset.set(-194.04,252,-161.28);}}
+  if(!roman&&window.CityLight){
+   window.CityLight.apply(scene,sun,hemisphere,keyIntensity,defaultDiffuseIntensity,city);
+   if(city&&window.CityLight.shadows(city,offset,performance.now()))shadowDirty=true;
+  }
   const elapsed=lastFrame?now-lastFrame:0;
   lastFrame=now;
   // Keep visible stalls in the diagnostic window. The resolution controller

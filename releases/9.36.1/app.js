@@ -2795,7 +2795,7 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcSun:CityLight.sunPath,mcMoon:CityLight.moonPhase,mcCloudZ:{value:0},mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
@@ -2803,6 +2803,7 @@ function installReleaseSky(){
  uniform vec3 mcHaze,mcBlue;
  uniform float ridgeStrength;
  uniform float romanSky;uniform vec2 mcHour,mcWeather;
+ uniform vec3 mcSun;uniform vec2 mcMoon;uniform float mcCloudZ;
  uniform vec4 mcSkyFx; // fog, sheet lightning, rainbow, overcast
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
@@ -2816,7 +2817,7 @@ function installReleaseSky(){
    float height=ray.y;
    vec3 horizon=mcHaze;
    vec3 color=mix(horizon,mcBlue,smoothstep(-.015,.31,height));
-   vec2 cloudPlane=ray.xz/max(height+.10,.09)+vec2(mcWeather.x,.32*mcWeather.x);
+   vec2 cloudPlane=ray.xz/max(height+.10,.09)+vec2(mcWeather.x,mcCloudZ);
    float cloudBase=noise(cloudPlane*3.),cloudDetail=noise(cloudPlane*7.+vec2(9.7,-3.1));
    float cloud=mcWeather.y+.63*cloudBase+.26*cloudDetail+.11*noise(cloudPlane*15.+vec2(-2.4,11.8));
    color=mix(color,mix(vec3(.69,.79,.87),vec3(1.,.99,.95),smoothstep(.56,.77,cloud)),
@@ -2861,20 +2862,34 @@ function installReleaseSky(){
    }
    vec3 daySky=color;
    float clearSky=1.-min(1.,mcSkyFx.w*2.5);
+   float diskSun=distance(ray,mcSun);
    if(mcHour.x>0.){
      float band=1.-smoothstep(.0,.48,height);
-     vec3 rose=mix(vec3(.40,.37,.72),vec3(1.,.72,.51),band);
-     float sunDisk=distance(ray,normalize(vec3(-.94,.15,.19)));
-     rose+=clearSky*vec3(.82,.48,.19)*(.32*exp(-sunDisk*4.)+1.-smoothstep(.032,.035,sunDisk));
-     color+=mcHour.x*(mix(rose,daySky*vec3(1.1,.81,.76),.34)-daySky);
+     float sunset=smoothstep(-.2,.25,-mcSun.x);
+     vec3 rose=mix(vec3(.32,.23,.64),vec3(.98,.44,.55),smoothstep(.0,.86,band));
+     rose=mix(rose,vec3(1.,.68,.37),smoothstep(.84,1.,band));
+     rose=mix(vec3(.62,.54,.88),rose,.68+.32*sunset);
+     rose+=clearSky*vec3(.86,.43,.08)*.43*exp(-diskSun*3.4);
+     color+=mcHour.x*(mix(rose,daySky*vec3(1.1,.81,.76),.28)-daySky);
    }
+   if(mcSun.y>-.025)color+=clearSky*vec3(1.,.92,.56)*(1.-smoothstep(.022,.025,diskSun));
    if(mcHour.y>0.){
      vec2 stars=ray.xz/max(.12,ray.y+.56)*126.;
      float pinpoint=smoothstep(.983,1.,hash(floor(stars)))*(1.-smoothstep(.02,.18,length(fract(stars)-.5)));
-     float disk=distance(ray,normalize(vec3(-.60,.149,-.79)));
+     vec3 center=normalize(vec3(-.60,.149,-.79));
+     float disk=distance(ray,center);
      vec3 night=daySky*vec3(.11,.15,.25)+vec3(.043,.047,.146);
+     float moon=0.;
+     if(disk<.028){
+       float edge=1.-smoothstep(.025,.027,disk);
+       float facing=sqrt(max(0.,1.-disk*disk*1479.29));
+       float side=dot(ray,normalize(vec3(.79,0.,-.60)))/.026;
+       float limb=smoothstep(-.065,.065,side*mcMoon.y-facing*mcMoon.x);
+       moon=edge*(.026+.94*limb);
+       pinpoint*=1.-edge;
+     }
      night+=clearSky*vec3(.89,.93,1.)*(pinpoint*smoothstep(.025,.16,height)
-            +1.-smoothstep(.025,.027,disk)+.23*exp(-disk*14.));
+            +moon+.12*(1.-mcMoon.x)*exp(-disk*14.));
      color+=mcHour.y*(night-daySky);
    }
    if(mcSkyFx.z>.0&&height>.0){
@@ -3292,13 +3307,14 @@ function animate(now=0){
   const rome=romanDistrictActive();
   const quietRome=rome&&distance>220&&!romeCameraChanged&&now-lastRomeCameraInput>=650;
   const idle=touchDisplay.matches&&!dragging&&!group.motionProbe&&!window.MundoExplore?.flying&&!window.CityJourney?.running&&now-lastInput>9500;
-  const resting=idle&&(preview||now-lastInput>45000);
-  const minInterval=1000/(resting?(reduceCityMotion.matches||!v4.motion?4:15):quietRome||idle?24:preview?30:60);
+  const playing=preview&&window.CityLight?.playing;
+  const resting=idle&&!playing&&(preview||now-lastInput>30000);
+  const minInterval=1000/(playing?30:resting?(reduceCityMotion.matches||!v4.motion?4:preview?15:12):quietRome||idle?24:preview?30:60);
   if(rome)updateProgressiveDetails();
   // The next animation callback already yields to input and the browser.
   // Never add a second, proportional pause after a slow GPU submission.
   if(!renderFrameDue(now,minInterval))return;
-  if(idle)restCity(Math.max(8,minInterval-17));
+  if(idle&&!playing)restCity(Math.max(8,minInterval-17));
   const probe=group.motionProbe;
   const started=probe?performance.now():0;
   const t=now*.001;
@@ -9096,7 +9112,7 @@ function* rebuildStages(){
  // City-specific daylight, set only when a city is built.
  if(releaseSky){
   const u=releaseSky.material.uniforms,latitude=Math.abs(currentCity.lat);
-  u.mcWeather.value.set(0,0);
+  u.mcWeather.value.set(0,0);u.mcCloudZ.value=0;
   window.CityStreets?.atmosphere(THREE,builtGroup,currentCity,releaseSky);
   const desert=['AE','QA','EG','SA','MA'].includes(currentCity.countryCode);
   if(desert){u.mcHaze.value.set(.94,.82,.69);u.mcBlue.value.set(.09,.55,.88);}

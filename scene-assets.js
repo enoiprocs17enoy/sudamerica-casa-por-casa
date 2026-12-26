@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','city-return1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','city-return1']
+  ['city-models.js','CityModels','sunpath24a']
  ];
  let scenePromise,plazaPromise;
 
@@ -56,12 +56,12 @@
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
-  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','daylight1').catch(()=>{}));
+  if(window.MundoExplore)geography.push(releaseScript('city-streets.js','CityStreets','sunpath24a').catch(()=>{}));
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=daylight1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=sunpath24a','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=city-view-1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=sunpath24a','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','places1'))
    .catch(error=>{scenePromise=null;throw error;});
