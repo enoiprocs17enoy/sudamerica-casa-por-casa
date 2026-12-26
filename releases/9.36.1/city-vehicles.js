@@ -119,42 +119,92 @@
     idx.push(i,i+j+(a<0?1:0),i+j+(a<0?0:1));
    }
   }
-  function bar(x,y,z,toY,toZ,size,c){
+  function bar(x,y,z,toY,toZ,size,c,faces='0145'){
    const length=Math.hypot(toY-y,toZ-z),cs=(toY-y)/length,sn=(toZ-z)/length;
    const start=pos.length;
-   part(x,0,0,size,length,size,c,'0145');
+   part(x,0,0,size,length,size,c,faces);
    for(let j=start+1;j<pos.length;j+=3){
     const v=pos[j],u=pos[j+1],ny=norm[j],nz=norm[j+1];
     pos[j]=y+cs*(v+length/2)-sn*u;pos[j+1]=z+sn*(v+length/2)+cs*u;
     norm[j]=cs*ny-sn*nz;norm[j+1]=sn*ny+cs*nz;
    }
   }
-  if(model.rider){
-   const motor=model.scooter;
-   part(0,.01,0,.49,0,L-.3,0x343945,'2');
-   for(const a of [-1,1]){
-    if(medium)part(0,.32,L*.32*a,.15,.56,.52,ink,'01');
-    else for(const side of [-1,1])wheel(side,L*.32*a,0,motor?.115:.045,motor?.16:.23);
+  // A two-wheeler has one exposed tyre per axle. Share the tread across
+  // both sides and keep a bright centre even in the smaller street model.
+  function riderWheel(z,halfWidth,rim){
+   const n=medium?8:12;
+   function vertex(x,y,d,side,col){
+    paint.setHex(col);
+    pos.push(x,.322+y,z+d);norm.push(side,0,0);
+    colors.push(paint.r,paint.g,paint.b);signals.push(-3);paints.push(z);
    }
-   if(motor)part(0,.58,-.16,.45,.4,1.22,null,'01245');
-   else{
-    bar(0,.32,-.61,.80,-.21,.085,null);
-    bar(0,.37,0,.79,.42,.086,null);
-    if(!medium)bar(0,.32,-.61,.37,0,.085,ink);
+   function ring(side,radius,x,count,col){
+    const first=pos.length/3;
+    for(let i=0;i<count;i++){
+     const t=i*Math.PI*2/count;
+     const shade=col===null?(i%2?0x8fa9c1:0xf6fafc):col;
+     vertex(side*x,radius*Math.cos(t),side*radius*Math.sin(t),side,shade);
+    }
+    return first;
    }
-   bar(0,.32,L*.32,.99,.43,motor?.25:.075,null);
-   part(0,.82,-.26,.34,.12,.43,ink,'01245');
-   part(0,1.01,.44,.62,.06,.06,ink,'01245');
-   bar(0,.91,-.22,1.36,.018,.35,null);
-   part(0,1.52,.092,.35,.34,.39,0xffda73,'01245');
-   part(0,1.52,.29,.327,.134,.05,ink,'4');
+   const front=ring(1,.32,halfWidth,n,0x151925);
+   const back=ring(-1,.32,halfWidth,n,0x151925);
+   for(let j=0;j<n;j++){
+    const a=front+j,b=front+(j+1)%n,c=back+(n-j)%n,d=back+n-1-j;
+    idx.push(c,d,a,d,b,a);
+   }
    for(const side of [-1,1]){
-    bar(.174*side,.86,-.2,.43,.11,.14,ink);
-    bar(.19*side,1.31,0,1.01,.44,.106,0x344564);
+    const face=side>0?front:back;
+    if(medium){
+     const centre=pos.length/3;
+     vertex(side*halfWidth,0,0,side,0xc0d2e5);
+     for(let j=0;j<n;j++)idx.push(centre,face+j,face+(j+1)%n);
+    }else{
+     const hub=ring(side,rim,halfWidth+.004,6,null),centre=pos.length/3;
+     vertex(side*(halfWidth+.01),0,0,side,0x263346);
+     for(let j=1;j<n-1;j++)idx.push(face,face+j,face+j+1);
+     for(let j=0;j<6;j++)idx.push(centre,hub+j,hub+(j+1)%6);
+    }
    }
-   if(!motor)part(0,.755,-.54,.21,.065,.51,ink,medium?'2':'0125');
-   part(0,.89,motor?.596:.52,.18,.135,.094,0xfff6df,'24',1);
-   part(0,.765,-.78,.16,.12,.13,0xcd2c29,'25',-1);
+  }
+  if(model.rider){
+   const motor=model.scooter,axle=L*.32;
+   for(const end of [-1,1])riderWheel(end*axle,motor?.115:.056,motor?.195:.235);
+   part(0,.01,0,.49,0,L-.3,0x343945,'2');
+   if(motor){
+    // Leave the tyres clear beneath the cowling and the narrow fork.
+    part(0,.663,-.415,.45,.245,.74,null,'01245');
+    if(!medium){
+     part(0,.37,.025,.42,.092,.80,ink,'0145');
+     bar(0,.386,.36,.91,.455,.264,null);
+     part(0,.663,axle,.25,.057,.405,null,'01245');
+    }
+   }else{
+    bar(0,.32,-axle,.80,-.21,.085,null,medium?'01':'0145');
+    bar(0,.37,0,.79,.42,.086,null,medium?'01':'0145');
+    if(!medium){
+     bar(0,.32,-axle,.37,0,.085,ink);
+     part(0,.754,-.53,.21,.065,.51,ink,'0125');
+    }
+   }
+   bar(0,.322,axle,.99,.43,motor&&medium?.19:.093,ink);
+   part(0,.816,-.26,.34,.12,.43,ink,medium?'2':'01245');
+   part(0,1.01,.44,.62,.06,.06,ink,medium?'2':'01245');
+   bar(0,.91,-.22,1.36,.018,.35,null);
+   part(0,1.52,.092,.35,.34,.39,0xffcf46,'01245');
+   part(0,1.52,.237,.362,.134,.167,ink,medium?'4':'014');
+   for(const side of [-1,1]){
+    const face=side>0?'0':'1';
+    if(medium)bar(.174*side,.86,-.2,.43,.11,.14,ink,face);
+    else{
+     bar(.17*side,.86,-.2,.735,.155,.14,0x29354c);
+     bar(.17*side,.735,.155,.44,.086,.13,ink);
+     part(.17*side,.447,.15,.157,.088,.236,0xe3e9ee,face+'24');
+    }
+    bar(.19*side,1.31,0,1.01,.44,.106,0x344564,medium?face:'0145');
+   }
+   part(0,.89,motor?.596:.52,.18,.135,.094,0xfff6df,medium?'4':'24',1);
+   part(0,.737,motor?-.792:-.51,.19,.084,.085,0xcd2c29,medium?'5':'25',-1);
   }else{
    // A contact patch in the same mesh keeps tyres grounded on bright roads.
    part(0,.008,0,W+.13,0,L-.10,0x393e4a,'2');

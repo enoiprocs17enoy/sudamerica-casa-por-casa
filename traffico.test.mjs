@@ -486,3 +486,62 @@ test('Le auto vengono riutilizzate dopo grandi spostamenti senza ereditare traie
  }
  assert.ok(recycled>0);
 });
+test('Scooter e bici hanno due pneumatici rotondi con cerchi visibili anche a media distanza',()=>{
+ const fleet=WorldVehicles.build(T,{countryCode:'TR'},4);
+ const checked=[];
+ for(const {mesh} of fleet.all){
+  const type=mesh.userData.vehicle;
+  if(type!=='bike'&&type!=='scooter')continue;
+  const near=mesh.name==='neighborhood-cars';
+  const {signal,tint,position,color}=mesh.geometry.attributes;
+  const axles=new Map();
+  for(let i=0;i<position.count;i++){
+   if(signal.getX(i)!==-3)continue;
+   const z=tint.getX(i);
+   if(!axles.has(z))axles.set(z,[]);
+   axles.get(z).push(i);
+  }
+  assert.equal(axles.size,2);
+  for(const [z,ids] of axles){
+   const radius=i=>Math.hypot(position.getY(i)-.322,position.getZ(i)-z);
+   for(const side of [-1,1]){
+    const face=ids.filter(i=>Math.sign(position.getX(i))===side);
+    const tyre=face.filter(i=>Math.abs(radius(i)-.32)<.0001);
+    assert.equal(tyre.length,near?12:8);
+    assert.ok(face.some(i=>radius(i)<.25&&color.getY(i)>.5));
+    assert.ok(tyre.every(i=>color.getY(i)<.05));
+   }
+  }
+  checked.push(type);
+ }
+ assert.equal(checked.length,4);
+});
+test('Zoom mobile a Istanbul, le due ruote conservano il dettaglio anche durante il gesto',()=>{
+ const camera=new T.PerspectiveCamera(53,360/740,1,48000);
+ const target=new T.Vector3(),root=new T.Group(),net=layout(320,'TR');
+ Object.assign(sandbox,{camera,target,v4:{motion:true},innerHeight:740});
+ CityTraffic.mount(T,root,net,{countryCode:'TR'},.186);
+ let ms=0;
+ function zoom(d,step){
+  sandbox.distance=d;
+  camera.position.set(target.x+d*Math.cos(.32),d*Math.sin(.32),target.z);
+  camera.lookAt(target);camera.updateMatrixWorld();root.streetTraffic(ms+=step);
+ }
+ zoom(790,180);
+ for(const type of ['bike','scooter']){
+  const rider=net.cars.find(c=>c.kind===type&&Math.hypot(c.x,c.z)<320);
+  assert.ok(rider);
+  for(const limited of [false,true]){
+   root.panorama={limited};target.set(rider.x,0,rider.z);
+   zoom(220,180);assert.ok(rider.simple);
+   zoom(100,33);assert.ok(!rider.simple&&rider.medium);
+   zoom(58,33);assert.ok(!rider.simple&&!rider.medium);
+   zoom(77,33);assert.ok(!rider.medium);
+   zoom(108,180);assert.ok(!rider.simple&&rider.medium);
+   zoom(790,180);
+   assert.ok(rider.simple);
+   assert.deepEqual(Array.from(root.children.filter(m=>m.visible),m=>m.name),['panorama-cars']);
+  }
+ }
+ delete sandbox.innerHeight;
+});

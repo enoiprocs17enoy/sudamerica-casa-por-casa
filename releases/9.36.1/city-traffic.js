@@ -193,7 +193,8 @@
    const style=(car.seed%101)/100;
    car.driver=car.kind==='bike'?.48:car.kind==='bus'?.79:car.kind==='ambulance'?1:
     car.kind==='scooter'?.97:.82+.17*style;
-   car.size=car.kind==='bike'||car.kind==='scooter'?2:car.kind==='bus'?4.60:4.24;
+   car.twoWheels=car.kind==='bike'||car.kind==='scooter';
+   car.size=car.twoWheels?2:car.kind==='bus'?4.60:4.24;
    car.delay=.23+.47*(1-style);
    car.accel=car.kind==='scooter'?3:1.9+.9*style;
    car.spacing=5.75+(1-style)*.94;
@@ -552,8 +553,15 @@
     // around a threshold even when the phone's browser toolbar moves.
     const depth=-(next[2]*car.x+next[6]*(y+1)+next[10]*car.z+next[14]);
     const size=pixels*car.size/Math.max(1,depth);
-    car.simple=size<(car.simple?19:16)*detail;
-    car.medium=size<(car.medium?40:33)*detail;
+    // A readable wheel is about a third of a scooter's projected length.
+    // Keep the full rider at ~7 px per wheel, even while pinching to zoom.
+    if(car.twoWheels){
+     car.simple=size<(car.simple?11:9)*detail;
+     car.medium=size<(car.medium?21:17);
+    }else{
+     car.simple=size<(car.simple?19:16)*detail;
+     car.medium=size<(car.medium?40:33)*detail;
+    }
     const scale=car.simple?clamp(.96+depth*depth*.00000042,1,1.36):0;
     fleet.draw(car,i>=moving?y+.006:y,scale,car.medium,interval>0&&i<moving);
     if(decorate&&i<moving&&depth<88)marks.stamp(car,now);
