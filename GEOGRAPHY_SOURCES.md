@@ -76,3 +76,56 @@ MundoCity matches city names by GeoNames ID, checks Natural Earth matches agains
 The clock in the 3D city uses IANA time zone identifiers from [GeoNames](https://www.geonames.org/) via [geonamescache 3.0.2](https://pypi.org/project/geonamescache/3.0.2/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The derived city-zones-v1.json groups those identifiers by country and administrative area with exceptions by place ID. The browser applies its time zone and daylight saving rules. For 2,091 out of 236,953 catalogue entries without a matching zone in this snapshot, the zone is inferred from places in the same administrative area or country, using the closest coordinates when multiple zones apply. Legacy city IDs are matched by country and proximity. Local times near zone boundaries may be approximate.
 
 The automatic lighting preset uses a separate solar elevation estimate from UTC, latitude and longitude, with morning or evening light around the horizon. Rendering does not require the clock file. Opening the automatic clock fetches the shared file from this site without sending the selected city's coordinates.
+
+## Regional scenery in 3D · landscape-v1
+
+The city catalogue continues to use GeoNames. The 2D world map and the gameplay
+graph have their original scale and sources. The enhanced 3D scene reads one
+local tile for the chosen location. Nearby cities can share that tile. A network
+failure, invalid tile or slow download falls back to the original regional map.
+No coordinates are sent to third-party terrain or transport services.
+
+### Sources and simplification
+
+- [Natural Earth vector 1:10m](https://github.com/nvkelso/natural-earth-vector/tree/ca96624a56bd078437bca8184e78163e5039ad19),
+  public domain. The physical layers are land, minor islands, lakes and rivers
+  with lake centerlines. Cultural layers provide roads and railroads. Ferry lines,
+  tracks, intermittent streams and lake centerlines are excluded. Roads and
+  railways are generalized cartographic features, with uneven coverage and dates.
+  They do not indicate whether a particular line operates today.
+- NOAA National Geophysical Data Center, ETOPO5 Earth Surface Topography, public
+  domain, [NetCDF copy used in this build](https://github.com/gustavo-marques/3D_global_visualization/blob/62afb38fd6c745a5000301b237c906cfd1822f93/etopo5.nc).
+  Grid spacing is five arc minutes, about 9 km north to south. Positive heights
+  are stored using square-root quantization and interpolated across the scene.
+  Elevations are relative to the playable centre, with exaggerated ridges and
+  procedural fine relief. The central lots are flat. The water shader represents
+  distance from shore, without actual bathymetry.
+- Vegetation uses the RESOLVE and Beck classifications credited above. Field
+  patterns, access roads, traffic, farms, trees, train movements, night lighting
+  and bridge structures are illustrative. No satellite imagery is required.
+
+The regional projection preserves geographic directions. As in earlier releases,
+a common scale between 1 and 2 accommodates playable parcels. Banks and river
+widths are simplified. Short reaches may bend around the active dry apron.
+The Bosphorus has three schematic highway crossings, including two interpolated
+approaches missing in the source and an adjustment to the middle crossing.
+None of the linework is intended for navigation. The historic Rome scene keeps
+its separate treatment.
+
+### Rebuild and verification
+
+Put the .shp and .dbf pairs for ne_10m_land, ne_10m_minor_islands,
+ne_10m_lakes, ne_10m_rivers_lake_centerlines, ne_10m_roads and
+ne_10m_railroads in one directory alongside etopo5.nc. With NumPy, SciPy,
+Shapely 2 and pyshp installed, run the following from the repository root.
+
+    python tools/build-landscape.py /path/to/inputs releases/9.36.1/landscape-v1
+    node --test paesaggio.test.mjs traffico.test.mjs scuola.test.mjs
+
+Each 5° cell includes a latitude-adjusted margin for the 100 km scene.
+Rows start at the south pole and columns at longitude −180°. Linear features
+and polygon rings use millidegree offsets stored as signed 16-bit integers.
+The tile cache holds three entries. The material reuses the alpha channel of
+the existing coastline textures for the settlement transition. Distant roofs
+merge into blocks and street-level meshes are excluded from the regional
+camera layer. The mobile renderer still adjusts resolution under sustained load.

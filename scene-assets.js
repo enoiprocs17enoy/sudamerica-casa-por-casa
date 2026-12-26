@@ -7,7 +7,7 @@
  const sceneModules=[
   ['world-place-kinds.js','CityPlaceKinds'],
   ['world-biomes.js','WorldBiomes','citta-standard-20261204'],
-  ['world-geography.js','WorldGeography','horizon1'],
+  ['world-geography.js','WorldGeography','terra1'],
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','city-return1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
@@ -57,6 +57,7 @@
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.map(module=>releaseScript(...module));
   if(window.MundoExplore){
+   geography.push(releaseScript('world-landscape.js','WorldLandscape','terra1').catch(()=>{}));
    for(const [file,name] of [['city-streets.js','CityStreets'],['city-vehicles.js','WorldVehicles'],['city-traffic.js','CityTraffic']]){
     geography.push(releaseScript(file,name,name==='CityStreets'?'horizon1':'traffic-live1').catch(()=>{}));
    }
@@ -67,7 +68,7 @@
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=horizon1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
-   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','places1'))
+   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','terra1'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }

@@ -2649,7 +2649,8 @@ function* buildRegionalStages(houses){
   minZ=Math.min(minZ,z-halfZ);maxZ=Math.max(maxZ,z+halfZ);
   shore=Math.max(shore,x*east+z*south+Math.abs(east)*halfX+Math.abs(south)*halfZ);
  }
- const region=window.WorldGeography?WorldGeography.makeRegion(city,{minX,maxX,minZ,maxZ,neighbors:roadPlan?.neighbors||[],spaceScale:roadPlan?.spaceScale||1}):null;
+ const atlas=!romanDistrictActive()?window.WorldLandscape?.project(city,roadPlan?.spaceScale||1):null;
+ const region=window.WorldGeography?WorldGeography.makeRegion(city,{atlas,minX,maxX,minZ,maxZ,neighbors:roadPlan?.neighbors||[],spaceScale:roadPlan?.spaceScale||1}):null;
  markRegion('Geografia e costa');
  yield;
  if(region){group.userData.geography=region;for(const ground of scene.children.filter(m=>m.userData.regionalGround))WorldGeography.clipMaterial(ground.material,region);}
@@ -2659,13 +2660,16 @@ function* buildRegionalStages(houses){
   regionalWaterUniform={value:0};
   const material=regionalWaterMaterial(regionalWaterUniform);
   WorldGeography.clipMaterial(material,region,'water');
-  const sea=new THREE.Mesh(scene.children.find(m=>m.userData.regionalGround).geometry.clone(),material);sea.position.y=REGIONAL_GROUND_Y;sea.userData.regionalWater=true;sea.renderOrder=801;group.add(sea);
+  const floor=scene.children.find(m=>m.userData.regionalGround);
+  const sea=new THREE.Mesh((floor.userData.plain||floor.geometry).clone(),material);sea.position.y=REGIONAL_GROUND_Y;sea.userData.regionalWater=true;sea.renderOrder=801;group.add(sea);
  }
- const mountain=regionalMountain(city);
+ const surface=scene.children.find(m=>m.userData.regionalGround);
+ const mapped=region&&window.WorldLandscape?.terrain(region,surface,TERRAIN_TEXTURE_METERS);
+ const mountain=mapped?{angle:0,strength:0}:regionalMountain(city);
  const sky=releaseSky.material.uniforms;
  sky.ridgeDirection.value.set(Math.sin(mountain.angle),Math.cos(mountain.angle));
  sky.ridgeStrength.value=mountain.strength;
- let terrainHeight=()=>0;
+ let terrainHeight=mapped||(()=>0);
  if(mountain.strength>.12){
   const axisX=Math.sin(mountain.angle),axisZ=Math.cos(mountain.angle);
   const edge=Math.max(minX*axisX,maxX*axisX)+Math.max(minZ*axisZ,maxZ*axisZ);
@@ -2743,10 +2747,27 @@ function* buildRegionalStages(houses){
    applyRegionalHaze(roadMesh.material);
   }
  }
+ if(atlas){
+  const first=group.children.length;
+  yield* WorldLandscape.surroundings(group,region,roadPlan,terrainHeight,applyRegionalHaze);
+  const relief=surface.geometry,scenery=group.children.slice(first);
+  const water=group.children.find(m=>m.userData.regionalWater);
+  // From a steep angle only the flat city apron is inside the view cone.
+  // Don't submit the region behind the player or the far side of the hills.
+  group.updateCountryside=()=>{
+   const r=distance*(camera.aspect+2);
+   const inner=elevation>1.01&&target.x-r>minX&&target.x+r<maxX&&target.z-r>minZ&&target.z+r<maxZ;
+   const buried=distance<130&&target.x-680>minX&&target.x+680<maxX&&target.z-680>minZ&&target.z+680<maxZ;
+   surface.geometry=inner?surface.userData.plain:relief;
+   if(water)water.visible=!inner&&(!buried||region.landDistance(target.x,target.z)<1950);
+   for(const mesh of scenery)mesh.visible=!(inner||buried);
+   return !inner&&!buried;
+  };
+ }
  markRegion('Strade esterne');
  yield;
  function clearWoodland(x,z){
-   if(window.WorldRoads?.nearSettlement(x,z,roadPlan,40))return false;
+   if(roadPlan?.nearCorridor?.(x,z)||window.WorldRoads?.nearSettlement(x,z,roadPlan,40))return false;
    let developedHere=false;
    for(let c=Math.round((x-28)/BLOCK_X);c<=Math.round((x+28)/BLOCK_X);c++)
     for(let r=Math.round((z-28)/BLOCK_Z);r<=Math.round((z+28)/BLOCK_Z);r++)
@@ -2934,6 +2955,12 @@ function installReleaseSky(){
      float atmosphere=smoothstep(.0,.09+.045*mcSkyFx.w,deckHeight);
      float veil=max(atmosphere,.55*clearSky*smoothstep(.0,.02,height));
      color=mix(fogColor,color,veil);
+     if(mcSkyFx.w>.4){
+      // Soft rain curtains below distant cloud banks, in the same sky pass.
+      float rainBand=smoothstep(.03,.54,cloudBase-.28*cloudDetail);
+      float streak=smoothstep(.0,.06,deckHeight)*(1.-smoothstep(.064,.16,deckHeight));
+      color*=1.-streak*rainBand*.16*smoothstep(.4,.68,mcSkyFx.w);
+     }
    }
    if(mcSkyFx.y>.0){
      // A single short fork in the same cloud layer, visible above the horizon.
@@ -3191,10 +3218,14 @@ function updateCamera(){
  const c=Math.cos(elevation),dy=Math.sin(elevation),dx=Math.sin(azimuth)*c,dz=Math.cos(azimuth)*c;
  const near=Math.max(.65,Math.min(100,distance*.032));
  const eye=clipCameraOrbit(dx,dy,dz,near);
- camera.position.set(target.x+eye*dx,target.y+eye*dy,target.z+eye*dz);
+ const height=group?.userData.terrainHeight;
+ const terrain=height?.peak?height:null;
+ const focusY=terrain?Math.max(target.y,terrain(target.x,target.z)):target.y;
+ camera.position.set(target.x+eye*dx,focusY+eye*dy,target.z+eye*dz);
+ if(terrain)camera.position.y=Math.max(camera.position.y,terrain(camera.position.x,camera.position.z)+2.5);
  // Camera.up must remain Y-up: prevents inverted or sky-only views.
  camera.up.set(0,1,0);
- camera.lookAt(target.x,target.y,target.z);
+ camera.lookAt(target.x,focusY,target.z);
  // Preserve depth precision for garden surfaces against the continental terrain.
  camera.near=Math.min(near,Math.max(.65,eye*.032));
  camera.far=Math.max(48000,distance*5);
@@ -3404,14 +3435,13 @@ function buildRegionalOverview(root){
   let b=blocks.get(id);
   if(!b){
    const {col,row}=spiralCell(id);
-   b={x:col*BLOCK_X,z:row*BLOCK_Z,levels:[0,0,0,0]};
+   b={...blockCenter(col,row),levels:new Uint8Array(16)};
    blocks.set(id,b);
   }
   return b;
  }
  function occupy(id,slot,levels){
-  const b=parcel(id),part=(slot<LOT_COLS?0:2)+(slot%LOT_COLS>=LOT_COLS/2?1:0);
-  b.levels[part]=Math.max(b.levels[part],levels);
+  parcel(id).levels[slot]=levels;
  }
  for(const h of homes)occupy(h.blockIndex,h.slot,HOUSE_TIERS[houseTier(h.points)].levels);
  for(const shop of shopPurchases)occupy(shop.block,shop.slot,2);
@@ -3419,10 +3449,17 @@ function buildRegionalOverview(root){
  // Neighbour previews have already been checked against roads and water.
  // Sample their actual positions, with a fixed budget across all towns.
  const neighbors=root.neighborBlocks||root.children.find(m=>m.isInstancedMesh&&m.userData.neighborCities)?.instanceMatrix.array;
- const count=neighbors?neighbors.length/16:0,step=Math.max(5,Math.ceil(count/4000));
- const capacity=blocks.size*5+Math.ceil(count/step);
+ const count=neighbors?neighbors.length/16:0,step=Math.max(5,Math.ceil(count/3000));
+ const capacity=blocks.size*2+homes.length+shopPurchases.length+Math.ceil(count/step);
  const mat=new THREE.MeshLambertMaterial();
- const overview=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat,capacity);
+ const geo=new THREE.BoxGeometry();
+ // The lower face of a building is always below its foundation.
+ const faces=geo.index.array;
+ geo.setIndex([...faces.slice(0,18),...faces.slice(24)]);
+ const overview=new THREE.InstancedMesh(geo,mat,capacity);
+ const merge=new Float32Array(capacity*2),detail=[];
+ geo.setAttribute('merge',new THREE.InstancedBufferAttribute(merge,2));
+ const blend={value:0};
  const matrix=new THREE.Matrix4(),ink=new THREE.Color();
  const roofs=[0xbd9780,0xab7861,0xc0ad9a,0x8998a1,0xa8826e];
  const towers=[0x92a6b0,0xb7bbb4,0x788e9a];
@@ -3433,13 +3470,23 @@ function buildRegionalOverview(root){
  }
  for(const [id,b] of blocks){
   const built=b.levels.some(Boolean);
-  box(b.x,b.z,0,184,1.5,92,built?0x687570:0x7f996f);
-  for(let k=0;k<4;k++){
+  box(b.x,b.z,0,184,.46,92,built?0x686b70:0x7f996f);
+  if(built)box(b.x,b.z,.46,164,.23,77,0x909679);
+  // Retain the tallest house of each four-lot group. The shared roof
+  // expands continuously over the other three before they are culled.
+  for(let start=0;start<16;start+=4){
+   let high=start;
+   for(let j=start+1;j<start+4;j++)if(b.levels[j]>b.levels[high])high=j;
+   for(let k=start;k<start+4;k++){
    const levels=b.levels[k];if(!levels)continue;
    const palette=levels>=17?towers:roofs;
    const seed=(id*137+k*47)%101;
    const height=levels*3.15+5;
-   box(b.x+(k%2?40:-40),b.z+(k<2?-20:20),1.5,68,height,32,palette[seed%palette.length]);
+   const x=b.x+(k%8-3.5)*LOT_X,z=b.z+(k<8?-22.5:22.5);
+   if(k!==high){detail.push(x,z,height,palette[seed%palette.length]);continue}
+   merge[i*2]=(1.5-(k-start))*LOT_X;merge[i*2+1]=1;
+   box(x,z,.69,16,height,24,palette[seed%palette.length]);
+   }
   }
  }
  if(neighbors){
@@ -3450,14 +3497,29 @@ function buildRegionalOverview(root){
    box(x,z,data[ix+13]-h*.5,w,h+6,w,roofs[(j+Math.floor(j/step))%roofs.length]);
   }
  }
+ const reduced=i;
+ for(let j=0;j<detail.length;j+=4){
+  merge[i*2+1]=-1;
+  box(detail[j],detail[j+1],.69,16,detail[j+2],24,detail[j+3]);
+ }
+ overview.adjust=range=>{
+  blend.value=THREE.MathUtils.smoothstep(range,5200,10200);
+  overview.count=blend.value===1?reduced:i;
+ };
  overview.count=i;overview.name='regional-blocks';overview.raycast=()=>{};
  overview.layers.set(29);overview.frustumCulled=false;
  // Keep snow cover and warm, subdued windows at night on the same batch.
  mat.onBeforeCompile=shader=>{
   shader.uniforms.mcBlockLight=CityLight.weights;
   shader.uniforms.mcBlockSnow={get value(){return window.CityStreets?.weather?.snow||0}};
-  shader.vertexShader='varying float mcRoof;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-   '#include <begin_vertex>\nmcRoof=max(normal.y,0.);');
+  shader.uniforms.mcMerge=blend;
+  shader.vertexShader='varying float mcRoof;attribute vec2 merge;uniform float mcMerge;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   mcRoof=max(normal.y,0.);
+   if(merge.y>0.){
+    transformed.x+=mcMerge*(position.x*3.46+merge.x/16.);
+    transformed.z+=mcMerge*position.z*.35;
+   }else if(merge.y<0.)transformed.y-=mcMerge*(position.y+.5);`);
   shader.fragmentShader='varying float mcRoof;uniform vec2 mcBlockLight;uniform float mcBlockSnow;\n'+
    shader.fragmentShader.replace('#include <color_fragment>',
     '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.83,.94),mcRoof*mcBlockSnow*.88);')
@@ -3468,19 +3530,22 @@ function buildRegionalOverview(root){
  scene.traverse(m=>{
   const data=m.userData;
   if(m.isLight||m===releaseSky||m.name==='city-weather'||data.regionalGround||data.regionalWater||
-     data.regionalMountain||data.intercityRoad)m.layers.enable(29);
+     data.regionalMountain||data.intercityRoad&&!root.userData.connections)m.layers.enable(29);
  });
  root.add(overview);
  return overview;
 }
 function updateRegionalOverview(){
  const eye=camera.position;
- const far=eye.y>(group.regionalView?1300:1450)&&
-  eye.distanceToSquared(target)>(group.regionalView?7000**2:7800**2);
+ const wide=!!group.userData.connections;
+ const limit=wide?(group.regionalView?2480:2780):(group.regionalView?7000:7800);
+ const far=eye.y-target.y>(wide?(group.regionalView?545:605):(group.regionalView?1300:1450))&&
+  eye.distanceToSquared(target)>limit*limit;
  if(far&&!group.regionalBlocks&&!romanDistrictActive()&&window.MundoExplore&&group.userData.geography){
   group.regionalBlocks=buildRegionalOverview(group);
  }
  group.regionalView=far&&!!group.regionalBlocks;
+ if(group.regionalView)group.regionalBlocks.adjust(eye.distanceTo(target));
 }
 
 function drawCityFrame(minInterval=1000/60){
@@ -3491,14 +3556,17 @@ function drawCityFrame(minInterval=1000/60){
   updateRegionalOverview();
   group.panorama?.step(now,camera.position.y,minInterval>30);
   group.weather?.(now,minInterval);
-  group.streetTraffic?.(now,minInterval);
+  if(group.updateCountryside?.())group.moveRegionalTraffic?.(now,camera,v4.motion&&!reduceCityMotion.matches);
+  if(!group.regionalView)group.streetTraffic?.(now,minInterval);
   if(!v4.motion&&balloonBatches&&balloonBatches.grounded!==(window.CityStreets?.weather.storm>.995))updateBalloonWeather(0);
   if(group.fountainTime&&distance<245&&v4.motion&&!reduceCityMotion.matches)group.fountainTime.value=now*.001;
-  group.cityModels?.update(camera);
-  updateRoadDetailLOD(now);
-  updateShopDetailLOD(now);
-  updateResidentRenderLOD();
-  if(birdBatches?.cull)updateBirdBatches();
+  if(!group.regionalView){
+   group.cityModels?.update(camera);
+   updateRoadDetailLOD(now);
+   updateShopDetailLOD(now);
+   updateResidentRenderLOD();
+   if(birdBatches?.cull)updateBirdBatches();
+  }
   const measureFirst=window.ReviewPerformance&&measuredRenderGroup!==group;
   const drawStarted=measureFirst?performance.now():0;
   if(window.SudamericaRender8)SudamericaRender8.render(scene,camera,renderer,minInterval);
@@ -3527,7 +3595,7 @@ function disposeGroup() {
   group.updateViewBatches=group.arrivalShot=group.regionalBlocks=group.neighborBlocks=null;
   group.clear();
   // The renderer retains the previous root until the next city frame.
-  group.cityModels=group.weather=group.fountainTime=group.streetTraffic=group.panorama=group.courtLamps=null;
+  group.cityModels=group.weather=group.updateCountryside=group.moveRegionalTraffic=group.fountainTime=group.streetTraffic=group.panorama=group.courtLamps=null;
   group.userData={};
   houseMeshes = [];
 }
@@ -11499,6 +11567,7 @@ function enter(){
   const region=atlas&&!atlas.regionReady(city)?stage('Catalogo regionale',()=>atlas.loadRegion(city).then(
    ()=>true,error=>{console.warn('Catalogo regionale non disponibile',error);return false;}
   )):false;
+  const terrain=assets.then(()=>currentCity.id===id&&!romanDistrictActive()&&stage('Paesaggio',()=>window.WorldLandscape?.load(city)));
   const buildings=assets.then(()=>currentCity.id===id&&stage('Architettura locale',()=>window.CityModels?.load(city)));
   const [,,updatedRegion]=await Promise.all([assets,
    stage('Dati delle case',()=>window.HouseShowcase?.loadCity(city)),
@@ -11508,6 +11577,7 @@ function enter(){
   if(updatedRegion)WorldRoads.sync(true);
   await Promise.all([
    stage('Dati biomi',()=>window.WorldBiomes?.load(city)),
+   terrain,
    stage('Piazza centrale',()=>window.SceneAssets?.centre?.(city)),
    window.MundoRomanHomes?.supports(city)&&stage('Modelli case Roma',()=>window.MundoRomanHomes.load(city)),
    window.MundoRomanBusinesses?.supports(city)&&stage('Moduli attività Roma',()=>window.MundoRomanBusinesses.load(city))
