@@ -87,7 +87,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    return Math.round(at/60000)*60000;
   }
   const localPeak=localTime(Math.round(transit/60000)*60000);
-  return {mid,swing,declination,polar,peak:localPeak?toMinutes(localPeak):720,
+  return {mid,swing,declination,polar,transitMinute:Math.round(transit/60000),peak:localPeak?toMinutes(localPeak):720,
    rise:polar?null:crossing(-1),set:polar?null:crossing(1)};
  }
  const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
@@ -136,7 +136,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
  // East = +X, north = -Z. Derive the sky, shadow and window schedules from
  // one local clock. The expensive shadow texture is kept while scrubbing.
  const sunPath={value:{x:0,y:1,z:0}},moonPhase={value:{x:0,y:0}},residents={value:0};
- let morningMist=0,settleAt=0,tour=null;
+ const moonPath={value:{x:0,y:-1,z:0}},twilight={value:0},lamps={value:{x:0,y:0}},shopGlow={value:0};
+ let morningMist=0,settleAt=0,tour=null,shopHours=0,lastLunarMinute,previousLamps,lastBlue;
+
  function lunarPhase(now){
   // Solar/lunar mean longitudes since J2000, with the largest longitude corrections.
   const d=now/dayMs-10957.5;
@@ -144,6 +146,21 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   const m=(134.9634+13.06499295*d)*rad;
   const a=D+rad*(6.289*Math.sin(m)+1.274*Math.sin(2*D-m)+.658*Math.sin(2*D)+
    .214*Math.sin(2*m)-2.10*Math.sin(M)-.11*Math.sin(2*(93.272+13.22935*d)*rad));
+  // Low-order lunar longitude and latitude, rotated into the observer's
+  // east/up/south frame. Include horizontal parallax near the horizon.
+  const F=(93.2721+13.22935024*d)*rad;
+  const lon=(218.31645+13.17639648*d)*rad+(a-D)+1.915*rad*Math.sin(M);
+  const lat=rad*(5.128*Math.sin(F)+.28*Math.sin(m+F)+.277*Math.sin(m-F)+.173*Math.sin(2*D-F));
+  const tilt=(23.439-.0000004*d)*rad;
+  const X=Math.cos(lat)*Math.cos(lon),v=Math.cos(lat)*Math.sin(lon),w=Math.sin(lat);
+  const Y=v*Math.cos(tilt)-w*Math.sin(tilt),Z=v*Math.sin(tilt)+w*Math.cos(tilt);
+  const sidereal=(280.46061837+360.98564736629*d+(place?.lng||0))*rad;
+  const phi=(place?.lat||0)*rad;
+  const along=X*Math.cos(sidereal)+Y*Math.sin(sidereal);
+  const east=Y*Math.cos(sidereal)-X*Math.sin(sidereal);
+  const up=along*Math.cos(phi)+Z*Math.sin(phi)-.0166*(1+.055*Math.cos(m));
+  const south=along*Math.sin(phi)-Z*Math.cos(phi),len=Math.hypot(east,up,south);
+  moonPath.value.x=east/len;moonPath.value.y=up/len;moonPath.value.z=south/len;
   moonPhase.value.x=Math.cos(a);
   moonPhase.value.y=Math.sin(a)*(place?.lat<0?-1:1);
  }
@@ -171,6 +188,13 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   const south=Math.sin(latitude)*cos*Math.cos(angle)-Math.cos(latitude)*Math.sin(declination);
   const dir=sunPath.value;
   dir.x=east;dir.y=height;dir.z=south;
+  // One minute is more than enough precision for the small sky disc.
+  const minuteUTC=solar?Math.floor(Date.now()/60000):calendar.transitMinute+minute-calendar.peak;
+  if(minuteUTC!==lastLunarMinute){
+   lunarPhase(minuteUTC*60000);lastLunarMinute=minuteUTC;
+  }
+  twilight.value=smooth(-.177,-.104,height)*(1-smooth(-.073,-.006,height));
+  shopHours=smooth(395,540,minute)*(1-smooth(1230,1400,minute));
   residents.value=1-smooth(30,310,Math.abs(wrap(minute+540)-720));
   morningMist=angle<0?smooth(-.11,.01,height)*(1-smooth(.01,.27,height))*.52:0;
  }
@@ -202,7 +226,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   ui.play.setAttribute('aria-pressed','true');
   control.parentNode.classList.remove('mc-auto');
   ui.play.title=copyExtra[4];ui.play.setAttribute('aria-label',copyExtra[4]);
-  ui.timeline.firstChild.firstChild.textContent=copy[5];
+  drawNow();ui.timeline.firstChild.firstChild.textContent=copy[5];
   clock.caption.textContent=control.getAttribute('aria-label');
  }
  function previewDay(time){
@@ -215,7 +239,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   directSun(minute);
   if(tour.last<0||Math.floor(minute/10)!==Math.floor(tour.last/10)){
    const part=parts[hours.indexOf(name)];
-   ui.slider.value=minute;
+   ui.slider.value=minute;updatePointer(minute);
    ui.slider.setAttribute('aria-valuetext',display(minute)+' · '+part);
    ui.timeline.firstChild.lastChild.textContent=display(minute);
    if(clock.value.textContent!==part)clock.value.textContent=part;
@@ -223,85 +247,94 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   tour.last=minute;
  }
  const extras={
-  it:['Prossime 24 ore','Agg.','Previsioni non disponibili','Guarda una giornata in 12 secondi','Ferma e torna all’orario scelto','Ripristina orario e meteo reali'],
-  en:['Next 24 hours','Updated','Forecast unavailable','Watch a day in 12 seconds','Stop and restore selected time','Restore real time and weather'],
-  es:['Próximas 24 h','Act.','Pronóstico no disponible','Ver un día en 12 segundos','Parar y volver a la hora elegida','Restaurar hora y clima reales'],
-  fr:['Prochaines 24 h','Màj','Prévisions indisponibles','Voir une journée en 12 secondes','Arrêter et rétablir l’heure choisie','Rétablir l’heure et la météo réelles'],
-  de:['Nächste 24 Std.','Stand','Vorhersage nicht verfügbar','Einen Tag in 12 Sekunden ansehen','Anhalten und gewählte Zeit wiederherstellen','Ortszeit und Wetter übernehmen'],
-  pt:['Próximas 24 h','Atual.','Previsão indisponível','Ver um dia em 12 segundos','Parar e voltar à hora escolhida','Restaurar hora e clima reais'],
-  ar:['الـ 24 ساعة القادمة','آخر تحديث','التوقعات غير متاحة','شاهد يومًا في 12 ثانية','إيقاف والعودة إلى الوقت المحدد','استعادة الوقت والطقس الفعليين'],
-  id:['24 jam ke depan','Diperbarui','Prakiraan tidak tersedia','Lihat sehari dalam 12 detik','Berhenti dan kembali ke waktu pilihan','Pulihkan waktu dan cuaca aktual'],
-  ja:['今後24時間','更新','予報を取得できません','一日を12秒で見る','停止して選択した時刻に戻す','実際の時刻と天気に戻す'],
-  zh:['未来24小时','更新','暂无天气预报','12秒看完一天','停止并返回所选时间','恢复实际时间和天气']
+  it:["Simulazione", "Agg.", "Vento", "Guarda una giornata in 12 secondi", "Ferma e torna all’orario scelto", "Ripristina orario e meteo reali", "Riduci pannello", "Espandi pannello", "Ora e meteo reali"],
+  en:["Simulation", "Updated", "Wind", "Watch a day in 12 seconds", "Stop and restore selected time", "Restore real time and weather", "Minimize panel", "Expand panel", "Local conditions"],
+  es:["Simulación", "Act.", "Viento", "Ver un día en 12 segundos", "Parar y volver a la hora elegida", "Restaurar hora y clima reales", "Minimizar panel", "Ampliar panel", "Hora y clima reales"],
+  fr:["Simulation", "Màj", "Vent", "Voir une journée en 12 secondes", "Arrêter et rétablir l’heure choisie", "Rétablir l’heure et la météo réelles", "Réduire le panneau", "Agrandir le panneau", "Conditions locales"],
+  de:["Simulation", "Stand", "Wind", "Einen Tag in 12 Sekunden ansehen", "Anhalten und gewählte Zeit wiederherstellen", "Ortszeit und Wetter übernehmen", "Verkleinern", "Erweitern", "Lokale Bedingungen"],
+  pt:["Simulação", "Atual.", "Vento", "Ver um dia em 12 segundos", "Parar e voltar à hora escolhida", "Restaurar hora e clima reais", "Minimizar painel", "Expandir painel", "Condições locais"],
+  ar:["محاكاة", "آخر تحديث", "الرياح", "شاهد يومًا في 12 ثانية", "إيقاف والعودة إلى الوقت المحدد", "استعادة الوقت والطقس الفعليين", "تصغير اللوحة", "توسيع اللوحة", "الظروف المحلية"],
+  id:["Simulasi", "Diperbarui", "Angin", "Lihat sehari dalam 12 detik", "Berhenti dan kembali ke waktu pilihan", "Pulihkan waktu dan cuaca aktual", "Perkecil panel", "Perluas panel", "Kondisi setempat"],
+  ja:["シミュレーション", "更新", "風", "一日を12秒で見る", "停止して選択した時刻に戻す", "実際の時刻と天気に戻す", "パネルを縮小", "パネルを展開", "現在の状況"],
+  zh:["模拟", "更新", "风", "12秒看完一天", "停止并返回所选时间", "恢复实际时间和天气", "收起面板", "展开面板", "当地实况"]
  };
  let copyExtra=extras.it;
- function drawOutlook(){
-  if(!ui||ui.fields.hidden)return;
-  const {outlook,stamp,list}=ui;
-  const {entry,loading,error}=CityStreets.forecastState();
+ function drawNow(){
+  if(!ui)return;
+  const state=CityStreets.currentConditions();
+  const {trigger,weatherIcon:icon,status,stamp,wind,fields,compact}=ui;
   const lang=document.documentElement.lang.split('-')[0];
-  const zone=formatter?.time;
-  const fmt=t=>zone?zone.format(t):new Date(t).toISOString().slice(11,16)+' UTC';
-  const date=t=>zone?formatter.date.format(t):new Date(t).toISOString().slice(5,10);
-  let title='MET Norway';
-  if(entry?.updated){
-   const day=date(entry.updated);
-   const prefix=day===date(Date.now())?'':day+' · ';
-   title=copyExtra[1]+' '+prefix+fmt(entry.updated)+' · MET Norway';
+  const night=sunPath.value.y<-.025;
+  const key=state.condition==='clear'?(night?'moon':'clear'):state.condition;
+  if(trigger.dataset.weather!==key){
+   trigger.dataset.weather=key;
+   trigger.innerHTML=key==='clear'?ui.sun:CityStreets.iconsSvg(key);
   }
-  stamp.textContent=title;
-  if(!outlook.open)return;
-  if(!entry?.outlook?.length){
-   list.textContent=loading?'…':copyExtra[2];ui.report=null;
-   if(!entry&&!loading&&!error)CityStreets.requestForecast();
-   return;
+  trigger.classList.toggle('mc-night',night);
+  const simulated=!!tour||preference!=='auto'||state.simulated;
+  trigger.classList.toggle('mc-manual',simulated);
+  if(fields.hidden)return;
+  if(icon.dataset.phase!==key){
+   icon.innerHTML=CityStreets.iconsSvg(key);icon.dataset.phase=key;
   }
-  if(ui.report===entry&&ui.lang===lang&&ui.zone===zone)return;
-  ui.report=entry;ui.lang=lang;ui.zone=zone;
-  const cards=document.createDocumentFragment();
-  let previous=date(entry.hour*3600000);
-  for(const row of entry.outlook){
-   const t=row.hour*3600000,day=date(t);
-   const card=document.createElement('div'),label=document.createElement('bdi');
-   if(day!==previous){
-    const divider=document.createElement('div');divider.className='mc-tomorrow';
-    divider.textContent=day;cards.append(divider);previous=day;
+  compact.title=compact.getAttribute('aria-expanded')==='true'?copyExtra[6]:copyExtra[7];
+  compact.setAttribute('aria-label',compact.title);
+  const {entry}=state;
+  status.textContent=simulated?copyExtra[0]:state.loading?'…':copyExtra[8];
+  status.classList.toggle('simulated',simulated);
+  let caption='';
+  if(entry){
+   caption='MET Norway';
+   if(entry.updated){
+    const t=formatter?.time?.format(entry.updated)??(new Date(entry.updated).toISOString().slice(11,16)+' UTC');
+    const day=formatter?.date?.format(entry.updated);
+    caption+=' · '+copyExtra[1]+' '+(day&&day!==calendar.date?day+' ':'')+t;
    }
-   label.textContent=fmt(t);card.append(label);
-   const icon=document.createElement('span');
-   let glyph=row.condition;
-   if(glyph==='clear'&&Number.isFinite(place?.lat)&&Number.isFinite(place?.lng)){
-    const pos=sunAt(t);
-    if(pos.mid+pos.swing*Math.cos(pos.angle)<horizon)glyph='moon';
-   }
-   icon.innerHTML=CityStreets.iconsSvg(glyph);
-   const name=CityStreets.weatherName(row.condition,lang);
-   icon.title=name;icon.setAttribute('role','img');icon.setAttribute('aria-label',name);
-   const temp=document.createElement('bdi');
-   temp.textContent=Number.isFinite(row.temperature)?Math.round(row.temperature)+'°':'–';
-   card.append(icon,temp);
-   cards.append(card);
   }
-  list.replaceChildren(cards);list.scrollLeft=0;
+  stamp.textContent=caption;stamp.hidden=!caption;
+  wind.hidden=!Number.isFinite(entry?.wind);
+  if(!wind.hidden){
+   const speed=Math.round(entry.wind*3.6),direction=entry.direction;
+   const rose=({it:'N NE E SE S SO O NO',es:'N NE E SE S SO O NO',pt:'N NE L SE S SO O NO',fr:'N NE E SE S SO O NO',
+    de:'N NO O SO S SW W NW',ar:'ش شق ق جق ج جغ غ شغ',ja:'北 北東 東 南東 南 南西 西 北西',zh:'北 东北 东 东南 南 西南 西 西北',id:'U TL T TG S BD B BL'})[lang]||'N NE E SE S SW W NW';
+   const bearing=speed&&Number.isFinite(direction)?rose.split(' ')[Math.round(direction/45)%8]:'';
+   wind.firstChild.hidden=!bearing;
+   if(bearing)wind.firstChild.style.transform='rotate('+(direction+180)+'deg)';
+   wind.lastChild.textContent=copyExtra[2]+' '+speed+' km/h'+(bearing?' · '+bearing:'');
+  }
+ }
+ function updatePointer(m){
+  const pct=(100*m/1439).toFixed(3)+'%';
+  ui.knob.style.left=pct;
+  ui.knob.classList.toggle('moon',sunPath.value.y<-.025);
+  if(ui.trigger.classList.contains('mc-night')!==(sunPath.value.y<-.025))drawNow();
+ }
+ function fold(collapsed){
+  const dialog=ui.fields.closest('dialog');
+  dialog?.classList.toggle('mc-folded',collapsed);
+  ui.compact.setAttribute('aria-expanded',String(!collapsed));
+  drawNow();
  }
  function makeExtras(fields,timeline,reset){
   const play=document.createElement('button');
   play.type='button';play.className='mc-play';play.setAttribute('aria-pressed','false');
-  play.innerHTML='<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M24 12A10.4 10.4 0 1 1 20 5l4 4m0-5v5h-5"/><path class="mc-start" fill="#ffcf32" stroke="#ffcf32" d="M12 10l6 4-6 4z"/><path class="mc-stop" fill="#ffcf32" stroke="#ffcf32" d="M11 11h6v6h-6z"/></svg><span dir="ltr">24 h</span>';
+  play.innerHTML='<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M24 12A10.4 10.4 0 1 1 20 5l4 4m0-5v5h-5"/><path class="mc-start" fill="#ffcf32" stroke="#ffcf32" d="M12 10l6 4-6 4z"/><path class="mc-stop" fill="#ffcf32" stroke="#ffcf32" d="M11 11h6v6h-6z"/></svg><span dir="ltr">12 s</span>';
   play.onclick=playDay;
   timeline.append(play);
-  const outlook=document.createElement('details');
-  outlook.className='mc-outlook';
-  outlook.innerHTML='<summary><span></span><small></small></summary><div class="mc-hours" tabindex="0" role="region"></div>';
-  const list=outlook.lastChild,stamp=outlook.firstChild.lastChild;
-  outlook.ontoggle=()=>{
-   if(!outlook.open)return;
-   CityStreets.requestForecast();drawOutlook();
-   if(outlook.scrollHeight>fields.parentNode.clientHeight)list.scrollIntoView({block:'nearest'});
-  };
-  fields.insertBefore(outlook,reset);
-  CityStreets.observeForecast(drawOutlook);
-  return {play,outlook,list,stamp};
+  const info=document.createElement('div'),compact=document.createElement('button');
+  compact.type='button';compact.className='mc-compact';compact.setAttribute('aria-expanded','true');
+  compact.innerHTML='<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 8l7 7 7-7"/></svg>';
+  compact.onclick=()=>fold(compact.getAttribute('aria-expanded')==='true');
+  info.className='mc-now';
+  info.innerHTML='<b></b><span><i aria-hidden="true">↑</i><bdi></bdi></span><small></small>';
+  fields.insertBefore(info,reset);
+  const track=document.createElement('div'),input=timeline.querySelector('input');
+  track.className='mc-hour-track';track.dir='ltr';
+  track.innerHTML='<div aria-hidden="true"><i></i><i></i><b></b></div>';
+  const [rise,set,knob]=track.firstChild.children;
+  input.before(track);track.prepend(input);
+  CityStreets.observeWeather(drawNow);
+  return {play,compact,rise,set,knob,status:info.firstChild,wind:info.children[1],stamp:info.lastChild};
  }
  function makePanel(fields,weather){
   const info=document.createElement('div'),timeline=document.createElement('div');
@@ -353,14 +386,9 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    const label=preference==='auto'?copy[0]+' · '+part:part;
    control.parentNode.firstChild.textContent=icons[i];control.parentNode.title=label;return;
   }
+  if(!sliding||changed)drawNow();
   if(ui.fields.hidden)return;
   const {city,times,timeline,slider,reset}=ui;
-  const icon=ui.weatherIcon;
-  if(icon.dataset.sky==='clear'){
-   const key=sunPath.value.y<-.014?'moon':'clear';
-   if(icon.dataset.phase!==key)icon.innerHTML=CityStreets.iconsSvg(key);
-   icon.dataset.phase=key;
-  }
   if(clock.value.textContent!==part)clock.value.textContent=part;
   if(!sliding||changed){
    clock.caption.textContent=control.getAttribute('aria-label');
@@ -397,12 +425,15 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    }
    reset.textContent=copyExtra[5];
    ui.play.title=copyExtra[3];ui.play.setAttribute('aria-label',copyExtra[3]);
-   ui.outlook.firstChild.firstChild.textContent=copyExtra[0];
-   ui.list.setAttribute('aria-label',copyExtra[0]);
-   drawOutlook();
+   const marks=!!(time&&calendar.rise);
+   ui.rise.hidden=ui.set.hidden=!marks;
+   if(marks){
+    ui.rise.style.left=(100*calendar.riseMinute/1439)+'%';
+    ui.set.style.left=(100*calendar.setMinute/1439)+'%';
+   }
    slider.setAttribute('aria-label',copy[5]);
   }
-  const m=presetMinute(preference);
+  const m=presetMinute(preference);updatePointer(m);
   if(!sliding)slider.value=m;
   slider.setAttribute('aria-valuetext',display(m)+' · '+part);
   timeline.firstChild.lastChild.textContent=display(m);
@@ -418,7 +449,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    const date=time?formatter.date.format(now):'';
    if(!calendar||calendar.place!==place||calendar.date!==date||calendar.zone!==formatter.zone||calendar.year!==new Date(now).getUTCFullYear()){
     calendar={place,date,zone:formatter.zone,year:new Date(now).getUTCFullYear(),
-     ...(located?daylight(minute,localMinute):{mid:0,swing:1,declination:0,peak:720,polar:0})};
+     ...(located?daylight(minute,localMinute):{mid:0,swing:1,declination:0,peak:720,polar:0,transitMinute:minute/60000})};
     if(calendar.rise&&time){
      calendar.riseMinute=toMinutes(localTime(calendar.rise));
      calendar.setMinute=toMinutes(localTime(calendar.set));
@@ -427,7 +458,6 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   }
   if(tour)return;
   const solar=auto&&located?sunAt(now):null;
-  if(!sliding)lunarPhase(now);
   directSun(presetMinute(preference),solar);
   if(sliding)settleAt=performance.now()+240;
   else if(!instant)settleAt=performance.now()+480;
@@ -475,13 +505,16 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    clock.icon.innerHTML='<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#50228b" stroke-width="2" stroke-linecap="round"><circle cx="14" cy="14" r="11" fill="#fffaf0"/><path d="M14 7v7l5 3"/><circle cx="14" cy="14" r="1.5" fill="#ffca16" stroke-width="1.3"/></svg>';
    const weather=field('mcWeather');
    weatherLanguage=window.CityStreets.mountWeather(weather);
-   ui=makePanel(fields,weather.select);
+   ui=makePanel(fields,weather.select);ui.trigger=trigger;ui.sun=trigger.innerHTML;
    // Reuse the city sheet, its Back gesture and the same two native pickers.
    trigger.onclick=()=>{
     const page=MundoExplore.page(trigger.title,'climate');
-    page.append(fields);fields.hidden=false;updateHour();loadZones();
+    page.append(fields);fields.hidden=false;
+    const dialog=page.closest('dialog');
+    dialog.querySelector('.xp-close').before(ui.compact);fold(false);
+    updateHour();loadZones();
     page.closest('dialog').addEventListener('close',()=>{
-     stopTour(false);fields.hidden=true;ui.outlook.open=false;box.append(fields);updateHour();
+     stopTour(false);fields.hidden=true;dialog.classList.remove('mc-folded');box.append(fields);updateHour();
     },{once:true});
    };
   }else{
@@ -538,16 +571,26 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    mount();
   }
   if(city&&oldCity!==city){
-   stopTour(false);place=window.WorldAtlas?.byId.get(city.userData.cityId)??(typeof currentCity!=='undefined'?currentCity:city);
+   stopTour(false);lastLunarMinute=null;place=window.WorldAtlas?.byId.get(city.userData.cityId)??(typeof currentCity!=='undefined'?currentCity:city);
    updateHour(true);
    if(preference==='custom')loadZones();
   }
   // The light and scene animations run on the same render clock.
   tick();
   const {x:dawn,y:night}=weights.value,day=1-dawn-night;
+  const weather=window.CityStreets?.weather;
+  const dark=weather?.dark||0,cover=window.CityStreets?.shade||0;
   const ambient=day+.68*dawn+.065*night;
+  lamps.value.x=dawn;lamps.value.y=Math.max(night,dark*.88,cover*.39);
+  shopGlow.value=(.10+.90*shopHours)*(.075+.96*night+.47*dawn+.65*cover);
+  // Distant fixtures still glow. Avoid thousands of extra halo sprites in a daytime panorama.
+  const showLamps=day<1||(dark>.02&&(typeof distance==='undefined'||distance<200));
+  if(oldCity!==city||showLamps!==previousLamps){
+   for(const halo of halos.get(city)||[])halo.visible=showLamps;
+   previousLamps=showLamps;
+  }
   const evening=hour==='sunset'||hour==='golden'||hour==='day';
-  if(oldCity!==city||lastPhase!==ambient||lastEvening!==evening){
+  if(oldCity!==city||lastPhase!==ambient||lastEvening!==evening||lastBlue!==twilight.value){
    if(oldCity!==city){
     environment.clear();
     const add=mat=>{
@@ -558,18 +601,22 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    }
    for(const [mat,intensity] of environment)mat.envMapIntensity=intensity*ambient;
    lastPhase=ambient;
-   for(const halo of halos.get(city)||[])halo.visible=day<1;
    function tint(target,base,morning,dark){
     target.copy(base).multiplyScalar(day);
     if(dawn)target.add(lights.temp.setHex(morning).multiplyScalar(dawn));
     if(night)target.add(lights.temp.setHex(dark).multiplyScalar(night));
    }
-   lastEvening=evening;
+   lastEvening=evening;lastBlue=twilight.value;
    tint(sun.color,lights.sun,evening?0xffa251:0xffb77c,0xb5ccff);
    if(hour==='day')sun.color.lerp(lights.temp.setHex(0xffbf80),.11*day);
    tint(sky.color,lights.sky,evening?0xf0dcff:0xffe3dc,0xb4beff);
+   const blue=twilight.value;
+   if(blue)sky.color.lerp(lights.temp.setHex(0x779fff),.66*blue);
    tint(sky.groundColor,lights.ground,evening?0xf0a180:0xf9aa8b,0x967ea7);
-   if(lights.fog)tint(scene.fog.color,lights.fog,evening?0xffad86:0xffceac,0x33396b);
+   if(lights.fog){
+    tint(scene.fog.color,lights.fog,evening?0xffad86:0xffceac,0x33396b);
+    if(blue)scene.fog.color.lerp(lights.temp.setHex(0x637dce),.79*blue);
+   }
   }
   // One cached shadow map. Preserve the key during long spells of low sun.
   const blend=.94+.06*Math.min(1,Math.abs(dawn-.5)*5);
@@ -592,7 +639,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    const geo=new T.BufferGeometry();
    geo.setAttribute('position',new T.Float32BufferAttribute(centers,3));
    const mat=new T.ShaderMaterial({
-    transparent:true,blending:T.AdditiveBlending,depthWrite:false,uniforms:{mcHour:weights},
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,uniforms:{mcHour:lamps},
     vertexShader:`varying float strength;
     void main(){
      vec4 p=modelViewMatrix*vec4(position,1.);
@@ -775,7 +822,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
      }`);
    };
   }else mat.onBeforeCompile=s=>{
-   s.uniforms.mcHour=weights;
+   s.uniforms.mcHour=lamps;
    s.fragmentShader='uniform vec2 mcHour;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
     '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(4.2,2.38,.85)*smoothstep(.72,.96,vColor.r)*(.045+dot(mcHour,vec2(.48,1.)));');
   };
@@ -789,5 +836,5 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   map?.dispose();fields.delete(group);
   environment.clear();oldCity=null;
  }
- return {phase,weights,sunPath,moonPhase,residents,shadows,get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
+ return {phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
 })();

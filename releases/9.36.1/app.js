@@ -2387,8 +2387,9 @@ function gardenFountain(T,kit,radius){
    const time=group.fountainTime={value:0};
    mesh.material.onBeforeCompile=shader=>{
     shader.uniforms.mcFlow=time;
-    shader.vertexShader='uniform float mcFlow;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-     '#include <begin_vertex>\nfloat stream=smoothstep(.57,1.12,position.y);transformed.y+=.038*stream*sin(4.8*mcFlow+position.y*4.);');
+    shader.uniforms.mcJetWind=window.CityStreets?.air||{value:{x:0,y:0}};
+    shader.vertexShader='uniform vec2 mcJetWind;uniform float mcFlow;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\nfloat stream=smoothstep(.57,1.12,position.y);transformed.y+=.038*stream*sin(4.8*mcFlow+position.y*4.);transformed.xz+=mcJetWind*stream*.12;');
    };
    mesh.material.customProgramCacheKey=()=>'square-jets-1';
   }
@@ -2795,7 +2796,7 @@ function regionalMountain(city){
 }
 
 function installReleaseSky(){
- const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcSun:CityLight.sunPath,mcMoon:CityLight.moonPhase,mcCloudZ:{value:0},mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{mcMoonDir:CityLight.moonPath,mcBlueHour:CityLight.twilight,mcAir:window.CityStreets?.sparkle||{value:new THREE.Vector2()},mcSun:CityLight.sunPath,mcMoon:CityLight.moonPhase,mcCloudZ:{value:0},mcSkyFx:{value:new THREE.Vector4()},mcWeather:{value:new THREE.Vector2()},mcHour:window.CityLight.weights,mcHaze:{value:new THREE.Vector3(.73,.84,.93)},mcBlue:{value:new THREE.Vector3(.06,.51,.91)},ridgeDirection:{value:new THREE.Vector2(1,0)},ridgeStrength:{value:0},romanSky:romanTerrainTone},
  vertexShader:`varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
  fragmentShader:`
  varying vec3 d;
@@ -2803,7 +2804,7 @@ function installReleaseSky(){
  uniform vec3 mcHaze,mcBlue;
  uniform float ridgeStrength;
  uniform float romanSky;uniform vec2 mcHour,mcWeather;
- uniform vec3 mcSun;uniform vec2 mcMoon;uniform float mcCloudZ;
+ uniform vec3 mcSun,mcMoonDir;uniform float mcBlueHour;uniform vec2 mcAir,mcMoon;uniform float mcCloudZ;
  uniform vec4 mcSkyFx; // fog, sheet lightning, rainbow, overcast
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){
@@ -2869,6 +2870,10 @@ function installReleaseSky(){
      vec3 rose=mix(vec3(.32,.23,.64),vec3(.98,.44,.55),smoothstep(.0,.86,band));
      rose=mix(rose,vec3(1.,.68,.37),smoothstep(.84,1.,band));
      rose=mix(vec3(.62,.54,.88),rose,.68+.32*sunset);
+     float facingSun=smoothstep(-.8,.65,dot(ray,mcSun));
+     vec3 opposite=mix(vec3(.23,.30,.64),vec3(.93,.57,.72),band);
+     opposite=mix(opposite,vec3(.41,.44,.69),smoothstep(.88,1.,band));
+     rose=mix(opposite,rose,.17+.83*facingSun);
      rose+=clearSky*vec3(.86,.43,.08)*.43*exp(-diskSun*3.4);
      color+=mcHour.x*(mix(rose,daySky*vec3(1.1,.81,.76),.28)-daySky);
    }
@@ -2876,21 +2881,34 @@ function installReleaseSky(){
    if(mcHour.y>0.){
      vec2 stars=ray.xz/max(.12,ray.y+.56)*126.;
      float pinpoint=smoothstep(.983,1.,hash(floor(stars)))*(1.-smoothstep(.02,.18,length(fract(stars)-.5)));
-     vec3 center=normalize(vec3(-.60,.149,-.79));
+     if(pinpoint>0.){
+       float seed=hash(floor(stars)+3.7);
+       pinpoint*=.4+.57*seed;
+       if(mcAir.x>0.)pinpoint*=.88+.12*sin(mcAir.x*(.72+seed)+seed*52.);
+     }
+     vec3 center=mcMoonDir;
      float disk=distance(ray,center);
      vec3 night=daySky*vec3(.11,.15,.25)+vec3(.043,.047,.146);
      float moon=0.;
      if(disk<.028){
        float edge=1.-smoothstep(.025,.027,disk);
        float facing=sqrt(max(0.,1.-disk*disk*1479.29));
-       float side=dot(ray,normalize(vec3(.79,0.,-.60)))/.026;
-       float limb=smoothstep(-.065,.065,side*mcMoon.y-facing*mcMoon.x);
+       float side=dot(ray-center,mcSun)/.026;
+       float limb=smoothstep(-.055,.055,side-facing*mcMoon.x);
        moon=edge*(.026+.94*limb);
        pinpoint*=1.-edge;
      }
      night+=clearSky*vec3(.89,.93,1.)*(pinpoint*smoothstep(.025,.16,height)
             +moon+.12*(1.-mcMoon.x)*exp(-disk*14.));
      color+=mcHour.y*(night-daySky);
+     vec3 blue=mix(vec3(.46,.51,.91),vec3(.07,.17,.54),smoothstep(.0,.32,height));
+     color=mix(color,blue,.56*mcBlueHour*clearSky);
+   }else if(mcMoonDir.y>.0&&diskSun>.17){
+     float disk=distance(ray,mcMoonDir);
+     if(disk<.026){
+       float limb=dot(ray-mcMoonDir,mcSun)/.026-mcMoon.x*sqrt(max(0.,1.-disk*disk*1479.29));
+       color+=vec3(.16,.15,.11)*clearSky*smoothstep(-.05,.05,limb)*(1.-smoothstep(.023,.026,disk));
+     }
    }
    if(mcSkyFx.z>.0&&height>.0){
      float arc=distance(ray,normalize(vec3(-.72,-.13,-.69)));
@@ -2901,7 +2919,20 @@ function installReleaseSky(){
    }
    vec3 mist=mix(vec3(.81,.85,.89),vec3(.20,.22,.35),mcHour.y);
    color=mix(color,mist,mcSkyFx.x*.88);
-   color+=vec3(.38,.41,.53)*mcSkyFx.y;
+   if(mcSkyFx.y>.0){
+     // A single short fork in the same cloud layer, visible above the horizon.
+     vec2 axis=vec2(sin(mcAir.y),cos(mcAir.y));
+     float side=dot(ray.xz,vec2(axis.y,-axis.x));
+     float bolt=0.;
+     if(dot(ray.xz,axis)>.85&&height>.035&&height<.28&&abs(side)<.16){
+       float y=height*51.,cell=floor(y);
+       float path=mix(hash(vec2(cell,mcAir.y)),hash(vec2(cell+1.,mcAir.y)),fract(y))-.5;
+       float crack=side+.052*path+.18*height;
+       float d=min(abs(crack),abs(crack-.61*(.14-height))+.012*step(.14,height));
+       bolt=(1.-smoothstep(.0008,.004,d))*smoothstep(.035,.081,height);
+     }
+     color+=(vec3(.28,.31,.43)+bolt*vec3(.9,.93,1.))*mcSkyFx.y;
+   }
    gl_FragColor=vec4(color,1.);
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=1000;scene.add(releaseSky);
@@ -3339,8 +3370,9 @@ function drawCityFrame(minInterval=1000/60){
   const now=performance.now();
   // Deliberately spaced idle frames aren't evidence of GPU pressure.
   group.panorama?.step(now,camera.position.y,minInterval>30);
-  group.streetTraffic?.(now);
   group.weather?.(now,minInterval);
+  group.streetTraffic?.(now);
+  if(!v4.motion&&balloonBatches&&balloonBatches.grounded!==(window.CityStreets?.weather.storm>.995))updateBalloonWeather(0);
   if(group.fountainTime&&distance<245&&v4.motion&&!reduceCityMotion.matches)group.fountainTime.value=now*.001;
   group.cityModels?.update(camera);
   updateRoadDetailLOD(now);
@@ -4354,7 +4386,8 @@ function drawShops(){
       const dx=x-shop.x,dz=z-shop.z,ca=Math.cos(rotation),sa=Math.sin(rotation);
       x=shop.x+dx*ca+dz*sa;z=shop.z-dx*sa+dz*ca;
     }
-    const entry={shop,color,x,y,z,w,h,d,rotation};
+    const shopLight=kind==='displayGlass'||kind==='entryDoorGlass'?1:kind==='signInset'?.42:0;
+    const entry={shop,color,x,y,z,w,h,d,rotation,shopLight};
     batches.get(key).entries.push(entry);
     if(geometry===box&&(pavingKinds.has(kind)||y-h/2<=.075))groundBases.push(entry);
   }
@@ -5843,8 +5876,28 @@ function drawShops(){
   const glowMaterial=[...batches.values()].some(batch=>batch.glow)?new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffcf7a,emissiveIntensity:.75,roughness:.40}):material;
   const gardenGlassMaterial=[...batches.values()].some(batch=>batch.clearGlass)?new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.24,depthWrite:false,roughness:.28,metalness:.04}):material;
   const instanceColor=new THREE.Color();
+  // Only storefront batches carry this one-byte attribute. The sign and glazing
+  // share their existing draw with the rest of the building.
+  let storefront;
   for(const batch of batches.values()){
-    const mesh=new THREE.InstancedMesh(batch.geo,batch.clearGlass?gardenGlassMaterial:batch.glow?glowMaterial:material,batch.entries.length);
+    const windows=batch.entries.some(e=>e.shopLight);
+    let geo=batch.geo,paint=batch.clearGlass?gardenGlassMaterial:batch.glow?glowMaterial:material;
+    if(windows&&window.CityLight){
+     geo=geo.clone();
+     geo.setAttribute('mcDisplay',new THREE.InstancedBufferAttribute(Uint8Array.from(batch.entries,e=>Math.round(255*e.shopLight)),1,true));
+     if(!storefront){
+      storefront=material.clone();
+      storefront.onBeforeCompile=shader=>{
+       shader.uniforms.mcBusiness=CityLight.shopGlow;
+       shader.vertexShader='attribute float mcDisplay; varying float mcGlass;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nmcGlass=mcDisplay;');
+       shader.fragmentShader='uniform float mcBusiness; varying float mcGlass;\n'+shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.67,.31)*mcGlass*mcBusiness;');
+      };
+     }
+     paint=storefront;
+    }
+    const mesh=new THREE.InstancedMesh(geo,paint,batch.entries.length);
     mesh.castShadow=batch.casts;
     mesh.receiveShadow=batch.receives;
     for(let i=0;i<batch.entries.length;i++){
@@ -9198,6 +9251,7 @@ function pick(e){
  if(closest){showPersonCard(closest);return;}
  let balloon=null,balloonDistance=Infinity;
  for(const b of life.balloons){
+  if(!b.g.visible)continue;
   const hit=raycaster.intersectObject(b.g,true)[0];
   if(hit&&hit.distance<balloonDistance){balloon=b;balloonDistance=hit.distance;}
  }
@@ -10326,7 +10380,10 @@ function updateFlightBatches(batches){
   camera.updateMatrixWorld();
   cull.frustum.setFromProjectionMatrix(cull.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   cull.visible.clear();
+  const sky=window.CityStreets?.weather;
+  const shelter=sky?Math.max(sky.storm,sky.precipitation*.78):0;
   for(const actor of actors){
+   if(shelter>0&&(actor.i*37%100+.5)<100*shelter)continue;
    cull.sphere.center.copy(actor.g.position).applyMatrix4(group.matrixWorld);
    if(cull.frustum.intersectsSphere(cull.sphere)){
     cull.visible.add(actor);
@@ -10554,6 +10611,7 @@ function* createLifeStages(selected){
  for(let i=0;i<balloonCount;i++){
   const h=selected[spreadIndex(i,balloonCount,selected.length)];
   const balloon=v45Balloon(i,h);
+  balloon.flightScale=balloon.g.scale.x;
   balloon.baseY=balloonFlightLane(balloon,clearance,airspace);
   balloon.g.position.y=balloon.baseY;
   life.balloons.push(balloon);
@@ -10672,15 +10730,27 @@ function animateLife(t){if(!active||!v4.motion)return;
 
  }
  if(!birdBatches?.cull)updateBirdBatches();
- // Keep each balloon inside its reserved flight envelope, even in a storm.
+ updateBalloonWeather(t);
+}
+function updateBalloonWeather(t){
+ if(!balloonBatches)return;
  const breeze=window.CityStreets?.wind;
+ const descent=window.CityStreets?.weather.storm||0;
+ const grounded=descent>.995;
+ if(grounded&&balloonBatches.grounded)return;
+ balloonBatches.grounded=grounded;
  for(const b of life.balloons){
-  b.g.position.y=b.baseY+Math.sin(t*.45+b.i)*BALLOON_BOB;
+  // The basket never crosses the reserved floor, even over tall buildings.
+  b.g.visible=!grounded;
+  const shrink=descent*descent;
+  b.g.scale.setScalar(b.flightScale*Math.max(.005,1-shrink));
+  b.g.position.y=b.baseY+(1-descent)*Math.sin(t*.45+b.i)*BALLOON_BOB-descent*BALLOON_BOB-shrink*6.8*b.flightScale;
   b.g.position.x=b.x+(.68*Math.sin(t*.13+b.i)+.16*(breeze?.x||0))*BALLOON_SWAY_X;
   b.g.position.z=b.z+(.68*Math.cos(t*.11+b.i)+.16*(breeze?.z||0))*BALLOON_SWAY_Z;
   b.g.rotation.y=t*.08;
  }
- updateFlightBatches(balloonBatches);
+ for(const {mesh} of balloonBatches.meshes)mesh.visible=!grounded;
+ if(!grounded)updateFlightBatches(balloonBatches);
 }
 function publicStepStatus(step){return {unlocked:count>=step.at,remaining:Math.max(0,step.at-count)};}
 function cityPanelSearchText(...parts){

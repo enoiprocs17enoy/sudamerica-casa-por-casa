@@ -21,7 +21,7 @@ dialog.xp-climate .xp-content{padding:6px 12px 10px}
  text-align:start;user-select:none
 }
 .mc-climate-fields label:active{background:#fff4c9}
-.mc-climate-fields label:after,.mc-outlook summary:after{
+.mc-climate-fields label:after{
  content:"";width:6px;height:6px;margin-top:-4px;transform:rotate(45deg);
  border:solid #6025aa;border-width:0 2px 2px 0
 }
@@ -50,7 +50,7 @@ dialog.xp-climate .xp-content{padding:6px 12px 10px}
  position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;
  font:16px system-ui;touch-action:manipulation;-webkit-tap-highlight-color:transparent
 }
-.mc-local,.mc-timeline>div,.mc-sun-times,.mc-sun-times span,.mc-local strong{
+.mc-local,.mc-timeline>div:first-child,.mc-sun-times,.mc-sun-times span,.mc-local strong{
  display:flex;align-items:center;justify-content:space-between;gap:6px
 }
 .mc-local{padding:0 3px;text-align:start}
@@ -70,27 +70,43 @@ dialog.xp-climate .xp-content{padding:6px 12px 10px}
 }
 .xp-climate .mc-play[aria-pressed=false] .mc-stop,.xp-climate .mc-play[aria-pressed=true] .mc-start{display:none}
 .xp-climate .mc-play[aria-pressed=true]{background:#38116d}
-.mc-outlook{min-width:0;border-top:1px solid #eadcf6;margin-block:-5px -4px}
-.mc-outlook summary{
- display:grid;grid-template-columns:auto minmax(0,1fr) 10px;align-items:center;min-height:44px;
- gap:6px;list-style:none;padding-inline:3px;font:900 13px/1.18 Nunito,sans-serif;color:#551a9d;
- cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent
+.mc-now{
+ display:flex;align-items:center;justify-content:space-between;gap:3px 6px;flex-wrap:wrap;
+ min-height:28px;padding:2px 2px 1px;color:#522089;font:800 12px/1.25 Nunito,sans-serif
 }
-.mc-outlook summary::-webkit-details-marker{display:none}
-.mc-outlook[open] summary:after{transform:rotate(225deg);margin-top:4px}
-.mc-outlook small{font:750 12px/1.15 Nunito,sans-serif;text-align:end;overflow-wrap:anywhere;color:#71548c}
-.mc-hours{
- display:flex;gap:5px;padding:1px 1px 8px;overflow-x:auto;overscroll-behavior:contain;
- scroll-snap-type:x proximity;scrollbar-width:thin;font-size:13px
+.mc-now b{padding:4px 8px;border-radius:20px;background:#d9f6e8;color:#175539;font-weight:950}
+.mc-now b.simulated{background:#ffedc1;color:#723c08}
+.mc-now span{display:inline-flex;align-items:center;gap:5px}
+.mc-now i{display:inline-block;font:900 18px/1 Nunito,sans-serif;color:#5a1bad}
+.mc-now small{font-size:11px;color:#755692}
+.xp-climate .xp-heading h2{flex:1}
+.xp-climate .xp-heading{gap:6px}
+.xp-climate button.mc-compact{display:grid;place-items:center;min-width:44px;padding:6px}
+.xp-climate.mc-folded .mc-compact svg{transform:rotate(180deg)}
+.xp-climate.mc-folded .mc-climate-fields>:not(.mc-timeline){display:none}
+.xp-climate.mc-folded .xp-content{padding-block:3px 7px}
+.xp-climate.mc-folded .mc-timeline{padding-block:1px}
+#mcLighting button.mc-night{background:#382266}
+#mcLighting button.mc-manual:after{
+ content:"";position:absolute;bottom:0;inset-inline-end:-1px;width:10px;height:10px;
+ background:#ffbe12;border-radius:50%;border:2px solid #5922a5
 }
-.mc-hours>div{
- scroll-snap-align:start;flex:none;min-width:54px;padding:5px 2px;background:#f3ecff;
- border-radius:14px;display:grid;place-items:center;font:800 12px/1.15 Nunito,sans-serif
+.mc-timeline .mc-hour-track{position:relative;min-width:0}
+.mc-hour-track>div{
+ position:absolute;pointer-events:none;inset:22px 13px auto;height:0;
 }
-.mc-hours>div:first-child{background:#ffedab}
-.mc-hours bdi:last-child{font-size:15px;font-weight:950}
-.mc-hours .mc-tomorrow{min-width:36px;max-width:62px;text-align:center;background:#e5f1ff}
-.mc-hours svg{display:block;width:25px;height:25px;margin:3px 0}
+.mc-hour-track i,.mc-hour-track b{position:absolute;transform:translate(-50%,-50%);border-radius:8px}
+.mc-hour-track i{height:20px;width:2px;background:#713a9b;box-shadow:0 0 0 1px #fff8}
+.mc-hour-track b{height:18px;width:18px;border-radius:50%;box-shadow:0 0 0 2px white;background:white;overflow:hidden}
+.mc-hour-track b:before,.mc-hour-track b:after{content:"";position:absolute;border-radius:50%}
+.mc-hour-track b:before{inset:2px;background:#ffb513;box-shadow:inset 0 0 0 1px #e5890d}
+.mc-hour-track b:after{width:12px;height:12px;top:-1px;left:8px;transform:translate(12px,-12px);background:white}
+.mc-hour-track b.moon:before{background:#6226ae;box-shadow:none}
+.mc-hour-track b.moon:after{transform:none}
+@media(prefers-reduced-motion:no-preference){
+ .mc-hour-track b:after{transition:transform .18s ease-out}
+ .mc-compact svg{transition:transform .16s ease}
+}
 #mcMinutes{
  display:block;appearance:none;-webkit-appearance:none;width:100%;height:44px;margin:0 auto -6px;border:0;padding:0;
  background:transparent;cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:transparent;
@@ -120,7 +136,10 @@ dialog.xp-climate .xp-content{padding:6px 12px 10px}
  .mc-climate-fields strong,.mc-timeline{font-size:13px}
  .mc-climate-fields strong+span,.mc-sun-times{font-size:12px}
  .mc-timeline{grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;padding:0}
- .mc-timeline>div{flex-direction:column;gap:1px;max-width:90px}
+ .mc-now{font-size:11px;gap:1px 5px;padding:0;min-height:20px}
+ .mc-now b{padding:2px 5px}
+ .mc-now small{font-size:10px}
+ .mc-timeline>div:first-child{flex-direction:column;gap:1px;max-width:90px}
  #mcMinutes{min-width:50px;margin:0}
  .xp-climate button.mc-play{grid-column:3;grid-row:1;padding-inline:6px}
  .xp-climate button.mc-real{font-size:13px;padding-block:4px}

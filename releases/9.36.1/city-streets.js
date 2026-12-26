@@ -66,7 +66,7 @@
     '#include <color_vertex>','#include <color_vertex>\n bulb=signal;');
    shader.fragmentShader='uniform float streetLamps; varying float bulb;\n'+shader.fragmentShader.replace(
     '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-     totalEmissiveRadiance+=streetLamps*(max(bulb,0.)*vec3(1.,.79,.40)+max(-bulb,0.)*vec3(.98,.024,.009));`);
+     totalEmissiveRadiance+=streetLamps*(max(bulb,0.)*vec3(2.6,2.14,1.42)+max(-bulb,0.)*vec3(3.35,.032,.009));`);
   };
   mesh.name='neighborhood-cars';mesh.frustumCulled=false;mesh.visible=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.raycast=()=>{};
@@ -102,7 +102,7 @@
   root.streetTraffic=now=>{
    if(distance>215||!v4.motion||still.matches){mesh.visible=false;previous=0;return}
    const light=window.CityLight?.weights.value;
-   lamps.value=light?light.y+.55*light.x+.3*wetness.value:0;
+   lamps.value=light?Math.min(1.35,light.y*1.14+.58*light.x+weather.precipitation*.9+weather.dark*.44+fog*.8):0;
    if(previous)elapsed+=Math.min(.075,(now-previous)*.001);
    previous=now;
    const x=Math.round(target.x/(2*BLOCK_X))*2,z=Math.round(target.z/(2*BLOCK_Z))*2;
@@ -151,20 +151,12 @@
  };
  const simulated={it:'simulato',en:'simulated',es:'simulado',fr:'simulé',pt:'simulado',de:'simuliert',ar:'محاكاة',ja:'シミュレーション',zh:'模拟',id:'simulasi'};
  let mode='auto',forecast='clear',source='',refreshPicker,live;
- let pointKey,notify,manualPending=false,manualError=false;
+ let notify;
  const iconsSvg=key=>'<svg aria-hidden="true" viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="#492287" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[key]+'</svg>';
- function forecastState(){
-  const item=hourly.get(pointKey);
-  const entry=item?.hour===Math.floor(Date.now()/hourMs)?item:null;
-  return {entry,loading:mode==='auto'?source==='loading':manualPending,error:mode==='auto'?source==='fallback':manualError};
- }
- // In manual mode a report is only requested when the visitor opens the outlook.
- function requestForecast(){
-  if(!pointKey||mode==='auto'||forecastState().entry||manualPending)return;
-  manualPending=true;manualError=false;notify?.();
-  report(pointKey,entry=>{
-   manualPending=false;manualError=!entry;notify?.();
-  });
+ function currentConditions(){
+  const auto=mode==='auto';
+  return {auto,condition:auto?forecast:mode,entry:auto&&live?.hour===Math.floor(Date.now()/hourMs)?live:null,
+   simulated:!auto||source==='fallback',loading:auto&&source==='loading'};
  }
  try{const saved=localStorage.getItem('mc.weather');if(modes.includes(saved))mode=saved}catch{}
  function mountWeather({icon,caption,value,select}){
@@ -186,7 +178,7 @@
    caption.parentNode.parentNode.classList.toggle('mc-auto',mode==='auto');
    value.textContent=mode==='auto'?detail:words[modes.indexOf(mode)+1];
    const key=mode==='auto'?forecast:mode;
-   icon.innerHTML=iconsSvg(key==='clear'&&CityLight.sunPath?.value.y<-.014?'moon':key);
+   icon.innerHTML=iconsSvg(key==='clear'&&CityLight.sunPath?.value.y<-.025?'moon':key);
    icon.dataset.sky=key;
    notify?.();
   };
@@ -200,7 +192,7 @@
  const weatherKey='sb_publishable_mO8srQB6CO1U8XQkBqK75Q_psYUHrvI';
  let syncWeather,request,queued;
  function cancelRequest(){
-  clearTimeout(queued);manualPending=false;manualError=false;
+  clearTimeout(queued);
   request?.abort();request=null;
  }
  async function report(point,receive){
@@ -217,10 +209,6 @@
     if(data?.hour===Math.floor(Date.now()/hourMs)&&modes.indexOf(data.condition)>0){
      const effect=data.phenomenon;
      entry={hour:data.hour,condition:effect==='storm'||effect==='fog'?effect:data.condition};
-     if(Array.isArray(data.outlook)){
-      entry.outlook=data.outlook.slice(0,24).filter(row=>Number.isInteger(row?.hour)&&
-       row.hour>data.hour&&row.hour<=data.hour+24&&modes.indexOf(row.condition)>0);
-     }
      if(Number.isFinite(data.updated)&&data.updated>0&&data.updated<=Date.now()+60000)entry.updated=data.updated;
      for(const field of ['temperature','wind','direction','precipitation','humidity']){
       if(Number.isFinite(data[field]))entry[field]=data[field];
@@ -257,6 +245,9 @@
  const ripple={value:{x:0,y:0}};
  let surfaceCity,shade=0,fog=0,flash=0,mist=0;
  const wind={x:0,z:0};
+ // Uniforms and scalar state are shared by all vehicles, windows and jets.
+ const air={value:{x:0,y:0}},weather={storm:0,precipitation:0,dark:0};
+ const sparkle={value:{x:0,y:0}};
  function surface(shader,kind){
   if(shader.uniforms.mcClimate)return;
   shader.uniforms.mcClimate=climate;
@@ -336,6 +327,12 @@
       float pool=smoothstep(.78,.93,depth+.19*mcWet);
       pool*=damp*(1.-smoothstep(.26,.95,streetPixel));
       mcFilmLight+=pool*(.16+.42*grazing);
+      // Existing lamp colour in wet hollows, without sampling a second camera.
+      if(mcClimate.x<.34){
+       float glint=smoothstep(.35,.91,abs(surfaceTone))*pool*clamp((.34-mcClimate.x)*3.,0.,1.);
+       diffuseColor.rgb+=glint*vec3(.38,.17,.052);
+       mcFilmLight+=glint*.29;
+      }
       mcWater=mix(mcWater,.92,pool);
       if(mcRipple.y>.0&&streetPixel<.21){
        vec2 grid=citySurface*.62;
@@ -377,12 +374,13 @@
   const fx=sky.material.uniforms.mcSkyFx?.value||new T.Vector4();
   fx.set(0,0,0,0);
   mist=fog=flash=wind.x=wind.z=cloudShadow.value.x=cloudShadow.value.z=0;
+  air.value.x=air.value.y=sparkle.value.x=sparkle.value.y=0;
+  weather.storm=weather.precipitation=weather.dark=0;
   const key=city.id??(city.lat+','+city.lng);
   if(surfaceCity!==key){
    surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
   }
   const point='lat='+Number(city.lat).toFixed(2)+'&lon='+Number(city.lng).toFixed(2);
-  pointKey=point;
   let nextForecast=Infinity,failures=0;
   function simulatedWeather(){
    const date=new Date(),month=date.getMonth(),ms=date.getTime();
@@ -460,7 +458,8 @@
       ink=mix(vec3(.78,.89,1.),vec3(.65,.79,.98),night);
      }else if(snow){
       ink=vec3(.96,.98,1.);
-      size*=.8+position.y*.46;
+      size*=.56+position.y*position.y*.94;
+      alpha*=.63+.37*position.y;
      }else{
       ink=mix(vec3(1.,.75,.82),vec3(1.,.9,.45),night);
       alpha*=.76+.24*wave;
@@ -486,7 +485,7 @@
   let pendingStyle=0,opacity=1;
   let elapsed=0,prev=0,applied,rain,snow,changing,started;
   let startSnow,startWet,startShade,startCover,endShade,endCover;
-  let humidity=0;
+  let humidity=0,humidHaze=0,stormFrom=0,rainFrom=0;
   let storm,foggy,startFog,gustX,gustZ,rate,nextFlash=Infinity,bolt=-Infinity;
   let rainbow=-Infinity,lastBow=-Infinity,quality=1,sampleMs=0,budget=0;
   function configure(){
@@ -500,6 +499,7 @@
     rainbow=lastBow=elapsed;
    }
    if(chosen!=='clear')rainbow=-Infinity;
+   stormFrom=weather.storm;rainFrom=weather.precipitation;
    const wasStorm=storm;
    storm=chosen==='storm';foggy=chosen==='fog';startFog=fog;
    if(storm&&!wasStorm)nextFlash=elapsed+3.5;
@@ -511,6 +511,7 @@
    // Weak valley mist only on calm, humid mornings. Explicit fog stays independent.
    humidity=data&&!rain&&!snow&&!foggy?Math.max(0,Math.min(1,((data.humidity||0)-84)/14))*
     Math.max(0,1-(data.wind??5)/5):0;
+   humidHaze=data?Math.max(0,Math.min(.18,((data.humidity||0)-68)*.006)):0;
    const bearing=(data?.direction??245)*Math.PI/180;
    gustX=-Math.sin(bearing)*strength;gustZ=Math.cos(bearing)*strength;
    rate=Number.isFinite(data?.precipitation)?Math.min(1,.43+.37*Math.sqrt(Math.max(0,data.precipitation))):storm?1:.86;
@@ -530,7 +531,10 @@
    const seconds=instant?Infinity:Math.max(0,now-started)*.001;
    const t=Math.min(1,seconds/1.5),blend=t*t*(3-2*t);
    fog=startFog+((foggy?1:0)-startFog)*blend;
+   weather.storm=stormFrom+((storm?1:0)-stormFrom)*blend;
+   weather.precipitation=rainFrom+((rain||snow?1:0)-rainFrom)*blend;
    shade=startShade+(endShade-startShade)*blend;
+   weather.dark=Math.min(1,Math.max(0,(shade-.44)*3.58));
    haze.value.y=startCover+(endCover-startCover)*blend;
    const depth=snow?Math.min(1,startSnow+seconds/snowIn):Math.max(0,startSnow-seconds/thaw);
    climate.value.w=depth;
@@ -548,7 +552,7 @@
   sync();
   refreshPicker?.();
   geo.addEventListener('dispose',()=>{
-   if(syncWeather===sync){cancelRequest();syncWeather=null;pointKey=null}
+   if(syncWeather===sync){cancelRequest();syncWeather=null}
   });
   configure();
   root.weather=(now,interval=1000/60)=>{
@@ -573,33 +577,39 @@
      sampleMs=budget=0;
     }
    }else sampleMs=budget=0;
-   const gust=.86+.14*Math.sin(elapsed*.81);
+   // Short gusts, separated by calmer intervals, stay inside the flight envelopes.
+   const surge=Math.max(0,Math.sin(.61*elapsed)+.35*Math.sin(1.97*elapsed)-.64);
+   const gust=instant?.85:Math.min(1,.79+.09*Math.sin(.82*elapsed)+.32*surge);
+   const wave=.5+.5*Math.sin(elapsed*.43+.76*Math.sin(.27*elapsed));
    const pull=instant||!prev?1:step*2.4;
    wind.x+=(gustX*gust-wind.x)*pull;wind.z+=(gustZ*gust-wind.z)*pull;
    const night=CityLight.weights.value.y;
    cloudShadow.value.x-=step*.021*wind.x;
    cloudShadow.value.z-=step*.021*wind.z;
-   const targetMist=humidity*(CityLight.morningMist||0);
+   air.value.x=instant?0:wind.x;air.value.y=instant?0:wind.z;
+   const targetMist=humidHaze+humidity*(CityLight.morningMist||0);
    mist+=(targetMist-mist)*(instant||!prev?1:step*.6);
    ripple.value.x=(elapsed*1.52)%1;
-   ripple.value.y=!instant&&rain&&!limited&&quality>=.75?rate:0;
+   sparkle.value.x=instant||limited||quality<.75?0:elapsed;
+   ripple.value.y=!instant&&rain&&!limited&&quality>=.75?rate*(.47+.53*wave):0;
    cloudShadow.value.y=shade*(limited?.23:.39)*(1-night);
    // One gentle pulse, never a sequence of rapid flashes or a white overlay.
    if(!instant&&storm&&elapsed>=nextFlash){
     bolt=elapsed;nextFlash=elapsed+9+Math.random()*7;
+    sparkle.value.y=Math.atan2(target.x-camera.position.x,target.z-camera.position.z)+(Math.random()-.5)*.24;
    }
    const age=elapsed-bolt,arc=elapsed-rainbow;
    flash=instant||age>1.1?0:Math.min(1,age*5)*(1-age/1.1);
    const bow=instant||arc>23?0:Math.min(1,arc*.36,(23-arc)*.18)*(1-night);
    fx.set(Math.max(fog,mist),flash,bow,shade);
-   const density=(rain||snow)?rate*(.91+.09*Math.sin(elapsed*.67)):1;
+   const density=rain?rate*(storm?.79+.21*wave:.42+.58*wave):snow?rate*(.78+.22*wave):1;
    const total=8*Math.round((rain?90:snow?60:18)*density*quality*(limited?.67:1));
    if(geo.drawRange.count!==total)geo.setDrawRange(0,total);
    if(wetness.value>0){
     const light=CityLight.weights.value,sky=climate.value;
-    sky.x=.37+.27*light.x-.34*light.y;
-    sky.y=.55-.19*light.x-.50*light.y;
-    sky.z=.79-.48*light.x-.66*light.y;
+    sky.x=.37+.54*light.x-.29*light.y;
+    sky.y=.55-.27*light.x-.45*light.y;
+    sky.z=.79-.38*light.x-.55*light.y;
    }
    if(instant){drift.visible=false;prev=0;opacity=1;u.style.value=pendingStyle;return}
    if(dt>900){u.style.value=pendingStyle;opacity=1}
@@ -612,7 +622,7 @@
    // Petals and fireflies stay close to the ground. Precipitation also covers panoramas.
    const eye=camera.position.distanceTo(target);
    const detail=Math.max(0,Math.min(1,(178-eye)/55));
-   u.amount.value=opacity*(u.style.value===1?(storm?.77:.61):u.style.value===2?.86:foggy?0:detail*(trees?.77:Math.max(0,night-.5)*1.24));
+   u.amount.value=opacity*(u.style.value===1?(storm?.69+.14*wave:.36+.31*wave):u.style.value===2?.86:foggy?0:detail*(trees?.77:Math.max(0,night-.5)*1.24));
    drift.visible=u.amount.value>0;
    if(!drift.visible)return;
    // Scale with the clipped orbit and near plane, keeping density stable at every zoom.
@@ -633,8 +643,8 @@
  }
 
  window.CityStreets={prepare,atmosphere,mountWeather,surface,foliage,
-  forecastState,requestForecast,iconsSvg,observeForecast(fn){notify=fn},
+  currentConditions,iconsSvg,observeWeather(fn){notify=fn},
   weatherName(key,lang){return (labels[lang]||labels.it)[modes.indexOf(key)+1]},
-  wind,get flash(){return flash},get fog(){return Math.max(fog,mist)},get shade(){return shade}
+  wind,weather,air,sparkle,get flash(){return flash},get fog(){return Math.max(fog,mist)},get shade(){return shade}
  };
 })();

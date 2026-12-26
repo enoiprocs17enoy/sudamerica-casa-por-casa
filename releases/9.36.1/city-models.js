@@ -105,7 +105,7 @@
   const finishes=new T.DataTexture(paintBytes,1024,height);
   finishes.needsUpdate=true;
   const grain=surfaceGrain(T);
-  const clock=window.CityLight?.weights||{value:{x:0,y:0}};
+  const clock=window.CityLight?.lamps||window.CityLight?.weights||{value:{x:0,y:0}};
   // Window colours omitted by older packs' editable swatches. Match a
   // vertical, thin panel as well as a source finish, never the owner's tint.
   const panes=new Set([0x567985,0x537480,0x78979a,0x779699,0x688c94,0x738f92,0x668187,
