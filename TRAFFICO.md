@@ -20,7 +20,9 @@ Per una carrozzeria interamente personalizzata si può fornire una funzione `bui
 
 - `drawRoadNetwork` in `app.js` passa al simulatore i segmenti realmente disegnati e la larghezza delle carreggiate. Segnaletica e svolte usano il lato di guida del Paese.
 - `city-traffic.js` assegna le corsie, controlla il distacco, coordina i semafori e riserva gli incroci a un veicolo per volta. I pedoni seguono ancora il proprio sistema.
-- La simulazione locale gestisce fino a 72 veicoli. In panoramica oltre 215 unità di distanza o con movimento ridotto si ferma. La vista 3D raggruppa le auto visibili per modello e usa al massimo due gruppi per profilo.
+- Il simulatore parte dal punto osservato. Usa fino a 72 auto da vicino e può arrivare a 168 in panoramica, con un limite di 128 quando il dispositivo segnala rallentamenti. I nuovi veicoli entrano sulle corsie della stessa rete e rispettano le stesse precedenze.
+- Oltre 200 unità dalla fotocamera ogni auto passa a una sagoma di 18 triangoli. Tornando sotto 170 recupera il modello del profilo. Le due soglie evitano cambi ripetuti durante lo zoom. Colore, posizione, direzione e frenata appartengono allo stesso veicolo a entrambe le distanze.
+- Le sagome visibili condividono una chiamata di disegno. Oltre 420 unità di zoom il traffico si aggiorna con intervalli di almeno 46 ms, oppure 65 ms se il dispositivo è sotto carico. La vista segue sempre i movimenti della fotocamera. La simulazione si sospende oltre 3.200 unità e con movimento disattivato o ridotto.
 - Le luci condividono i dati di orario e meteo. I veicoli non aggiungono sorgenti luminose alla scena.
 
 ## Verifiche

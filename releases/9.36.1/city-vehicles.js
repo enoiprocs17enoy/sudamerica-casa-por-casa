@@ -124,6 +124,31 @@
   g.setAttribute('tint',new T.Float32BufferAttribute(paints,1));
   g.setIndex(idx);return g;
  }
+ // Nine quads, no underbody or transparent parts. The sloping end
+ // strips keep both headlights and tail lamps visible from above.
+ function silhouette(T){
+  const pos=[],rgb=[],tint=[],signal=[],indices=[];
+  function quad(a,b,c,d,shade,paint=0,lamp=0){
+   const n=tint.length;
+   for(const v of [a,b,c,d]){
+    pos.push(...v);rgb.push(...shade);tint.push(paint);signal.push(lamp);
+   }
+   indices.push(n,n+1,n+2,n,n+2,n+3);
+  }
+  const enamel=[1,1,1],glass=[.08,.14,.21],sky=[.35,.53,.65];
+  for(const s of [-1,1]){
+   const x=.94*s,z=2.12*s;
+   quad([x,.11,z],[x,.11,-z],[x,.92,-z],[x,.92,z],enamel,1);
+   quad([-x,.11,z],[x,.11,z],[x,.92,z],[-x,.92,z],enamel,1,s*.62);
+   quad([x,.92,z],[x,.92,-z],[x*.86,1.52,-s],[x*.86,1.52,s],enamel,1);
+   quad([-x,.92,z],[x,.92,z],[x*.86,1.52,s],[-x*.86,1.52,s],s>0?sky:glass,0,s*.68);
+  }
+  quad([-.81,1.52,1],[.81,1.52,1],[.81,1.52,-1],[-.81,1.52,-1],enamel,1);
+  const g=new T.BufferGeometry();
+  for(const [name,values,size] of [['position',pos,3],['color',rgb,3],['tint',tint,1],['signal',signal,1]])
+   g.setAttribute(name,new T.Float32BufferAttribute(values,size));
+  g.setIndex(indices);g.computeVertexNormals();return g;
+ }
  function build(T,city,capacity){
   const lamps={value:0},mat=new T.MeshLambertMaterial({vertexColors:true});
   mat.onBeforeCompile=shader=>{
@@ -135,26 +160,35 @@
      totalEmissiveRadiance+=streetLamps*max(bulb.x,0.)*vec3(2.6,2.14,1.42)
        +(streetLamps+bulb.y*1.35)*max(-bulb.x,0.)*vec3(3.35,.032,.009);`);
   };
-  let total=0;
-  const batches=forCity(city).map(spec=>{
-   const geo=spec.build?spec.build(T):body(T,bodies[spec.body]),mesh=new T.InstancedMesh(geo,mat,capacity);
+  function batch(geo,name,palette){
+   const mesh=new T.InstancedMesh(geo,mat,capacity);
    const brake=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
    geo.setAttribute('brake',brake.setUsage(T.DynamicDrawUsage));
-   mesh.name='neighborhood-cars';mesh.userData.vehicle=spec.body;
-   mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.raycast=()=>{};
+   mesh.name=name;mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.raycast=()=>{};
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-   const palette=spec.colors.map(c=>new T.Color(c));
    mesh.setColorAt(0,palette[0]);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
-   total+=spec.weight;
-   return {mesh,brake,palette,limit:total,count:0,colors:new Int16Array(capacity).fill(-1),changed:false,stops:false};
+   return {mesh,brake,palette,count:0,colors:new Int16Array(capacity).fill(-1),changed:false,stops:false};
+  }
+  let total=0;
+  const colors=[];
+  const batches=forCity(city).map(spec=>{
+   const geo=spec.build?spec.build(T):body(T,bodies[spec.body]);
+   const b=batch(geo,'neighborhood-cars',spec.colors.map(c=>new T.Color(c)));
+   b.mesh.userData.vehicle=spec.body;
+   b.offset=colors.length;colors.push(...b.palette);
+   total+=spec.weight;b.limit=total;
+   return b;
   });
-  const matrix=new T.Matrix4();
-  function draw(car,y){
+  const distant=batch(silhouette(T),'panorama-cars',colors);
+  const all=[...batches,distant],matrix=new T.Matrix4();
+  function draw(car,y,scale=0){
    const choice=car.id*61%total;
    let b=0;
    while(choice>=batches[b].limit)b++;
-   const batch=batches[b],i=batch.count++,index=(car.id*17+b)%batch.palette.length;
-   matrix.set(car.dz,0,car.dx,car.x,0,1,0,y,-car.dx,0,car.dz,car.z,0,0,0,1);
+   const style=batches[b],batch=scale?distant:style,i=batch.count++;
+   const index=(car.id*17+b)%style.palette.length+(scale?style.offset:0);
+   const dx=car.dx*(scale||1),dz=car.dz*(scale||1);
+   matrix.set(dz,0,dx,car.x,0,1,0,y,-dx,0,dz,car.z,0,0,0,1);
    batch.mesh.setMatrixAt(i,matrix);
    if(batch.colors[i]!==index){
     batch.colors[i]=index;batch.mesh.setColorAt(i,batch.palette[index]);batch.changed=true;
@@ -163,15 +197,16 @@
    if(batch.brake.array[i]!==brake){batch.brake.array[i]=brake;batch.stops=true}
   }
   function finish(){
-   for(const batch of batches){
+   for(const batch of all){
     const {mesh,count}=batch;
     mesh.count=count;mesh.visible=count>0;
-    if(count)mesh.instanceMatrix.needsUpdate=true;
-    if(batch.changed){mesh.instanceColor.needsUpdate=true;batch.changed=false}
-    if(batch.stops){batch.brake.needsUpdate=true;batch.stops=false}
+    if(!count)continue;
+    mesh.instanceMatrix.updateRange.count=count*16;mesh.instanceMatrix.needsUpdate=true;
+    if(batch.changed){mesh.instanceColor.updateRange.count=count*3;mesh.instanceColor.needsUpdate=true;batch.changed=false}
+    if(batch.stops){batch.brake.updateRange.count=count;batch.brake.needsUpdate=true;batch.stops=false}
    }
   }
-  return {lamps,batches,draw,finish};
+  return {lamps,batches,all,draw,finish};
  }
  window.WorldVehicles=Object.freeze({forCity,build});
 })();

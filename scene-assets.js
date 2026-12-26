@@ -58,7 +58,7 @@
   const geography=sceneModules.map(module=>releaseScript(...module));
   if(window.MundoExplore){
    for(const [file,name] of [['city-streets.js','CityStreets'],['city-vehicles.js','WorldVehicles'],['city-traffic.js','CityTraffic']]){
-    geography.push(releaseScript(file,name,'traffic1').catch(()=>{}));
+    geography.push(releaseScript(file,name,'traffic-view1').catch(()=>{}));
    }
   }
   const engine=three.then(()=>Promise.all([

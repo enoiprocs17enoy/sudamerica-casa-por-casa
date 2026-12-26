@@ -109,7 +109,7 @@ for(const size of [1,2,6,320])for(const code of ['GB','IT']){
  test(code+' • '+size+' isolati',()=>drive(size,code));
 }
 test('Spostamenti della vista tra i quartieri',()=>drive(320,'JP',true));
-test('La panoramica e il movimento disattivato sospendono il traffico senza salti',()=>{
+test('Lo zoom estremo e il movimento disattivato sospendono il traffico senza salti',()=>{
  const camera=new T.PerspectiveCamera(70,1,1,1000);
  camera.position.set(0,170,75);
  camera.lookAt(0,0,0);
@@ -120,7 +120,7 @@ test('La panoramica e il movimento disattivato sospendono il traffico senza salt
  root.streetTraffic(0);root.streetTraffic(50);
  assert.ok(root.children.some(m=>m.visible&&m.count>0));
  const positions=net.cars.map(c=>[c.x,c.z]);
- sandbox.distance=600;
+ sandbox.distance=3600;
  root.streetTraffic(5000);
  assert.ok(root.children.every(m=>!m.visible));
  sandbox.distance=180;
@@ -132,4 +132,78 @@ test('La panoramica e il movimento disattivato sospendono il traffico senza salt
  assert.deepEqual(net.cars.map(c=>[c.x,c.z]),positions);
  root.streetTraffic(20050);
  assert.ok(net.cars.some((c,i)=>c.x!==positions[i][0]||c.z!==positions[i][1]));
+});
+test('Panoramica diurna e notturna, zoom e passaggio allo stesso veicolo dettagliato',()=>{
+ const camera=new T.PerspectiveCamera(53,360/740,1,48000);
+ const target=new T.Vector3(),root=new T.Group(),net=layout(320,'GB');
+ Object.assign(sandbox,{camera,target,v4:{motion:true},CityLight:{weights:{value:{x:0,y:0}}}});
+ CityTraffic.mount(T,root,net,{countryCode:'GB'},.186);
+ const low=root.getObjectByName('panorama-cars');
+ const detail=root.children.filter(m=>m!==low);
+ const look=(d,ms)=>{
+  sandbox.distance=d;
+  camera.position.set(target.x,d*.8,target.z+d*.6);
+  camera.lookAt(target);camera.updateMatrixWorld();root.streetTraffic(ms);
+ };
+ const sample=(car,meshes)=>{
+  const m=new T.Matrix4(),paint=new T.Color(),hits=[];
+  for(const mesh of meshes)for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,m);
+   if(Math.hypot(m.elements[12]-car.x,m.elements[14]-car.z)<.002){
+    mesh.getColorAt(i,paint);
+    const scale=Math.hypot(m.elements[8],m.elements[10]);
+    assert.ok(scale>=.9999&&scale<=1.3601);
+    assert.ok(Math.hypot(m.elements[8]/scale-car.dx,m.elements[10]/scale-car.dz)<.00001);
+    hits.push(paint.getHex());
+   }
+  }
+  assert.equal(hits.length,1);
+  return hits[0];
+ };
+ look(790,0);
+ assert.equal(root.children.filter(m=>m.visible).length,1);
+ assert.ok(low.count>25&&low.visible);
+ assert.equal(low.geometry.index.count,18*3);
+ assert.ok(net.cars.length<=168);
+ const car=net.cars.find(c=>Math.hypot(c.x,c.z)<100);
+ const start=car.s;
+ sandbox.CityLight.weights.value.y=1;
+ look(790,66);
+ assert.notEqual(car.s,start);
+ const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+ low.material.onBeforeCompile(shader);
+ assert.ok(shader.uniforms.streetLamps.value>=1);
+ target.set(car.x,0,car.z);
+ look(310,66);
+ const original=sample(car,[low]);
+ for(const d of [220,216,215,214,190,170,155,130,80,40,220,350]){
+  look(d,66);
+  assert.ok(net.cars.includes(car));
+  assert.deepEqual(sample(car,root.children),original);
+  if(d<=155)assert.deepEqual(sample(car,detail),original);
+  if(d>=220)assert.deepEqual(sample(car,[low]),original);
+ }
+ look(1740,140);
+ assert.ok(low.visible&&low.count>30);
+ assert.ok(detail.every(m=>!m.visible));
+ root.panorama={limited:true};
+ look(1750,2500);
+ assert.ok(net.cars.length<=128);
+ assert.ok(low.visible&&low.count>20);
+});
+test('Una sola simulazione rispetta distanze e precedenze anche durante gli spostamenti da lontano',()=>{
+ const net=layout(320,'JP');
+ for(let i=0;i<1100;i++){
+  const wide=i%300<240;
+  net.tick(.075,Math.sin(i*.012)*630,Math.cos(i*.009)*400,wide?1550:0,wide?96:0);
+  assert.ok(net.cars.length<=168);
+  for(let j=0;j<net.cars.length;j++){
+   const car=net.cars[j];
+   if(car.ahead)assert.ok(car.ahead.behind===car&&car.ahead.lane===car.lane);
+   if(car.behind)assert.ok(car.behind.ahead===car&&car.behind.lane===car.lane);
+   else assert.ok(car.lane.tail===car);
+   if(car.crossing)assert.ok(car.lane.to.owner===car);
+   for(let k=0;k<j;k++)assert.ok(!overlap(car,net.cars[k]));
+  }
+ }
 });
