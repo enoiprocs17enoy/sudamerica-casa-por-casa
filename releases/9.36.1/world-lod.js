@@ -375,6 +375,22 @@
   let used=0,triangles=0,drawn=0,view,serial=0,wantsDetail=false;
   const levels=[0,0,0,0];
   function begin(frame){
+   if(view?.map&&frame?.map&&frame.scale>view.scale&&drawn){
+    // Retire subpixel silhouettes in the already uploaded buffers now,
+    // instead of rendering the expensive old set for the whole rebuild.
+    // The strongest silhouettes are at the front of each instance list.
+    for(const b of batches.values()){
+     const mesh=b.mesh;
+     if(!mesh?.visible||!b.prominence)continue;
+     const before=mesh.count;
+     while(mesh.count&&b.prominence[mesh.count-1]<frame.scale*.91)mesh.count--;
+     if(mesh.count===before)continue;
+     const cut=before-mesh.count;
+     drawn-=cut;levels[b.tier]-=cut;
+     triangles-=cut*b.geo.index.count/3;
+     mesh.visible=mesh.count>0;
+    }
+   }
    view=frame;used=0;serial++;wantsDetail=false;
    for(const b of batches.values())b.items.length=0;
   }
@@ -398,7 +414,8 @@
      // retain their actual outline after neighbouring cottages become dots.
      const edge=Math.max(Math.abs(dx),Math.abs(dz))/view.radius;
      const min=scale*(2.85+1.6*Math.max(0,edge-.58)+item.jitter*.65);
-     if(extent<min*(prev?.91:1)){item.tier=0;return;}
+     if(extent<min*(prev?.91:1)){if(scale===1)item.tier=0;return;}
+     item.prominence=extent*scale/min;
     }
     const size=extent/scale;
     if(size>(prev>=2?9:11))tier=2;
@@ -406,7 +423,8 @@
     if(tier>1&&pack.basic){wantsDetail=true;tier=1;}
    }
    if(item.model.extension){shops(pack);return;}
-   item.tier=tier;
+   // A temporary motion budget must not erase the still-view thresholds.
+   if(!view||view.scale===1)item.tier=tier;
    const code=item.key+'#'+tier;
    let batch=batches.get(code);
    if(!batch){
@@ -560,8 +578,13 @@
     }
     const mesh=b.mesh,owners=b.geo.attributes.mcOwner;
     mesh.visible=true;mesh.count=n;
+    if(view?.map){
+     if(n>1)b.items.sort((a,b)=>b.prominence-a.prominence);
+     if(!b.prominence||b.prominence.length<n)b.prominence=new Float32Array(mesh.instanceMatrix.count);
+    }else b.prominence=null;
     for(let i=0;i<n;i++){
      const item=b.items[i];
+     if(b.prominence)b.prominence[i]=item.prominence;
      if(shadows?.visible&&shadows.count<shadows.instanceMatrix.count){
       const offset=Math.min(item.width*.22,item.height*.14);
       const reach=9+item.height*1.6;

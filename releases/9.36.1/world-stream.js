@@ -118,7 +118,9 @@
   if(!orbit&&slow>=8&&pressure<2)setPressure(2);
   if(slow>=3&&!originalRatio&&renderer.getPixelRatio()>.82){
    originalRatio=renderer.getPixelRatio();
-   renderer.setPixelRatio(Math.max(.62,originalRatio*(delta>48?.56:.68)));
+   const stressed=typeof distance==='number'&&!orbit&&distance>3000&&window.WorldLod?.constrained;
+   const floor=stressed?.52:.62;
+   renderer.setPixelRatio(Math.max(floor,originalRatio*(stressed?.52:delta>48?.56:.68)));
   }
  }
  function announce(){

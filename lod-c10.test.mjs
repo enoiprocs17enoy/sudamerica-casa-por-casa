@@ -188,3 +188,28 @@ test('C10 a reversed trip interrupts a speculative download and a later delibera
  lod.refine(pack);await loaded;
  assert(!pack.basic);assert.equal(attempts,2);
 });
+test('C10 expensive panoramas keep the most visible frontages while the next selection is prepared',()=>{
+ const js=text('world-lod.js'),mesh={visible:true,count:4};
+ const batch={items:[],mesh,geo:{index:{count:30}},tier:1,prominence:[2.2,1.9,1.4,1.1]};
+ const ctx={view:{map:true,scale:1},batches:new Map([['building',batch]]),used:4,drawn:4,
+  serial:1,wantsDetail:true,levels:[0,4,0,0],triangles:40};
+ const start=js.indexOf('function begin(frame)');
+ const begin=vm.runInNewContext(js.slice(start,js.indexOf('function queue(item)',start))+';begin',ctx);
+ begin({map:true,scale:1.5});
+ assert.equal(mesh.count,3);assert.equal(ctx.drawn,3);
+ begin({map:true,scale:1.89});
+ assert.equal(mesh.count,2);assert.equal(ctx.levels[1],2);
+ assert.equal(ctx.triangles,20);assert(mesh.visible);
+ begin({map:false,scale:3});
+ assert.equal(mesh.count,2);
+});
+test('C10 moving out and back preserves the resting LOD of a lot close to its pixel threshold',()=>{
+ const js=text('world-lod.js'),ctx={pack:{basic:false},batches:new Map(),used:0,serial:1,
+  view:{x:0,z:0,flat:0,range:400,up:1,margin:20,half:.25,sin:0,cos:1,h:400,scale:1,map:true,radius:300}};
+ vm.runInNewContext(js.slice(js.indexOf('function queue(item)'),js.indexOf('function put(ref,')),ctx);
+ const item={key:'h/test',model:{n:2,first:1,r:[1,2,3]},x:0,z:0,height:0,radius:4,jitter:0,width:3};
+ ctx.queue(item);assert.equal(ctx.used,1);
+ item.width=2.7;
+ ctx.view.scale=1.89;ctx.queue(item);assert.equal(ctx.used,1);
+ ctx.view.scale=1;ctx.queue(item);assert.equal(ctx.used,2);
+});

@@ -64,7 +64,7 @@
   try{r.compile(view,eye);}finally{view.remove(sample);sample.dispose();}
  }
  let layer,street,timer,plaza,plazaCity,layerCity,task;
- let viewport=0,lastX=0,lastZ=0,pressure=0,cartography=false;
+ let viewport=0,lastX=0,lastZ=0,pressure=0,cartography=false,parcelPixels=Infinity;
  let lastFrame='',painted=0,revision=0,revisit=false;
  const budgets=[1,1.22,1.50];
  function advance(){
@@ -217,7 +217,7 @@
   lastX=cx;lastZ=cz;
   layer?.begin({x:cx,z:cz,range,flat:Math.cos(elevation),up:Math.sin(elevation),
    margin:Math.max(28,range*.18),half:eye.aspect*.51,sin,cos,h:viewport,
-   scale:budgets[pressure],map:cartography,radius:span});
+   scale:budgets[pressure]*(cartography&&pressure===2&&parcelPixels<1.6?1.26:1),map:cartography,radius:span});
   if(plaza)plaza.visible=false;
   let j=0;
   links.length=0;
@@ -467,7 +467,10 @@
    skyline.rotation.x=-Math.PI*.5;view.add(skyline);
   }
   const u=parcelSurface.uniforms;
-  u.detail.value=1-THREE.MathUtils.smoothstep(range/viewport,22,58);
+  // At subpixel sizes the same real street mask is already integrated
+  // and mipmapped. Keep independent projected silhouettes for tall buildings.
+  const filtered=pressure>0&&parcelPixels<=(pressure===2?1.6:1);
+  u.detail.value=filtered?0:1-THREE.MathUtils.smoothstep(range/viewport,22,58);
   u.soil.value.copy(ground.visible?ground.material.color:view.background).convertLinearToSRGB();
   if(encodedCount!==count||encodedCity!==currentCity||encodedGrowth!==window.WorldGrowth||encodedTerritory!==WorldTerritory.ready){
    encodedTerritory=WorldTerritory.ready;
@@ -520,6 +523,9 @@
   const h=r.domElement.clientHeight||innerHeight;
   const aspect=(r.domElement.clientWidth||innerWidth)/h;
   viewport=h;
+  // Measure on the actual drawing buffer, not the CSS screen. A slow
+  // swipe can make a whole plot smaller than a single raster sample.
+  parcelPixels=16*r.domElement.height/distance;
   eye.aspect=aspect;eye.near=distance>900?.06:.007;eye.updateProjectionMatrix();
   const pixels=16*h/distance;
   cartography=count>0&&(distance>(cartography?1270:1550)||pixels<(cartography?8.3:7.1)||
@@ -540,7 +546,7 @@
    task=null;stamp='';
    if(layer&&layerCity!==currentCity){layer.dispose();layer=null;resetPlaza();}
   }
-  const key=[currentCity.id,count,aspect,h,pressure,districtPage,cartography,Math.round(azimuth*5),Math.round(elevation*7)].join('/');
+  const key=[currentCity.id,count,aspect,h,pressure,pressure===2&&parcelPixels<1.6,districtPage,cartography,Math.round(azimuth*5),Math.round(elevation*7)].join('/');
   const drift=Math.max(Math.abs(anchorX-cx),Math.abs(anchorZ-cz))/unit;
   // Finish a pending strip during a swipe. Abandon it on large jumps.
   const advanceView=task?drift>.52||distance<unit*.62||distance>unit*1.55:
