@@ -206,63 +206,119 @@ test('Regional worker draws rivers without any transport paths',()=>{
  self.onmessage({data:{origin:london,land:[],rivers:[river]}});
  assert.deepEqual(strokes,['#5faed0']);
 });
-test('Regional crops retain a bounded scale and a fixed geographic phase through C6 zoom levels',()=>{
- const site=sandbox();
- site.document={};
- runInNewContext(file(root+'world-region.js').toString(),site);
- const {fieldFrame}=site.WorldRegion;
- const frame=(range,lng=-24.98032258)=>fieldFrame({lat:16.89042,lng,h:range/6378137},new site.THREE.Vector4());
- // Check both ends of a blend at each power-of-three boundary.
- for(let index=1;index<=14;index++){
-  const range=10800/3**index;
-  const a=frame(range*(1+1e-7)),b=frame(range*(1-1e-7));
-  assert.ok(a.w>.99999&&b.w<.00001);
-  assert.equal(3*a.z,b.z);
-  for(const key of ['x','y']){
-   const shift=(3*a[key]-b[key])/25;
-   assert.ok(Math.abs(shift-Math.round(shift))<1e-6);
-  }
- }
- for(const range of [.001,.03,.48,.96,1.15,1.26,3.18,5.78,11.12,24.33,63.91,204,653,2159]){
-  const a=frame(range);
-  const periods=range*a.z/111319.49;
-  assert.ok(periods>.79&&periods<2.44);
-  assert.ok(a.w>=0&&a.w<=1);
-  assert.ok(Math.abs(a.x)<25&&Math.abs(a.y)<25);
-  assert.equal(frame(range,180).x,Math.abs(frame(range,-180).x));
- }
+test('Detail worker reuses the same river path, skips inland uploads and retains geographic width',()=>{
+ const posts=[],strokes=[];
+ const ctx={translate(){},scale(x){this.unit=x;},fillRect(){},beginPath(){},
+  moveTo(x,y){this.start=[x,y];},lineTo(){},
+  stroke(){strokes.push({start:this.start,width:this.lineWidth,unit:this.unit});},
+  getImageData(){return {data:new Uint8Array(4)};}
+ };
+ const self={postMessage(v){posts.push(v);}};
+ runInNewContext(file(root+'world-region.js').toString(),{self,OffscreenCanvas:class{getContext(){return ctx;}}});
+ self.onmessage({data:{origin:london,land:[],rivers:[{type:5,xy:[300,200,600,700]}]}});
+ self.onmessage({data:{lens:{x:400,z:300,half:256}}});
+ self.onmessage({data:{lens:{x:14000,z:-1000,half:256}}});
+ assert.equal(posts.length,3);
+ assert.equal(posts[2],null);
+ assert.deepEqual(strokes.map(s=>s.start),[[300,200],[-100,-100]]);
+ assert.ok(strokes[0].unit<strokes[1].unit);
+ assert.equal(strokes[0].width,172);
+ assert.equal(strokes[0].width,strokes[1].width);
 });
-test('Mindelo uses the same coastline UVs with and without the street batch',async()=>{
- const site=sandbox(),city={id:'gn-3374462',lat:16.89014,lng:-24.98042};
- const f={lat:16.89042266187,lng:-24.98032258,unit:1.22888911864564e-9,east:1.28429063844e-9};
- const view={lat:f.lat,lng:f.lng,elevation:.91,azimuth:-1.52};
+const metres=6378137*Math.PI/180;
+const sites=[
+ [london,{lat:51.50867805755396,lng:-.1254838709677415,unit:1.3169336317105915e-8,east:2.115909212800957e-8}],
+ [{id:'gn-3374462',lat:16.89014,lng:-24.98042},{lat:16.89042266187,lng:-24.98032258,unit:1.22888911864564e-9,east:1.28429063844e-9}]
+];
+function mapSite(){
+ const site=sandbox();
  const ctx={translate(){},scale(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},fill(){},stroke(){}};
  Object.assign(site,{
   document:{createElement:()=>({getContext:()=>ctx})},navigator:{onLine:true},performance,
-  WorldSurface:{wrap:x=>x},WorldCamera:{cosLat:x=>Math.cos(x*Math.PI/180),shadeLights(){}},
-  WorldStream:{ref:()=>f},WorldDistricts:{WIDTH:4232,DEPTH:2116,SIZE:5000},cityStates:new Map()
+  WorldDistricts:{WIDTH:4232,DEPTH:2116,SIZE:5000},cityStates:new Map()
  });
- // Exclude the buildings from this pass so only the terrain is sampled.
- site.WorldCamera.miniature=()=>0;
- runInNewContext(file(root+'world-region.js').toString(),site);
- const region=site.WorldRegion;
- await new Promise(resolve=>region.prime(view,resolve));
- let map;
- const renderer={domElement:{clientHeight:740,clientWidth:360},render(scene){
-  map=scene.children.find(m=>m.visible&&m.material?.map)?.material.map;
- }};
- function project(distance,batch){
-  view.h=f.unit*distance*Math.PI/180;
-  map=null;
-  region.draw(view,renderer,[city],()=>{},batch);
-  return [map.offset.x+map.repeat.x*.5,map.offset.y+map.repeat.y*.5,map.repeat.x];
+ for(const js of ['world-camera','world-region'])runInNewContext(file(root+js+'.js').toString(),site);
+ site.WorldSurface={wrap:site.WorldCamera.wrap};
+ return site;
+}
+function close(a,b,tol=1e-8){assert.ok(Math.abs(a-b)<tol,a+' vs '+b);}
+test('The same field edges and surface details stay pinned across zoom and district origins',()=>{
+ const {WorldCamera:C,WorldRegion:R,THREE}=mapSite();
+ for(const [city,f] of sites){
+  const origin={x:4232,z:-2116},frame=C.landFrame(city,f,origin);
+  const local=R.fieldFrame(frame,new THREE.Matrix4(),f.east,f.unit).elements;
+  for(const d of [80,3500,5300,7000,8400,9200,32000,52000,240000,8200000]){
+   const view=C.absolute({},f,734,-385,d);
+   const fields=R.fieldFrame(view,new THREE.Matrix4()).elements;
+   const x=C.wrap(frame.lng-view.lng)*metres*C.cosLat(view.lat),z=(view.lat-frame.lat)*metres;
+   for(let i=0;i<16;i+=4){
+    const dx=(fields[i]+x*fields[i+2]-local[i])/25;
+    const dz=(fields[i+1]+z*fields[i+3]-local[i+1])/25;
+    close(dx,Math.round(dx),1e-6);close(dz,Math.round(dz),1e-6);
+    close(fields[i+3]*metres,25*64**(i/4));
+   }
+  }
  }
- const atCentre=project(5200,city);
- assert.ok(Math.abs(atCentre[2]*98000/20-5200)<.01);
- for(const d of [6200,7200,8499,8501,13500,20000,64000,120000]){
-  const a=project(d,city),b=project(d,null);
-  assert.deepEqual(a,b);
-  const next=project(d+.01,null);
-  assert.ok(a.every((v,i)=>Math.abs(v-next[i])<.00001));
+});
+test('London and Mindelo: terrain UVs recover the same geographic pin across the entire C6 zoom',async()=>{
+ for(const [city,f] of sites){
+  const site=mapSite(),{WorldCamera:C,WorldRegion:R}=site;
+  const view={lat:f.lat,lng:f.lng,elevation:.91,azimuth:-1.52};
+  site.WorldStream={ref:()=>f};
+  await new Promise(resolve=>R.prime(view,resolve));
+  let mesh;
+  const renderer={domElement:{clientHeight:740,clientWidth:360},render(scene){
+   mesh=scene.children.find(m=>m.visible&&m.material?.map);
+  }};
+  const ranges=[3500,5300,6200,7000,7200,8499,8501,9200,13000,20000,32000,52000,120000]
+    .map(d=>d*f.unit*metres).concat([299.9,300,301,1000,2250,12000]);
+  for(const range of [...ranges,...ranges.slice().reverse()]){
+   for(const batch of [city,null]){
+    C.absolute(view,f,432,-130,range/(f.unit*metres));
+    view.azimuth+=.14;
+    mesh=null;
+    R.draw(view,renderer,[city],()=>{},batch);
+    const {map}=mesh.material;
+    // Invert the actual mesh transform and texture; do not assume that
+    // the centre is enough. An incorrect zoom can keep the centre fixed.
+    for(const [a,b] of [[0,0],[.22,-.13],[-.11,.26]]){
+     const x=a*range,z=b*range;
+     const u=.5+(x-mesh.position.x)/(mesh.geometry.parameters.width*mesh.scale.x);
+     const v=.5-(z-mesh.position.z)/(mesh.geometry.parameters.height*mesh.scale.z);
+     const east=(map.offset.x+u*map.repeat.x-.5)*98000;
+     const north=(map.offset.y+v*map.repeat.y-.5)*98000;
+     close(f.lat+north/metres,view.lat-z/metres,1e-11);
+     close(f.lng+east/(metres*C.cosLat(f.lat)),view.lng+x/(metres*C.cosLat(view.lat)),1e-11);
+    }
+   }
+  }
  }
+});
+test('The Thames has one centreline, projected into both the C6 district and the region',async()=>{
+ const {WorldLandscape:m,WorldCamera:C,WorldGeography:G}=mapSite();
+ const [city,f]=sites[0],frame=C.landFrame(city,f,{x:0,z:0});
+ await m.load(frame);
+ const opts={routes:false,geographic:true};
+ const regional=m.project({lat:f.lat,lng:f.lng},1,opts),local=m.project(frame,frame.spaceScale,opts);
+ const river=regional.rivers.find(r=>r.xy.some((x,i)=>!(i%2)&&Math.hypot(x,r.xy[i+1])<1500));
+ const street=local.rivers.find(r=>r.xy.length===river.xy.length);
+ assert.ok(street);
+ for(let i=0;i<river.xy.length;i++)close(river.xy[i],street.xy[i]/frame.spaceScale,.05);
+ const region=G.makeRegion(frame,{...bounds,atlas:local,geographic:true,spaceScale:frame.spaceScale});
+ assert.equal(region.size,256);
+ assert.equal(region.hasWater,false,'the Thames is outside the compressed street footprint');
+ assert.equal(region.nearTexture,undefined);
+ const mask=new Uint8Array(512**2);
+ m.raster(regional,mask,512,5000,bounds);
+ let samples=0;
+ for(let j=2;j<river.xy.length;j+=2){
+  const [x,z,bx,bz]=river.xy.slice(j-2,j+2);
+  for(let k=0;k<32;k++){
+   const col=Math.floor(256+(x+(bx-x)*k/32)*.0512),row=Math.floor(256+(z+(bz-z)*k/32)*.0512);
+   if(row<0||row>=512||col<0||col>=512)continue;
+   samples++;
+   assert.equal(mask[row*512+col],0,'no break or diversion through the old street rectangle');
+  }
+ }
+ assert.ok(samples>100);
 });

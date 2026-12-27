@@ -2715,8 +2715,10 @@ function* buildRegionalStages(houses){
   minZ=Math.min(minZ,z-halfZ);maxZ=Math.max(maxZ,z+halfZ);
   shore=Math.max(shore,x*east+z*south+Math.abs(east)*halfX+Math.abs(south)*halfZ);
  }
- const atlas=!romanDistrictActive()?window.WorldLandscape?.project(city,roadPlan?.spaceScale||1,{routes}):null;
- const region=window.WorldGeography?WorldGeography.makeRegion(city,{atlas,minX,maxX,minZ,maxZ,neighbors:roadPlan?.neighbors||[],spaceScale:roadPlan?.spaceScale||1}):null;
+ const frame=routes?city:districtLandFrame(city);
+ const spaceScale=routes?roadPlan?.spaceScale||1:frame.spaceScale;
+ const atlas=!romanDistrictActive()?window.WorldLandscape?.project(frame,spaceScale,{routes,geographic:!routes}):null;
+ const region=window.WorldGeography?WorldGeography.makeRegion(frame,{atlas,biomeOrigin:city,minX,maxX,minZ,maxZ,neighbors:routes?roadPlan?.neighbors||[]:[],spaceScale,geographic:!routes}):null;
  markRegion('Geografia e costa');
  yield;
  if(region){group.userData.geography=region;for(const ground of scene.children.filter(m=>m.userData.regionalGround))WorldGeography.clipMaterial(ground.material,region);}
@@ -11726,10 +11728,14 @@ function* territoryBlocks(city,n){
  for(const b of blocks.values())b.roofs=b.roofs.filter(Boolean);
  return [...blocks.values()];
 }
+function districtLandFrame(city){
+ return WorldCamera.landFrame(city,WorldStream.ref(city),WorldDistricts.origin(districtPage,city));
+}
 function prepareTerritory(city){
+ const frame=window.WorldStream?.enabled?districtLandFrame(city):city;
  return Promise.all([
   WorldAtlas.regionReady(city)||WorldAtlas.loadRegion(city,true),
-  window.WorldLandscape?.load(city),window.WorldBiomes?.load(city),loadWorldSquareCatalog(city)
+  window.WorldLandscape?.load(frame),window.WorldBiomes?.load(city),loadWorldSquareCatalog(city)
  ]);
 }
 async function crossTerritory(neighbor,state){

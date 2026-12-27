@@ -131,7 +131,9 @@ test('Durante la transizione urbana il secondo passaggio disegna solo gli edific
   WorldCamera:C,dirty:true,WorldSurface:{draw(){assert.fail('second terrain')}},
   WorldBlocks:{},
   blendView:{texture:{setSize(){}},material:{}},r:state};
- ctx.WorldBlocks.draw=(r,backdrop)=>{assert.equal(C.offscreen.value,true);assert.equal(r.target,ctx.blendView.texture);assert.equal(backdrop,true);events.push('blocks')};
+ // Parcel rendering has no fallback ground pass, even on a cold start.
+ assert.doesNotMatch(read('world-blocks.js'),/groundView|districtMap/);
+ ctx.WorldBlocks.draw=r=>{assert.equal(C.offscreen.value,true);assert.equal(r.target,ctx.blendView.texture);events.push('blocks')};
  vm.runInNewContext(js.slice(js.indexOf('function mixLayer('),js.indexOf('function paint()'))+';mixLayer(r,.6,false)',ctx);
  assert.deepEqual(events,['clear','blocks','composite']);
  assert.equal(state.color,44);assert.equal(state.alpha,.7);assert.equal(state.autoClear,true);

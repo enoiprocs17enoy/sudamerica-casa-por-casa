@@ -1,9 +1,9 @@
 /* Shared geographic land mask. Natural Earth coastlines; local axes east +X, north -Z. */
 (function(){'use strict';
-const N=1024,REGION_EXTENT=50000,DETAIL_EXTENT=6500,DETAIL_START=5900,DETAIL_END=6300,cache=new Map();
+const REGION_EXTENT=50000,DETAIL_EXTENT=6500,DETAIL_START=5900,DETAIL_END=6300,cache=new Map();
 function makeRegion(city,bounds,extent=REGION_EXTENT,detail=true){
  const neighbors=(bounds.neighbors||[]).map(n=>[n.city.id,n.x,n.z,n.radius]).sort();
- const key=JSON.stringify([city.id,city.lat,city.lng,extent,detail,bounds.atlas?.key,bounds.spaceScale,bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ,neighbors]);
+ const key=JSON.stringify([city.id,city.lat,city.lng,extent,detail,bounds.atlas?.key,bounds.geographic,bounds.spaceScale,bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ,neighbors]);
  const result=cache.get(key)||buildRegion(city,bounds,extent,detail);
  if(bounds.atlas&&!result.profile)result.profile=WorldLandscape.profile(result);
  cache.delete(key);
@@ -16,6 +16,7 @@ function makeRegion(city,bounds,extent=REGION_EXTENT,detail=true){
  return result;
 }
 function fillGeographicLand(land,city,extent,step,xScale,zScale){
+ const N=Math.sqrt(land.length);
  const longitudeSpan=extent/xScale,latitudeSpan=extent/zScale;
  for(const polygon of WorldRoads.landPolygons){
   if(polygon.maxY<city.lat-latitudeSpan||polygon.minY>city.lat+latitudeSpan)continue;
@@ -68,7 +69,7 @@ function textureDistance(value){return Math.max(-2048,Math.min(2048,value));}
 // The signed raster and its RG encoding are authoritative. Store a bounded
 // sub-cell visual correction in the spare B byte. No changes to routing,
 // masks, island tests, dry parcels or sampling from JavaScript.
-function coastByte(d,i,step){
+function coastByte(d,i,step,N){
  const centre=d[i];
  if(Math.abs(centre)>2.6*step||i<2*N||i>=d.length-2*N||i%N<2||i%N>N-3)return 128;
  let sum=0;
@@ -120,10 +121,30 @@ function terrainTile(){
  return t;
 }
 
+// The ecology worker is keyed by the catalogued city, also used by
+// streets. A C6 sector fits in one climate cell. Sample that cached grid
+// at the sector origin instead of stretching it across the whole city.
+function districtBiome(frame,origin){
+ const src=WorldBiomes.raster(origin,256,DETAIL_EXTENT),n=src.size;
+ const unit=6378137*Math.PI/180*n/(2*DETAIL_EXTENT);
+ const cell=v=>Math.min(n-1,Math.max(0,Math.floor(n/2+unit*v)));
+ const x=cell(WorldCamera.wrap(frame.lng-origin.lng)*WorldCamera.cosLat(origin.lat));
+ const i=x+n*cell(origin.lat-frame.lat);
+ const result={size:1};
+ for(const key of ['tint','classes','arid','cold','vegetation']){
+  const stride=key==='tint'?4:1;
+  if(src[key])result[key]=src[key].slice(i*stride,(i+1)*stride);
+ }
+ return result;
+}
 function buildRegion(city,bounds,extent,detail){
+ // Even the largest compressed 100 km grid spans less than 170 real
+ // metres. Keep the second high-detail mask only along wet boundaries.
+ const N=bounds.geographic?256:1024;
 const EXTENT=extent,STEP=2*EXTENT/N,spaceScale=bounds.spaceScale||1;
 const land=new Uint8Array(N*N),cos=Math.max(.02,Math.cos(city.lat*Math.PI/180));
 if(bounds.atlas)WorldLandscape.raster(bounds.atlas,land,N,EXTENT,bounds);
+else if(bounds.geographic)fillGeographicLand(land,city,EXTENT,STEP,1/city.east,1/city.unit);
 else fillGeographicLand(land,city,EXTENT,STEP,111320*cos*spaceScale,111320*spaceScale);
 // The compact simulated city needs a dry apron; preserve geography outside that parcel.
 for(let row=Math.max(0,Math.floor((bounds.minZ-260+EXTENT)/STEP));row<Math.min(N,Math.ceil((bounds.maxZ+260+EXTENT)/STEP));row++){const z=-EXTENT+(row+.5)*STEP;for(let col=Math.max(0,Math.floor((bounds.minX-260+EXTENT)/STEP));col<Math.min(N,Math.ceil((bounds.maxX+260+EXTENT)/STEP));col++){const x=-EXTENT+(col+.5)*STEP,dx=Math.max(bounds.minX-x,0,x-bounds.maxX),dz=Math.max(bounds.minZ-z,0,z-bounds.maxZ);if(Math.hypot(dx,dz)<180)land[row*N+col]=1;}}
@@ -157,7 +178,8 @@ function shoreline(d){
  }
  for(let i=0;i<d.length;i++)d[i]=(land[i]?d[i]-.5:.5-d[i])*STEP;
 }
-const biome=window.WorldBiomes?WorldBiomes.raster(city,N,EXTENT/spaceScale):{arid:new Uint8Array(1),cold:new Uint8Array(1),size:1};
+const biome=!window.WorldBiomes?{arid:new Uint8Array(1),cold:new Uint8Array(1),size:1}:
+ bounds.geographic?districtBiome(city,bounds.biomeOrigin):WorldBiomes.raster(city,N,EXTENT/spaceScale);
 const signed=new Float32Array(N*N),bytes=new Uint8Array(N*N*4);
 const water=land.reduce((count,cell)=>count+1-cell,0);
 if(water===0||water===land.length)signed.fill(water===0?30000:-30000);
@@ -166,7 +188,7 @@ for(let i=0;i<signed.length;i++){
  const value=Math.round((.5+textureDistance(signed[i])/4096)*65535);
  bytes[i*4]=value>>8;
  bytes[i*4+1]=value&255;
- bytes[i*4+2]=water?coastByte(signed,i,STEP):128;
+ bytes[i*4+2]=water?coastByte(signed,i,STEP,N):128;
  bytes[i*4+3]=255;
 }
 const biomeTexture=new THREE.DataTexture(biome.tint||new Uint8Array(N*N*4),biome.size||N,biome.size||N,THREE.RGBAFormat);biomeTexture.minFilter=biomeTexture.magFilter=THREE.LinearFilter;biomeTexture.wrapS=biomeTexture.wrapT=THREE.ClampToEdgeWrapping;biomeTexture.generateMipmaps=false;biomeTexture.needsUpdate=true;
@@ -199,13 +221,16 @@ function biomeValue(field,x,z){
  const value=(data[iz*size+ix]*(1-fx)*(1-fz)+data[iz*size+x1]*fx*(1-fz)+data[z1*size+ix]*(1-fx)*fz+data[z1*size+x1]*fx*fz)/255;
  return blend===1?value:nearRegion.sampleBiome(field,x,z)*(1-blend)+value*blend;
 }
-if(detail&&EXTENT>DETAIL_EXTENT)nearRegion=buildRegion(city,bounds,DETAIL_EXTENT,false);
+if(detail&&EXTENT>DETAIL_EXTENT&&(!bounds.geographic||water))nearRegion=buildRegion(city,bounds,DETAIL_EXTENT,false);
 return {city,bounds,texture,biomeTexture,nearBiomeTexture:nearRegion?.biomeTexture,nearTexture:nearRegion?.texture,nearExtent:nearRegion?.extent,biome,biomeAt,sampleBiome:biomeValue,vegetation:(x,z)=>biomeValue('vegetation',x,z),aridity:(x,z)=>biomeValue('arid',x,z),coldness:(x,z)=>biomeValue('cold',x,z),signed,land,extent:EXTENT,size:N,step:STEP,landDistance:distance,goal,islandTargets,hasWater:water>0||!!nearRegion?.hasWater,
  dispose(){texture.dispose();biomeTexture.dispose();nearRegion?.dispose();}};
 }
 function clipMaterial(material,region,mode='ground',sand=0xd4bd88){
+ const continuous=mode==='ground'&&region.bounds.geographic&&window.WorldRegion&&window.WorldLandscape;
+ const fields=continuous?WorldRegion.fieldUniforms(region.city):null;
  const uniforms=material.userData.regionUniforms;
  if(uniforms){
+  if(fields)Object.assign(uniforms,fields);
   uniforms.regionLand.value=region.texture;
   uniforms.regionNearLand.value=region.nearTexture||region.texture;
   uniforms.regionBiome.value=region.biomeTexture;
@@ -254,6 +279,10 @@ float regionalDepth=vViewPosition.z;
  // pixel. Reuse the mipmapped noise map at the scale of hills and fields.
  float aerial=smoothstep(850.,4700.,regionalDepth);
  if(aerial>0.){
+  #ifdef MC_CONTINUOUS
+   vec3 tint=mcFieldTone(regionXZ).rgb;
+   earth=mix(earth,tint,aerial*.72);
+  #else
   vec2 hills=texture2D(terrainTileMap,regionXZ/24000.).rg-.5;
   vec2 valley=texture2D(terrainTileMap,mat2(.71,-.70,.70,.71)*regionXZ/10470.+hills*.037).rg-.5;
   float canopy=smoothstep(-.065,.08,hills.x+.48*valley.x+.18*hills.y+.15*broad.r);
@@ -283,6 +312,7 @@ float regionalDepth=vViewPosition.z;
    float ice=smoothstep(1730.,2450.,regionPosition.y+cool*660.-warm*550.+310.*broad.y);
    earth=mix(earth,vec3(.78,.85,.89),ice);
   }
+  #endif
  }
  diffuseColor.rgb=mix(diffuseColor.rgb,earth,terrainTint.a*biomeInfluence);
  diffuseColor.rgb*=1.+(1.-biomeInfluence)*dapple*.63;
@@ -301,7 +331,9 @@ float regionalDepth=vViewPosition.z;
  shader.uniforms.regionCrops={value:window.WorldLandscape?.cropTexture()||terrainTile()};
  shader.uniforms.cityBox={value:new THREE.Vector4(region.bounds.minX,region.bounds.minZ,region.bounds.maxX,region.bounds.maxZ)};
  shader.uniforms.terrainTileMap={value:terrainTile()};
- shader.fragmentShader=(mode==='water'?'#define REGIONAL_WATER\n':'')+
+ if(fields)Object.assign(shader.uniforms,fields);
+ shader.fragmentShader=(fields?'#define MC_CONTINUOUS\n'+WorldRegion.fieldShader:'')+
+  (mode==='water'?'#define REGIONAL_WATER\n':'')+
   'uniform vec3 regionClimate; uniform sampler2D terrainTileMap,regionCrops; uniform vec4 regionFields,cityBox;\n'+
   shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code)
    .replace('#include <fog_fragment>',`#include <fog_fragment>
@@ -313,7 +345,7 @@ float regionalDepth=vViewPosition.z;
     float edgeMist=smoothstep(.58,.994,rim)*smoothstep(2600.,12500.,regionalDepth);
     gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,max(air,edgeMist));
     #endif`);
- };material.customProgramCacheKey=()=> 'landscape-v5-'+mode;material.needsUpdate=true;
+ };material.customProgramCacheKey=()=> 'landscape-v6-'+mode+(fields?'-c6':'');material.needsUpdate=true;
 }
 function heightSampler(terrain,ax,az,edge){const a=terrain.attributes.position,nx=240,nz=112;return(x,z)=>{const u=az*x-ax*z,inland=ax*x+az*z-edge-160;if(Math.abs(u)>50000||inland<0||inland>48000)return 0;const au=Math.abs(u),oldU=au<=9600?u:Math.sign(u)*(9600+(au-9600)/40400*2400),t=inland<=8400?inland/8400*.7:.7+(inland-8400)/39600*.3,px=(oldU/24000+.5)*nx,pz=t*nz,ix=Math.min(nx-1,Math.max(0,Math.floor(px))),iz=Math.min(nz-1,Math.max(0,Math.floor(pz))),fx=px-ix,fz=pz-iz,id=iz*(nx+1)+ix,A=a.getY(id),B=a.getY(id+nx+1),C=a.getY(id+nx+2),D=a.getY(id+1);return Math.max(0,fx+fz<=1?A+fx*(D-A)+fz*(B-A):C+(1-fx)*(B-C)+(1-fz)*(D-C));};}
 window.WorldGeography={makeRegion,clipMaterial,heightSampler};

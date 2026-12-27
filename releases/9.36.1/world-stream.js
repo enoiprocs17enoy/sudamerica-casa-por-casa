@@ -663,7 +663,7 @@
      // Only rooftops and streets overlap. Never paint a second sky
      // or ground plane over the river and hills in the native scene.
      r.setClearColor(0,0);r.clear();
-     WorldBlocks.draw(r,true);
+     WorldBlocks.draw(r);
     }
    }finally{
     WorldCamera.offscreen.value=false;
@@ -691,7 +691,7 @@
    if(arrival<320)invalidate();
    WorldSurface.hide();labels=[];
   }else labels=WorldSurface.draw(geo,renderer,false,tile?currentCity:null);
-  if(tile){WorldBlocks.draw(renderer,local);pump();}
+  if(tile){WorldBlocks.draw(renderer);pump();}
  }
  let minute=-1;
  function frame(now){

@@ -7,7 +7,7 @@
  const sceneModules=[
   ['world-place-kinds.js','CityPlaceKinds'],
   ['world-biomes.js','WorldBiomes','citta-standard-20261204'],
-  ['world-geography.js','WorldGeography','terra2'],
+  ['world-geography.js','WorldGeography','c14.1'],
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','c10.1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
@@ -87,7 +87,7 @@
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.filter(m=>!streetOnly.has(m[1])).map(m=>releaseScript(...m));
   if(window.MundoExplore){
-   geography.push(releaseScript('world-landscape.js','WorldLandscape','c13.1').catch(()=>{}));
+   geography.push(releaseScript('world-landscape.js','WorldLandscape','c14.1').catch(()=>{}));
    geography.push(releaseScript('city-streets.js','CityStreets','horizon1').catch(()=>{}));
   }
   if(!globe)geography.push(district());

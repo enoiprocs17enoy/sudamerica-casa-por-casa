@@ -2,7 +2,7 @@
    border. Keep the last tile while its neighbour is being prepared. */
 (function(){
  'use strict';
- const R=6378137,deg=111319.49,rad=Math.PI/180;
+ const R=6378137,deg=R*Math.PI/180;
  const limit=9500;
  let sun,sky,scene,eye,terrain,towns,material,matrix,tint,center,pending;
  const delta=x=>WorldSurface.wrap(x);
@@ -25,34 +25,85 @@
  }
  const radius=49000;
  let active=false,worker,received=0,inset;
- function paint(canvas,origin,atlas){
+ function paint(canvas,origin,atlas,lens){
   const c=canvas.getContext('2d');
-  c.translate(512,512);c.scale(512/radius,512/radius);
-  c.fillStyle='#57aecd';c.fillRect(-radius,-radius,2*radius,2*radius);
+  const x=lens?.x||0,z=lens?.z||0,extent=lens?.half||radius,mid=lens?128:512;
+  c.translate(mid,mid);c.scale(mid/extent,mid/extent);
+  c.fillStyle='#57aecd';c.fillRect(-extent,-extent,2*extent,2*extent);
   const lat=Math.abs(origin.lat),color=lat>68?'#bed1b7':lat>15&&lat<32?'#b8b272':lat>47?'#83ae71':'#91b86b';
   function line(a){
-   c.beginPath();c.moveTo(a[0],a[1]);
-   for(let i=2;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);
+   c.beginPath();c.moveTo(a[0]-x,a[1]-z);
+   for(let i=2;i<a.length;i+=2)c.lineTo(a[i]-x,a[i+1]-z);
   }
   for(const {type,xy} of atlas.land){
    c.fillStyle=type===1||type===4?color:'#57aecd';line(xy);c.fill('evenodd');
   }
   c.lineCap=c.lineJoin='round';
-  for(const {type,xy} of atlas.rivers){line(xy);c.strokeStyle='#5faed0';c.lineWidth=type===8?185:98;c.stroke();}
+  for(const {type,xy} of atlas.rivers){line(xy);c.strokeStyle='#5faed0';c.lineWidth=type===8?352:172;c.stroke();}
+ }
+ // One reusable 256² detail map made from the same clipped vectors. Test
+ // for nearby banks in the worker. Inland views cost no additional upload.
+ function nearBank(atlas,{x,z,half}){
+  for(const paths of [atlas.rivers,atlas.land])for(const {xy,type} of paths){
+   const radius=half*Math.SQRT2+180+(type===8?176:type===5?86:0);
+   for(let j=2;j<xy.length;j+=2){
+    const a=xy[j-2]-x,b=xy[j-1]-z,dx=xy[j]-xy[j-2],dz=xy[j+1]-xy[j-1];
+    const t=Math.max(0,Math.min(1,-(a*dx+b*dz)/(dx*dx+dz*dz||1)));
+    if((a+t*dx)**2+(b+t*dz)**2<radius*radius)return true;
+   }
+  }
+  return false;
  }
  if(typeof document==='undefined'){
+  let source;
   self.onmessage=({data})=>{
-   const canvas=new OffscreenCanvas(1024,1024);
-   paint(canvas,data.origin,data);
-   const pixels=canvas.getContext('2d').getImageData(0,0,1024,1024).data;
+   const lens=data.lens;
+   if(!lens)source=data;
+   else if(!nearBank(source,lens)){self.postMessage(null);return;}
+   const n=lens?256:1024,canvas=new OffscreenCanvas(n,n);
+   paint(canvas,source.origin,source,lens);
+   const pixels=canvas.getContext('2d').getImageData(0,0,n,n).data;
    self.postMessage(pixels,[pixels.buffer]);
   };
   return;
  }
+ let lens,refining=false;
+ function bankDetail(u,v,east,range,refresh,fields){
+  const grid=fields.mcBankGrid.value;
+  grid.z=0;
+  if(range>3800||!worker)return;
+  // Anchor the grid to the atlas, with hysteresis for a reversing pinch.
+  const half=lens?.half,dx=u-lens?.x,dz=v-lens?.z;
+  const offset=Math.max(Math.abs(dx),Math.abs(dz));
+  if(lens?.painted&&offset<half&&range<half){
+   grid.set(.5+dx/(2*half),.5-dz/(2*half),center.sx/east/(2*half),-1/(2*half));
+  }
+  if(pending||refining||(offset<half*.35&&range<half*.7&&range>half*.12))return;
+  const size=Math.min(8192,4**Math.ceil(Math.log(Math.max(.25,range*1.6))/Math.log(4)));
+  const next={x:Math.round(u*2/size)*size/2,z:Math.round(v*2/size)*size/2,half:size};
+  if(half===size&&lens.x===next.x&&lens.z===next.z)return;
+  refining=true;
+  worker.onmessage=({data})=>{
+   refining=false;
+   lens=next;
+   if(data){
+    const map=fields.mcBanks.value??=new THREE.DataTexture(null,256,256);
+    map.image.data=new Uint8Array(data.buffer);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.minFilter=map.magFilter=THREE.LinearFilter;
+    map.flipY=true;map.needsUpdate=true;next.painted=true;
+   }
+   refresh();
+  };
+  worker.onerror=worker.onmessageerror=()=>{
+   refining=false;worker.terminate();worker=null;refresh();
+  };
+  worker.postMessage({lens:next});
+ }
  async function texture(origin,atlas){
   if(window.OffscreenCanvas&&window.Worker){
    try{
-    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c13.1');
+    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c14.1');
     const data=await new Promise((resolve,reject)=>{
      worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
      worker.postMessage({origin,land:atlas.land,rivers:atlas.rivers});
@@ -67,17 +118,47 @@
   canvas.width=canvas.height=1024;
   paint(canvas,origin,atlas);return new THREE.CanvasTexture(canvas);
  }
- // C6 compresses a complete district into a fraction of a metre on the
- // globe. Keep the two adjacent field levels anchored in longitude/latitude.
- // The 24/25, 7/25 rotation is periodic after 25 repeats on either axis.
- function fieldFrame(view,out){
-  const range=Math.max(1e-6,R*view.h);
-  const level=Math.max(0,Math.log(10800/range)/Math.log(3));
-  const index=Math.floor(level),blend=level-index;
-  const frequency=25*3**index;
-  return out.set((view.lng*frequency)%25,(-view.lat*frequency)%25,frequency,blend*blend*(3-2*blend));
+ // A single parcel grid. The other three rows add only small variations
+ // in the grass, at fixed geographical spacings. Mipmaps filter them out
+ // when they are smaller than a pixel. No zoom-dependent grid or seed.
+ // The 24/25, 7/25 rotation repeats after 25 periods on either axis.
+ function fieldFrame(view,out,dx=1/(deg*WorldCamera.cosLat(view.lat)),dz=1/deg){
+  const a=out.elements;
+  for(let i=0,k=25;i<16;i+=4,k*=64){
+   a[i]=(view.lng*k)%25;a[i+1]=(-view.lat*k)%25;
+   a[i+2]=dx*k;a[i+3]=dz*k;
+  }
+  return out;
  }
- // Two channels of low-frequency variation, reused for field edges and water.
+ const fieldShader=`
+  uniform mat4 mcGrid;
+  uniform sampler2D mcParcels,mcGrain;
+  uniform float mcDry;
+  vec2 mcUV(vec4 grid,vec2 pos){
+   return mat2(.96,.28,-.28,.96)*(grid.xy+pos*grid.zw);
+  }
+  vec4 mcFieldTone(vec2 pos){
+   vec2 uv=mcUV(mcGrid[0],pos);
+   vec3 slope=texture2D(mcGrain,uv).rgb-.5;
+   vec3 plot=texture2D(mcParcels,uv+.024*slope.xy).rgb;
+   vec3 grass=texture2D(mcGrain,mcUV(mcGrid[1],pos)).rgb-.5;
+   vec3 turf=texture2D(mcGrain,mcUV(mcGrid[2],pos)).rgb-.5;
+   vec3 fine=texture2D(mcGrain,mcUV(mcGrid[3],pos)).rgb-.5;
+   float shade=dot(slope,vec3(.39,.21,.08))+dot(grass+turf+fine,vec3(.23,.15,.09));
+   float pasture=smoothstep(-.30,.14,slope.y+.38*slope.x);
+   vec3 meadow=mix(vec3(.29,.41,.13),vec3(.63,.49,.19),mcDry);
+   vec3 field=plot*plot*vec3(1.+mcDry*.25,.94,.87);
+   return vec4(mix(meadow,field,.28+.66*pasture)*(1.+shade),shade);
+  }
+ `;
+ let grain;
+ function fieldUniforms(frame){
+  grain??=variation();
+  return {mcGrid:{value:fieldFrame(frame,new THREE.Matrix4(),frame.east,frame.unit)},
+          mcDry:{value:1-THREE.MathUtils.smoothstep(Math.abs(frame.lat),19,48)},
+          mcGrain:{value:grain},mcParcels:{value:WorldLandscape.cropTexture()}};
+ }
+ // Low-frequency variation, reused for field edges and water.
  // Bake once, rather than evaluating procedural noise for every screen pixel.
  function variation(){
   const n=32,data=new Uint8Array(n*n*4);
@@ -88,7 +169,8 @@
   }
   const map=new THREE.DataTexture(data,n,n);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
-  map.minFilter=map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
+  map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
   return map;
  }
  function build(origin,atlas,map){
@@ -107,40 +189,34 @@
    const detail=new THREE.MeshLambertMaterial({map,transparent:true,depthWrite:false});
    // Reuse the street renderer's mipmapped fields. The texture anchor
    // is tied to longitude and latitude, never to the last tile request.
-   const fields=detail.userData.fields={value:new THREE.Vector4()};
-   const amount=detail.userData.amount={value:new THREE.Vector3()};
-   const grain=variation();
+   const fields=detail.userData.fields=fieldUniforms(origin);
+   fields.mcBanks={value:null};fields.mcBankGrid={value:new THREE.Vector4()};
+   const amount=detail.userData.amount={value:1};
    detail.onBeforeCompile=shader=>{
     shader.uniforms.mcFar=detail.userData.far={value:eye.far};
-    shader.uniforms.mcFields=fields;
     shader.uniforms.mcAmount=amount;
-    shader.uniforms.mcGrain={value:grain};
-    shader.uniforms.mcParcels={value:WorldLandscape.cropTexture()};
+    Object.assign(shader.uniforms,fields);
     shader.vertexShader='varying vec2 mcField;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      mcField=(modelMatrix*vec4(position,1.)).xz;`);
-    shader.fragmentShader='varying vec2 mcField; uniform vec4 mcFields; uniform float mcFar; uniform vec3 mcAmount; uniform sampler2D mcParcels,mcGrain;\n'+`
-     vec4 mcFieldTone(vec2 uv){
-      vec3 slope=texture2D(mcGrain,uv).rgb-.5;
-      vec3 plot=texture2D(mcParcels,uv+.024*slope.xy).rgb;
-      float shade=dot(slope,vec3(.39,.21,.08));
-      float pasture=smoothstep(-.30,.14,slope.y+.38*slope.x);
-      vec3 meadow=mix(vec3(.29,.41,.13),vec3(.63,.49,.19),mcAmount.y);
-      vec3 field=plot*plot*vec3(1.+mcAmount.y*.25,.94,.87);
-      return vec4(mix(meadow,field,.28+.66*pasture)*(1.+shade),shade);
-     }
-    `+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying vec2 mcField; uniform float mcFar,mcAmount; uniform vec4 mcBankGrid; uniform sampler2D mcBanks;\n'+fieldShader+
+     shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 edge=abs(vMapUv-.5);
      diffuseColor.a*=(1.-smoothstep(.34,.495,max(edge.x,edge.y)))*
                      smoothstep(1.06,2.38,gl_FragCoord.w*mcFar);
-     vec2 p=mcFields.xy+mcField*mcFields.zw;
-     vec2 uv=mat2(.96,.28,-.28,.96)*p;
-     vec4 tint=mix(mcFieldTone(uv),mcFieldTone(uv*3.),mcAmount.x);
-     float water=smoothstep(.02,.13,diffuseColor.b-diffuseColor.g);
+     if(mcBankGrid.z>0.){
+      vec2 uv=mcBankGrid.xy+mcField*mcBankGrid.zw;
+      vec2 edge=abs(uv-.5);
+      float w=1.-smoothstep(.38,.49,max(edge.x,edge.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(mcBanks,uv).rgb,w);
+     }
+     vec4 tint=mcFieldTone(mcField);
+     // Keep partial water coverage at antialiased banks and distant mips.
+     float water=smoothstep(-.15,.095,diffuseColor.b-diffuseColor.g);
      vec3 coast=vec3(.014,.34,.47)*(1.+tint.a*.27);
      vec3 base=mix(diffuseColor.rgb,tint.rgb,.72);
-     diffuseColor.rgb=mix(diffuseColor.rgb,mix(base,coast,water),mcAmount.z);
+     diffuseColor.rgb=mix(diffuseColor.rgb,mix(base,coast,water),mcAmount);
      `);
    };
    terrain=new THREE.Mesh(geo,detail);
@@ -151,17 +227,18 @@
    scene.add(terrain,inset);
   }
   if(!center||Math.abs(delta(origin.lng-center.lng)*center.sx)>radius||Math.abs(origin.lat-center.lat)*deg>radius)received=performance.now();
+  lens=null;
   center={...origin,sx:deg*WorldCamera.cosLat(origin.lat),atlas};
  }
  let retry=0;
  function prepare(view,refresh){
-  if(!window.WorldLandscape||pending||performance.now()<retry||navigator.onLine===false)return;
+  if(!window.WorldLandscape||pending||refining||performance.now()<retry||navigator.onLine===false)return;
   // At most one raster in flight. A refresh after the move requests
   // the latest origin, without a queue of obsolete intermediate tiles.
   const {lat,lng}=view;
   pending={lat,lng};
   WorldLandscape.load(pending).then(async()=>{
-   const atlas=WorldLandscape.project(pending,1,{routes:false});
+   const atlas=WorldLandscape.project(pending,1,{routes:false,geographic:true});
    if(!atlas){retry=performance.now()+1500;return;}
    const map=await texture(pending,atlas);
    build(pending,atlas,map);
@@ -198,36 +275,14 @@
   }
   plans.set(city,{pages,rows});return rows;
  }
- // Use one UV transform, not two superimposed coastlines. At street scale
- // the raster follows the same metre grid used for the detailed land mask.
- // Outside the C6 reservation it returns to the geographic frame.
- function localFrame(view,city,f,range,out){
-  const unit=f.unit*deg,d=range/unit;
-  if(d>=120000)return;
-  const x=delta(view.lng-f.lng)/f.east,z=(f.lat-view.lat)/f.unit;
-  const offset=Math.max(Math.abs(x),Math.abs(z));
-  if(offset>=66000)return;
-  const smooth=THREE.MathUtils.smoothstep;
-  // Match street metres exactly through the overlap. Limit the extent
-  // before neighbouring settlements become visible on the regional map.
-  const excess=Math.max(0,d-6200)/6000;
-  const weight=(1-smooth(d,46000,120000))*(1-smooth(offset,9000,66000))/Math.hypot(1,excess);
-  if(weight<=out.weight)return;
-  out.weight=weight;
-  out.x=delta(city.lng-center.lng)*center.sx+x;
-  out.z=(center.lat-city.lat)*deg+z;
-  out.span=d;
- }
- const patch={weight:0,x:0,z:0,span:0};
+ // This inset is just a smaller piece of the very same atlas mesh.
+ // Keep the floating origin in double precision until the final UVs.
  function setInset(range,east,u,v){
-  const w=patch.weight;
-  const width=20*((1-w)*range*center.sx/east+w*patch.span);
-  const height=20*((1-w)*range+w*patch.span);
-  const map=terrain.material.map;
-  inset.scale.setScalar(range*20);
-  map.repeat.set(width/(2*radius),height/(2*radius));
-  map.offset.set(.5+((1-w)*u+w*patch.x-width*.5)/(2*radius),
-                 .5-((1-w)*v+w*patch.z+height*.5)/(2*radius));
+  const span=range*20,map=terrain.material.map;
+  inset.scale.setScalar(span);
+  map.repeat.set(span*center.sx/east/(2*radius),span/(2*radius));
+  map.offset.set(.5+u/(2*radius)-map.repeat.x*.5,
+                 .5-v/(2*radius)-map.repeat.y*.5);
  }
  function draw(view,r,source,refresh,batch){
   if(!scene)init();
@@ -243,17 +298,17 @@
   const base=exaggeration?alt(u,v)*exaggeration:0;
   const east=deg*WorldCamera.cosLat(view.lat);
   const close=active&&range<300;
-  patch.weight=0;
   if(terrain){
    terrain.visible=active&&!close;inset.visible=close;
    if(active){
     const t=smooth(performance.now()-received,0,320);
     if(t<1)refresh();
     const m=terrain.material;
-    const fields=fieldFrame(view,m.userData.fields.value);
-    const color=1-smooth(range,23000,65000);
-    m.userData.amount.value.set(fields.w,1-smooth(Math.abs(view.lat),19,48),color);
-    fields.set(fields.x,fields.y,fields.z/east,fields.z/deg);
+    const fields=m.userData.fields;
+    fieldFrame(view,fields.mcGrid.value);
+    bankDetail(u,v,east,range,refresh,fields);
+    fields.mcDry.value=1-smooth(Math.abs(view.lat),19,48);
+    m.userData.amount.value=1-smooth(range,23000,65000);
     m.opacity=t*(1-smooth(range,18000,75000));
     if(!close){
      m.map.offset.set(0,0);m.map.repeat.set(1,1);
@@ -277,11 +332,9 @@
    towns.setMatrixAt(n,matrix);towns.setColorAt(n++,tint.setHex(color));
   }
 
-  if(close&&batch)localFrame(view,batch,WorldStream.ref(batch),range,patch);
   for(const city of source){
    if(city===batch)continue;
    const f=WorldStream.ref(city);
-   if(close)localFrame(view,city,f,range,patch);
    const x=delta(f.lng-view.lng)*east,z=(view.lat-f.lat)*deg;
    const m=f.unit*deg,W=m*WorldDistricts.WIDTH,H=m*WorldDistricts.DEPTH;
    if(Math.abs(x)>range*Math.max(4,eye.aspect*4)+W*42||Math.abs(z)>range*4+H*42)continue;
@@ -363,14 +416,5 @@
  function prime(view,refresh){
   if(!center||Math.max(Math.abs(delta(view.lng-center.lng)*center.sx),Math.abs((center.lat-view.lat)*deg))>12500)prepare(view,refresh);
  }
- // Sample the existing regional texture in street metres while the
- // full landscape is being built. Do not copy or retile the atlas.
- function districtMap(city,x,z,range,uv){
-  if(!active||!terrain)return null;
-  const u=delta(city.lng-center.lng)*center.sx+x,v=(city.lat-center.lat)*deg-z;
-  if(Math.max(Math.abs(u),Math.abs(v))>radius*.7)return null;
-  uv.set(.5+u/(2*radius),.5+v/(2*radius),range/(2*radius));
-  return terrain.material.map;
- }
- window.WorldRegion={draw,prime,fieldFrame,districtMap,get active(){return active&&performance.now()-received>=320}};
+ window.WorldRegion={draw,prime,fieldFrame,fieldUniforms,fieldShader,get active(){return active&&performance.now()-received>=320}};
 })();

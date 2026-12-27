@@ -46,7 +46,7 @@ async function load(city){
  })();
  pending.set(key,request);return request;
 }
-function roundPath(xy,passes){
+function roundPath(xy,passes,reach=720){
  if(xy.length<6)return xy;
  for(let pass=0;pass<passes;pass++){
   const out=[xy[0],xy[1]];
@@ -54,7 +54,7 @@ function roundPath(xy,passes){
    const x=xy[j],z=xy[j+1];
    if(Math.max(Math.abs(x),Math.abs(z))>53000){out.push(x,z);continue}
    for(const k of [j-2,j+2]){
-    const dx=xy[k]-x,dz=xy[k+1]-z,t=Math.min(.25,720/(Math.sqrt(dx*dx+dz*dz)||1));
+    const dx=xy[k]-x,dz=xy[k+1]-z,t=Math.min(.25,reach/(Math.sqrt(dx*dx+dz*dz)||1));
     out.push(x+dx*t,z+dz*t);
    }
   }
@@ -62,12 +62,26 @@ function roundPath(xy,passes){
  }
  return xy;
 }
-function project(city,scale=1,{routes:includeRoutes=true}={}){
+const metres=6378137*Math.PI/180;
+// Round in angular coordinates, once per atlas record. Neither the camera
+// nor C6's compressed units may determine the path of a river bend.
+function riverPath(tile,rec){
+ if(rec.path)return rec.path;
+ const path=new Float32Array(rec.n*2);
+ for(let j=0;j<rec.n;j++){
+  path[j*2]=tile.d.getInt16(rec.i+4*j,true);
+  path[j*2+1]=tile.d.getInt16(rec.i+4*j+2,true);
+ }
+ return rec.path=roundPath(path,3,720000/metres);
+}
+function project(city,scale=1,{routes:includeRoutes=true,geographic=false}={}){
  const tile=cache.get(address(city).key);
  if(!tile)return null;
  const {d,dem,width,margin}=tile;
  const lat=(city.lat-tile.y)*1000,lon=((city.lng-tile.x+360)%360)*1000;
- const sy=111.32*scale,sx=sy*Math.max(.02,Math.cos(city.lat*Math.PI/180));
+ const sy=geographic?metres*scale/1000:111.32*scale;
+ const cos=Math.max(geographic ? .0008 : .02,Math.cos(city.lat*Math.PI/180));
+ const sx=geographic&&city.east ? .001/city.east : sy*cos;
  const land=[],rivers=[],routes=[];
  // Natural Earth's generalized motorway crosses north of the Fatih
  // Sultan Mehmet bridge and omits the other two Bosphorus crossings.
@@ -86,12 +100,15 @@ function project(city,scale=1,{routes:includeRoutes=true}={}){
   const {type,n,i}=rec;
   // Skip roads, railway lines and motorways before allocating their points.
   if(!includeRoutes&&(type===6||type===7||type===9))continue;
-  if((rec.left-lon)*sx>50100||(rec.right-lon)*sx< -50100||
-     (rec.bottom-lat)*sy>50100||(rec.top-lat)*sy< -50100)continue;
-  let xy=new Float32Array(n*2);
-  for(let j=0;j<n;j++){
-   xy[j*2]=(d.getInt16(i+4*j,true)-lon)*sx;
-   xy[j*2+1]=(lat-d.getInt16(i+4*j+2,true))*sy;
+  const river=type===5||type===8;
+  const edge=50100+(geographic&&river?176*scale:0);
+  if((rec.left-lon)*sx>edge||(rec.right-lon)*sx< -edge||
+     (rec.bottom-lat)*sy>edge||(rec.top-lat)*sy< -edge)continue;
+  const path=geographic&&river?riverPath(tile,rec):null;
+  let xy=new Float32Array(path?path.length:n*2);
+  for(let j=0;j<xy.length;j+=2){
+   xy[j]=((path?path[j]:d.getInt16(i+2*j,true))-lon)*sx;
+   xy[j+1]=(lat-(path?path[j+1]:d.getInt16(i+2*j+2,true)))*sy;
   }
   if(strait&&type===9)for(let k=0;k<xy.length;k+=2){
    const lng=city.lng+xy[k]/(sx*1000),lat=city.lat-xy[k+1]/(sy*1000);
@@ -99,7 +116,7 @@ function project(city,scale=1,{routes:includeRoutes=true}={}){
     xy[k+1]+=sy*18*smooth((.062-Math.abs(lng-29.06))/.042);
    }
   }
-  if(type>=5)xy=roundPath(xy,type===5||type===8?3:1);
+  if(type>=5&&!path)xy=roundPath(xy,type===5||type===8?3:1);
   (type<=4?land:type===5||type===8?rivers:routes).push({type,xy});
  }
  function altitude(x,z){
@@ -108,7 +125,32 @@ function project(city,scale=1,{routes:includeRoutes=true}={}){
   return ((dem[k]**2*(1-tx)+dem[k+1]**2*tx)*(1-ty)+
           (dem[k+width]**2*(1-tx)+dem[k+width+1]**2*tx)*ty)/6.76;
  }
- return {land,rivers,routes,altitude,scale,key:tile.key};
+ return {land,rivers,routes,altitude,scale,geographic,key:tile.key};
+}
+// Clip each river segment and its round end caps. Even when a reach spans many
+// millions of game units the work is bounded by the visible rows and columns.
+function riverMask(xy,radius,mask,n,extent){
+ const step=2*extent/n,half=n/2,edge=extent+radius;
+ for(let j=2;j<xy.length;j+=2){
+  const x=xy[j-2],z=xy[j-1],bx=xy[j],bz=xy[j+1];
+  if(Math.min(x,bx)>edge||Math.max(x,bx)<-edge||Math.min(z,bz)>edge||Math.max(z,bz)<-edge)continue;
+  const dx=bx-x,dz=bz-z,sq=dx*dx+dz*dz||1;
+  const t=clamp(-(x*dx+z*dz)/sq,0,1);
+  const dist=Math.hypot(x+t*dx,z+t*dz);
+  if(dist>radius+extent*Math.SQRT2)continue;
+  if(dist<radius-extent*Math.SQRT2){mask.fill(0);return;}
+  const lo=a=>Math.max(0,Math.ceil((a-radius)/step+half-.5));
+  const hi=a=>Math.min(n,Math.floor((a+radius)/step+half-.5)+1);
+  const first=lo(Math.min(x,bx)),last=hi(Math.max(x,bx));
+  const bottom=hi(Math.max(z,bz));
+  for(let r=lo(Math.min(z,bz));r<bottom;r++){
+   const v=(r+.5-half)*step-z;
+   for(let c=first;c<last;c++){
+    const u=(c+.5-half)*step-x,k=clamp((u*dx+v*dz)/sq,0,1);
+    if((u-k*dx)**2+(v-k*dz)**2<=radius*radius)mask[r*n+c]=0;
+   }
+  }
+ }
 }
 // Both raster levels use exactly the same projected linework. Clip scanlines
 // before allocating spans, including the case of a wholly inland tile.
@@ -138,6 +180,7 @@ function raster(atlas,mask,n,extent,bounds){
  // rectangle. Deflect only the short urban reach to its closest free bank.
  for(const {type,xy} of atlas.rivers){
   const width=(type===8?176:86)*atlas.scale,edge=width+300;
+  if(atlas.geographic){riverMask(xy,width,mask,n,extent);continue;}
   const cx=(bounds.minX+bounds.maxX)/2,cz=(bounds.minZ+bounds.maxZ)/2;
   let closest=Infinity,axis=1,side=1;
   for(let j=2;j<xy.length;j+=2){
@@ -178,6 +221,9 @@ function terrain(region,ground,meters){
  if(!ground.userData.plain)ground.userData.plain=ground.geometry;
  ground.userData.relief?.dispose();ground.userData.relief=null;
  ground.geometry=ground.userData.plain;
+ // The entire C6 street buffer is smaller than one DEM cell. Regional
+ // relief is already flat at this range. Do not invent a second ridgeline.
+ if(region.bounds.geographic)return ()=>0;
  const atlas=region.bounds.atlas;
  if(!atlas)return null;
  const n=104,w=n+1,b=region.bounds;
@@ -572,5 +618,5 @@ function traffic(root,cars,trains,height,haze,stats){
   if(count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true}
  };
 }
-window.WorldLandscape={load,project,raster,terrain,profile,cropTexture,appearance,surroundings};
+window.WorldLandscape={load,project,riverPath,raster,terrain,profile,cropTexture,appearance,surroundings};
 })();

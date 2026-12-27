@@ -14,6 +14,12 @@
   view.lat=clamp(f.lat-z*f.unit);view.lng=wrap(f.lng+x*f.east);view.h=distance*f.unit*rad;
   return view;
  }
+ // Street buffers use compressed C6 units. Carry the exact origin and both
+ // angular steps into the terrain sampler, including off-centre districts.
+ function landFrame(city,f,offset){
+  const origin=absolute({},f,offset.x,offset.z,1);
+  return {...city,lat:origin.lat,lng:origin.lng,unit:f.unit,east:f.east,spaceScale:1/(6378137*origin.h)};
+ }
  function point(view,u,v){
   const x=u*screen,y=v*screen,h=view.h;
   const a=Math.sin(view.azimuth),b=Math.cos(view.azimuth);
@@ -96,5 +102,5 @@
    vec3 tint=vec3(1.)+vec3(.02,-.16,-.31)*mcLight.x-vec3(.78,.74,.60)*mcLight.y;
    return rgb*tint*(1.-.24*mcLight.z);
   }`;
- window.WorldCamera={light,offscreen,updateLight,miniature,shadeLights,shadeGLSL,create,local,absolute,point,pin,pan,zoom,cosLat,screen,wrap};
+ window.WorldCamera={light,offscreen,updateLight,miniature,shadeLights,shadeGLSL,create,local,absolute,landFrame,point,pin,pan,zoom,cosLat,screen,wrap};
 })();

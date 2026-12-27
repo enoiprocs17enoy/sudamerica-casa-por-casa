@@ -81,26 +81,34 @@
  // the nearby terrain uses. Cache just the latest paths, in degrees.
  let vectors,request='',retry=0;
  function linework(view){
-  if(!window.WorldLandscape||view.h>.065||view.h<.003||navigator.onLine===false||navigator.connection?.saveData)return;
+  if(!window.WorldLandscape||view.h>.065||navigator.onLine===false||
+     (view.h>=.012&&navigator.connection?.saveData))return;
   const key=Math.floor(view.lat/5)+'/'+Math.floor(view.lng/5);
   if(vectors?.key===key||request||performance.now()<retry)return;
   request=key;
   WorldLandscape.load(view).then(tile=>{
    if(!tile){retry=performance.now()+2400;return;}
-   const rivers=new Path2D();
+   const rivers=new Path2D(),land=[];
    let i=0;
    function step(){
     const until=performance.now()+1.6;
     while(i<tile.records.length){
      const record=tile.records[i++];
-     if(record.type!==5&&record.type!==8)continue;
-     for(let k=0;k<record.n;k++){
-      const j=record.i+k*4,x=tile.x+tile.d.getInt16(j,true)/1000,y=tile.y+tile.d.getInt16(j+2,true)/1000;
-      if(k)rivers.lineTo(x,y);else rivers.moveTo(x,y);
+     const river=record.type===5||record.type===8;
+     if(!river&&record.type>4)continue;
+     const path=river?rivers:new Path2D();
+     const pts=river?WorldLandscape.riverPath(tile,record):null;
+     const n=pts?pts.length/2:record.n;
+     for(let k=0;k<n;k++){
+      const j=record.i+k*4;
+      const x=tile.x+(pts?pts[k*2]:tile.d.getInt16(j,true))/1000;
+      const y=tile.y+(pts?pts[k*2+1]:tile.d.getInt16(j+2,true))/1000;
+      if(k)path.lineTo(x,y);else path.moveTo(x,y);
      }
+     if(!river){path.closePath();land.push({path,dry:record.type===1||record.type===4});}
      if(performance.now()>until){requestAnimationFrame(step);return;}
     }
-    request='';vectors={key,rivers};
+    request='';vectors={key,rivers,land,x:tile.x,y:tile.y,margin:tile.margin/12};
     if(patch)patch.span=0;
     updateView();
    }
@@ -144,6 +152,18 @@
     ctx.restore();
    }
    if(vectors&&span<=8){
+    // Use the very same shorelines and islands as the regional mesh
+    // within the loaded atlas. Outside the tile keep the global outline.
+    if(span<=1.7){
+     const {x,y,margin}=vectors;
+     ctx.save();
+     ctx.beginPath();ctx.rect(x-margin,y-.5,5+2*margin,6);ctx.clip();
+     ctx.fillStyle='#267faa';ctx.fillRect(x-margin,y-.5,5+2*margin,6);
+     for(const {path,dry} of vectors.land){
+      ctx.fillStyle=dry?'#9ac77f':'#267faa';ctx.fill(path,'evenodd');
+     }
+     ctx.restore();
+    }
     ctx.lineJoin=ctx.lineCap='round';
     ctx.strokeStyle='#58b1dc';
     ctx.lineWidth=1.6*span*2/size;
@@ -251,7 +271,7 @@
      if(fieldOrigin.z>0.){
       vec2 xy=fieldOrigin.xy+vec2(n.x/max(.0008,c),-n.y)*(57.29578*fieldOrigin.z);
       vec2 farm=mat2(.96,.28,-.28,.96)*xy;
-      vec3 crop=mix(texture2D(fields,farm).rgb,texture2D(fields,farm*3.).rgb,fieldOrigin.w);
+      vec3 crop=texture2D(fields,farm).rgb;
       float amount=.58*land*(1.-smoothstep(.0008,.003,alt));
       color=mix(color,crop,amount);
      }
@@ -329,7 +349,7 @@
    const fields=uniforms.fieldOrigin.value;
    if(regional&&h<.003&&!WorldRegion.active&&window.WorldLandscape){
     uniforms.fields.value=WorldLandscape.cropTexture();
-    WorldRegion.fieldFrame(view,fields);
+    fields.set((lng*25)%25,(-lat*25)%25,25,0);
    }else fields.z=0;
    if(h>=.012&&h<.019&&navigator.onLine!==false&&!navigator.connection?.saveData)WorldRegion.prime(view,updateView);
    r.render(earth,eye);

@@ -196,3 +196,11 @@ Per ogni profilo, il pacchetto `core` conserva la geometria iniziale delle abita
 1. Dopo l'aggiornamento delle coste C9, verificare il riferimento `data-coast` in `index.html`. Rigenerare anche il globo dopo le modifiche a isole o rilievi con `node tools/build-c10-globe.cjs`.
 2. Dopo la generazione dei pacchetti C8 e C9 eseguire `node tools/build-c10-lod.cjs` dalla radice. Ricostruire anche dopo le modifiche ai criteri di riconoscimento delle finestre in `city-models.js`. Pubblicare insieme gli indici aggiornati e i file con le rispettive impronte.
 3. Eseguire `node --test --test-concurrency=2 *.test.mjs`. Confrontare anche il primo globo, il passaggio a due dita e la vista di strada su uno schermo piccolo. I tempi del browser con rendering software vanno distinti dalle misure sul telefono.
+
+## C14 · Coordinate di coste, fiumi e campi
+
+La camera esprime la distanza in raggi terrestri. Per proiettare il terreno dalla regione alla strada usare il centro riservato da `WorldStream.ref`, l’origine del settore e i due passi angolari C6. `WorldCamera.landFrame` converte questi dati in una posizione geografica e in unità di gioco per metro. La dimensione delle case è compressa per lasciare spazio alla crescita degli altri centri. Non usare le distanze della griglia stradale come metri dell’atlante.
+
+Il globo lontano usa il contorno semplificato C9/C10. Nella regione caricata i vettori di `landscape-v1` alimentano la porzione locale del globo, il terreno e le maschere stradali. Il tracciato dei fiumi è smussato in coordinate angolari. I lotti conservano il margine asciutto di gioco. Le larghezze dei fiumi sono indicative e i campi sono decorativi. La vegetazione minuta si filtra con le mipmap su griglie geografiche fisse. I browser con OffscreenCanvas possono riutilizzare i vettori nel worker per un dettaglio di riva di 256 × 256 pixel senza altre richieste di rete.
+
+Verificare con `node --test paesaggio.test.mjs world-camera.test.mjs`. Su Londra e Mindelo controllare anche un punto lontano dal centro dello schermo, nell’andata e nel ritorno dello zoom. Un terreno può essere continuo fotogramma per fotogramma anche se la scala geografica è sbagliata.

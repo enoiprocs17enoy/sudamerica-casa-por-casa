@@ -4,7 +4,7 @@
  'use strict';
  const D=WorldDistricts,W=D.WIDTH,H=D.DEPTH;
  const limit=12000;
- let sun,sky,view,groundView,eye,boxes,matrix,mat,ground,links=[],stamp='',ray;
+ let sun,sky,view,eye,boxes,matrix,mat,soil,soilCity,links=[],stamp='',ray;
  let anchorX=0,anchorZ=0,unit=1;
  // The four half-widths come from the same crossing graph as traffic.
  // Shade curbs, lane markings and crossings on the existing block tops.
@@ -48,37 +48,7 @@
   sun.position.set(-.6,.95,.42);
   sky=new THREE.HemisphereLight(0xfff8ec,0x8094ac,1.55);
   view.add(sun,sky);
-  ground=new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshLambertMaterial({color:0x79aa69,transparent:true,depthWrite:false}));
-  ground.rotation.x=-Math.PI/2;
-  ground.userData.region={value:null};
-  ground.userData.fields={value:null};
-  ground.userData.projection={value:new THREE.Vector3()};
-  ground.material.onBeforeCompile=shader=>{
-   shader.uniforms.mcRegion=ground.userData.region;
-   shader.uniforms.mcCrops=ground.userData.fields;
-   shader.uniforms.mcProject=ground.userData.projection;
-   shader.vertexShader='varying vec2 mcGrid;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    mcGrid=(modelMatrix*vec4(position,1.)).xz*vec2(1.,-1.);`);
-   shader.fragmentShader='varying vec2 mcGrid; uniform sampler2D mcRegion,mcCrops; uniform vec3 mcProject;\n'+shader.fragmentShader
-    .replace('#include <map_fragment>',`#include <map_fragment>
-     if(mcProject.z>0.){
-      vec2 uv=mcProject.xy+mcGrid*mcProject.z;
-      vec3 land=texture2D(mcRegion,uv).rgb;
-      float fade=1.-smoothstep(.38,.49,max(abs(uv.x-.5),abs(uv.y-.5)));
-      float water=smoothstep(.02,.13,land.b-land.g);
-      vec3 field=texture2D(mcCrops,vMapUv).rgb;
-      vec3 crop=mix(land,field*field,.52*(1.-water));
-      diffuseColor.rgb=mix(diffuseColor.rgb,crop,fade);
-     }else if(mcProject.z<0.){
-      vec3 field=texture2D(mcCrops,vMapUv).rgb;
-      diffuseColor.rgb=mix(diffuseColor.rgb,field*field,.52);
-     }
-     diffuseColor.a*=smoothstep(.15,.43,gl_FragCoord.w);`);
-  };
-  // Draw the terrain under the street mask. Sorting a translucent plane
-  // with the lots causes stripes on devices with a 16-bit depth buffer.
-  groundView=new THREE.Scene();
-  groundView.add(ground,sun.clone(),new THREE.HemisphereLight(0xfff8ec,0x8094ac,1.55));
+  soil=new THREE.Color(0x8eaf77);
   boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial(),limit);
   roads();street=new THREE.Group();view.add(street);
   boxes.frustumCulled=false;matrix=new THREE.Matrix4();mat=new THREE.Color();
@@ -87,7 +57,7 @@
  // Only the three recurring materials, never a traversal of the whole city.
  function prime(r){
   if(view||!r?.compile||document.hidden)return;
-  init();land(0,0,1);
+  init();
   boxes.setColorAt(0,mat);
   const sample=new THREE.InstancedMesh(boxes.geometry,WorldLod.prime(),1);
   view.add(sample);
@@ -129,39 +99,16 @@
 
  // A single mipmapped field texture, anchored in city coordinates.
  // No extra draw calls, procedural fragment noise or moving grass.
- function land(cx,cz,range){
-  if(!ground.material.map){
-   const n=128,bytes=new Uint8Array(n*n*4);
-   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
-    const k=(y*n+x)*4;
-    const field=((x>>4)*997^(y>>3)*277)%29;
-    bytes[k]=bytes[k+1]=bytes[k+2]=218+field+((x*217+y*83)%7);
-    bytes[k+3]=255;
-   }
-   const map=new THREE.DataTexture(bytes,n,n);
-   map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
-   map.wrapS=map.wrapT=THREE.RepeatWrapping;map.needsUpdate=true;
-   ground.material.map=map;ground.rotation.z=.26;
-  }
-  if(ground.userData.city!==currentCity){
-   let color=0x8eaf77;
-   try{
-    const b=WorldBiomes.point(currentCity.lat,currentCity.lng);
-    if(b.desert)color=0xc7ad7c;else if(b.climate===30)color=0xe3e8e7;
-    ground.userData.city=currentCity;
-   }catch{}
-   ground.material.color.setHex(color);
-  }
-  const map=ground.material.map,span=3600;
-  if(ground.visible){
-   const proj=ground.userData.projection.value;
-   const region=WorldRegion.districtMap(currentCity,cx,cz,range,proj);
-   if(!region)proj.z=window.WorldLandscape?-1:0;
-   ground.userData.region.value=region;
-   if(window.WorldLandscape)ground.userData.fields.value=WorldLandscape.cropTexture();
-  }
-  map.repeat.setScalar(18*range/span);
-  map.offset.set((cx*.96639-cz*.25708)/span-.5*map.repeat.x,(-cz*.96639-cx*.25708)/span-.5*map.repeat.y);
+ // Only the parcel palette belongs to this layer. The georeferenced
+ // surface under it also supplies the terrain during cold starts.
+ function land(){
+  if(soilCity===currentCity)return;
+  soil.setHex(0x8eaf77);
+  try{
+   const b=WorldBiomes.point(currentCity.lat,currentCity.lng);
+   if(b.desert)soil.setHex(0xc7ad7c);else if(b.climate===30)soil.setHex(0xe3e8e7);
+   soilCity=currentCity;
+  }catch{}
  }
  function resetPlaza(){
   stamp='';if(!plaza)return;
@@ -520,7 +467,7 @@
   // and mipmapped. Keep independent projected silhouettes for tall buildings.
   const filtered=pressure>0&&parcelPixels<=(pressure===2?1.6:1);
   u.detail.value=filtered?0:1-THREE.MathUtils.smoothstep(range/viewport,22,58);
-  u.soil.value.copy(ground.material.color).convertLinearToSRGB();
+  u.soil.value.copy(soil).convertLinearToSRGB();
   if(encodedCount!==count||encodedCity!==currentCity||encodedGrowth!==window.WorldGrowth||encodedTerritory!==WorldTerritory.ready){
    encodedTerritory=WorldTerritory.ready;
    encodedGrowth=window.WorldGrowth;
@@ -559,13 +506,13 @@
    skyline.userData.overview=skyline.userData.filtered=false;
    plan.needsUpdate=map.needsUpdate=skyline.userData.encoded=true;
   }
-  const small=!ground.visible&&range>viewport*(skyline.material===overviewSurface?100:116);
+  const small=range>viewport*(skyline.material===overviewSurface?100:116);
   skyline.material=small?overviewMaterial(u):parcelSurface;
   if(!small&&u.detail.value<1&&!skyline.userData.filtered){makeMasks(u);skyline.userData.filtered=true;}
   skyline.position.set(-cx/range,-.0001,-cz/range);skyline.scale.setScalar(1/range);
   skyline.visible=true;
  }
- function draw(r,backdrop=false){
+ function draw(r){
   if(!view)init();
   WorldCamera.shadeLights(sun,sky,1.55,1.55);
   if(timer){clearTimeout(timer);timer=null;}
@@ -582,13 +529,7 @@
    (count>WorldLod.cap&&distance>(cartography?870:1050)));
   boxes.visible=!cartography||pixels>(boxes.visible?1.48:1.72);
   street.visible=boxes.visible;
-  const edge=Math.max(Math.abs(cx)/W,Math.abs(cz)/H)/Math.ceil(Math.sqrt(Math.max(1,count/D.SIZE)));
-  ground.material.opacity=(1-THREE.MathUtils.smoothstep(distance,1800,6800))*(1-THREE.MathUtils.smoothstep(edge,.45,1.3));
-  // The regional terrain already includes the local coastline and fields.
-  // Reserve the temporary plane for frames without a geographic tile.
-  ground.visible=!backdrop&&!WorldRegion.active&&ground.material.opacity>.001;
-  if(ground.visible)WorldCamera.shadeLights(groundView.children[1],groundView.children[2],1.55,1.55);
-  land(cx,cz,distance);
+  land();
   street.position.set(-cx/distance,0,-cz/distance);street.scale.setScalar(1/distance);
   // A low camera sees a longer horizon. Keep foreground palettes
   // intact and let the remote skyline meet the sky in the same colour.
@@ -619,7 +560,6 @@
   const auto=r.autoClear;r.autoClear=false;
   try{
    r.clearDepth();
-   if(ground.visible)r.render(groundView,eye);
    r.render(view,eye);
   }finally{r.autoClear=auto;}
  }
