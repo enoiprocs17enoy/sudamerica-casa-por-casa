@@ -1106,15 +1106,10 @@ function updateCitySelection(){
  if(overview)overview.textContent=window.OwnerAccess?.testMode()?`${(window.WorldAtlas?.meta.total||CITY_CATALOG.length).toLocaleString(window.GameI18n?.locale||'it-IT')} località nel catalogo · ${window.WorldAtlas?.countries.size||13} paesi e territori · simulazione · ${currentCity.residents.toLocaleString(window.GameI18n?.locale||'it-IT')} in ${GameI18n.city(currentCity)} · ${currentCity.points.toLocaleString(window.GameI18n?.locale||'it-IT')} punti città · ${count.toLocaleString(window.GameI18n?.locale||'it-IT')} case 3D caricate`:GameI18n.city(currentCity)+' · '+count.toLocaleString(window.GameI18n?.locale||'it-IT')+' case · '+(cityStates.get(currentCity.id)?.shops??shopPurchases.length).toLocaleString(window.GameI18n?.locale||'it-IT')+' attività';
  refreshCityMarkers();window.WorldRoads?.refresh();
 }
-function selectCity(id,fly=false,preview=false,keepScene=false){
- if(!keepScene&&window.WorldStream?.enabled)return WorldStream.visit(id);
+// Update the gameplay data attached to the local detail buffer. This
+// routine never navigates the map or changes the camera.
+function districtData(next){
  districtPage=0;
- const next=window.WorldAtlas?.byId.get(id)||CITY_CATALOG.find(c=>c.id===id);
- if(!next||next.geoVerified===false)return;
- window.WorldSearch?.clearCountry();
- if(next.id!==currentCity.id){$('v4Panel').hidden=true;localizedPanelRoute=null;$('cityLoadRetryNotice')?.remove();}
- if(active&&!keepScene)back();
- previewCityId=preview?next.id:null;
  currentCity=next;updateLocalWorks();window.SceneAssets?.warm?.();
  if(!cityStates.has(next.id))cityStates.set(next.id,{count:next.pop,shops:Math.max(1,Math.round(next.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(next.pop/380)))});
  const state=cityStates.get(next.id);
@@ -1130,6 +1125,16 @@ function selectCity(id,fly=false,preview=false,keepScene=false){
  syncPopulationControls();
  $('card').style.display='none';
  $('search').value=homes[0]?.user||'';
+}
+function selectCity(id,fly=false,preview=false,keepScene=false){
+ if(!keepScene&&window.WorldStream?.enabled)return fly?WorldStream.focus(id):WorldStream.visit(id);
+ const next=window.WorldAtlas?.byId.get(id)||CITY_CATALOG.find(c=>c.id===id);
+ if(!next||next.geoVerified===false)return;
+ window.WorldSearch?.clearCountry();
+ if(next.id!==currentCity.id){$('v4Panel').hidden=true;localizedPanelRoute=null;$('cityLoadRetryNotice')?.remove();}
+ if(active&&!keepScene)back();
+ previewCityId=preview?next.id:null;
+ districtData(next);
  if(!keepScene){target={x:-17,y:0,z:16};distance=115;azimuth=.72;elevation=.29;}
  updateCitySelection();renderMilestones();
  if(keepScene&&window.WorldStream?.enabled){showCityStatus(' · '+count+' case');return;}
@@ -3093,6 +3098,7 @@ function anchorNavigation(fromX,fromY,x,y){
  scheduleNavigation();
 }
 canvas.addEventListener('pointerdown',e=>{
+ window.WorldStream?.interrupt();
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  pointerStart.set(e.pointerId,{x:e.clientX,y:e.clientY});
  dragging=true;if(pointers.size===1){moved=false;multiTouch=false;}else{multiTouch=true;moved=true;}
@@ -3101,6 +3107,7 @@ canvas.addEventListener('pointerdown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
  if(!pointers.has(e.pointerId))return;
+ window.WorldStream?.interrupt();
  const old=pointers.get(e.pointerId);
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  const dx=e.clientX-old.x,dy=e.clientY-old.y;
@@ -3140,8 +3147,8 @@ canvas.addEventListener('wheel',e=>{
  e.preventDefault();
  const wheelDelta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
  const ratio=Math.exp(-clamp(wheelDelta,-200,200)*.0012);
- if(window.WorldStream?.distant){
-  WorldStream.zoom(ratio,e.clientX,e.clientY);scheduleNavigation();return;
+ if(window.WorldStream?.enabled){
+  WorldStream.wheel(wheelDelta,e.clientX,e.clientY);return;
  }
  zoomBy(ratio);
  anchorNavigation(e.clientX,e.clientY,e.clientX,e.clientY);
@@ -3159,7 +3166,10 @@ canvas.addEventListener('wheel',e=>{
  if(['d','ArrowRight'].includes(e.key)){dx+=right.x*step;dz+=right.z*step;}
  if(dx||dz){
   e.preventDefault();
-  if(window.WorldStream?.wide)WorldStream.pan(-dx/step*38,-dz/step*38);
+  if(window.WorldStream?.enabled){
+   WorldStream.pan(38*(-dx*right.x-dz*right.z)/step,38*(-dx*forward.x-dz*forward.z)*Math.sin(elevation)/step);
+   updateCamera();
+  }
   else{target.x+=dx;target.z+=dz;updateCamera();}
  }
  if(e.key==='+'||e.key==='='){zoomBy(1.25);updateCamera();}
@@ -3177,15 +3187,10 @@ function zoomBy(factor){
 function applyTwoFingerNavigation(previous,current,scheduleNavigation,anchor){
  const length=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
  const before=length(previous),after=length(current);
- if(typeof window!=='undefined'&&window.WorldStream?.wide){
-  const mid=(v,k)=>(v[0][k]+v[1][k])*.5;
-  if(before>12&&after>12)WorldStream.zoom(after/before,mid(previous,'x'),mid(previous,'y'));
-  WorldStream.pan(mid(current,'x')-mid(previous,'x'),mid(current,'y')-mid(previous,'y'));return;
- }
  const pinch=before>12&&after>12&&Math.abs(after-before)>.15;
- const coarse=typeof window!=='undefined'&&window.WorldStream?.distant;
+ const coarse=typeof window!=='undefined'&&window.WorldStream?.enabled;
  const mid=(v,k)=>(v[0][k]+v[1][k])*.5;
- const point=coarse&&pinch?WorldStream.ground(mid(previous,'x'),mid(previous,'y')):null;
+ const point=coarse&&before>12&&after>12?WorldStream.ground(mid(previous,'x'),mid(previous,'y')):null;
  if(before>12&&after>12)zoomBy(after/before);
  const beforeAngle=Math.atan2(previous[1].y-previous[0].y,previous[1].x-previous[0].x);
  const afterAngle=Math.atan2(current[1].y-current[0].y,current[1].x-current[0].x);
@@ -3710,6 +3715,7 @@ function drawCityFrame(minInterval=1000/60){
   const drawStarted=measureFirst?performance.now():0;
   if(window.SudamericaRender8)SudamericaRender8.render(scene,camera,renderer,minInterval);
   else renderer.render(scene,camera);
+  window.WorldStream?.compose(renderer,now);
   group.arrivalShot?.();
   romeCameraChanged=false;
   if(measureFirst){measuredRenderGroup=group;window.ReviewPerformance.recordStage('Primo disegno della città',performance.now()-drawStarted);window.ReviewPerformance.recordFirstDraw?.({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,programs:renderer.info.programs?.length||0,scene:reviewSceneWorkload()});}

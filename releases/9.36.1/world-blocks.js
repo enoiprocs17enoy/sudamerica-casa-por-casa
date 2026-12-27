@@ -4,7 +4,7 @@
  'use strict';
  const D=WorldDistricts,W=D.WIDTH,H=D.DEPTH;
  const limit=12000;
- let view,eye,boxes,matrix,mat,ground,links=[],stamp='',ray;
+ let view,groundView,eye,boxes,matrix,mat,ground,links=[],stamp='',ray;
  let anchorX=0,anchorZ=0,unit=1;
  // The four half-widths come from the same crossing graph as traffic.
  // Shade curbs, lane markings and crossings on the existing block tops.
@@ -41,14 +41,18 @@
  }
  function init(){
   view=new THREE.Scene();
-  view.background=new THREE.Color(0xb9dcf5);
+  view.background=null;
   view.fog=new THREE.Fog(0xc3deed,2,5);
   eye=new THREE.PerspectiveCamera(53,1,.007,7);
   const sun=new THREE.DirectionalLight(0xffeed9,1.55);
   sun.position.set(-.6,.95,.42);
   view.add(sun,new THREE.HemisphereLight(0xfff8ec,0x8094ac,1.55));
-  ground=new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshLambertMaterial({color:0x79aa69}));
-  ground.rotation.x=-Math.PI/2;ground.position.y=-.0002;view.add(ground);
+  ground=new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshLambertMaterial({color:0x79aa69,transparent:true,depthWrite:false}));
+  ground.rotation.x=-Math.PI/2;
+  // Draw the terrain under the street mask. Sorting a translucent plane
+  // with the lots causes stripes on devices with a 16-bit depth buffer.
+  groundView=new THREE.Scene();
+  groundView.add(ground,sun.clone(),new THREE.HemisphereLight(0xfff8ec,0x8094ac,1.55));
   boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial(),limit);
   roads();street=new THREE.Group();view.add(street);
   boxes.frustumCulled=false;matrix=new THREE.Matrix4();mat=new THREE.Color();
@@ -65,15 +69,15 @@
  }
  let layer,street,timer,plaza,plazaCity,layerCity,task;
  let viewport=0,lastX=0,lastZ=0,pressure=0,cartography=false,parcelPixels=Infinity;
- let lastFrame='',painted=0,revision=0,revisit=false;
+ let revisit=false;
  const budgets=[1,1.22,1.50];
  function advance(){
   if(!task)return false;
   const until=performance.now()+(dragging||pressure?1.7:WorldLod.constrained?2.6:4);
   do{
    const next=task.next();
-   if(next.done){task=null;revision++;if(revisit)stamp='';return true;}
-   if(next.value){revision++;return true;}
+   if(next.done){task=null;if(revisit)stamp='';return true;}
+   if(next.value)return true;
   }while(performance.now()<until);
   return false;
  }
@@ -187,7 +191,7 @@
   plaza.position.set(x,0,z);plaza.visible=true;
  }
  function park(){
-  task=null;lastFrame='';clearTimeout(timer);
+  task=null;clearTimeout(timer);
   timer=setTimeout(()=>{layer?.dispose();resetPlaza();layer=null;stamp='';},10000);
  }
  function plan(cx,cz,range){
@@ -471,7 +475,7 @@
   // and mipmapped. Keep independent projected silhouettes for tall buildings.
   const filtered=pressure>0&&parcelPixels<=(pressure===2?1.6:1);
   u.detail.value=filtered?0:1-THREE.MathUtils.smoothstep(range/viewport,22,58);
-  u.soil.value.copy(ground.visible?ground.material.color:view.background).convertLinearToSRGB();
+  u.soil.value.copy(ground.material.color).convertLinearToSRGB();
   if(encodedCount!==count||encodedCity!==currentCity||encodedGrowth!==window.WorldGrowth||encodedTerritory!==WorldTerritory.ready){
    encodedTerritory=WorldTerritory.ready;
    encodedGrowth=window.WorldGrowth;
@@ -531,14 +535,16 @@
   cartography=count>0&&(distance>(cartography?1270:1550)||pixels<(cartography?8.3:7.1)||
    (count>WorldLod.cap&&distance>(cartography?870:1050)));
   boxes.visible=!cartography||pixels>(boxes.visible?1.48:1.72);
-  street.visible=boxes.visible;ground.visible=distance<48000;
-  if(ground.visible)land(cx,cz,distance);
+  street.visible=boxes.visible;
+  const edge=Math.max(Math.abs(cx)/W,Math.abs(cz)/H)/Math.ceil(Math.sqrt(Math.max(1,count/D.SIZE)));
+  ground.material.opacity=(1-THREE.MathUtils.smoothstep(distance,1800,6800))*(1-THREE.MathUtils.smoothstep(edge,.45,1.3));
+  ground.visible=ground.material.opacity>.001;
+  land(cx,cz,distance);
   street.position.set(-cx/distance,0,-cz/distance);street.scale.setScalar(1/distance);
   // A low camera sees a longer horizon. Keep foreground palettes
   // intact and let the remote skyline meet the sky in the same colour.
   const haze=1-THREE.MathUtils.smoothstep(elevation,.26,1.08);
-  view.background.setHex(ground.visible?0xc6deec:0x88af69);
-  view.fog.color.copy(view.background);
+  view.fog.color.setHex(0xc6deec);
   view.fog.near=1.86-haze*.69;view.fog.far=4.9-haze*1.85;
   if(skyline)skyline.visible=false;
   if(cartography)distantSurface(cx,cz,distance);
@@ -557,15 +563,15 @@
   }
   if(boxes.visible)advance();
   boxes.position.set((anchorX-cx)/distance,0,(anchorZ-cz)/distance);boxes.scale.setScalar(unit/distance);
-  // Static downloads can invalidate the layout several times without
-  // changing a single visible model. Retain the last frame until a batch
-  // is committed. Never skip a gesture or a drawing buffer resize.
-  const signature=[currentCity.id,count,cx,cz,target.y,distance,elevation,azimuth,r.domElement.width,r.domElement.height].join('/');
-  if(signature===lastFrame&&painted===revision&&(task||!layer&&WorldLod.pending(currentCity)))return;
-  lastFrame=signature;painted=revision;
   const flat=Math.cos(elevation);
   eye.position.set(Math.sin(azimuth)*flat,Math.sin(elevation)+target.y/distance,Math.cos(azimuth)*flat);
-  eye.lookAt(0,target.y/distance,0);r.render(view,eye);
+  eye.lookAt(0,target.y/distance,0);
+  const auto=r.autoClear;r.autoClear=false;
+  try{
+   r.clearDepth();
+   if(ground.visible)r.render(groundView,eye);
+   r.render(view,eye);
+  }finally{r.autoClear=auto;}
  }
  function pick(e){
   if(!eye)return;

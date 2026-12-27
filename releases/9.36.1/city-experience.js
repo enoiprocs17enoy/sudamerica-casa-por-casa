@@ -148,7 +148,7 @@
   if(places.recent[0]?.id!==item.id)save('recent',[item,...places.recent.filter(x=>x.id!==item.id)].slice(0,6));
   update();
   const query=new URLSearchParams(location.search);
-  if(!reduced.matches&&v4.motion&&!group.motionProbe&&!window.CityJourney?.running&&
+  if(!window.WorldStream?.enabled&&!reduced.matches&&v4.motion&&!group.motionProbe&&!window.CityJourney?.running&&
      !window.OwnerAccess?.testMode()&&!['home','lot','vista','test','benchmark'].some(k=>query.has(k))&&distance<=400){
    const dest=pose(),from=pose();
    from[3]*=1.09;from[4]-=.085;from[5]+=.065;
@@ -353,20 +353,23 @@
   const scale=Math.min(1,1920/Math.max(source.width,source.height));
   raw.width=Math.max(1,Math.round(source.width*scale));raw.height=Math.max(1,Math.round(source.height*scale));
   try{
-   drawCityFrame();
+   if(window.WorldStream?.distant)WorldStream.capture();
+   else drawCityFrame();
    raw.getContext('2d',{alpha:false}).drawImage(source,0,0,raw.width,raw.height);
   }catch{photoBar.lastChild.textContent=t('error');return}
-  album={raw,h:feature?.kind==='casa'?feature.h:null,version:0};
-  show('photo',t('photo')+' · '+GameI18n.city(currentCity));
+  const globalView=window.WorldStream?.wide;
+  const placeName=globalView?'MundoCity':GameI18n.city(currentCity);
+  album={raw,h:!globalView&&feature?.kind==='casa'?feature.h:null,version:0};
+  show('photo',t('photo')+' · '+placeName);
   const tabs=el('div','xp-formats'),preview=el('img','xp-print');
-  preview.alt=GameI18n.city(currentCity);preview.hidden=true;preview.onload=()=>{preview.hidden=false};
+  preview.alt=placeName;preview.hidden=true;preview.onload=()=>{preview.hidden=false};
   const note=el('p','xp-help');note.setAttribute('role','status');
   const actions=el('div','xp-row');
   const saveLink=el('a','xp-go',t('save'));
   const share=button(t('share'),async()=>{
    if(!album?.file)return;
    try{
-    await navigator.share({files:[album.file],title:'MundoCity · '+GameI18n.city(currentCity),url:linkFor(album.h)});
+    await navigator.share({files:[album.file],title:globalView?'MundoCity':'MundoCity · '+placeName,url:globalView?new URL('./',location.href).href:linkFor(album.h)});
    }catch(e){if(e.name!=='AbortError')note.textContent=t('error')}
   },'xp-gold');
   share.hidden=true;
@@ -391,7 +394,7 @@
     ctx.font='1000 43px Nunito, sans-serif';ctx.lineWidth=11;ctx.lineJoin='round';ctx.strokeStyle='#461388';
     ctx.strokeText('MundoCity',48,83);ctx.fillText('MundoCity',48,83);
     ctx.font='900 67px Nunito, sans-serif';ctx.fillStyle='#fff9eb';
-    ctx.fillText(GameI18n.city(currentCity),48,h-136,w-96);
+    if(!globalView)ctx.fillText(placeName,48,h-136,w-96);
     ctx.font='850 35px Nunito, sans-serif';ctx.fillStyle='#ffdf62';
     const label=item.h?'@'+item.h.user+'   ·   #'+num(rankOf(item.h))+'   ·   '+points(item.h.points)+
      (window.CommunityHomes?.at(currentCity.id,item.h.id)?'':' · Demo'):'mundo.city';
@@ -402,7 +405,7 @@
     if(album!==item||version!==item.version)return;
     if(!blob){note.textContent=t('error');return}
     if(item.url)URL.revokeObjectURL(item.url);
-    const name='MundoCity-'+currentCity.id+'-'+mode+'.jpg';
+    const name='MundoCity-'+(globalView?'world':currentCity.id)+'-'+mode+'.jpg';
     item.url=URL.createObjectURL(blob);preview.src=item.url;
     saveLink.href=item.url;saveLink.download=name;
     if(window.File&&navigator.canShare){

@@ -8,8 +8,7 @@
  const delta=x=>WorldSurface.wrap(x);
  function init(){
   scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x9accdf);
-  eye=new THREE.PerspectiveCamera(53.13,1,.1,150000);
+  eye=new THREE.PerspectiveCamera(53,1,.1,150000);
   const sun=new THREE.DirectionalLight(0xffefd9,1.58);sun.position.set(-1,1.5,.45);
   scene.add(sun,new THREE.HemisphereLight(0xfffef9,0xa6c994,1.8));
   material=new THREE.MeshLambertMaterial();
@@ -18,7 +17,7 @@
   scene.add(towns);
  }
  const radius=49000;
- let active=false,worker;
+ let active=false,worker,received=0,inset;
  function paint(canvas,origin,atlas){
   const c=canvas.getContext('2d');
   c.translate(512,512);c.scale(512/radius,512/radius);
@@ -30,18 +29,6 @@
   }
   for(const {type,xy} of atlas.land){
    c.fillStyle=type===1||type===4?color:'#57aecd';line(xy);c.fill('evenodd');
-  }
-  // A single inexpensive field texture, clipped to the land mask.
-  if(typeof document==="undefined"){
-   const pixels=c.getImageData(0,0,1024,1024),rgb=pixels.data;
-   for(let i=0;i<rgb.length;i+=4){
-    if(rgb[i+2]>rgb[i+1])continue;
-    const x=(i>>2)%1024,z=i>>12;
-    const a=(x+z*.26)>>2,b=(z-x*.26)>>3;
-    const d=((Math.imul(a,7321)^Math.imul(b,6007))&15)-7;
-    rgb[i]+=d;rgb[i+1]+=d*.8;rgb[i+2]+=d*.35;
-   }
-   c.putImageData(pixels,0,0);
   }
   c.lineCap=c.lineJoin='round';
   for(const {type,xy} of atlas.rivers){line(xy);c.strokeStyle='#5faed0';c.lineWidth=type===8?185:98;c.stroke();}
@@ -59,7 +46,7 @@
  async function texture(origin,atlas){
   if(window.OffscreenCanvas&&window.Worker){
    try{
-    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c8.1');
+    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c11.1');
     const data=await new Promise((resolve,reject)=>{
      worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
      worker.postMessage({origin,land:atlas.land,rivers:atlas.rivers,routes:atlas.routes});
@@ -85,10 +72,42 @@
    terrain.geometry.dispose();terrain.geometry=geo;
    terrain.material.map.dispose();terrain.material.map=map;
   }else{
-   terrain=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map}));
-   scene.add(terrain);
+   const detail=new THREE.MeshLambertMaterial({map,transparent:true,depthWrite:false});
+   // Reuse the street renderer's mipmapped fields. The texture anchor
+   // is tied to longitude and latitude, never to the last tile request.
+   const fields=detail.userData.fields={value:new THREE.Vector4()};
+   const amount=detail.userData.amount={value:new THREE.Vector3()};
+   detail.onBeforeCompile=shader=>{
+    shader.uniforms.mcFields=fields;
+    shader.uniforms.mcAmount=amount;
+    shader.uniforms.mcParcels={value:WorldLandscape.cropTexture()};
+    shader.vertexShader='varying vec2 mcField;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     mcField=(modelMatrix*vec4(position,1.)).xz;`);
+    shader.fragmentShader='varying vec2 mcField; uniform vec4 mcFields; uniform vec3 mcAmount; uniform sampler2D mcParcels;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     vec2 edge=abs(vMapUv-.5);
+     diffuseColor.a*=1.-smoothstep(.34,.495,max(edge.x,edge.y));
+     vec2 p=mcFields.xy+mcField*mcFields.zw;
+     vec2 uv=mat2(.96,.28,-.28,.96)*p;
+     vec3 big=texture2D(mcParcels,uv).rgb;
+     vec3 small=texture2D(mcParcels,uv*8.).rgb;
+     vec3 close=texture2D(mcParcels,uv*64.).rgb;
+     vec3 crop=mix(mix(big,small,mcAmount.x),close,mcAmount.y);
+     float grass=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b);
+     vec3 field=crop*crop*vec3(.95,.94,1.);
+     diffuseColor.rgb=mix(diffuseColor.rgb,field,grass*mcAmount.z);
+     `);
+   };
+   terrain=new THREE.Mesh(geo,detail);
+   // Subdivide close to the camera in its own local frame. Both patches
+   // use the same geographical UVs, even at centimetre-scale ranges.
+   inset=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),detail);
+   terrain.renderOrder=inset.renderOrder=-10;
+   scene.add(terrain,inset);
   }
-  center={...origin,sx:deg*Math.max(.02,Math.cos(origin.lat*rad)),atlas};
+  if(!center||Math.abs(delta(origin.lng-center.lng)*center.sx)>radius||Math.abs(origin.lat-center.lat)*deg>radius)received=performance.now();
+  center={...origin,sx:deg*WorldCamera.cosLat(origin.lat),atlas};
  }
  let retry=0;
  function prepare(view,refresh){
@@ -106,8 +125,7 @@
    pending=null;refresh();
   });
  }
- // Compress actual occupied sectors into horizontal runs. Split at
- // the magnified axes so that even a large, narrow city keeps its outline.
+ // Compress occupied sectors into runs without changing their footprint.
  const plans=new WeakMap(),palette=new Map();
  function tones(city){
   const profile=WorldArchitecture.forCity(city);
@@ -136,23 +154,48 @@
   }
   plans.set(city,{pages,rows});return rows;
  }
- function draw(view,r,source,refresh){
-  active=false;
+ function draw(view,r,source,refresh,batch){
   if(!scene)init();
   const range=R*view.h;
-  let u=center?delta(view.lng-center.lng)*center.sx:Infinity,v=center?(center.lat-view.lat)*deg:Infinity;
-  if(Math.max(Math.abs(u),Math.abs(v))>12500)prepare(view,refresh);
-  if(!center||Math.max(Math.abs(u),Math.abs(v))+range*Math.max(.95,.65*r.domElement.clientWidth/r.domElement.clientHeight)>radius)return;
-  active=true;
-  const alt=center.atlas.altitude;
-  const exaggeration=Math.min(1.38,range/9500);
-  terrain.scale.y=exaggeration;
-  const base=alt(u,v)*exaggeration;
-  const tilt=Math.min(.59,22000/range);
+  const u=center?delta(view.lng-center.lng)*center.sx:Infinity,v=center?(center.lat-view.lat)*deg:Infinity;
+  const offset=Math.max(Math.abs(u),Math.abs(v));
+  if(offset>12500)prepare(view,refresh);
+  active=!!center&&offset<radius+range*2;
+  const alt=active?center.atlas.altitude:()=>0;
+  const smooth=THREE.MathUtils.smoothstep;
+  const exaggeration=active?smooth(range,350,12000)*1.12:0;
+  const base=exaggeration?alt(u,v)*exaggeration:0;
+  const east=deg*WorldCamera.cosLat(view.lat);
+  if(terrain){
+   const zoom=range<300;
+   terrain.visible=active&&!zoom;inset.visible=active&&zoom;
+   if(active){
+    const t=smooth(performance.now()-received,0,320);
+    if(t<1)refresh();
+    const m=terrain.material;
+    // 9000 periods around Earth. Wrap on full periods of the rotation
+    // matrix to retain precision at the date line and high magnification.
+    m.userData.fields.value.set((view.lng*25)%25,(-view.lat*25)%25,25/east,25/deg);
+    const color=smooth(range,1.3,18)*(1-smooth(range,23000,65000));
+    m.userData.amount.value.set(1-smooth(range,800,5500),1-smooth(range,68,580),color*.53);
+    m.opacity=t*(1-smooth(range,18000,75000));
+    if(zoom){
+     const size=range*20;
+     inset.scale.set(size,1,size);
+     m.map.repeat.set(size*center.sx/east/(2*radius),size/(2*radius));
+     m.map.offset.set(.5+u/(2*radius)-m.map.repeat.x*.5,.5-v/(2*radius)-m.map.repeat.y*.5);
+    }else{
+     m.map.offset.set(0,0);m.map.repeat.set(1,1);
+     terrain.scale.set(east/center.sx,exaggeration||1e-8,1);
+     terrain.position.set(-u*terrain.scale.x,-base,-v);
+    }
+   }
+  }
+  const horizontal=Math.cos(view.elevation)*range;
   eye.aspect=r.domElement.clientWidth/r.domElement.clientHeight;
-  eye.near=range*.03;eye.far=range*4;
-  eye.position.set(u,base+Math.cos(tilt)*range,v+Math.sin(tilt)*range);
-  eye.lookAt(u,base,v);eye.updateProjectionMatrix();eye.updateMatrixWorld();
+  eye.near=range*.006;eye.far=range*9;
+  eye.position.set(Math.sin(view.azimuth)*horizontal,Math.sin(view.elevation)*range,Math.cos(view.azimuth)*horizontal);
+  eye.lookAt(0,0,0);eye.updateProjectionMatrix();eye.updateMatrixWorld();
   const point=new THREE.Vector3(),hits=new Map();
   let n=0;
   function box(x,z,w,d,h,y,color){
@@ -162,29 +205,25 @@
   }
 
   for(const city of source){
-   const f=WorldStream.ref(city),x=delta(f.lng-center.lng)*center.sx,z=(center.lat-f.lat)*deg;
-   const m=f.unit*deg,W=f.unit*2224/1550*center.sx*WorldDistricts.WIDTH,H=m*WorldDistricts.DEPTH;
-   // At regional scale magnify the core cartographically. Outer districts
-   // compress into the remaining width, always inside their fixed clearance.
-   const lens=Math.max(1,Math.min(43,range*.22/W));
-   const outer=(83-lens)/82;
-   const shift=a=>a?Math.sign(a)*(.5*lens+(Math.abs(a)-.5)*outer):0;
-   if(Math.abs(x-u)>range*Math.max(1,eye.aspect)+W*42||Math.abs(z-v)>range*1.6+H*42)continue;
-   const y=alt(x,z)*exaggeration+range*.0004;
+   if(city===batch)continue;
+   const f=WorldStream.ref(city),x=delta(f.lng-view.lng)*east,z=(view.lat-f.lat)*deg;
+   const m=f.unit*deg,W=m*WorldDistricts.WIDTH,H=m*WorldDistricts.DEPTH;
+   if(Math.abs(x)>range*Math.max(4,eye.aspect*4)+W*42||Math.abs(z)>range*4+H*42)continue;
+   const y=(exaggeration?alt(u+x*center.sx/east,v+z)*exaggeration-base:0)+range*.0001;
    point.set(x,y,z).project(eye);
-   hits.set(city.id,{x:(point.x+1)*r.domElement.clientWidth/2,y:(1-point.y)*r.domElement.clientHeight/2});
+   hits.set(city.id,point.z>1||point.z< -1?{x:-1,y:-1}:{x:(point.x+1)*r.domElement.clientWidth/2,y:(1-point.y)*r.domElement.clientHeight/2});
    const count=cityStates.get(city.id)?.count||city.pop;
    const pages=window.WorldGrowth?Math.ceil(count/WorldDistricts.SIZE):1;
    const maxSide=Math.ceil(Math.sqrt(pages));
+   if(W*maxSide<range*.0015)continue;
    const colors=tones(city);
-   if(W*Math.max(lens,maxSide)<range*.003)continue;
-   const dx=Math.round((u-x)/W),dz=Math.round((v-z)/H);
+   const dx=Math.round(-x/W),dz=Math.round(-z/H);
    const reach=Math.ceil(range*Math.max(1,eye.aspect)/W)+1;
    if(reach>16&&pages>4){
     for(const {z:row,from,to} of runs(city,pages)){
-     const width=(from?outer*(to-from+1):lens)*W;
-     const depth=(row?outer:lens)*H;
-     const cx=x+(shift(from)+shift(to))*.5*W,cz=z+shift(row)*H;
+     const width=(to-from+1)*W;
+     const depth=H;
+     const cx=x+(from+to)*.5*W,cz=z+row*H;
      box(cx,cz,width*.98,depth*.94,Math.min(.03*depth,.001*range),y,colors[Math.abs(row+from)%colors.length]);
     }
     continue;
@@ -193,19 +232,21 @@
    for(let a=Math.max(-bound,dx-reach);a<=Math.min(bound,dx+reach);a++){
     for(let b=Math.max(-bound,dz-reach*2);b<=Math.min(bound,dz+reach*2);b++){
      const p=pages===1?(a||b?-1:0):WorldDistricts.index(a,b,city);if(p<0||p>=pages)continue;
-     const xx=x+shift(a)*W,zz=z+shift(b)*H;
+     const xx=x+a*W,zz=z+b*H;
      const extent=Math.sqrt(WorldDistricts.length(count,p)/5000);
      const gate=p?WorldDistricts.block(p,0,city):{col:0,row:0};
-     const side=W*(a?outer:lens),deep=H*(b?outer:lens);
+     const side=W,deep=H;
      const size=side*extent,depth=deep*extent,cx=xx+gate.col*side/23*(1-extent),cz=zz+gate.row*deep/23*(1-extent);
-     if(size>range*.045&&n<limit-530){
+     if(size>range*.045&&n<limit-1060){
       // Use the real C6 street blocks instead of a uniform rectangle.
       const last=ensurePlots('house',WorldDistricts.length(count,p)-1).block;
       for(let k=0;k<=last;k++){
        const lot=p?WorldDistricts.block(p,k,city):WorldTerritory.block(city,k,legacyCell,retainedBlocks);
        const dx=side/23,dz=deep/23;
        const height=k===0?.02:.09;
-       box(xx+lot.col*dx,zz+lot.row*dz,dx*.91,dz*.84,height*Math.min(dx,dz),y,k?colors[k%colors.length]:0xdbc699);
+       const px=xx+lot.col*dx,pz=zz+lot.row*dz;
+       box(px,pz,dx,dz,dz*.005,y,0x596068);
+       box(px,pz,dx*.91,dz*.84,height*Math.min(dx,dz),y,k?colors[k%colors.length]:0xdbc699);
       }
       continue;
      }
@@ -217,7 +258,21 @@
   for(const attr of [towns.instanceMatrix,towns.instanceColor])if(attr&&n){
    attr.updateRange.offset=0;attr.updateRange.count=n*attr.itemSize;attr.needsUpdate=true;
   }
-  r.render(scene,eye);
+  if(active||n){
+   const auto=r.autoClear;r.autoClear=false;
+   // Terrain is translucent at its edges. Draw it first, then the
+   // settlements over it in a separate, depth-tested opaque pass.
+   try{
+    if(active){
+     towns.visible=false;r.render(scene,eye);
+    }
+    if(n){
+     towns.visible=true;
+     if(terrain)terrain.visible=inset.visible=false;
+     r.render(scene,eye);
+    }
+   }finally{r.autoClear=auto;}
+  }
   return hits;
  }
  function prime(view,refresh){

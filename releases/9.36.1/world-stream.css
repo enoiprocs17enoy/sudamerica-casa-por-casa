@@ -13,7 +13,7 @@ html[data-continuous] body:not(.game-hub)::after{
 html[data-continuous] #map{visibility:hidden}
 html[data-continuous] body:not(.c6-live).game-hub #map{visibility:visible}
 .c6-live #threeLayer{touch-action:none;background:#312557}
-.c6-earth .hub-launch,.c6-earth #status,.c6-earth .mc-tools-toggle,.c6-earth .hub-city-strip,body.game-hub.city-view.c6-earth .xp-live:not(.mc-clear-view) .xp-camera,.c6-earth #touchCameraMode{display:none!important}
+.c6-earth .hub-launch,.c6-earth #status,.c6-earth #nearbyCities,.c6-earth .hub-city-strip{display:none!important}
 .c6-labels{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden;contain:strict}
 .c6-labels button{pointer-events:none;position:absolute;left:0;top:0;display:block;width:max-content;max-width:min(164px,50vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:33px;padding:5px 11px 5px 9px;border-radius:20px;border:2px solid #5715a3;background:#fff9eb;color:#33115e;font:800 13px/1.2 Nunito,system-ui,sans-serif;box-shadow:0 3px 0 #411786,0 5px 10px #14124531;touch-action:manipulation}
 .c6-labels button::before{content:'';display:inline-block;width:8px;height:8px;margin-inline-end:6px;border-radius:50%;border:1.5px solid #550e99;background:#ffca21}

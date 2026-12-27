@@ -151,7 +151,7 @@ test('C9 a delayed touch frame cannot restore full load mid-gesture',()=>{
  const js=text('world-stream.js');
  let t=100,pixelRatio=2,callback,timer;
  const changes=[];
- const ctx={ready:true,orbit:null,lastMove:0,lastPaint:0,slow:0,originalRatio:0,settled:0,
+ const ctx={ready:true,tile:{},lastMove:0,lastPaint:0,slow:0,originalRatio:0,settled:0,
   performance:{now:()=>t},document:{hidden:false},dragging:true,
   setTimeout:f=>{timer=f;return 1},clearTimeout:()=>{timer=null},
   requestAnimationFrame:f=>{callback=f;return 1},cancelAnimationFrame:()=>{callback=null},

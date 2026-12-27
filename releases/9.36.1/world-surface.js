@@ -39,6 +39,7 @@
  }
  // Draw detailed coastlines in bounded slices. Retain the interactive
  // low-res globe until its full texture is complete.
+ const coastPaths=[];
  function coast(){
   const features=window.WORLD_LAND_DETAIL?.features;
   if(!features?.length)return;
@@ -50,22 +51,109 @@
    do{
     const g=features[i++].geometry;
     for(const polygon of g.type==='MultiPolygon'?g.coordinates:[g.coordinates]){
-     ctx.beginPath();
+     const path=new Path2D();
+     let west=180,east=-180,south=90,north=-90;
      for(const ring of polygon){
-      ctx.moveTo(...ring[0]);
-      for(let j=1;j<ring.length;j++)ctx.lineTo(...ring[j]);
-      ctx.closePath();
+      for(let j=0;j<ring.length;j++){
+       const [x,y]=ring[j];
+       if(j)path.lineTo(x,y);else path.moveTo(x,y);
+       west=Math.min(west,x);east=Math.max(east,x);south=Math.min(south,y);north=Math.max(north,y);
+      }
+      path.closePath();
      }
-     ctx.stroke();ctx.fill('evenodd');
+     ctx.stroke(path);ctx.fill(path,'evenodd');
+     coastPaths.push({west,east,south,north,path});
     }
    }while(i<features.length&&performance.now()<end);
    if(i<features.length){requestAnimationFrame(step);return;}
    const next=new THREE.CanvasTexture(ctx.canvas);
    next.wrapS=THREE.RepeatWrapping;
    uniforms.earth.value.dispose();uniforms.earth.value=next;
+   coastReady=true;
    updateView();
   }
   requestAnimationFrame(step);
+ }
+ // Re-rasterize only intersecting coast paths into one small, reusable
+ // texture. Reproject from geodetic coordinates even during a fast pan.
+ let patch,patchFrame=0,coastReady=false;
+ // Add the river and road vectors from the same five-degree atlas that
+ // the nearby terrain uses. Cache just the latest paths, in degrees.
+ let vectors,request='',retry=0;
+ function linework(view){
+  if(!window.WorldLandscape||view.h>.065||view.h<.003||navigator.onLine===false||navigator.connection?.saveData)return;
+  const key=Math.floor(view.lat/5)+'/'+Math.floor(view.lng/5);
+  if(vectors?.key===key||request||performance.now()<retry)return;
+  request=key;
+  WorldLandscape.load(view).then(tile=>{
+   if(!tile){retry=performance.now()+2400;return;}
+   const paths=[new Path2D(),new Path2D(),new Path2D()];
+   let i=0;
+   function step(){
+    const until=performance.now()+1.6;
+    while(i<tile.records.length){
+     const record=tile.records[i++];
+     if(record.type<5)continue;
+     const path=paths[record.type===5||record.type===8?0:record.type===9?1:2];
+     for(let k=0;k<record.n;k++){
+      const j=record.i+k*4,x=tile.x+tile.d.getInt16(j,true)/1000,y=tile.y+tile.d.getInt16(j+2,true)/1000;
+      if(k)path.lineTo(x,y);else path.moveTo(x,y);
+     }
+     if(performance.now()>until){requestAnimationFrame(step);return;}
+    }
+    request='';vectors={key,paths};
+    if(patch)patch.span=0;
+    updateView();
+   }
+   requestAnimationFrame(step);
+  }).finally(()=>{if(retry>performance.now())request='';});
+ }
+ function refine(view){
+  const u=uniforms,h=view.h;
+  u.cover.value=0;
+  if(!coastReady||h>.42||h<.000005)return;
+  linework(view);
+  const span=h>.075?38:h>.036?8:h>.014?3:1.4;
+  if(patch){
+   u.cover.value=1-THREE.MathUtils.smoothstep(h,.18,.42);
+   if(patch.span===span&&Math.abs(view.lat-patch.lat)<span*.4&&Math.abs(wrap(view.lng-patch.lng))<patch.width*.4)return;
+  }
+  if(patchFrame)return;
+  patchFrame=requestAnimationFrame(()=>{
+   patchFrame=0;
+   if(view.h>.42||view.h<.000005||document.hidden)return;
+   const {lng,lat}=view,width=Math.min(180,span/WorldCamera.cosLat(lat));
+   const size=768;
+   if(!patch){
+    const c=document.createElement('canvas');
+    c.width=c.height=size;u.coast.value=new THREE.CanvasTexture(c);
+   }
+   const ctx=u.coast.value.image.getContext('2d');
+   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#267faa';ctx.fillRect(0,0,size,size);
+   ctx.scale(size/(2*width),-size/(2*span));ctx.translate(width-lng,-lat-span);
+   ctx.fillStyle='#9ac77f';ctx.strokeStyle='#89dcd9';ctx.lineWidth=span*2/size;ctx.lineJoin='round';
+   for(const shift of [0,-360,360]){
+    if(lng-width>180+shift||lng+width<shift-180)continue;
+    ctx.save();ctx.translate(shift,0);
+    for(const v of coastPaths)if(v.south<=lat+span&&v.north>=lat-span&&v.west+shift<=lng+width&&v.east+shift>=lng-width){
+     ctx.stroke(v.path);ctx.fill(v.path,'evenodd');
+    }
+    ctx.restore();
+   }
+   if(vectors&&span<=8){
+    ctx.lineJoin=ctx.lineCap='round';
+    for(let i=0;i<3;i++){
+     ctx.strokeStyle=['#58b1dc','#f9eacc','#dfd8aa'][i];
+     ctx.lineWidth=(i===0?1.6:1.02)*span*2/size;
+     ctx.globalAlpha=i===0?.85:.61;
+     ctx.stroke(vectors.paths[i]);
+    }
+    ctx.globalAlpha=1;
+   }
+   patch={lng,lat,span,width};
+   u.coast.value.needsUpdate=true;
+   u.rect.value.set(lng*rad,lat*rad,.5/(width*rad),.5/(span*rad));updateView();
+  });
  }
  const labels=document.createElement('div');
  labels.className='c6-labels';
@@ -94,6 +182,8 @@
  }
  const uniforms={
   earth:{value:new THREE.CanvasTexture(preview())},height:{value:lowTerrain()},stride:{value:2.5},
+  axes:{value:new THREE.Vector4()},rect:{value:new THREE.Vector4()},
+  coast:{value:null},cover:{value:0},screen:{value:WorldCamera.screen},
   ll:{value:new THREE.Vector3()},alt:{value:1},ratio:{value:1}
  };
  uniforms.earth.value.wrapS=THREE.RepeatWrapping;
@@ -114,24 +204,34 @@
    vertexShader:`varying vec2 p;
     void main(){p=position.xy;gl_Position=vec4(p,0.,1.);}`,
    fragmentShader:`varying vec2 p;
-    uniform sampler2D earth,height;
+    uniform sampler2D earth,height,coast;
+    uniform vec4 axes,rect;
+    uniform float cover,screen;
     uniform vec3 ll;
     uniform float alt,ratio,stride;
     void main(){
-     vec2 q=p*vec2(ratio,1.)*.5;
-     float r2=dot(q,q),h=1.+alt;
-     float det=1.-r2*alt*(2.+alt);
-     vec3 sky=mix(vec3(.125,.054,.29),vec3(.195,.32,.61),.65-.35*p.y);
-     if(det<=0.){
-      gl_FragColor=vec4(sky+vec3(.15,.55,.72)*exp(12.*det),1.);return;
+     vec2 q=p*vec2(ratio,1.)*(.5*screen);
+     float r2=dot(q,q),k=axes.z+alt-axes.w*q.y,l=alt*(2.*axes.z+alt);
+     float det=k*k-(1.+r2)*l;
+     vec3 space=mix(vec3(.125,.054,.29),vec3(.195,.32,.61),.65-.35*p.y);
+     float atmosphere=1.-smoothstep(.005,.15,alt);
+     vec3 sky=mix(space,mix(vec3(.82,.92,.99),vec3(.47,.73,.92),.5+.5*p.y),atmosphere);
+     if(det<=0.||k<=0.){
+      gl_FragColor=vec4(sky+vec3(.15,.55,.72)*(1.-atmosphere)*exp(12.*min(0.,det)),1.);return;
      }
-     float t=alt*(2.+alt)/(h+sqrt(det));
-     vec3 n=vec3(t*q,h-t);
+     float t=l/(k+sqrt(det));
+     float back=axes.w*(alt-t)-axes.z*q.y*t;
+     vec3 n=vec3(axes.xy*(t*q.x)+vec2(axes.y,-axes.x)*back,1.+axes.z*(alt-t)+axes.w*q.y*t);
      float c=ll.y,s=ll.z;
      float lon=ll.x+atan(n.x,c*n.z-s*n.y);
      float lat=asin(clamp(c*n.y+s*n.z,-1.,1.));
      vec2 uv=vec2(fract(.5+lon/6.2831853),.5+lat/3.14159265);
      vec3 base=texture2D(earth,uv).rgb;
+     if(cover>0.){
+      vec2 local=vec2(mod(lon-rect.x+3.14159265,6.2831853)-3.14159265,lat-rect.y)*rect.zw;
+      float blend=1.-smoothstep(.38,.5,max(abs(local.x),abs(local.y)));
+      base=mix(base,texture2D(coast,local+.5).rgb,blend*cover);
+     }
      float z=texture2D(height,uv).r;
      float slope=z-texture2D(height,uv+stride*vec2(-.000694,.001388)).r;
      float dry=(1.-smoothstep(.08,.27,abs(abs(lat)-.42)))*smoothstep(.01,.14,z);
@@ -141,7 +241,7 @@
      float land=smoothstep(-.05,.08,base.g-base.b);
      vec3 water=base*mix(vec3(.71,.83,.94),vec3(1.,1.05,1.08),.5+.5*n.y);
      vec3 color=mix(water,soil+clamp(slope*1.6,-.19,.18),land);
-     float rim=1.-sqrt(det/(1.+r2));
+     float rim=1.-min(1.,sqrt(det/(1.+r2)));
      color*=.89+.15*max(0.,dot(n,normalize(vec3(-.46,.63,1.))));
      gl_FragColor=vec4(mix(color,vec3(.63,.91,1.),rim*rim*.83),1.);
     }`}));
@@ -170,29 +270,11 @@
    uniforms.stride.value=1;uniforms.height.value.dispose();uniforms.height.value=t;updateView();
   }).catch(()=>{});
  }
- // Invert the sphere shader at the finger. Regional terrain uses its tilted tangent plane.
  function anchor(view,next,qx,qy){
-  const vector=h=>{
-   const t=1-(qx*qx+qy*qy)*h*(2+h);
-   if(t<0)return null;
-   const d=h*(2+h)/(1+h+Math.sqrt(t));
-   return [d*qx,d*qy,1+h-d];
-  };
-  if(view.h<.0048&&next<.0048&&window.WorldRegion?.active){
-   const f=Math.cos(.59)-qy*Math.sin(.59);
-   const shift=(view.h-next)/(f*rad);
-   view.lat+=qy*shift;
-   view.lng=wrap(view.lng+qx*Math.cos(.59)*shift/Math.max(.02,Math.cos(view.lat*rad)));
-   return;
-  }
-  const a=vector(view.h),b=vector(next);
-  if(!a||!b)return;
-  const lat=view.lat*rad,s=Math.sin(lat),c=Math.cos(lat);
-  const target=Math.atan2(a[0],c*a[2]-s*a[1]);
-  const v=(c*a[1]+s*a[2])/Math.hypot(b[1],b[2]);
-  const angle=Math.asin(Math.max(-1,Math.min(1,v)))-Math.atan2(b[1],b[2]);
-  view.lat=angle/rad;
-  view.lng=wrap(view.lng+(target-Math.atan2(b[0],Math.cos(angle)*b[2]-Math.sin(angle)*b[1]))/rad);
+  const hit=WorldCamera.point(view,qx,qy);
+  const old=view.h;view.h=next;
+  WorldCamera.pin(view,hit,qx,qy);
+  view.h=old;
  }
  function reset(){atlas=null;loading='';clearTimeout(regionTicket);}
  function cities(view){
@@ -215,28 +297,49 @@
   }
   return source;
  }
- function draw(view,r,labelsOnly=false){
+ function draw(view,r,labelsOnly=false,batch=null){
   const {lat,lng,h}=view;
   if(labels.hidden)labels.hidden=false;
   const w=r.domElement.clientWidth||innerWidth,b=r.domElement.clientHeight||innerHeight;
   uniforms.ratio.value=w/b;uniforms.alt.value=h;uniforms.ll.value.set(lng*rad,Math.cos(lat*rad),Math.sin(lat*rad));
+  const sa=Math.sin(view.azimuth),ca=Math.cos(view.azimuth),ce=Math.sin(view.elevation),se=Math.cos(view.elevation);
+  uniforms.axes.value.set(ca,sa,ce,se);
   if(!updateView){r.render(earth,eye);return [];}
   const visible=cities(view);
-  if(h>=.0048&&h<.007&&navigator.onLine!==false&&!navigator.connection?.saveData)WorldRegion.prime(view,updateView);
-  const hits=h<.0048&&window.WorldStream?.enabled&&WorldTerritory.ready?WorldRegion.draw(view,r,visible,updateView):null;
-  if(!hits&&!labelsOnly)r.render(earth,eye);
+  const regional=h<.012&&window.WorldStream?.enabled&&WorldTerritory.ready;
+  if(!labelsOnly){
+   refine(view);
+   if(h>=.012&&h<.019&&navigator.onLine!==false&&!navigator.connection?.saveData)WorldRegion.prime(view,updateView);
+   r.render(earth,eye);
+  }
+  const hits=regional&&!labelsOnly?WorldRegion.draw(view,r,visible,updateView,batch):null;
   const c=uniforms.ll.value.y,s=uniforms.ll.value.z,placed=[],lngRad=lng*rad;
   for(const city of visible){
-   const p=position(city),d=p.lng-lngRad,ca=p.cos,sa=p.sin;
-   const v=ca*Math.cos(d),z=c*v+s*sa;
-   if(z*(1+h)<=1)continue;
+   if(city===batch)continue;
    const point=hits?.get(city.id);
-   if(hits&&!point)continue;
-   const scale=b/(1+h-z),x=point?.x??(w*.5+ca*Math.sin(d)*scale),y=point?point.y-37:(b*.5-(c*sa-s*v)*scale);
+   let x,y;
+   if(point){x=point.x;y=point.y;}
+   else{
+    const p=position(city),d=p.lng-lngRad;
+    const v=p.cos*Math.cos(d),z=c*v+s*p.sin,east=p.cos*Math.sin(d),north=c*p.sin-s*v;
+    const back=sa*east-ca*north;
+    if(z+h*(se*back+ce*z)<=1)continue;
+    const scale=b/((h-se*back-ce*(z-1))*WorldCamera.screen);
+    x=w*.5+(ca*east+sa*north)*scale;y=b*.5-(se*(z-1)-ce*back)*scale;
+   }
+   // As streets become resolvable, move the caption clear of the roofs.
+   let opacity=1;
+   if(h<.00008&&window.WorldStream){
+    const f=WorldStream.ref(city),width=b*rad*f.unit*WorldDistricts.WIDTH/h;
+    y-=Math.min(135,width*.46)*THREE.MathUtils.smoothstep(width,8,90);
+    opacity=THREE.MathUtils.smoothstep(h/(rad*f.unit),8700,15500);
+    if(!opacity)continue;
+   }
    if(x<22||x>w-22||y<80||y>b-106||(y>b*.48&&y<b*.69&&x>w-92))continue;
    const name=GameI18n.city(city),radius=Math.min(82,15+name.length*3.8);
+   if(Math.abs(y-b*.5)<46&&x-radius<68)continue;
    if(placed.some(p=>Math.abs(p.y-y)<50&&Math.abs(p.x-x)<p.radius+radius+7))continue;
-   placed.push({city,x:Math.max(radius,Math.min(w-radius,x)),y,radius,name});
+   placed.push({city,x:Math.max(radius,Math.min(w-radius,x)),y,radius,name,opacity});
    if(placed.length>=Math.min(26,Math.ceil(w*b/36000)))break;
   }
   // Keep the existing DOM node for each city that stays visible.
@@ -259,6 +362,7 @@
    if(node.place!==hit.city){node.place=hit.city;node.dataset.city=hit.city.id;}
    if(node.nameText!==hit.name)node.textContent=node.nameText=hit.name;
    if(node.hidden)node.hidden=false;
+   if(node.alpha!==hit.opacity){node.alpha=hit.opacity;node.style.opacity=hit.opacity;}
    const left=Math.round(hit.x),top=Math.round(hit.y);
    if(node.left!==left||node.top!==top){
     node.left=left;node.top=top;
@@ -277,7 +381,7 @@
   let r;
   try{
    r=new THREE.WebGLRenderer({antialias:true,alpha:false});
-   const el=r.domElement,view={lat:32,lng:11,h:1.65};
+   const el=r.domElement,view=WorldCamera.create();
    const points=new Map();
    let frame=0;
    const refresh=()=>{frame=0;window.WorldSurface.draw(view,r);};
@@ -291,17 +395,16 @@
     if(e.type!=='pointermove'){points.delete(e.pointerId);return;}
     if(!last)return;
     const other=points.size>1&&Array.from(points.values()).find(p=>p.pointerId!==e.pointerId);
-    const scale=view.h/(rad*innerHeight);
     if(other){
      const gap=p=>Math.max(1,Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY));
-     const next=Math.max(.005,Math.min(3.8,view.h*Math.pow(gap(last)/gap(e),1.8)));
-     anchor(view,next,((e.clientX+other.clientX)-innerWidth)*.5/innerHeight,(innerHeight-e.clientY-other.clientY)*.5/innerHeight);
-     view.h=next;
-    }else{
-     view.lng=wrap(view.lng-(e.clientX-last.clientX)*scale/Math.max(.02,Math.cos(view.lat*rad)));
-     view.lat+=(e.clientY-last.clientY)*scale;
-    }
-    view.lat=Math.max(-89.95,Math.min(89.95,view.lat));
+     const angle=p=>Math.atan2(p.clientY-other.clientY,p.clientX-other.clientX);
+     const mid=p=>[(p.clientX+other.clientX-innerWidth)*.5/innerHeight,(innerHeight-p.clientY-other.clientY)*.5/innerHeight];
+     const hit=WorldCamera.point(view,...mid(last));
+     view.h=WorldCamera.zoom(view.h,gap(e)/gap(last));
+     view.azimuth+=angle(e)-angle(last);
+     view.elevation=Math.max(.22,Math.min(1.55,view.elevation-(e.clientY-last.clientY)*.002));
+     WorldCamera.pin(view,hit,...mid(e));
+    }else WorldCamera.pan(view,e.clientX-last.clientX,e.clientY-last.clientY,innerHeight);
     points.set(e.pointerId,e);
     if(!frame)frame=requestAnimationFrame(refresh);
    }
@@ -323,6 +426,6 @@
    r?.domElement.remove();r?.dispose();host.classList.remove('active');host.style.opacity=0;
   }
  }
- window.WorldSurface={take:()=>opening?.(),init,draw,wrap,anchor,reset,get candidates(){return source},hide(){labels.hidden=true;clearTimeout(regionTicket);loading='';},refresh(){atlas=null;}};
+ window.WorldSurface={take:()=>opening?.(),init,draw,wrap,anchor,reset,cities,get candidates(){return source},hide(){labels.hidden=true;clearTimeout(regionTicket);loading='';},refresh(){atlas=null;}};
  if(document.currentScript?.hasAttribute('data-first-globe'))open();
 })();
