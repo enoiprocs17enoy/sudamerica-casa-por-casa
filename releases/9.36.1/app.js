@@ -1543,10 +1543,13 @@ function roadQuadOverlapsDevelopedBlocks(a,b,cells){
 function plotBounds(block,slot){
   if(!Number.isInteger(block)||!Number.isInteger(slot)||slot<0||slot>=LOT_COLS*LOT_ROWS)throw Error('Identificativo lotto non valido: '+block+'/'+slot);
   const {col,row}=spiralCell(block);
+  return boundsForSlot(col,row,slot,block);
+}
+function boundsForSlot(col,row,slot,block=0){
   const lx=slot%LOT_COLS,lz=Math.floor(slot/LOT_COLS);
   const x=blockAxis(col,'x')+(lx-(LOT_COLS-1)/2)*LOT_X;
   const z=blockAxis(row,'z')+(lz-(LOT_ROWS-1)/2)*LOT_Z;
-  const b=blockBounds(block);
+  const b=blockBoundsFromCell(col,row);
   const left=Math.max(b.left,x-LOT_X/2+LOT_CLEARANCE);
   const right=Math.min(b.right,x+LOT_X/2-LOT_CLEARANCE);
   const top=Math.max(b.top,z-LOT_Z/2+LOT_CLEARANCE);
@@ -2424,8 +2427,10 @@ function gardenFountain(T,kit,radius){
 }
 
 function drawCitySquare(zone,b){
- const profile=citySquareProfile(currentCity);
- if(profile.realGeometry)return drawSurveyedCitySquare(profile,b);
+ return drawSurveyedCitySquare(squarePlan(citySquareProfile(currentCity),b),b);
+}
+function squarePlan(profile,b){
+ if(profile.realGeometry)return profile;
  const w=b.width-10,d=b.depth-14;
  const variant=Number(profile.designVariant)||0;
  const roundedRect=(x,z,width,depth,radius)=>{
@@ -2475,7 +2480,7 @@ function drawCitySquare(zone,b){
   if((i+variant)%2===0)benches.push({x:side*w*.335,z,bearing:side*Math.PI/2});
  }
  for(const side of [-1,1])for(let i=0;i<3;i++)benches.push({x:-w*.16+i*w*.16,z:side*d*.365,bearing:side<0?0:Math.PI});
- return drawSurveyedCitySquare(arrangeGarden({...profile,outline,surfaces,walkwayDetails:footRoutes,trees,benches,fountain,base:'paving'},w,d),b);
+ return arrangeGarden({...profile,outline,surfaces,walkwayDetails:footRoutes,trees,benches,fountain,base:'paving'},w,d);
 }
 
 function publicZones(){
@@ -3607,6 +3612,9 @@ function buildRegionalOverview(root){
  return overview;
 }
 function updateRegionalOverview(){
+ // The continuous world has its own hierarchy. Never let the legacy
+ // map's merged roofs take over just before the district hand-off.
+ if(window.WorldStream?.enabled){group.regionalView=false;return;}
  const eye=camera.position;
  const wide=!!group.userData.connections;
  const limit=wide?(group.regionalView?2480:2780):(group.regionalView?7000:7800);
@@ -3642,6 +3650,7 @@ function drawCityFrame(minInterval=1000/60){
   if(group.fountainTime&&distance<245&&v4.motion&&!reduceCityMotion.matches)group.fountainTime.value=now*.001;
   if(!group.regionalView){
    group.cityModels?.update(camera);
+   group.userData.updateBorder?.(camera);
    updateRoadDetailLOD(now);
    updateShopDetailLOD(now);
    updateResidentRenderLOD();
@@ -10240,7 +10249,7 @@ function cityViewBatches(city,residents){
 // pressure, ignore loading/background gaps and latch only for this visit.
 function cityPanorama(){
  const coarse=window.matchMedia('(pointer:coarse)').matches;
- if(!coarse||homes.length<1000)return null;
+ if(!window.WorldStream?.enabled&&(!coarse||homes.length<1000))return null;
  let last=0,pressure=0,limited=false;
  return {active:false,get limited(){return limited},step(now,height,resting=false){
   const ms=now-last;last=now;
@@ -10251,8 +10260,9 @@ function cityPanorama(){
   }
   // The same screen-space threshold at different viewport heights.
   // Hysteresis avoids frequent switches during a pinch gesture.
-  const threshold=Math.max(190,innerHeight*.25);
-  this.active=limited&&height>threshold*(this.active ? .90 : 1);
+  const stressed=limited&&coarse;
+  const threshold=stressed?Math.max(190,innerHeight*.25):Math.max(620,innerHeight*1.12);
+  this.active=height>threshold*(this.active ? .90 : 1);
  }};
 }
 

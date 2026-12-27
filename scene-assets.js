@@ -9,9 +9,9 @@
   ['world-biomes.js','WorldBiomes','citta-standard-20261204'],
   ['world-geography.js','WorldGeography','terra2'],
   ['world-terrain.js','WorldTerrain'],
-  ['world-forest.js','WorldForest','city-return1'],
+  ['world-forest.js','WorldForest','c8.1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','c7.1']
+  ['city-models.js','CityModels','c8.1']
  ];
  let scenePromise,plazaPromise;
 

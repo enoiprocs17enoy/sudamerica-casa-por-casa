@@ -161,3 +161,18 @@ Le direzioni derivano dai segmenti di costa, laghi e fiumi di Natural Earth e da
 La vista 3D condivide il contesto WebGL tra globo e strada. Le case sono raggruppate per il disegno in gruppi di 4 per 4 isolati, al massimo 192 case ciascuno. La scheda e il registro mantengono il proprio settore di 5.000 indirizzi. I profili compressi hanno un limite di 10 MiB sui dispositivi che segnalano fino a 4 GiB di memoria e di 20 MiB sugli altri. Questo limite riguarda solo la cache dei profili. La geometria attiva, il catalogo e le texture occupano memoria aggiuntiva.
 
 Con `node --test territorio.test.mjs` si controllano la separazione dei centri mondiali, le rotazioni dei piani, i collegamenti stradali e la capienza logica di un miliardo di case in 4.000 località simulate. La prova verifica intervalli interi di indirizzi, assegnando 34 milioni a entrambe le località adiacenti più grandi. Nessun dato di prova viene scritto sul registro.
+
+## C8 e livelli di dettaglio del mondo 3D
+
+**Regola per gli sviluppi futuri di MundoCity.** Ogni oggetto del mondo 3D deve prevedere livelli di dettaglio (LOD) coerenti con il suo originale, anche durante il caricamento. Questa regola vale per case, negozi, opere, veicoli, persone, vegetazione e nuovi profili. Conservare sagoma, proporzioni, orientamento, colore e particolari riconoscibili. Eliminare prima i dettagli che coprono meno di un pixel. Lasciare visibile il lotto quando la rete deve ancora fornire il modello. Usare l'impronta degli isolati occupati quando alla scala della mappa le singole case diventano indistinguibili. Verificare sempre con zoom in entrambe le direzioni, prima su schermi piccoli e CPU limitata.
+
+Le case e i negozi condividono la scelta del modello, la variante, il lotto e le finiture con la scena stradale. Le sagome vengono preparate fuori dal telefono con cinque proiezioni di ciascun modello. I due livelli più leggeri riusano lo stesso insieme di vertici. I riferimenti civici derivano dalle forme e dalle coordinate delle piazze già incluse nel progetto, con le attribuzioni OpenStreetMap riportate nelle fonti originali. Le aree verdi delle piazze generate usano lo stesso piano della strada. I modelli speciali e gli arredi minuti possono completarsi all'arrivo della scena stradale.
+
+Per aggiornare i modelli, eseguire dalla radice del progetto con la versione Node usata per il rilascio.
+
+- `node tools/build-c8-lod.cjs` rigenera le risorse dei profili e l'indice con le impronte delle sorgenti e dei file prodotti.
+- `node tools/build-c8-squares.cjs` rigenera le geometrie dei monumenti e il loro indice quando cambiano le piazze o i modelli civici.
+- `node --test lod.test.mjs territorio.test.mjs paesaggio.test.mjs scuola.test.mjs traffico.test.mjs` verifica corrispondenza geometrica, colori di origine, indirizzi, crescita e regressioni.
+- Confrontare anche le viste su un dispositivo fisico, con rete lenta, dopo una visita precedente e durante un cambio di città. Distinguere le misure di fluidità reali da quelle ottenute con il rendering software.
+
+Il browser può conservare in Cache Storage le sole risorse architettoniche statiche versionate. La cache C8 mantiene al massimo due profili completi e otto risorse leggere, dimezzati sui dispositivi con poca memoria o pochi core. I record di case, abitanti e preferenze personali restano esclusi. La navigazione può continuare anche quando il browser rifiuta la cache. La prima visita richiede la rete.

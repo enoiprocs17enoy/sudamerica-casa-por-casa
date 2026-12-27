@@ -166,6 +166,9 @@
    let node=hit.node||spare.pop();
    if(!node){
     node=document.createElement('button');node.type='button';node.dir='auto';node.dataset.i18nSkip='';
+    node.addEventListener('pointerdown',()=>{
+     if(window.WorldArchitecture&&node.place&&WorldLod.speculative())void WorldLod.load(node.place,true);
+    },{passive:true});
     node.onclick=()=>focus(node.dataset.city);
     labels.append(node);buttons.push(node);
    }

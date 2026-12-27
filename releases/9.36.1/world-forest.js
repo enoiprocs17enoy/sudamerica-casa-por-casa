@@ -9,14 +9,12 @@ function updateView(group,camera){
  const layers=forestLayers.get(group);
  if(!layers)return;
  const angle=Math.abs(camera.getWorldDirection(layers.direction).y);
- for(const [layer,material,opacity] of [
-  [layers.groves,layers.groveMaterial,1-smoothStep((angle-.3)/.5)],
-  [layers.canopies,layers.canopyMaterial,smoothStep((angle-.15)/.55)],
- ]){
-  material.opacity=opacity;
-  // Below the material's alpha cutoff this layer cannot contribute a pixel.
-  layer.visible=opacity>=material.alphaTest;
- }
+ // Pans at a fixed pitch do not change the canopy blend.
+ if(Math.abs(layers.lastAngle-angle)<.001)return;
+ layers.lastAngle=angle;
+ const side=1-smoothStep((angle-.3)/.5),top=smoothStep((angle-.15)/.55);
+ layers.groveMaterial.opacity=side;layers.groves.visible=side>=layers.groveMaterial.alphaTest;
+ layers.canopyMaterial.opacity=top;layers.canopies.visible=top>=layers.canopyMaterial.alphaTest;
 }
 
 function random(seed){
@@ -360,6 +358,8 @@ function* buildLocal({group,city,region,trees,height,clear,randomAt,floor=-.12})
    foliage?.tint(color,randomAt(i+22),false);
    mesh.setColorAt(j,color);
   }
+  // Keep the family's crown, trunk, placement and tint on the same transform.
+  if(near)mesh.geometry.userData.panoramaShape=()=>treeGeometry(family,false);
   mesh.userData={regionalForest:true,canopyFamily:family,near};
   mesh.computeBoundingSphere();mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
  }

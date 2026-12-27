@@ -17,18 +17,26 @@
  // Adjust only the coarse layer during sustained slow gestures. Restore the
  // previous pixel ratio before handing control to the native street engine.
  let lastMove=0,slow=0,lastPaint=0,originalRatio=0,settled=0;
- let predicted,probe,waitingPage=-1,pageTimer,backoff=0;
- function predict(city){
-  if(predicted===city)return;
+ let predicted,probe,waitingPage=-1,pageTimer,backoff=0,nearStreet=false;
+ function predict(city,close=false){
+  if(predicted===city&&nearStreet===close)return;
+  nearStreet=close;
   predicted=city;clearTimeout(probe);
-  if(!city){window.CityModels?.cancelWarm();return;}
-  probe=setTimeout(()=>{if(orbit&&predicted===city)window.CityModels?.warm(city)},240);
+  if(!city){window.CityModels?.cancelWarm();if(orbit)WorldLod.cancel();return;}
+  const id=WorldArchitecture.forCity(city).id;
+  WorldLod.cancel(id);
+  window.CityModels?.cancelWarm(close?id:undefined);
+  probe=setTimeout(()=>{
+   if(!orbit||predicted!==city)return;
+   void WorldLod.load(city,true);
+   if(close)probe=setTimeout(()=>{if(orbit&&predicted===city&&WorldLod.speculative())window.CityModels?.warm(city)},280);
+  },close?90:180);
  }
  // Ignore label collisions for physical navigation. Use the same anchor
  // as the terrain mesh and allow a small hysteresis on the way out.
  function approach(){
-  if(!ready||!spans||!WorldTerritory.ready||orbit.h>.0004){predict(null);return;}
-  let near,score=Infinity,entry;
+  if(!ready||!spans||!WorldTerritory.ready||orbit.h>.0012){predict(null);return;}
+  let near,score=Infinity,entry,close=false;
   for(const city of WorldSurface.candidates){
    const f=ref(city),span=extent(city),d=orbit.h/(rad*f.unit);
    const x=WorldSurface.wrap(orbit.lng-f.lng)*1550/(2224*f.unit),z=(f.lat-orbit.lat)/f.unit;
@@ -37,11 +45,17 @@
    }
    const lead=orbit.lead||{x:0,z:0};
    const gap=Math.hypot(x+lead.x*1550/(2224*f.unit),z+lead.z/f.unit);
-   if(d<Math.min(span*4,45000)&&gap<d*.36&&gap<score){near=city;score=gap;}
+   const approaching=d<Math.min(span*4,45000);
+   // A small centre under the next pinch only needs the outline.
+   // Defer the megabyte-sized street pack until the street is close.
+   const fraction=gap/d;
+   if(fraction<(approaching?.36:.105)&&fraction<score){
+    near=city;score=fraction;close=approaching;
+   }
   }
   if(entry){
    predicted=null;clearTimeout(probe);void visit(entry.city.id,entry);
-  }else predict(near);
+  }else predict(near,close);
  }
  function movement(){
   lastMove=performance.now();
@@ -155,8 +169,14 @@
   })();
   return started;
  }
+ function redraw(){WorldBlocks.reset();invalidate();}
+ function leaveDetail(){
+  cancelPage();clearTimeout(settle);clearTimeout(probe);predicted=null;
+  if(job){version++;job=null;cityEntryPromise=null;}
+  window.CityModels?.cancelLoad();WorldLod.cancel();WorldBlocks.park();
+ }
  function overview(){
-  cancelPage();clearTimeout(settle);
+  leaveDetail();
   window.CityJourney?.saveView();window.LaneLevels?.leave(true);
   $('card').style.display='none';clearAvatarLabels();clearResidentFocus();
   if(window.MundoExplore?.flying)MundoExplore.step(Infinity);
@@ -165,7 +185,7 @@
   announce();
  }
  function country(bounds){
-  cancelPage();clearTimeout(settle);
+  leaveDetail();
   const [[s,w],[n,e]]=bounds;
   orbit={lat:(s+n)/2,lng:WorldSurface.wrap((w+e)/2),h:clampTo(Math.max(n-s,Math.abs(e-w)*innerHeight/innerWidth)*rad*1.52,.0001,2.4)};
   announce();
@@ -196,7 +216,13 @@
   const seq=++version,live=()=>seq===version&&currentCity===city&&page===districtPage;
   const promise=(async()=>{
    if(!await start()||!live())return false;
-   const tasks=[prepareTerritory(city),SceneAssets.centre(city),SceneAssets.plazas(),HouseShowcase.loadCity(city,page),CityModels.load(city)];
+   if(!WorldLod.current(city))void WorldLod.load(city);
+   const plans=Promise.all([prepareTerritory(city),SceneAssets.plazas()]).then(()=>{
+    if(live()&&!page){WorldBlocks.resetPlaza();invalidate();}
+   });
+   const tasks=[plans,SceneAssets.centre(city),
+    Promise.resolve(HouseShowcase.loadCity(city,page)).then(()=>{if(live())redraw()}),CityModels.load(city)];
+   if(count>D.SIZE&&!WorldLod.current(city))tasks.push(Promise.race([WorldLod.load(city),new Promise(resolve=>setTimeout(resolve,2200))]));
    await Promise.all(tasks);
    if(!live())return false;
    // Only one generator mutates the native scene graph at a time.
@@ -206,7 +232,7 @@
     updateLocalWorks();
     await rebuildResponsive(live);
     if(!live())return false;
-    detail=address;WorldBlocks.reset();backoff=0;
+    detail=address;WorldBlocks.reset();WorldBlocks.park();backoff=0;
     const warning=$('status');
     if(warning.onclick===retryDetail){warning.onclick=null;showCityStatus(' · '+count+' case');}
     if(!orbit){
@@ -242,6 +268,11 @@
   if(city!==currentCity||!homes.length){detail='';selectCity(city.id,false,false,true);}
   else changePage(0);
   orbit=null;WorldSurface.hide();
+  predicted=null;clearTimeout(probe);
+  if(window.WorldArchitecture){
+   window.CityModels?.cancelLoad(WorldArchitecture.forCity(city).id);
+   void WorldLod.load(city);
+  }
   target={x:options.x||0,y:0,z:options.z||0};distance=options.distance||385;azimuth=options.distance?0:.68;elevation=options.distance?.98:.66;
   $('card').style.display='none';WorldBlocks.reset();announce();
   if(ready)updateCamera();
@@ -361,7 +392,7 @@
   if(distance>span||!inside(x,z,span)){
    const center=ref(currentCity);
    orbit={lat:center.lat-z*center.unit,lng:WorldSurface.wrap(center.lng+x*center.unit*2224/1550),h:Math.max(.00000005,center.unit*distance*rad)};
-   announce();return true;
+   leaveDetail();announce();return true;
   }
   if(!job&&ready&&detail!==id()&&distance<=3000&&page===districtPage&&performance.now()>backoff){
    clearTimeout(settle);settle=setTimeout(()=>{if(!orbit&&!job&&distance<=3000)void loadDetail()},150);
@@ -378,6 +409,10 @@
  function frame(now){
   if(!enabled||!distant()){restoreResolution();return false;}
   if(!orbit&&window.MundoExplore?.flying)MundoExplore.step(now);
+  if(!dirty&&!orbit&&WorldBlocks.pending){
+   if(WorldBlocks.advance())paint();
+   return true;
+  }
   if(dirty){pace(now);paint();}
   else if(!dragging)restCity(1000);
   return true;
@@ -402,15 +437,16 @@
    .filter(c=>c!==currentCity&&c.geoVerified!==false)
    .map(city=>({city,distance:map.distance([lat,lng],[city.lat,city.lng])})).sort((a,b)=>a.distance-b.distance).slice(0,40);
  }
- window.WorldStream={start,enter,overview,country,visit,resolve,refresh,resetSector,zoom,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
+ window.WorldStream={redraw,start,enter,overview,country,visit,resolve,refresh,resetSector,zoom,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
   get scale(){return scaleName()},get enabled(){return enabled},get wide(){return enabled&&!!orbit},get distant(){return enabled&&distant()},
   get detail(){return detail},get view(){return orbit&&{...orbit}}};
  window.addEventListener('resize',invalidate);
  document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){predict(null);window.CityModels?.cancelWarm();restoreResolution();}
-  else invalidate();
+  if(document.hidden){WorldLod.cancel();predict(null);window.CityModels?.cancelWarm();restoreResolution();}
+  else {if(!orbit)void WorldLod.load(currentCity);invalidate();}
  });
  window.addEventListener('online',()=>{
+  if(!orbit)void WorldLod.load(currentCity);
   backoff=0;void watchGrowth(true);loadClearances();WorldTerritory.load().then(invalidate);WorldSurface.reset();invalidate();
   if(ready&&!orbit&&!job&&detail!==id()&&distance<=3000)void loadDetail();
  });
