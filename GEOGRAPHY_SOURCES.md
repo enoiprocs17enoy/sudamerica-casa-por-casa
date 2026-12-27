@@ -176,3 +176,13 @@ Per aggiornare i modelli, eseguire dalla radice del progetto con la versione Nod
 - Confrontare anche le viste su un dispositivo fisico, con rete lenta, dopo una visita precedente e durante un cambio di città. Distinguere le misure di fluidità reali da quelle ottenute con il rendering software.
 
 Il browser può conservare in Cache Storage le sole risorse architettoniche statiche versionate. La cache C8 mantiene al massimo due profili completi e otto risorse leggere, dimezzati sui dispositivi con poca memoria o pochi core. I record di case, abitanti e preferenze personali restano esclusi. La navigazione può continuare anche quando il browser rifiuta la cache. La prima visita richiede la rete.
+
+## C9 e caricamento progressivo
+
+Alla scala del territorio si usano le impronte del piano di crescita. Ogni settore conserva il proprio orientamento e l'ultimo conserva solo gli isolati occupati. Quando un intero isolato si riduce a pochi pixel, una texture filtrata riutilizzabile da 512 × 512 riassume lo stesso piano. La mappa 2D di riserva viene preparata su richiesta se il 3D è indisponibile.
+
+Per ogni edificio il primo pacchetto contiene una selezione delle parti originali. I due livelli successivi aggiungono geometria dalla stessa revisione in funzione dei pixel proiettati e del carico durante il gesto. La scena stradale fornisce il livello completo. Nel cambio di livello mantenere sempre l'identità di lotto, variante, orientamento, vernice e tetto. Le soglie in entrata e in uscita sono diverse per evitare oscillazioni durante lo zoom. Conservare il pacchetto C8 corrispondente per recuperare una prima richiesta C9 fallita.
+
+- Rigenerare prima gli asset C8 quando cambia la sorgente di un profilo. Eseguire poi `node tools/build-c9-stream.cjs` dalla radice. Pubblicare insieme `lod-index.js`, `lod-stream.js` e i relativi file binari. La prima parte compressa di ogni profilo deve restare entro 100.000 byte.
+- Per aggiornare le coste eseguire `node tools/build-c9-coast.cjs` e riportare in `index.html` il percorso generato. I sette file Natural Earth restano le sorgenti. Il generatore confronta tutte le coordinate prima di salvare. Le correzioni delle isole si applicano dopo la decodifica, come nella C8.
+- Eseguire `node --test lod-stream.test.mjs lod.test.mjs territorio.test.mjs paesaggio.test.mjs scuola.test.mjs traffico.test.mjs`. Verificare anche la prima visita, i cambi rapidi di destinazione, il recupero a rete interrotta e una panoramica con 34 milioni di indirizzi. Controllare i tempi dei fotogrammi durante i gesti, separandoli dal consumo a schermo fermo.

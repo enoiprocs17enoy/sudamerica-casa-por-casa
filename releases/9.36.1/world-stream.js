@@ -57,24 +57,47 @@
    predicted=null;clearTimeout(probe);void visit(entry.city.id,entry);
   }else predict(near,close);
  }
+ let settleFrame=0;
  function movement(){
-  lastMove=performance.now();
+  const t=performance.now();
+  if(!lastMove)lastPaint=t;
+  lastMove=t;
   clearTimeout(settled);
-  settled=setTimeout(()=>{
-   slow=lastPaint=lastMove=0;
+  if(settleFrame)cancelAnimationFrame(settleFrame);
+  settled=setTimeout(afterGesture,450);
+ }
+ // A timer can fire between two overloaded frames of the same swipe.
+ // Give the browser a chance to deliver the next input before restoring
+ // full resolution. Never fight an ongoing gesture with a canvas resize.
+ function afterGesture(){
+  settleFrame=requestAnimationFrame(()=>{
+   settleFrame=0;
+   if(dragging){settled=setTimeout(afterGesture,250);return;}
+   slow=fast=lastPaint=lastMove=0;
+   setPressure(0);
    if(originalRatio){restoreResolution();invalidate();}
-  },450);
+  });
  }
  function restoreResolution(){
   if(!originalRatio)return;
   renderer.setPixelRatio(originalRatio);originalRatio=0;
  }
+ let pressure=0,fast=0;
+ function setPressure(value){
+  if(value===pressure)return;
+  pressure=value;fast=0;WorldBlocks.pressure(pressure);invalidate();
+ }
  function pace(now){
-  if(!lastMove||now-lastMove>340||!ready)return;
+  if(!lastMove||!ready||document.hidden)return;
+  now=Math.max(now,lastMove);
   const delta=now-lastPaint;
   lastPaint=now;
-  if(delta<=0||delta>375)return;
-  slow=delta>37?slow+1:Math.max(0,slow-1);
+  if(delta<=0)return;
+  fast=delta<24?fast+1:0;
+  if(fast>22&&pressure)setPressure(pressure-1);
+  slow=delta>37?Math.min(12,slow+(delta>100?4:1)):Math.max(0,slow-1);
+  if(!orbit&&slow>=3&&pressure<1)setPressure(1);
+  if(!orbit&&slow>=8&&pressure<2)setPressure(2);
   if(slow>=3&&!originalRatio&&renderer.getPixelRatio()>.82){
    originalRatio=renderer.getPixelRatio();
    renderer.setPixelRatio(Math.max(.62,originalRatio*(delta>48?.56:.68)));
@@ -157,19 +180,25 @@
     if(matchMedia('(max-width:720px), (max-height:480px)').matches)document.body.classList.add('wide-city');
     map.dragging.disable();map.scrollWheelZoom.disable();
     resumeCity();announce();resize();window.dispatchEvent(new Event('world-view'));
+    // Keep shader setup off the opening frame and out of a pinch gesture.
+    window.requestIdleCallback?.(deadline=>{
+     if(!orbit||!enabled||lastMove||deadline.timeRemaining()<12)return;
+     try{WorldBlocks.prime(renderer)}catch{/* Ordinary lazy compilation remains available. */}
+    });
     return true;
    }catch(error){
     enabled=false;ready=false;active=false;
     document.body.classList.remove('c6-earth','c6-live','city-view');
     $('threeLayer').classList.remove('active');$('threeLayer').style.opacity=0;
     if(!threeReady){renderer?.domElement.remove();renderer?.dispose();renderer=undefined;}
-    map.dragging.enable();map.scrollWheelZoom.enable();map.invalidateSize();
+    ensureMapLand();map.dragging.enable();map.scrollWheelZoom.enable();map.invalidateSize();
     cityLoadingError(error);return false;
    }
   })();
   return started;
  }
  function redraw(){WorldBlocks.reset();invalidate();}
+ function refined(){WorldBlocks.refine();invalidate();}
  function leaveDetail(){
   cancelPage();clearTimeout(settle);clearTimeout(probe);predicted=null;
   if(job){version++;job=null;cityEntryPromise=null;}
@@ -216,13 +245,19 @@
   const seq=++version,live=()=>seq===version&&currentCity===city&&page===districtPage;
   const promise=(async()=>{
    if(!await start()||!live())return false;
-   if(!WorldLod.current(city))void WorldLod.load(city);
+   const outline=WorldLod.current(city)?null:WorldLod.load(city);
+   // On a slow link let the requested silhouette take the first few
+   // packets. Never hold the native scene on a failed or stale request.
+   if(outline&&!WorldLod.speculative()&&!CityModels.active(city)){
+    await Promise.race([outline,new Promise(done=>setTimeout(done,550))]);
+    if(!live())return false;
+   }
    const plans=Promise.all([prepareTerritory(city),SceneAssets.plazas()]).then(()=>{
     if(live()&&!page){WorldBlocks.resetPlaza();invalidate();}
    });
    const tasks=[plans,SceneAssets.centre(city),
     Promise.resolve(HouseShowcase.loadCity(city,page)).then(()=>{if(live())redraw()}),CityModels.load(city)];
-   if(count>D.SIZE&&!WorldLod.current(city))tasks.push(Promise.race([WorldLod.load(city),new Promise(resolve=>setTimeout(resolve,2200))]));
+   if(count>D.SIZE&&outline)tasks.push(Promise.race([outline,new Promise(resolve=>setTimeout(resolve,1400))]));
    await Promise.all(tasks);
    if(!live())return false;
    // Only one generator mutates the native scene graph at a time.
@@ -273,6 +308,7 @@
    window.CityModels?.cancelLoad(WorldArchitecture.forCity(city).id);
    void WorldLod.load(city);
   }
+  overhead=false;
   target={x:options.x||0,y:0,z:options.z||0};distance=options.distance||385;azimuth=options.distance?0:.68;elevation=options.distance?.98:.66;
   $('card').style.display='none';WorldBlocks.reset();announce();
   if(ready)updateCamera();
@@ -358,8 +394,13 @@
   orbit.lat=clampTo(orbit.lat+dy*scale,-89.95,89.95);
   invalidate();return true;
  }
+ let overhead=false;
  function distant(){
-  return !!orbit||!ready||cityBuildDepth>0||detail!==id()||distance>3000||
+  if(orbit||!ready||cityBuildDepth>0||detail!==id())return true;
+  // Reinstate the street renderer only once the gesture has moved clear
+  // of the boundary. Keep explicit entries at 3000 in the native scene.
+  overhead=distance>(overhead?2840:3050);
+  return overhead||
    Math.abs(target.x)>D.WIDTH*.5||Math.abs(target.z)>D.DEPTH*.5;
  }
  function cancelPage(){
@@ -437,7 +478,7 @@
    .filter(c=>c!==currentCity&&c.geoVerified!==false)
    .map(city=>({city,distance:map.distance([lat,lng],[city.lat,city.lng])})).sort((a,b)=>a.distance-b.distance).slice(0,40);
  }
- window.WorldStream={redraw,start,enter,overview,country,visit,resolve,refresh,resetSector,zoom,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
+ window.WorldStream={redraw,refined,start,enter,overview,country,visit,resolve,refresh,resetSector,zoom,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
   get scale(){return scaleName()},get enabled(){return enabled},get wide(){return enabled&&!!orbit},get distant(){return enabled&&distant()},
   get detail(){return detail},get view(){return orbit&&{...orbit}}};
  window.addEventListener('resize',invalidate);

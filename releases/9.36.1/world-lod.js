@@ -1,4 +1,4 @@
-/* C8. The only building inputs are rows from the same revision of the
+/* C9. The only building inputs are rows from the same revision of the
    street pack. An unavailable template leaves the actual lot visible. */
 (function(){
  'use strict';
@@ -9,6 +9,7 @@
   const length=new DataView(bytes).getUint32(0,true);
   const data=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
   data.rows=new Float32Array(bytes,(length+7)&~3);
+  if(data.version)data.geom=data.geom.map(([p,ix])=>({p:Float32Array.from(p,n=>n*.0001),ix:Uint16Array.from(ix)}));
   return data;
  }
  if(typeof window==='undefined'){
@@ -59,7 +60,7 @@
   if(window.Worker){
    let worker;
    try{
-    worker=new Worker('releases/9.36.1/world-lod.js?v=c8.1');
+    worker=new Worker('releases/9.36.1/world-lod.js?v=c9.1');
     const data=await new Promise((resolve,reject)=>{
      worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
      worker.postMessage(bytes);
@@ -87,11 +88,67 @@
    if(data[currentCity.id]){WorldBlocks.resetPlaza();window.WorldStream?.redraw();}
   }).catch(()=>{if(!controller.signal.aborted)forget(url)}).finally(()=>{if(request?.controller===controller)request=null});
  }
- const loaded=new Map(),jobs=new Map();
+ const loaded=new Map(),jobs=new Map(),upgrades=new Map();
+ const split=id=>{
+  const stream=window.CityLodStream?.[id];
+  return stream?.source===window.CityLodIndex?.[id]?.asset?stream:null;
+ };
+ const link=(id,key)=>'releases/9.36.1/lod/'+id+'-'+key+'.bin.gz';
+ async function download(id,url,controller,priority){
+  try{
+   const r=await asset(url,{priority,signal:controller.signal});
+   if(!r.ok||controller.signal.aborted)return;
+   const data=await decode(await r.arrayBuffer());
+   if(controller.signal.aborted)return;
+   if(data.id!==id||data.hash!==window.CityLodIndex[id].source||
+     (data.version&&data.version!==window.CityLodIndex[id].asset))throw Error('LOD revision');
+   return data;
+  }catch{if(!controller.signal.aborted)forget(url);}
+ }
+ // Append the remaining original rows only when the projected size warrants
+ // it. Existing meshes keep drawing until the refined batches are ready.
+ function extend(pack,delta,stream){
+  if(delta.base!==stream.base||pack.rows.length!==delta.offset*14||
+    pack.geom.length!==delta.first||!pack.basic)return false;
+  const rows=new Float32Array(pack.rows.length+delta.rows.length);
+  rows.set(pack.rows);rows.set(delta.rows,pack.rows.length);
+  const changes=[];
+  for(const [key,model] of Object.entries(pack.models)){
+   const tail=delta.extra[key];if(!tail)return false;
+   const list=model.r.concat(tail.slice(1));
+   if(tail[0]<model.n||tail[0]>list.length)return false;
+   changes.push({model,list,n:tail[0]});
+  }
+  pack.rows=rows;pack.geom=pack.geom.concat(delta.geom);
+  for(const {model,list,n} of changes){
+   model.first=model.n;model.r=list;model.n=n;
+  }
+  pack.basic=false;return true;
+ }
+ function refine(pack){
+  if(!pack?.basic||upgrades.has(pack.id)||document.hidden||navigator.onLine===false||performance.now()<pack.retry)return;
+  const id=pack.id,stream=split(id);
+  if(!stream||loaded.get(id)!==pack)return;
+  const controller=new AbortController(),url=link(id,'detail-'+stream.detail);
+  upgrades.set(id,controller);
+  const timer=setTimeout(()=>controller.abort(),15000);
+  pack.retry=performance.now()+20000;
+  download(id,url,controller,'low').then(data=>{
+   if(!data||controller.signal.aborted||loaded.get(id)!==pack)return;
+   if(!extend(pack,data,stream)){forget(url);return;}
+   if(currentCity&&profile(currentCity)===id)window.WorldStream?.refined();
+  }).catch(()=>forget(url)).finally(()=>{
+   clearTimeout(timer);
+   if(upgrades.get(id)===controller)upgrades.delete(id);
+  });
+ }
  const profile=city=>WorldArchitecture.forCity(city).id;
  const current=city=>loaded.get(profile(city));
  function cancel(keep){
   if(request&&!keep){request.controller.abort();request=null;}
+  for(const [id,controller] of upgrades)if(id!==keep){
+   controller.abort();upgrades.delete(id);
+  }
   for(const [id,job] of jobs)if(id!==keep){
    job.controller.abort();jobs.delete(id);
   }
@@ -104,33 +161,37 @@
   if(loaded.has(id)){
    const value=loaded.get(id);loaded.delete(id);loaded.set(id,value);return Promise.resolve(value);
   }
-  if(jobs.has(id))return jobs.get(id).promise;
+  const inflight=jobs.get(id);
+  if(inflight){
+   if(!warm)inflight.warm=false;
+   return inflight.promise;
+  }
   if(warm&&jobs.size)return Promise.resolve();
-  const controller=new AbortController(),url='releases/9.36.1/lod/'+id+'-'+hash+'.bin.gz';
+  const controller=new AbortController(),stream=split(id),job={controller,warm};
   const timer=setTimeout(()=>controller.abort(),12000);
-  const task=asset(url,{priority:warm?'low':'high',signal:controller.signal}).then(async r=>{
-   if(!r.ok||controller.signal.aborted)return;
-   const data=await decode(await r.arrayBuffer());
-   if(controller.signal.aborted)return;
-   if(data.id!==id||data.hash!==window.CityLodIndex[id].source||!data.models['h/garden/1/0'])throw Error('LOD revision');
+  const task=(async()=>{
+   let data;
+   if(stream)data=await download(id,link(id,'base-'+stream.base),controller,warm?'low':'high');
+   if(data?.models?.['h/garden/1/0']&&data.version===stream.source)data.basic=true;
+   else data=null;
+   // A previous cached manifest or failed split resource must not leave
+   // the neighbourhood empty. C8 is the identical, combined source.
+   if(!data&&!controller.signal.aborted&&!job.warm)data=await download(id,link(id,hash),controller,'high');
+   if(!data?.models?.['h/garden/1/0']||controller.signal.aborted)return;
    loaded.set(id,data);
    if(loaded.size>(constrained?1:2))loaded.delete(loaded.keys().next().value);
    if(typeof currentCity!=='undefined'&&profile(currentCity)===id)window.WorldStream?.redraw();
    return data;
-  }).catch(()=>{
-   if(!controller.signal.aborted)forget(url);
-  }).finally(()=>{
+  })().finally(()=>{
    clearTimeout(timer);
    if(jobs.get(id)?.controller===controller)jobs.delete(id);
   });
-  jobs.set(id,{controller,promise:task});return task;
+  job.promise=task;jobs.set(id,job);return task;
  }
- // Build indexed geometry once per template. Both levels share the same
- // buffers. The smaller draw range is a prefix of the original parts.
- function geometry(pack,model,slots,lawn){
+ // Build just the requested prefix once per template and active level.
+ function geometry(pack,model,slots,lawn,end){
   const pos=[],inks=[],base=[],ix=[],color=new THREE.Color(),r=pack.rows;
-  let short=0;
-  for(let n=0;n<model.r.length;n++){
+  for(let n=0;n<end;n++){
    const k=model.r[n]*14,g=pack.geom[r[k]],p=g.p,hex=r[k+1],start=pos.length/3;
    color.setHex(hex);
    const channel=lawn&&r[k+12]<.35&&color.g>color.r*1.1&&color.g>color.b*1.2?15:slots.get(hex)||0;
@@ -143,58 +204,106 @@
     inks.push(channel);
    }
    for(const i of g.ix)ix.push(start+i);
-   if(n+1===model.n)short=ix.length;
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('mcInk',new THREE.Uint8BufferAttribute(inks,1));
   geo.setAttribute('mcBase',new THREE.Uint8BufferAttribute(base,3,true));
-  geo.setIndex(ix);geo.userData.short=short;geo.computeBoundingSphere();
+  geo.setIndex(ix);geo.computeBoundingSphere();
   return geo;
  }
- function layer(pack,parent,adjacent=false){
-  const api=CityModels.lod,pages=new Map(),batches=new Map(),pool=[];
-  const texels=new Uint8Array(1024*128*4);
-  const texture=new THREE.DataTexture(texels,1024,128);
-  const paint=api.makePaint(THREE,pack,texels);
+ let primed;
+ function facade(){
   const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
   material.flatShading=true;
-  material.addEventListener('dispose',()=>texture.dispose());
+  material.userData.table={value:null};
   material.onBeforeCompile=shader=>{
-   shader.uniforms.mcLodPaint={value:texture};
+   shader.uniforms.mcLodPaint=material.userData.table;
    shader.vertexShader='uniform sampler2D mcLodPaint; attribute float mcInk,mcOwner; attribute vec3 mcBase; varying vec3 mcShade;\n'+
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+
     'float slot=mcOwner+mcInk; mcShade=mcInk<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,128.)).rgb;');
    shader.fragmentShader='varying vec3 mcShade;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=mcShade;');
   };
-  let used=0,triangles=0,drawn=0;
-  function begin(){
-   used=0;
+  return material;
+ }
+ // Hold on to the compiled program until the first layer takes ownership.
+ function prime(){return primed??=facade();}
+ function layer(pack,parent,adjacent=false){
+  const api=CityModels.lod,pages=new Map(),batches=new Map(),pool=[];
+  const texels=new Uint8Array(1024*128*4);
+  const texture=new THREE.DataTexture(texels,1024,128);
+  const paint=api.makePaint(THREE,pack,texels);
+  const material=primed||facade();
+  primed=null;material.userData.table.value=texture;
+  material.addEventListener('dispose',()=>texture.dispose());
+  let used=0,triangles=0,drawn=0,view,serial=0,wantsDetail=false;
+  const levels=[0,0,0,0];
+  function begin(frame){
+   view=frame;used=0;serial++;wantsDetail=false;
    for(const b of batches.values())b.items.length=0;
+  }
+  // Estimate the projected height and footprint separately. Streets on the
+  // near side of a tilted view get more pixels than the opposite side.
+  function queue(item){
+   let tier=1;
+   if(view){
+    const dx=item.x-view.x,dz=item.z-view.z;
+    const along=-dx*view.sin-dz*view.cos;
+    const depth=view.range+along*view.flat;
+    const side=dx*view.cos-dz*view.sin;
+    const radius=item.radius,margin=view.margin+radius*1.6;
+    if(depth+margin<=0||Math.abs(side)>depth*view.half+margin||
+     along*view.up>depth*.505+margin||-along*view.up>depth*.505+margin+item.height*view.flat)return;
+    const pixels=view.h/Math.max(1,depth-item.height*view.up*.5);
+    const extent=Math.max(item.width,item.height*view.flat)*pixels;
+    const scale=view.scale,prev=item.tier||0;
+    if(view.map){
+     // Fade density into the real parcel map. Large landmarks and towers
+     // retain their actual outline after neighbouring cottages become dots.
+     const edge=Math.max(Math.abs(dx),Math.abs(dz))/view.radius;
+     const min=scale*(2.85+1.6*Math.max(0,edge-.58)+item.jitter*.65);
+     if(extent<min*(prev?.91:1)){item.tier=0;return;}
+    }
+    const size=extent/scale;
+    if(size>(prev>=2?9:11))tier=2;
+    if(size>(prev>=3?28:34))tier=3;
+    if(tier>1&&pack.basic){wantsDetail=true;tier=1;}
+   }
+   item.tier=tier;
+   const code=item.key+'#'+tier;
+   let batch=batches.get(code);
+   if(!batch){
+    const model=item.model;
+    const end=tier===1?(model.first||model.n):tier===2?model.n:model.r.length;
+    batch={kind:item.key[0],key:item.key,model,items:[],end,tier};
+    batches.set(code,batch);
+   }
+   batch.last=serial;item.row=used++*16;
+   batch.items.push(item);
   }
   function put(ref,spec,dx,dz,id,angle,lot){
    if(used>=8192)return;
-   if(lot?.item){
-    const item=lot.item;item.row=used++*16;item.batch.items.push(item);return;
-   }
+   if(lot?.item)return queue(lot.item);
    const key=api.variant(pack.models,spec.key,ref),model=pack.models[key];
    if(!model)return;
    const kind=key[0];
-   let batch=batches.get(key);
-   if(!batch){batch={kind,key,model,items:[]};batches.set(key,batch);}
    const item=lot?{}:(pool[used]??={});
-   if(lot){lot.item=item;item.batch=batch;}
+   if(lot)lot.item=item;
+   item.cached=!!lot;item.key=key;item.model=model;item.tier=0;
    item.ref=ref;item.paint=spec.paint;item.lawn=spec.lawn;item.paving=spec.paving;
-   item.id=id;item.row=used++*16;
+   item.id=id;
    const fitted=api.fit(THREE,model.b,ref,angle,kind==='c'?.145:.08);
+   item.x=fitted.cx+dx;item.z=fitted.cz+dz;
+   item.width=Math.min(fitted.w,fitted.d);item.radius=Math.hypot(fitted.w,fitted.d)*.5;
+   item.height=fitted.sy*model.b[4];item.jitter=((id*71)&63)/64;
    item.transform=fitted.transform;
    item.transform.elements[12]+=dx;item.transform.elements[14]+=dz;
-   batch.items.push(item);
+   queue(item);
   }
   function home(page,i,x,z,block,slot){
    let bucket=pages.get(page);
    if(!bucket){
-    if(pages.size>=7)pages.delete(pages.keys().next().value);
+    if(pages.size>=(constrained?4:7))pages.delete(pages.keys().next().value);
     pages.set(page,bucket={layout:api.lotSequence(),lots:[]});
    }
    if(!bucket.lots[i]){
@@ -215,7 +324,28 @@
   function civic(zone,parcel,dx,dz,id){put(parcel,{key:'c/'+zone.kind},dx,dz,id,0);}
   // The old instance buffers stay drawable until the next complete set is
   // ready. CPU work may be interrupted between blocks and palette batches.
+  // Few copies at the lower level can share the next finer draw call for
+  // this exact template. Limit the extra geometry and never demote a lot.
+  function consolidate(){
+   let allowance=used*2;
+   for(const b of batches.values()){
+    const n=b.items.length;
+    if(!n||n>4||b.tier!==1)continue;
+    const finer=batches.get(b.key+'#2');
+    if(!finer?.items.length)continue;
+    if(finer.extra===undefined){
+     let cost=0;
+     for(let j=b.end;j<finer.end;j++)cost+=pack.geom[pack.rows[b.model.r[j]*14]].ix.length/3;
+     finer.extra=cost;
+    }
+    const extra=finer.extra*n;
+    if(extra>allowance)continue;
+    allowance-=extra;
+    finer.items.push(...b.items);b.items.length=0;
+   }
+  }
   function* prepare(){
+   if(!adjacent&&used>100)consolidate();
    for(const b of batches.values()){
     const n=b.items.length;if(!n)continue;
     const items=b.items;
@@ -223,27 +353,36 @@
      const fresh=[];
      for(let j=i;j<Math.min(n,i+80);j++){
       const item=items[j];
-      if(item.ink)texels.set(item.ink,item.row*4);
+      if(item.ink&&b.geo)texels.set(item.ink,item.row*4);
       else fresh.push(item);
      }
      if(fresh.length){
       b.items=fresh;
       const slots=paint(b);b.items=items;
-      if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'));
-      if(!adjacent)for(const item of fresh)if(item.batch)item.ink=texels.slice(item.row*4,item.row*4+64);
+      if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'),b.end);
+      if(!adjacent)for(const item of fresh)if(item.cached&&!item.ink)item.ink=texels.slice(item.row*4,item.row*4+64);
      }
      yield;
     }
    }
   }
-  function finish(rich){
-   triangles=0;drawn=used;
-   for(const b of batches.values()){
+  function finish(){
+   triangles=0;drawn=used;levels.fill(0);
+   for(const [code,b] of batches){
     const n=b.items.length;
-    if(!n){if(b.mesh)b.mesh.visible=false;continue;}
-    b.geo.setDrawRange(0,rich?b.geo.index.count:b.geo.userData.short);
+    if(!n){
+     if(b.mesh)b.mesh.visible=false;
+     if(!adjacent&&serial-b.last>(constrained?6:14)){
+      if(b.mesh){parent.remove(b.mesh);b.mesh.dispose();}
+      b.geo?.dispose();batches.delete(code);
+     }
+     continue;
+    }
+    levels[b.tier]+=n;
     if(!b.mesh||b.mesh.instanceMatrix.count<n){
      if(b.mesh){parent.remove(b.mesh);b.mesh.dispose();}
+     // Dispose the old attribute and its VAO before growing the owner buffer.
+     if(b.mesh)b.geo.dispose();
      const capacity=adjacent?n:Math.max(4,2**Math.ceil(Math.log2(n)));
      const rows=new THREE.InstancedBufferAttribute(new Float32Array(capacity),1);
      b.geo.setAttribute('mcOwner',rows);
@@ -259,10 +398,12 @@
      mesh.setMatrixAt(i,item.transform);owners.array[i]=item.row;mesh.userData.lodIds[i]=item.id;
     }
     mesh.userData.lodIds.length=n;
+    mesh.instanceMatrix.updateRange.count=n*16;owners.updateRange.count=n;
     mesh.instanceMatrix.needsUpdate=owners.needsUpdate=true;
-    mesh.boundingSphere=null;mesh.frustumCulled=false;triangles+=n*b.geo.drawRange.count/3;
+    mesh.boundingSphere=null;mesh.frustumCulled=false;triangles+=n*b.geo.index.count/3;
    }
-   texture.needsUpdate=true;
+   if(used)texture.needsUpdate=true;
+   if(wantsDetail)refine(pack);
    // Do not retain departed shops when zooming out.
    pool.length=used;
   }
@@ -312,8 +453,8 @@
    }
    material.dispose();batches.clear();pages.clear();pool.length=0;
   }
-  return {pack,begin,home,shop,civic,prepare,finish,seal,cull,dispose,clear(){pages.clear()},get drawn(){return drawn},
+  return {pack,begin,home,shop,civic,prepare,finish,seal,cull,dispose,levels,clear(){pages.clear()},get drawn(){return drawn},
    get count(){return used},get triangles(){return triangles}};
  }
- window.WorldLod={landmarks:city=>square?.data[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
+ window.WorldLod={prime,refine,constrained,landmarks:city=>square?.data[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
 })();

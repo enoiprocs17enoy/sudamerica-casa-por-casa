@@ -42,7 +42,7 @@
   if(!window.Worker||!window.WorldStream?.enabled)return decode(bytes);
   let worker;
   try{
-   worker=new Worker('releases/9.36.1/city-models.js?v=c8.1');
+   worker=new Worker('releases/9.36.1/city-models.js?v=c9.1');
    return await new Promise((resolve,reject)=>{
     worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.onmessageerror=reject;
     worker.postMessage(bytes,[bytes]);
@@ -879,6 +879,14 @@
    batch.items.hasHorizon=true;
    addMesh(batch,geo,surface,6);
   }
+  // The actual, opaque structural box from the final street model.
+  // Never treat a lot, a roof, a courtyard or a glass pane as a wall.
+  function rememberWall(batch,g,e){
+   if(e[1]||e[2]||e[4]||e[6]||e[8]||e[9]||compactShape(g)!=='box')return;
+   const w=Math.abs(e[0]),h=Math.abs(e[5]),d=Math.abs(e[10]),score=h*Math.max(w,d);
+   if(w<.4||d<.4||h<2||score<18||score<=(batch.wall?.score||0))return;
+   batch.wall={x:e[12],y:e[13],z:e[14],w,h,d,score};
+  }
   function compile(batch){
    const slots=swatches(batch),{model,lawn}=batch,parts=[[],[],[],[],[]],sizes=[0,0,0,0,0],indices=[0,0,0,0,0];
    const compact=group.panorama&&(batch.kind==='h'||batch.kind==='s')&&!batch.trial;
@@ -950,6 +958,7 @@
      // channels. The contact remains stable through orbit and instancing.
      let overhead=Infinity;
      const wall=!lit&&k!==3&&p.length===72&&Math.abs(rows[i+8])>=1.55;
+     if(wall&&k===0&&!batch.trial&&batch.kind==='h')rememberWall(batch,geometries[rows[i]],matrix.elements);
      if(wall){
       const x=rows[i+13],z=rows[i+15],top=rows[i+14]+.5*Math.abs(rows[i+8]);
       const w=.5*(Math.abs(rows[i+4])+Math.abs(rows[i+10])),d=.5*(Math.abs(rows[i+6])+Math.abs(rows[i+12]));
@@ -1177,9 +1186,30 @@
   }
   function* flush(){
    let stamp=performance.now();
-   for(const b of batches.values()){
+   // Lot sequence, paint rows and evolution are already fixed. Only change
+   // the order in which the independent street templates are prepared.
+   const work=Array.from(batches.values());
+   if(typeof target!=='undefined'&&target&&work.length>1){
+    const {x,z}=target;
+    for(const b of work){
+     b.gap=Infinity;
+     for(const tile of b.items.tiles.keys()){
+      const {min,max}=tile.bounds;
+      const gap=Math.max(0,min.x-x,x-max.x)**2+Math.max(0,min.z-z,z-max.z)**2;
+      if(gap<b.gap)b.gap=gap;
+      if(!gap)break;
+     }
+    }
+    work.sort((a,b)=>a.gap-b.gap);
+   }
+   const budget=window.WorldLod?.constrained?2.4:4;
+   for(const b of work){
     compile(b);
-    if(performance.now()-stamp>4){yield;stamp=performance.now()}
+    if(b.wall)for(const item of b.items){
+     item.wall=b.wall;
+     (item.district.walls??=[]).push(item);
+    }
+    if(performance.now()-stamp>budget){yield;stamp=performance.now()}
    }
    batches.clear();
   }
@@ -1221,6 +1251,55 @@
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),last=new T.Matrix4();
   const visible=[];
+  // From a low angle, test whether an entire house fits inside the cone
+  // behind one solid face. A partial overlap always stays in the scene.
+  const screens=Array.from({length:4},()=>({}));
+  let screenCount=0;
+  function collectWalls(camera){
+   screenCount=0;
+   const eye=camera.position;
+   if(panorama||eye.y>Math.min(90,(group.userData.solarHeight||0)*1.3)||!camera.isPerspectiveCamera)return;
+   const proj=camera.projectionMatrix.elements;
+   const near=camera.near*Math.hypot(1,1/proj[0],1/proj[5])+.2;
+   for(const tile of districts.values()){
+    if(!tile.visible||!tile.walls||tile.bounds.distanceToPoint(eye)>130)continue;
+    for(const item of tile.walls){
+     if(item.ref===hiddenLot||!frustum.intersectsBox(item.bounds))continue;
+     const a=item.wall,e=item.transform.elements;
+     const x=e[12]+a.x*e[0]-eye.x,z=e[14]+a.z*e[10]-eye.z;
+     const y=e[13]+a.y*e[5]-eye.y;
+     const w=Math.abs(e[0])*a.w*.5,d=Math.abs(e[10])*a.d*.5,h=a.h*e[5]*.5;
+     const ax=Math.abs(x)-w,az=Math.abs(z)-d;
+     // Pick the broader front face. Inset each edge to exclude grazing rays.
+     const alongX=ax*d>az*w,depth=alongX?ax:az;
+     if(depth<near||depth>125||h<1.1)continue;
+     const half=(alongX?d:w)-.1,side=alongX?z:x;
+     const weight=half*(h-.1)/(x*x+y*y+z*z);
+     if(weight<.003||half<=0)continue;
+     let i=screenCount;
+     if(i===screens.length){
+      i=0;
+      for(let j=1;j<screens.length;j++)if(screens[j].weight<screens[i].weight)i=j;
+      if(screens[i].weight>=weight)continue;
+     }else screenCount++;
+     const r=screens[i];
+     r.weight=weight;r.axis=alongX?'x':'z';r.side=alongX?'z':'x';
+     r.sign=(alongX?x:z)>0?1:-1;r.depth=depth;
+     r.left=(side-half)/depth;r.right=(side+half)/depth;
+     r.bottom=(y-h+.1)/depth;r.top=(y+h-.1)/depth;
+    }
+   }
+  }
+  function behindWall({min,max},eye,r){
+   const axis=r.axis,side=r.side;
+   const a=(r.sign>0?min[axis]-eye[axis]:eye[axis]-max[axis])-1;
+   if(a<=r.depth)return false;
+   const b=a+max[axis]-min[axis]+2;
+   return min[side]-eye[side]-1>r.left*(r.left>0?b:a)&&
+    max[side]-eye[side]+1<r.right*(r.right>0?a:b)&&
+    min.y-eye.y-1>r.bottom*(r.bottom>0?b:a)&&
+    max.y-eye.y+1<r.top*(r.top>0?a:b);
+  }
   let dirty=true,panorama=false;
   // Compile one temporary lot using the spare palette row. Never insert it into
   // the city catalogue, picking arrays, street lights or static shadow cache.
@@ -1275,13 +1354,16 @@
    // All layers of one template share the same ordered set of owners.
    // Test the frustum and compute the range once per owner, not once per layer.
    for(const district of districts.values())district.visible=frustum.intersectsBox(district.bounds);
+   collectWalls(camera);
    const view=camera.matrixWorldInverse.elements;
    const farDepth=Math.max(700,innerHeight*.94);
    let previous,inside=0;
    for(const {mesh,items,k,followers} of layers){
     if(previous!==items){
      previous=items;inside=0;
-     for(const [tile,lots] of items.tiles)if(tile.visible)for(const item of lots)if(frustum.intersectsBox(item.bounds)){
+     for(const [tile,lots] of items.tiles)if(tile.visible)lotsInView:for(const item of lots)if(frustum.intersectsBox(item.bounds)){
+      if(screenCount&&item.wall)for(let i=0;i<screenCount;i++)
+       if(behindWall(item.bounds,camera.position,screens[i]))continue lotsInView;
       if(item.ref===hiddenLot)continue;
       const sphere=item.sphere,p=sphere.center;
       if(items.hasHorizon){

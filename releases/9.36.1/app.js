@@ -185,7 +185,15 @@ const WorldMapArt=(()=>{
  return {renderer,schedule,prepareLand};
 })();
 
-const geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{renderer:WorldMapArt.renderer,onEachFeature:WorldMapArt.prepareLand,style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
+// Leaflet polygons duplicate the globe's entire coast. Only instantiate
+// that graph on 2D pages or after WebGL startup has actually failed.
+let geo;
+function ensureMapLand(){
+ if(!geo)geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{renderer:WorldMapArt.renderer,onEachFeature:WorldMapArt.prepareLand,style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
+}
+if(document.querySelector('script[data-mc-stream]')){
+ document.addEventListener('DOMContentLoaded',()=>{if(!window.WorldStream?.enabled)ensureMapLand()},{once:true});
+}else ensureMapLand();
 // South American demo cities. Geographic markers use real coordinates;
 // each 3D city is a separately generated virtual city, not satellite imagery.
 const CITY_CATALOG=[
@@ -3472,10 +3480,11 @@ function animate(now=0){
   // Keep a stable60FPS ceiling without skipping frames due to timestamp rounding.
   const rome=romanDistrictActive();
   const quietRome=rome&&distance>220&&!romeCameraChanged&&now-lastRomeCameraInput>=650;
-  const idle=touchDisplay.matches&&!dragging&&!group.motionProbe&&!window.MundoExplore?.flying&&!window.CityJourney?.running&&now-lastInput>9500;
+  const saving=touchDisplay.matches&&window.WorldLod?.constrained;
+  const idle=touchDisplay.matches&&!dragging&&!group.motionProbe&&!window.MundoExplore?.flying&&!window.CityJourney?.running&&now-lastInput>(saving?5500:9500);
   const playing=preview&&window.CityLight?.playing;
-  const resting=idle&&!playing&&(preview||now-lastInput>30000);
-  const minInterval=1000/(playing?30:resting?(reduceCityMotion.matches||!v4.motion?4:preview?15:12):quietRome||idle?24:preview?30:60);
+  const resting=idle&&!playing&&(preview||now-lastInput>(saving?18000:30000));
+  const minInterval=1000/(playing?30:resting?(reduceCityMotion.matches||!v4.motion?4:preview?15:saving?10:12):idle&&saving?18:quietRome||idle?24:preview?30:60);
   if(rome)updateProgressiveDetails();
   // The next animation callback already yields to input and the browser.
   // Never add a second, proportional pause after a slow GPU submission.

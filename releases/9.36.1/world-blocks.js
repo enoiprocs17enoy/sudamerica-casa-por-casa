@@ -21,10 +21,21 @@
   boxes.frustumCulled=false;matrix=new THREE.Matrix4();mat=new THREE.Color();
   ray=new THREE.Raycaster();view.add(boxes);
  }
+ // Only the three recurring materials, never a traversal of the whole city.
+ function prime(r){
+  if(view||!r?.compile||document.hidden)return;
+  init();land(0,0,1);
+  boxes.setColorAt(0,mat);
+  const sample=new THREE.InstancedMesh(boxes.geometry,WorldLod.prime(),1);
+  view.add(sample);
+  try{r.compile(view,eye);}finally{view.remove(sample);sample.dispose();}
+ }
  let layer,street,timer,plaza,plazaCity,layerCity,task;
+ let viewport=0,lastX=0,lastZ=0,pressure=0,cartography=false;
+ const budgets=[1,1.22,1.50];
  function advance(){
   if(!task)return false;
-  const until=performance.now()+(dragging?2.2:4);
+  const until=performance.now()+(dragging||pressure?1.7:WorldLod.constrained?2.6:4);
   do{
    const next=task.next();
    if(next.done){task=null;return true;}
@@ -32,22 +43,23 @@
   }while(performance.now()<until);
   return false;
  }
- function* fill(lots,range){
+ function* fill(lots,cap){
   // First show the closest street. During motion keep the previous
   // neighbourhood in view while the new border is being assembled.
   const cold=!layer.drawn;
-  let priority=cold&&lots.length>30;
+  let priority=cold&&lots.length>15;
   for(const {p,n,u,v,block} of lots){
-   for(let i=block.first;i<Math.min(n,block.end);i++){
+   if(layer.count>=cap)break;
+   for(let i=block.first;i<Math.min(n,block.end)&&layer.count<cap;i++){
     layer.home(p,i,u,v,block,ensurePlots('house',i).slot);
    }
-   if(priority&&layer.count>=150){
-    priority=false;yield* layer.prepare();layer.finish(range<540);yield true;
+   if(priority&&layer.count>=80){
+    priority=false;yield* layer.prepare();layer.finish();yield true;
    }
    yield;
   }
   yield* layer.prepare();
-  layer.finish(range<540&&layer.count<950);
+  layer.finish();
  }
 
  // A single mipmapped field texture, anchored in city coordinates.
@@ -160,7 +172,15 @@
   if(layer&&(layer.pack!==pack||layerCity!==currentCity)){layer.dispose();layer=null;}
   layerCity=currentCity;
   if(!layer&&pack&&window.CityModels)layer=WorldLod.layer(pack,street);
-  layer?.begin();
+  const span=Math.min(cartography?(WorldLod.constrained?1040:1320):Infinity,range*Math.max(1.85,eye.aspect*1.4));
+  const sin=Math.sin(azimuth),cos=Math.cos(azimuth);
+  const ahead=Math.min(span*.26,range*.22);
+  const offsetX=THREE.MathUtils.clamp((cx-lastX)*1.3,-ahead,ahead);
+  const offsetZ=THREE.MathUtils.clamp((cz-lastZ)*1.3,-ahead,ahead);
+  lastX=cx;lastZ=cz;
+  layer?.begin({x:cx,z:cz,range,flat:Math.cos(elevation),up:Math.sin(elevation),
+   margin:Math.max(28,range*.18),half:eye.aspect*.51,sin,cos,h:viewport,
+   scale:budgets[pressure],map:cartography,radius:span});
   if(plaza)plaza.visible=false;
   let j=0;
   links.length=0;
@@ -172,7 +192,7 @@
   }
   // At metropolitan scale draw the street grid behind the 3D focus.
   // Never iterate all the blocks of every district in the camera frustum.
-  const span=Math.min(skyline?.visible?1200:Infinity,range*Math.max(1.85,eye.aspect*1.4));
+
   const lowX=Math.max(-41,Math.round((cx-span)/W)),highX=Math.min(41,Math.round((cx+span)/W));
   const lowZ=Math.max(-41,Math.round((cz-span)/H)),highZ=Math.min(41,Math.round((cz+span)/H));
   const districts=[];
@@ -191,12 +211,13 @@
    for(const tile of D.tiles(currentCity,p)){
     const dx=x+tile.x-cx,dz=z+tile.z-cz;
     if(tile.first>=n||Math.abs(dx)>span+368||Math.abs(dz)>span+184)continue;
+    if(Math.abs(dx*cos-dz*sin)>range*eye.aspect*.66+Math.abs(dx*sin+dz*cos)*eye.aspect*.55+560+range*.22)continue;
     for(const block of tile.blocks){
      const u=x+block.x,v=z+block.z,k=block.k;
      if(block.first>=n||Math.abs(u-cx)>span+92||Math.abs(v-cz)>span+46)continue;
-     const gap=(u-cx)**2+(v-cz)**2;
+     const gap=(u-cx-offsetX)**2+(v-cz-offsetZ)**2;
      if(!visible(u,v))continue;
-     box(u,v,184,92,.2,0x69717c,-.19,-p-1);
+     if(!cartography)box(u,v,184,92,.2,0x69717c,-.19,-p-1);
      fine.push({p,n,u,v,block,gap});
     }
    }
@@ -206,27 +227,27 @@
    const o=D.origin(districtPage,currentCity);
    for(const shop of shopPurchases){
     const u=o.x+shop.x,v=o.z+shop.z;
-    if(visible(u,v))layer?.shop(shop,o.x,o.z,-districtPage-1);
+    if(Math.abs(u-cx)<span&&Math.abs(v-cz)<span&&visible(u,v))layer?.shop(shop,o.x,o.z,-districtPage-1);
    }
    for(const zone of publicZones()){
     const b=facilityBounds(zone.block),u=o.x+b.x,v=o.z+b.z;
-    if(!visible(u,v))continue;
-    if(b.width>100)box(u,v,184,92,.2,0x69717c,-.19,-districtPage-1);
+    if(Math.abs(u-cx)>span||Math.abs(v-cz)>span||!visible(u,v))continue;
+    if(b.width>100&&!cartography)box(u,v,184,92,.2,0x69717c,-.19,-districtPage-1);
     const square=!zone.block&&zone.kind==='park'&&citySquareProfile(currentCity);
     if(square)civicPlan(square,b,u,v);
     box(u,v,b.width,b.depth,.065,square?.stone??0xdac6a0,.055,-districtPage-1);
     if(!square&&zone.kind!=='park')layer?.civic(zone,b,o.x,o.z,-districtPage-1);
    }
   }
-  const cap=WorldLod.cap,lots=[];
+  const cap=cartography?Math.floor(WorldLod.cap/budgets[pressure]):WorldLod.cap,lots=[];
   let capacity=cap-(layer?.count||0);
   for(const {p,n,u,v,block} of fine){
    const end=Math.min(n,block.end);
-   const full=layer&&capacity>=end-block.first;
-   box(u,v,168,76,.045,full||!layer?0x9abc84:aggregate[block.k%aggregate.length],.01,-p-1);
+   const full=layer&&(cartography||capacity>=end-block.first);
+   if(!cartography)box(u,v,168,76,.045,full||!layer?0x9abc84:aggregate[block.k%aggregate.length],.01,-p-1);
    if(full){capacity-=end-block.first;lots.push({p,n,u,v,block});}
   }
-  if(layer)task=fill(lots,range);
+  if(layer)task=fill(lots,cap);
   boxes.count=j;
   for(const attr of [boxes.instanceMatrix,boxes.instanceColor])if(attr&&j){
    attr.updateRange.offset=0;attr.updateRange.count=j*attr.itemSize;attr.needsUpdate=true;
@@ -235,7 +256,81 @@
  }
  // At this altitude one district is only a few pixels. A single indexed
  // texture carries all 6,800 possible sectors. Refresh only on growth.
- let skyline,encodedCount=0,encodedCity;
+ let skyline,encodedCount=0,encodedCity,encodedGrowth,encodedTerritory;
+ // One filtered mask per actual district shape. Repeat the texture in world
+ // space, so derivatives stay continuous at the borders on WebGL 1 as well.
+ function maskTexture(){
+  const t=new THREE.DataTexture(new Uint8Array(128*128*4),128,128);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.needsUpdate=true;
+  return t;
+ }
+ function makeMasks(u){
+  const blocks=u.streets.value.image.data,a=u.gates.value.image.data,b=u.ends.value.image.data;
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   const px=(x+.5)*23/128,py=(y+.5)*23/128,col=px|0,row=py|0;
+   const cell=(row*23+col)*4,i=(128*y+x)*4;
+   // Integrate roads into the texture before minification. Unoccupied
+   // blocks retain zero coverage even in an incomplete final district.
+   const edge=Math.min(px-col,1+col-px,(py-row)*.5,(1+row-py)*.5);
+   const tone=edge<.052?.77:.95;
+   for(let shape=0;shape<6;shape++){
+    const k=shape*529*4+cell;
+    const value=blocks[k]?Math.min(255,255*tone+(blocks[k+1]-127)*.1):0;
+    if(shape===0||shape===5)b[i+(shape===5?1:0)]=value;
+    else a[i+shape-1]=value;
+   }
+  }
+  u.gates.value.needsUpdate=u.ends.value.needsUpdate=true;
+ }
+ // Once whole blocks are subpixel, one mipmapped 512² lookup replaces
+ // the parcel shader. Six samples per axis and sector, including the empty
+ // plots in the actual final sector. The buffer is reused between cities.
+ let parcelSurface,overviewSurface,overviewMap;
+ function overviewMaterial(u){
+  if(!overviewMap){
+   overviewMap=new THREE.DataTexture(new Uint8Array(512*512*4),512,512);
+   overviewMap.generateMipmaps=true;
+   overviewMap.minFilter=THREE.LinearMipmapLinearFilter;overviewMap.magFilter=THREE.LinearFilter;
+   overviewSurface=new THREE.ShaderMaterial({
+    uniforms:{uOverview:{value:overviewMap},tone:u.ink,grass:u.soil},
+    vertexShader:`varying vec2 coord;
+     void main(){coord=vec2(uv.x,1.-uv.y)*(498./512.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 coord;
+     uniform sampler2D uOverview;
+     uniform vec3 tone,grass;
+     void main(){
+      float weight=texture2D(uOverview,coord).r;
+      vec3 district=tone*.316+vec3(.397,.421,.359);
+      gl_FragColor=vec4(mix(grass,district,weight),1.);
+     }`
+   });
+  }
+  if(!skyline.userData.overview){
+   const data=u.occupancy.value.image.data,mask=u.streets.value.image.data;
+   const samples=new Uint8Array(216),sizes=new Uint8Array(36);
+   for(let y=0;y<23;y++)for(let x=0;x<23;x++){
+    const slot=Math.floor(y*6/23)*6+Math.floor(x*6/23);
+    sizes[slot]++;
+    for(let shape=0;shape<6;shape++)if(mask[(shape*529+y*23+x)*4])samples[shape*36+slot]++;
+   }
+   const dst=new Uint32Array(overviewMap.image.data.buffer);
+   dst.fill(0);
+   const shapes=new Uint32Array(6*36*8);
+   for(let j=0;j<shapes.length;j++){
+    const i=j%216,n=samples[i]/sizes[i%36],tone=227+(j/216|0)*3;
+    shapes[j]=Math.round(tone*n)*0x01010101;
+   }
+   for(let i=0;i<83*83;i++){
+    if(!data[i*4])continue;
+    let at=(i%83+(i/83|0)*512)*6;
+    let src=data[i*4+1]*36+(data[i*4+3]>>5)*216;
+    for(let y=0;y<6;y++,at+=512)for(let x=0;x<6;x++)dst[at+x]=shapes[src++];
+   }
+   overviewMap.needsUpdate=skyline.userData.overview=true;
+  }
+  return overviewSurface;
+ }
  function distantSurface(cx,cz,range){
   if(!skyline){
    // One plot per texel, shared by every district. These values encode
@@ -256,28 +351,40 @@
    const occupancy=new THREE.DataTexture(new Uint8Array(D.SIDE*D.SIDE*4),D.SIDE,D.SIDE);
    const texture=new THREE.ShaderMaterial({
     extensions:{derivatives:true},
-    uniforms:{occupancy:{value:occupancy},parcels:{value:parcels},streets:{value:streets},detail:{value:0},ink:{value:new THREE.Color()}},
+    uniforms:{occupancy:{value:occupancy},gates:{value:maskTexture()},ends:{value:maskTexture()},
+     soil:{value:new THREE.Color()},tail:{value:-1},parcels:{value:parcels},streets:{value:streets},detail:{value:0},ink:{value:new THREE.Color()}},
     vertexShader:`varying vec2 tile;
      void main(){tile=vec2(uv.x,1.-uv.y)*83.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 tile;
      uniform sampler2D occupancy,streets,parcels;
-     uniform float detail;
+     uniform sampler2D gates,ends;
+     uniform float detail,tail;
+     uniform vec3 soil;
      uniform vec3 ink;
      void main(){
       vec2 span=fwidth(tile)*23.;
       vec4 data=texture2D(occupancy,(floor(tile)+.5)/83.);
       if(data.r<.001)discard;
       vec2 local=fract(tile);
-      vec2 edges=min(local,1.-local);
+      float kind=floor(data.g*255.+.5);
       vec3 road=vec3(.39,.42,.46);
-      float arterial=smoothstep(.002,.021,min(edges.x,edges.y));
-      vec3 roof=mix(ink,vec3(.68,.70,.57),.48+data.a*.23);
-      vec3 color=mix(road,roof,.42+.58*arterial);
+      vec3 roof=mix(ink,vec3(.65,.69,.55),.56+data.a*.10);
+      vec3 color=soil;
+      if(detail<1.){
+       vec4 m=texture2D(gates,tile);
+       vec2 n=texture2D(ends,tile).rg;
+       float mask=kind<.5?n.x:kind<1.5?m.x:kind<2.5?m.y:kind<3.5?m.z:kind<4.5?m.w:n.y;
+       vec3 district=mix(road,roof,.81);
+       float occupancyRatio=smoothstep(.02,.84,mask)*(.83+.19*mask);
+       // Soften the repeated layout once a whole district spans a few pixels.
+       float subpixel=smoothstep(.9,3.8,max(span.x,span.y));
+       if(kind>.5&&kind<4.5)occupancyRatio=mix(occupancyRatio,.81,subpixel*.88);
+       color=mix(soil,district,occupancyRatio);
+      }
       if(detail>.001){
        vec2 q=local*23.,uv=(floor(q)+.5)/23.;
-       float kind=floor(data.g*255.+.5);
        vec4 block=texture2D(streets,vec2(uv.x,(kind+uv.y)/6.));
-       if(block.r<.001&&detail>.45)discard;
+       if(block.r<.001)discard;
        vec2 f=fract(q),d=min(f,1.-f);
        vec2 aa=clamp(span*.5,.006,.22);
        vec2 grass=smoothstep(vec2(.045,.09)-aa,vec2(.045,.09)+aa,d);
@@ -292,34 +399,44 @@
        vec3 lawn=vec3(.61,.70,.49);
        vec3 home=mix(ink,vec3(.9,.65,.45),.23+useType.a*.55);
        vec3 blockColor=mix(home,lawn,max(edge.x,edge.y));
+       // No house on an unallocated slot of the last block.
+       float address=dot(floor(block.ba*255.+.5),vec2(16.,512.))+dot(floor(lot),vec2(1.,8.));
+       if(data.b>.5&&useType.r>.5&&address>tail)blockColor=lawn;
        blockColor=mix(blockColor,vec3(.78,.74,.62),useType.b);
        blockColor=mix(blockColor,vec3(.62,.67,.53),useType.g*.86);
-       float small=smoothstep(.04,.31,max(span.x,span.y));
-       vec3 average=mix(roof,lawn,.24)*(.90+.20*block.g);
+       float small=smoothstep(.045,.28,max(span.x,span.y));
+       vec3 average=mix(roof,lawn,.24)*(.934+.132*block.g);
        vec3 parcel=mix(blockColor,average,small);
        float grid=mix(street,.78,smoothstep(.13,.5,max(span.x,span.y)));
        color=mix(color,mix(road,parcel,grid),detail);
       }
       gl_FragColor=vec4(color,1.);
      }`});
+   parcelSurface=texture;
    skyline=new THREE.Mesh(new THREE.PlaneGeometry(D.SIDE*W,D.SIDE*H),texture);
    skyline.rotation.x=-Math.PI*.5;view.add(skyline);
   }
-  const u=skyline.material.uniforms;
-  u.detail.value=1-THREE.MathUtils.smoothstep(range,12500,42000);
-  if(encodedCount!==count||encodedCity!==currentCity){
+  const u=parcelSurface.uniforms;
+  u.detail.value=1-THREE.MathUtils.smoothstep(range/viewport,22,58);
+  u.soil.value.copy(ground.visible?ground.material.color:view.background).convertLinearToSRGB();
+  if(encodedCount!==count||encodedCity!==currentCity||encodedGrowth!==window.WorldGrowth||encodedTerritory!==WorldTerritory.ready){
+   encodedTerritory=WorldTerritory.ready;
+   encodedGrowth=window.WorldGrowth;
    encodedCity=currentCity;
    const roofs=WorldArchitecture.forCity(currentCity).homeRoofs;
    u.ink.value.setHex(roofs[0]).lerp(new THREE.Color(roofs[1]),.5).convertLinearToSRGB();
    const map=u.occupancy.value,bytes=map.image.data;
+   const final=ensurePlots('house',(count-1)%D.SIZE);
+   u.tail.value=final.block*16+final.slot;
    bytes.fill(0);
    for(let p=0;p*D.SIZE<count&&(p===0||window.WorldGrowth);p++){
     const {x,z}=D.sector(p,currentCity),k=((z+41)*D.SIDE+x+41)*4;
-    bytes[k]=255;bytes[k+3]=(p*113+x*17+z*79)&255;
+    bytes[k]=255;bytes[k+2]=(p+1)*D.SIZE>=count?255:0;
+    bytes[k+3]=Math.imul((p+17)^Math.imul(x,71)^Math.imul(z,971),2654435761)>>>24;
    }
    map.needsUpdate=true;encodedCount=count;skyline.userData.encoded=false;
   }
-  if(u.detail.value>0&&!skyline.userData.encoded){
+  if(!skyline.userData.encoded){
    const map=u.occupancy.value,bytes=map.image.data;
    const plan=u.streets.value,mask=plan.image.data,done=new Set();
    mask.fill(0);
@@ -337,8 +454,12 @@
      mask[index]=255;mask[index+1]=i*79&255;mask[index+2]=i%32;mask[index+3]=i>>5;
     }
    }
+   skyline.userData.overview=skyline.userData.filtered=false;
    plan.needsUpdate=map.needsUpdate=skyline.userData.encoded=true;
   }
+  const small=!ground.visible&&range>viewport*(skyline.material===overviewSurface?100:116);
+  skyline.material=small?overviewMaterial(u):parcelSurface;
+  if(!small&&u.detail.value<1&&!skyline.userData.filtered){makeMasks(u);skyline.userData.filtered=true;}
   skyline.position.set(-cx/range,-.0001,-cz/range);skyline.scale.setScalar(1/range);
   skyline.visible=true;
  }
@@ -348,17 +469,23 @@
   const o=D.origin(districtPage,currentCity),cx=target.x+o.x,cz=target.z+o.z;
   const h=r.domElement.clientHeight||innerHeight;
   const aspect=(r.domElement.clientWidth||innerWidth)/h;
+  viewport=h;
   eye.aspect=aspect;eye.near=distance>900?.06:.007;eye.updateProjectionMatrix();
   const pixels=16*h/distance;
-  boxes.visible=count<=D.SIZE||pixels>(boxes.visible?1.65:1.9);
+  cartography=count>0&&(distance>(cartography?1270:1550)||pixels<(cartography?8.3:7.1)||
+   (count>WorldLod.cap&&distance>(cartography?870:1050)));
+  boxes.visible=!cartography||pixels>(boxes.visible?1.48:1.72);
   street.visible=boxes.visible;ground.visible=distance<48000;
   if(ground.visible)land(cx,cz,distance);
   street.position.set(-cx/distance,0,-cz/distance);street.scale.setScalar(1/distance);
   view.background.setHex(ground.visible?0xb9dcf5:0x88af69);
   if(skyline)skyline.visible=false;
-  if(count>D.SIZE&&(distance>1900||!boxes.visible))distantSurface(cx,cz,distance);
-  if(!boxes.visible){task=null;stamp='';}
-  const key=[currentCity.id,count,aspect,districtPage,!!skyline?.visible,distance<540,Math.round(azimuth*5),Math.round(elevation*7)].join('/');
+  if(cartography)distantSurface(cx,cz,distance);
+  if(!boxes.visible){
+   task=null;stamp='';
+   if(layer&&layerCity!==currentCity){layer.dispose();layer=null;resetPlaza();}
+  }
+  const key=[currentCity.id,count,aspect,h,pressure,districtPage,cartography,Math.round(azimuth*5),Math.round(elevation*7)].join('/');
   const drift=Math.max(Math.abs(anchorX-cx),Math.abs(anchorZ-cz))/unit;
   // Finish a pending strip during a swipe. Abandon it on large jumps.
   const advanceView=task?drift>.52||distance<unit*.62||distance>unit*1.55:
@@ -435,7 +562,11 @@
    border.seal();
   }
  }
- window.WorldBlocks={draw,resetPlaza,pick,surround,park,advance,get pending(){return !!task},reset(){task=null;stamp='';encodedCount=0;layer?.clear()},
+ window.WorldBlocks={prime,draw,resetPlaza,
+  refine(){stamp='';task=null;},
+  pressure(value){pressure=value;},
+  get levels(){return layer?.levels.slice()||[]},
+  pick,surround,park,advance,get pending(){return !!task},reset(){task=null;stamp='';layer?.clear()},
   get instances(){return boxes?.visible?boxes.count+(layer?.drawn||0):0},
   get models(){return street?.visible?layer?.drawn||0:0},get triangles(){return street?.visible?layer?.triangles||0:0}};
 })();
