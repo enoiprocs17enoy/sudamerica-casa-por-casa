@@ -124,12 +124,13 @@
     labels.append(node);buttons.push(node);
    }
    if(node.textContent!==name)node.textContent=name;
-   node.dataset.city=city.id;node.hidden=false;
+   if(node.dataset.city!==city.id)node.dataset.city=city.id;
+   if(node.hidden)node.hidden=false;
    node.style.transform='translate('+Math.round(Math.max(radius,Math.min(w-radius,x)))+'px,'+Math.round(y)+'px) translate(-50%,-50%)';
    placed.push({city,x:Math.max(radius,Math.min(w-radius,x)),y,radius});
    if(placed.length>=Math.min(26,Math.ceil(w*b/36000)))break;
   }
-  for(let i=placed.length;i<buttons.length;i++)buttons[i].hidden=true;
+  for(let i=placed.length;i<buttons.length;i++)if(!buttons[i].hidden)buttons[i].hidden=true;
   return placed;
  }
  window.WorldSurface={init,draw,wrap,hide(){labels.hidden=true},refresh(){atlas=null;}};

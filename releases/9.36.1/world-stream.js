@@ -10,6 +10,32 @@
   return Math.max(8500,Math.ceil(Math.sqrt(Math.ceil((cityStates.get(city.id)?.count||city.pop)/D.SIZE)))*D.WIDTH*1.3);
  }
  function invalidate(){dirty=true;if(active)wakeCity();}
+ // Adjust only the coarse layer during sustained slow gestures. Restore the
+ // previous pixel ratio before handing control to the native street engine.
+ let lastMove=0,slow=0,lastPaint=0,originalRatio=0,settled=0;
+ function movement(){
+  lastMove=performance.now();
+  clearTimeout(settled);
+  settled=setTimeout(()=>{
+   slow=lastPaint=lastMove=0;
+   if(originalRatio){restoreResolution();invalidate();}
+  },450);
+ }
+ function restoreResolution(){
+  if(!originalRatio)return;
+  renderer.setPixelRatio(originalRatio);originalRatio=0;
+ }
+ function pace(now){
+  if(!lastMove||now-lastMove>340||!ready)return;
+  const delta=now-lastPaint;
+  lastPaint=now;
+  if(delta<=0||delta>375)return;
+  slow=delta>37?slow+1:Math.max(0,slow-1);
+  if(slow>=4&&!originalRatio&&renderer.getPixelRatio()>.82){
+   originalRatio=renderer.getPixelRatio();
+   renderer.setPixelRatio(Math.max(.76,originalRatio*.68));
+  }
+ }
  function announce(){
   document.body.classList.toggle('c6-earth',!!orbit);
   if(oldWide!==!!orbit){oldWide=!!orbit;window.dispatchEvent(new Event('world-view'));}
@@ -183,6 +209,7 @@
  }
  function refresh(){WorldBlocks.reset();invalidate();return loadDetail(true);}
  function zoom(factor,x,y){
+  movement();
   if(orbit&&Number.isFinite(x)&&Number.isFinite(y)){
    const box=renderer.domElement.getBoundingClientRect();
    const change=1-1/Math.pow(clampTo(factor,.2,5),1.8);
@@ -198,6 +225,7 @@
  }
  function pan(dx,dy){
   if(!enabled)return false;
+  if(distant())movement();
   if(!orbit){
    if(!distant())return false;
    const f=distance/Math.max(1,renderer.domElement.clientHeight);
@@ -259,9 +287,9 @@
   }else WorldBlocks.draw(renderer);
  }
  function frame(now){
-  if(!enabled||!distant())return false;
+  if(!enabled||!distant()){restoreResolution();return false;}
   if(!orbit&&window.MundoExplore?.flying)MundoExplore.step(now);
-  if(dirty)paint();
+  if(dirty){pace(now);paint();}
   else if(!dragging)restCity(160);
   return true;
  }

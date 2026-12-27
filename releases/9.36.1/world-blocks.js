@@ -147,6 +147,8 @@
   const aspect=(r.domElement.clientWidth||innerWidth)/h;
   eye.aspect=aspect;eye.updateProjectionMatrix();
   boxes.visible=distance<48000;
+  ground.visible=boxes.visible;
+  view.background.setHex(boxes.visible?0xb9dcf5:0x88af69);
   if(skyline)skyline.visible=false;
   if(!boxes.visible)distantSurface(cx,cz,distance);
   const key=[currentCity.id,count,aspect,districtPage].join('/');
