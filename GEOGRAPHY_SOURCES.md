@@ -129,3 +129,21 @@ The tile cache holds three entries. Nearby towns use interactive geographic labe
 without placeholder buildings or emissive patches. Distant roofs
 merge into blocks and street-level meshes are excluded from the regional
 camera layer. The mobile renderer still adjusts resolution under sustained load.
+
+## Territorio mondiale C6 per la versione 9.36.1
+
+La mappa 2D conserva le coordinate GeoNames. Per la scena regionale, ogni località pubblica ha una cella distinta, indipendente dal numero di case e dall'ordine di visita. La griglia di riferimento usa 1.550 colonne per grado di longitudine e 2.224 righe per grado di latitudine, con origine a 9,08° E e 45,825° N. La longitudine si richiude all'antimeridiano. I lati sono circa 50 metri all'altezza del Ticino, con larghezza variabile in funzione della latitudine.
+
+Il catalogo risolto comprende 236.965 identificativi utilizzabili dopo aver associato le voci storiche alle località GeoNames. Il file `territory-v1.json` contiene solo le correzioni di 1.890 centri. Le 503 località del piano C6.1 mantengono le celle di partenza. Per gli altri centri il controllo usa Natural Earth 1:10m, strati land, minor islands e lakes. Per 2.343 posizioni prive di una cella asciutta libera entro il raggio di ricerca, il piano privilegia il riferimento del catalogo e la piattaforma urbana del terreno originale. I confini amministrativi e i corsi d'acqua minori non hanno una verifica catastale globale.
+
+Il disegno in strada mantiene la dimensione degli edifici originali. La vista regionale amplia la sagoma dei centri piccoli entro la distanza libera dal vicino più prossimo. Usa un'unica serie di istanze per gli isolati vicini, con limite di lavoro per fotogramma. La scena comprende i centri entro circa 46 km dall'origine attuale e cambia origine durante il viaggio. Serve ancora il caricamento dei dati e dei modelli della destinazione. In zone prive di centri vicini resta disponibile la mappa mondiale.
+
+Il primo nucleo conserva i lotti di case, attività e opere della popolazione iniziale. I nuovi isolati privilegiano i lati in comune e gli spazi interni. I collegamenti stradali raggiungono anche le opere anticipate. Restano valide le soglie del gioco, incluso il limite di 5.000 case per città. Le prove con popolazioni superiori restano separate dal gioco pubblico.
+
+Per ricostruire il file delle correzioni con le medesime fonti, dalla radice del progetto usare Node.js, Python, NumPy, PyShp e Shapely 2. Confrontare il risultato con il piano precedente prima di sostituirlo in occasione di aggiornamenti del catalogo.
+
+```sh
+python3 tools/build-territory.py /dati/natural-earth-10m /dati/c6/piano.json /tmp/territory-v1.json
+cmp /tmp/territory-v1.json releases/9.36.1/territory-v1.json
+node --test territorio.test.mjs paesaggio.test.mjs traffico.test.mjs
+```

@@ -1,0 +1,107 @@
+// Run from the repository root with node --test territorio.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import catalog from './tools/territory-catalog.cjs';
+const read=f=>readFileSync('releases/9.36.1/'+f,'utf8');
+const exceptions=JSON.parse(read('territory-v1.json'));
+const s={fetch:async()=>({ok:true,json:async()=>exceptions})};s.window=s;
+runInNewContext(read('world-territory.js'),s);
+const plan=s.WorldTerritory;
+await plan.load();
+const app=read('app.js');
+function segment(from,to){
+ const start=app.indexOf(from),end=app.indexOf(to,start+1);
+ assert.ok(start>=0&&end>start);return app.slice(start,end);
+}
+runInNewContext('var currentCity;'+segment('const BLOCK_X=','const localSport=')+
+ segment('function wholeFacility','function blockPattern')+
+ segment('const LOT_CLEARANCE=','function roadQuadOverlaps')+
+ segment('function plotBounds','const shopPurchases=')+
+ ';this.works=PUBLIC_STEPS',s);
+
+test('Every selectable city owns one unique cell across country and tile boundaries',async()=>{
+ const rows=await catalog(),seen=new Set(),ids=new Set();
+ for(const [id,lat,lng] of rows){
+  const c={id,lat,lng},p=plan.address(c);
+  const key=p.z*558000+p.x;
+  assert.ok(Number.isSafeInteger(key)&&p.x>=0&&p.x<558000&&!seen.has(key),id);
+  seen.add(key);ids.add(id);
+ }
+ assert.equal(seen.size,236965);
+ for(const id of Object.keys(exceptions))assert.ok(ids.has(id));
+});
+test('Backing across 180 degrees or changing population does not reorder centres',()=>{
+ const a={id:'a',lat:10,lng:179.999},b={id:'b',lat:10,lng:-179.999};
+ const offset=(u,v)=>plan.project(u,[{city:v}]).centers.get(v.id).x;
+ const dx=offset(a,b);
+ assert.ok(dx>0&&dx<320);
+ a.pop=1;b.pop=5000;
+ assert.equal(offset(b,a),-dx);
+});
+test('All native slots stay in their own cell, including the 5000th home and all works',()=>{
+ for(const pop of [1,20,25,100,359,806,2520,4999,5000]){
+  const city={id:'city-'+pop,pop,lat:pop/100,lng:5};
+  s.currentCity=city;
+  const kept=s.retainedBlocks(city);
+  const occupied=new Set();
+  for(let n=0;n<529;n++){
+   const p=s.spiralCell(n),x=p.col,z=p.row,k=x+':'+z;
+   assert.ok(Math.max(Math.abs(x),Math.abs(z))<=11&&!occupied.has(k),k);
+   if(n<=kept)assert.deepEqual(p,s.legacyCell(n));
+   if(n)assert.ok([[0,1],[1,0],[0,-1],[-1,0]].some(([a,b])=>occupied.has((x+a)+':'+(z+b))));
+   assert.equal(s.cellBlockIndex(x,z),n);
+   occupied.add(k);
+  }
+  const slots=new Set();
+  for(const [type,cap] of [['house',5000],['shop',179]]){
+   for(let id=0;id<cap;id++){
+    const {block,slot}=s.ensurePlots(type,id);
+    const p=s.plotPosition(block,slot);
+    assert.ok(Math.max(Math.abs(p.x)+10,Math.abs(p.z)+23)<plan.SPAN/2);
+    assert.equal(s.slotType(block,slot),type);
+    const ref=block*16+slot;
+    assert.ok(!slots.has(ref));slots.add(ref);
+   }
+  }
+  for(const [i] of s.works.entries()){
+   const b=s.facilityBlock(i);assert.ok(b<=528);
+   for(const k of s.facilitySlots(b))assert.ok(!slots.has(b*16+k));
+  }
+ }
+});
+test('An isolated public milestone always has a continuous street back to the plaza',()=>{
+ for(const [i] of s.works.entries()){
+  const cell=s.legacyCell(s.facilityBlock(i));
+  const links=plan.connect([cell]);
+  assert.equal(links.length,Math.abs(cell.col)+Math.abs(cell.row)+1);
+  for(let j=1;j<links.length;j++){
+   assert.equal(Math.abs(links[j-1].col-links[j].col)+Math.abs(links[j-1].row-links[j].row),1);
+  }
+ }
+});
+test('Dense centres keep the same separation in either direction of travel',()=>{
+ const rows=Array.from({length:64},(_,i)=>({id:'c'+i,lng:9.08+(i%8+.5)/1550,lat:45.825-(Math.floor(i/8)+.5)/2224}));
+ for(const origin of [rows[0],rows[31],rows[63]]){
+  const others=rows.filter(c=>c!==origin).map(city=>({city}));
+  const display=plan.project(origin,others);
+  const reversed=plan.project(origin,others.slice().reverse());
+  for(const [id,p] of display.centers){
+   assert.deepEqual(p,reversed.centers.get(id));
+   for(const [other,q] of display.centers){
+    if(id===other)continue;
+    const separation=Math.max(Math.abs(p.x-q.x),Math.abs(p.z-q.z));
+    assert.ok(separation+1e-8>=(p.displaySpan+q.displaySpan)/2);
+   }
+  }
+ }
+});
+test('If the terrain file is unavailable the old planner can still be used and retried',async()=>{
+ let offline=true;
+ const env={fetch:async()=>({ok:!offline,json:async()=>exceptions})};env.window=env;
+ runInNewContext(read('world-territory.js'),env);
+ const api=env.WorldTerritory,city={id:'a',lat:0,lng:0};
+ await api.load();assert.equal(api.project(city,[]),null);
+ offline=false;await api.load();assert.ok(api.project(city,[]).factor>1);
+});

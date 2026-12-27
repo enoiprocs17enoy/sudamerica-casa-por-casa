@@ -1086,12 +1086,12 @@ function updateCitySelection(){
  if(overview)overview.textContent=window.OwnerAccess?.testMode()?`${(window.WorldAtlas?.meta.total||CITY_CATALOG.length).toLocaleString(window.GameI18n?.locale||'it-IT')} località nel catalogo · ${window.WorldAtlas?.countries.size||13} paesi e territori · simulazione · ${currentCity.residents.toLocaleString(window.GameI18n?.locale||'it-IT')} in ${GameI18n.city(currentCity)} · ${currentCity.points.toLocaleString(window.GameI18n?.locale||'it-IT')} punti città · ${count.toLocaleString(window.GameI18n?.locale||'it-IT')} case 3D caricate`:GameI18n.city(currentCity)+' · '+count.toLocaleString(window.GameI18n?.locale||'it-IT')+' case · '+(cityStates.get(currentCity.id)?.shops??shopPurchases.length).toLocaleString(window.GameI18n?.locale||'it-IT')+' attività';
  refreshCityMarkers();window.WorldRoads?.refresh();
 }
-function selectCity(id,fly=false,preview=false){
+function selectCity(id,fly=false,preview=false,keepScene=false){
  const next=window.WorldAtlas?.byId.get(id)||CITY_CATALOG.find(c=>c.id===id);
  if(!next||next.geoVerified===false)return;
  window.WorldSearch?.clearCountry();
  if(next.id!==currentCity.id){$('v4Panel').hidden=true;localizedPanelRoute=null;$('cityLoadRetryNotice')?.remove();}
- if(active)back();
+ if(active&&!keepScene)back();
  previewCityId=preview?next.id:null;
  currentCity=next;updateLocalWorks();window.SceneAssets?.warm?.();
  if(!cityStates.has(next.id))cityStates.set(next.id,{count:next.pop,shops:Math.max(1,Math.round(next.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(next.pop/380)))});
@@ -1108,7 +1108,7 @@ function selectCity(id,fly=false,preview=false){
  syncPopulationControls();
  $('card').style.display='none';
  $('search').value=homes[0]?.user||'';
- target={x:-17,y:0,z:16};distance=115;azimuth=.72;elevation=.29;
+ if(!keepScene){target={x:-17,y:0,z:16};distance=115;azimuth=.72;elevation=.29;}
  updateCitySelection();renderMilestones();
  if(preview){
   // A marker tap previews the city. Preserve zoom-to-enter for ordinary gestures.
@@ -1116,7 +1116,7 @@ function selectCity(id,fly=false,preview=false){
   try{map.setView([next.lat,next.lng],Math.min(10,Math.max(6,map.getZoom()+1)),{animate:false})}
   finally{suppressMapEntry=false}
  }else if(fly){manualCityNavigation=true;map.flyTo([next.lat,next.lng],12,{duration:1.1});map.once('moveend',()=>{manualCityNavigation=false;});}
- else {suppressMapEntry=true;try{map.setView([next.lat,next.lng],12);}finally{suppressMapEntry=false;}}
+ else {suppressMapEntry=true;try{map.setView([next.lat,next.lng],12,keepScene?{animate:false}:undefined);}finally{suppressMapEntry=false;}}
  showCityStatus(` · ${count} case · scegli Entra nel 3D`);
 }
 function cityAtMapCenter(){
@@ -1147,7 +1147,16 @@ function blockCenter(col,row){return {x:blockAxis(col,'x'),z:blockAxis(row,'z')}
 function streetEdgeX(c){return (blockAxis(c,'x')+blockAxis(c+1,'x'))/2}
 function streetEdgeZ(r){return (blockAxis(r,'z')+blockAxis(r+1,'z'))/2}
 
-function spiralCell(n) {
+function retainedBlocks(city){
+ const n=city.pop||1,shops=Math.max(1,Math.round(n/28));
+ let last=Math.max(ensurePlots('house',n-1).block,ensurePlots('shop',shops-1).block);
+ PUBLIC_STEPS.forEach((s,i)=>{if(n>=s.at)last=Math.max(last,facilityBlock(i));});
+ return last;
+}
+function spiralCell(n){
+ return window.WorldTerritory?.block(currentCity,n,legacyCell,retainedBlocks)??legacyCell(n);
+}
+function legacyCell(n) {
   if(n===0)return {col:0,row:0};
   const k=Math.ceil((Math.sqrt(n+1)-1)/2), side=2*k, last=(2*k+1)**2-1, d=last-n;
   if(d<side)return {col:k-d,row:-k};
@@ -1456,11 +1465,14 @@ function decorationAllowed(x,z,w,d){
 function cellBlockIndex(col,row){
  // Inverse of spiralCell, computed once and reused across rebuilding.
  const key=col+','+row;
- if(!cellBlockIndex.cache){
+ if(!cellBlockIndex.cache||cellBlockIndex.city!==currentCity){
+  cellBlockIndex.city=currentCity;decorationAllowed.parcels?.clear();
   cellBlockIndex.cache=new Map();
-  for(let i=0;i<15000;i++){const c=spiralCell(i);cellBlockIndex.cache.set(c.col+','+c.row,i)}
+  for(let i=0;i<529;i++){const c=spiralCell(i);cellBlockIndex.cache.set(c.col+','+c.row,i)}
  }
- return cellBlockIndex.cache.get(key)??null;
+ if(Math.max(Math.abs(col),Math.abs(row))<=11)return cellBlockIndex.cache.get(key)??null;
+ const k=Math.max(Math.abs(col),Math.abs(row)),last=(2*k+1)**2-1;
+ return last-(row===-k?k-col:col===-k?3*k+row:row===k?5*k+col:7*k-row);
 }
 function slotType(block,slot){
   if(facilitySlots(block).includes(slot))return 'public';
@@ -2622,7 +2634,7 @@ function cityGrowthBounds(population,shopCount){
  const result={minX,maxX,minZ,maxZ};if(cityGrowthBoundsCache.size>=256)cityGrowthBoundsCache.delete(cityGrowthBoundsCache.keys().next().value);cityGrowthBoundsCache.set(key,result);return {...result};
 }
 function worldCityCells(selected=homes){
- const cells=new Map();for(const h of selected){const p=spiralCell(h.blockIndex);cells.set(p.col+':'+p.row,p);}for(const shop of shopPurchases){const p=spiralCell(shop.block);cells.set(p.col+':'+p.row,p);}for(const zone of publicZones()){const p=spiralCell(zone.block);cells.set(p.col+':'+p.row,p);}return [...cells.values()];
+ const cells=new Map();for(const h of selected){const p=spiralCell(h.blockIndex);cells.set(p.col+':'+p.row,p);}for(const shop of shopPurchases){const p=spiralCell(shop.block);cells.set(p.col+':'+p.row,p);}for(const zone of publicZones()){const p=spiralCell(zone.block);cells.set(p.col+':'+p.row,p);}return window.WorldTerritory?.connect(cells.values())||[...cells.values()];
 }
 function buildRegionalLandscape(houses){const steps=buildRegionalStages(houses);while(!steps.next().done){}}
 function* buildRegionalStages(houses){
@@ -2635,12 +2647,9 @@ function* buildRegionalStages(houses){
  const angle=coast?.[0]||0;
  const east=Math.sin(angle),south=Math.cos(angle);
  let minX=0,maxX=0,minZ=0,maxZ=0,shore=0;
- const developed=new Set(houses.map(house=>house.blockIndex));
- for(const shop of shopPurchases)developed.add(shop.block);
- for(const zone of publicZones())developed.add(zone.block);
+
  const cleared=new Set();
- for(const block of developed){
-  const {col,row}=spiralCell(block);
+ for(const {col,row} of (roadPlan?.cells||worldCityCells(houses))){
   cleared.add(col+':'+row);
   const {x,z}=blockCenter(col,row);
   const halfX=BLOCK_X/2,halfZ=BLOCK_Z/2;
@@ -2734,6 +2743,7 @@ function* buildRegionalStages(houses){
  if(roadPlan&&window.WorldTerrain)window.WorldTerrain.prepare(roadPlan,terrainHeight,region||coastFrame);
  if(roadPlan)group.userData.roadPlan=roadPlan;
  group.userData.terrainHeight=terrainHeight;
+ group.territoryGround=surface;
  // The urban street grid owns developed blocks. Regional routes must never
  // lay a second diagonal carriageway across their public and private parcels.
  if(roadPlan){
@@ -2800,7 +2810,8 @@ function* buildRegionalStages(houses){
  if(region&&window.WorldForest){const options={group,region,plan:roadPlan,height:terrainHeight,city,bounds:{minX,maxX,minZ,maxZ}};if(WorldForest.buildSteps)yield* WorldForest.buildSteps(options);else WorldForest.build(options);}
  markRegion('Bosco lontano');
  yield;
- if(roadPlan&&window.WorldNeighbors)WorldNeighbors.build({group,camera,container:$('threeLayer'),plan:roadPlan,height:terrainHeight,getCamera:()=>({target:{...target},distance,azimuth,elevation}),setCamera:state=>{Object.assign(target,state.target);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();},onEnter:enterNeighborCity});
+ if(roadPlan&&window.WorldNeighbors)WorldNeighbors.build({group,camera,
+  blocks:territoryBlocks,prepare:prepareTerritory,population:c=>cityStates.get(c.id)?.count??c.pop,shade:applyRegionalHaze,container:$('threeLayer'),plan:roadPlan,height:terrainHeight,getCamera:()=>({target:{...target},distance,azimuth,elevation,dragging}),setCamera:state=>{Object.assign(target,state.target);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();},onEnter:enterNeighborCity});
  markRegion('Anteprime città vicine');
 }
 function regionalMountain(city){
@@ -3090,7 +3101,11 @@ canvas.addEventListener('wheel',e=>{
 });
 window.addEventListener('resize',resize);threeReady=true;return true}
 function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
-function zoomBy(factor){distance=clamp(distance/Math.max(.01,factor),12,24000);}
+function territoryFactor(){return group?.userData?.roadPlan?.territoryFactor||1;}
+function zoomBy(factor){
+ const rate=distance>7000&&territoryFactor()>1?1.65:1;
+ distance=clamp(distance/Math.pow(Math.max(.01,factor),rate),12,24000*territoryFactor());
+}
 function applyTwoFingerNavigation(previous,current,scheduleNavigation){
  const length=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
  const before=length(previous),after=length(current);
@@ -3128,7 +3143,7 @@ function screenToGround(clientX,clientY){
  if(ray.ray.direction.y>=-.0001)return null;
  const t=-ray.ray.origin.y/ray.ray.direction.y;
  if(t<0||t>100000)return null;
- return ray.ray.at(t,new THREE.Vector3());
+ return ray.ray.at(t,new THREE.Vector3()).divideScalar(camera.userData.territoryScale||1);
 }
 function resize(){
  if(!renderer)return;
@@ -3202,7 +3217,8 @@ function updateCamera(){
  if(!camera)return;
  wakeCity();
  if(romanDistrictActive()){lastRomeCameraInput=performance.now();romeCameraChanged=true;}
- distance=clamp(Number.isFinite(distance)?distance:180,12,24000);
+ const factor=territoryFactor();
+ distance=clamp(Number.isFinite(distance)?distance:180,12,24000*factor);
 
  const romanLandscape=romanDistrictActive();
  romanTerrainTone.value=romanLandscape?1:0;
@@ -3215,19 +3231,31 @@ function updateCamera(){
  target.z=Number.isFinite(target.z)?target.z:0;
  target.y=Number.isFinite(target.y)?target.y:0;
  const c=Math.cos(elevation),dy=Math.sin(elevation),dx=Math.sin(azimuth)*c,dz=Math.cos(azimuth)*c;
- const near=Math.max(.65,Math.min(100,distance*.032));
- const eye=clipCameraOrbit(dx,dy,dz,near);
+ // Keep the full-resolution streets at their native scale. For a regional
+ // view move camera and town geometry together into the terrain's units.
+ if(factor>1){
+  const edge=31000*factor;
+  target.x=clamp(target.x,-edge,edge);
+  target.z=clamp(target.z,-edge,edge);
+ }
+ const reach=Math.max(Math.abs(target.x),Math.abs(target.z));
+ const scale=Math.max(1/factor,Math.min(1,(8600/distance)**.91,18000/Math.max(1,reach)));
+ camera.userData.territoryScale=scale;
+ const px=target.x*scale,pz=target.z*scale;
+ const near=Math.max(.65*scale,Math.min(100,distance*scale*.032));
+ const eye=scale<1?distance*scale:clipCameraOrbit(dx,dy,dz,near);
+ if(scale<1&&scene.fog?.isFogExp2)scene.fog.density=scene.fog.mcBase=.00158/Math.hypot(1,eye/104);
  const height=group?.userData.terrainHeight;
  const terrain=height?.peak?height:null;
- const focusY=terrain?Math.max(target.y,terrain(target.x,target.z)):target.y;
- camera.position.set(target.x+eye*dx,focusY+eye*dy,target.z+eye*dz);
+ const focusY=terrain?Math.max(target.y*scale,terrain(px,pz)):target.y*scale;
+ camera.position.set(px+eye*dx,focusY+eye*dy,pz+eye*dz);
  if(terrain)camera.position.y=Math.max(camera.position.y,terrain(camera.position.x,camera.position.z)+2.5);
  // Camera.up must remain Y-up: prevents inverted or sky-only views.
  camera.up.set(0,1,0);
- camera.lookAt(target.x,focusY,target.z);
+ camera.lookAt(px,focusY,pz);
  // Preserve depth precision for garden surfaces against the continental terrain.
  camera.near=Math.min(near,Math.max(.65,eye*.032));
- camera.far=Math.max(48000,distance*5);
+ camera.far=Math.max(48000,eye*5);
  camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
 }
 function romanPropertyView(ref){
@@ -3526,13 +3554,21 @@ function updateRegionalOverview(){
  const eye=camera.position;
  const wide=!!group.userData.connections;
  const limit=wide?(group.regionalView?2480:2780):(group.regionalView?7000:7800);
- const far=eye.y-target.y>(wide?(group.regionalView?545:605):(group.regionalView?1300:1450))&&
+ const scale=camera.userData.territoryScale||1;
+ const far=scale<1||eye.y-target.y>(wide?(group.regionalView?545:605):(group.regionalView?1300:1450))&&
   eye.distanceToSquared(target)>limit*limit;
- if(far&&!group.regionalBlocks&&!romanDistrictActive()&&window.MundoExplore&&group.userData.geography){
+ if(far&&!group.regionalBlocks&&(!romanDistrictActive()||territoryFactor()>1)&&window.MundoExplore&&group.userData.geography){
   group.regionalBlocks=buildRegionalOverview(group);
  }
  group.regionalView=far&&!!group.regionalBlocks;
- if(group.regionalView)group.regionalBlocks.adjust(eye.distanceTo(target));
+ // The street shadow map is retained for zoom-in. At another scale its
+ // footprints would remain projected on open fields.
+ if(group.territoryGround)group.territoryGround.receiveShadow=!group.regionalView;
+ if(group.regionalView){
+  group.regionalBlocks.scale.setScalar(scale);
+  group.regionalBlocks.adjust(distance);
+ }
+ group.territory?.draw(scale,target,distance);
 }
 
 function drawCityFrame(minInterval=1000/60){
@@ -3579,6 +3615,7 @@ function disposeGroup() {
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
   });
   geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map&&!Object.values(homeTextures).includes(m.map))m.map.dispose();if(!streetSurfaceMaterials||![...streetSurfaceMaterials.values()].includes(m))m.dispose()});
+  group.territory=group.territoryGround=null;
   group.updateViewBatches=group.arrivalShot=group.regionalBlocks=null;
   group.clear();
   // The renderer retains the previous root until the next city frame.
@@ -7155,6 +7192,7 @@ function drawRoadNetwork(selected,safe){
   for(const zone of publicZones()){
     const {col,row}=spiralCell(zone.block);occupied.add(`${col},${row}`);
   }
+  if(window.WorldTerritory)for(const p of worldCityCells(selected))occupied.add(p.col+':'+p.row);
   const cells=[...occupied].map(k=>k.split(',').map(Number));
   // Warm concrete, fine asphalt and clear curb edge (no change to roads).
   const asphalt=0x474d58,sidewalk=kit?.[1]??0xc4a99e,lane=0xfff7e9;
@@ -9449,7 +9487,9 @@ function resolveStructureHit(hit){
  return home?{type:'home',ref:home,distance:hit.distance}:null;
 }
 function pick(e){
+ if(cityBuildDepth||window.WorldNeighbors?.traveling)return;
  const r=renderer.domElement.getBoundingClientRect();
+ if(group.territory?.pick(e,r)||camera.userData.territoryScale<1)return;
  const pointer=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
  raycaster.setFromCamera(pointer,camera);
  const candidates=group.userData.pickables||houseMeshes;
@@ -11473,7 +11513,90 @@ cityViewStyle.textContent=`
 document.head.append(cityViewStyle);
 
 // Adjacent towns keep their geographic positions when the local scene origin changes.
-function enterNeighborCity(neighbor,state){if(!active)return;const oldScale=group.userData.roadPlan?.spaceScale||1,offset={x:(state.target.x-neighbor.x)/oldScale,z:(state.target.z-neighbor.z)/oldScale},next=neighbor.city;return CityLoading.run(async()=>{selectCity(next.id,false);WorldRoads.sync(true);await Promise.all([window.WorldBiomes?.load(next),loadWorldSquareCatalog(next)]);if(!await enterNow(rebuildResponsive))return false;const newScale=group.userData.roadPlan?.spaceScale||1;target.x=offset.x*newScale;target.z=offset.z*newScale;target.y=Math.max(2,state.target.y-neighbor.y);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();showCityStatus(' · città raggiunta · '+count+' case');return true;},{phase:'travel',priority:30,title:'Prossima fermata: '+GameI18n.city(next)+'.',place:GameI18n.city(next),detail:'Prepariamo la città e i suoi dintorni.'}).catch(error=>recoverCityEntry(error,next.id));}
+// Neighbourhood silhouettes read the same slot numbers as the detailed city.
+// No residents, scores, scene packs or account lookups are created here.
+function* territoryBlocks(city,n){
+ const blocks=new Map();
+ function parcel(id){
+  let b=blocks.get(id);
+  if(!b){
+   const {col,row}=WorldTerritory.block(city,id,legacyCell,retainedBlocks);
+   b={...blockCenter(col,row),height:0,tint:id%5,vacant:true,roofs:[]};
+   blocks.set(id,b);
+  }
+  return b;
+ }
+ function occupy(p,levels){
+  const b=parcel(p.block),i=p.slot>>2,k=p.slot%8,h=levels*3.15+5;
+  let r=b.roofs[i];
+  if(!r)b.roofs[i]=r={tint:(p.block*137+p.slot*47)%5,first:k,last:k,z:p.slot<8?-22.5:22.5,h:0};
+  r.first=Math.min(r.first,k);r.last=Math.max(r.last,k);
+  r.x=((r.first+r.last)*.5-3.5)*LOT_X;r.w=16+(r.last-r.first)*LOT_X;r.h=Math.max(r.h,h);
+  b.vacant=false;b.height=Math.max(b.height,h);
+ }
+ for(let i=0;i<n;i++){
+  const points=scoreOverrides.get(scoreOverrideKey(city.id,i+1))??demoResidentPoints(i,city.id);
+  occupy(ensurePlots('house',i),HOUSE_TIERS[houseTier(points)].levels);
+  if((i&127)===127)yield;
+ }
+ const shops=cityStates.get(city.id)?.shops??Math.max(1,Math.round(n/28));
+ for(let i=0;i<shops;i++)occupy(ensurePlots('shop',i),2);
+ PUBLIC_STEPS.forEach((s,i)=>{if(n>=s.at)parcel(facilityBlock(i))});
+ for(const b of blocks.values())b.roofs=b.roofs.filter(Boolean);
+ return [...blocks.values()];
+}
+function prepareTerritory(city){
+ return Promise.all([
+  WorldAtlas.regionReady(city)||WorldAtlas.loadRegion(city,true),
+  window.WorldLandscape?.load(city),window.WorldBiomes?.load(city),loadWorldSquareCatalog(city)
+ ]);
+}
+async function crossTerritory(neighbor,state){
+ if(!active||cityBuildDepth||pendingRebuildPromise||cityEntryPromise)return false;
+ const from=currentCity,old=group,oldFactor=territoryFactor(),next=neighbor.city;
+ // Fetch only the incoming profile. Keep the existing canvas, camera and UI
+ // alive during I/O. Ignore late replies if a visitor leaves or changes course.
+ const live=()=>active&&currentCity===from&&group===old&&!pendingRebuildPromise&&!cityBuildDepth;
+ const before={target:{...target},distance,azimuth,elevation};
+ try{
+  await Promise.all([
+   prepareTerritory(next),window.HouseShowcase?.loadCity(next),
+   window.SceneAssets?.centre?.(next)
+  ]);
+  if(!live())return false;
+  await Promise.all([CityModels.load(next),window.MundoRomanHomes?.load(next),window.MundoRomanBusinesses?.load(next)]);
+  if(!live())return false;
+  if(Math.hypot(target.x-before.target.x,target.z-before.target.z)>Math.max(1600,distance*.3)){
+   await CityModels.load(from);return false;
+  }
+  clearAvatarLabels();clearResidentFocus();window.LaneLevels?.leave(true);
+  selectCity(next.id,false,false,true);
+  WorldRoads.sync(true);
+  if(state.explicit){target={x:0,y:0,z:0};distance=650;elevation=.73;}
+  else{
+   const ratio=neighbor.displaySpan?WorldTerritory.SPAN/(neighbor.displaySpan*oldFactor):1;
+   target={x:(target.x-neighbor.ax)*ratio,y:0,z:(target.z-neighbor.az)*ratio};
+   distance*=ratio;
+  }
+  await rebuildResponsive();
+  if(!active||currentCity!==next)return false;
+  updateCamera();releaseSky.position.copy(camera.position);drawCityFrame();
+  window.MundoExplore?.entered();void ensureCitySquare(next);
+  return true;
+ }catch(error){
+  if(!active||(currentCity!==next&&currentCity!==from))return false;
+  console.warn('Passaggio territoriale',error);
+  if(currentCity===next){
+   selectCity(from.id,false,false,true);
+   ({target,distance,azimuth,elevation}=before);
+   WorldRoads.sync(true);
+   try{await rebuildResponsive();updateCamera();}
+   catch(restoreError){return recoverCityEntry(restoreError,from.id)}
+  }
+  return false;
+ }
+}
+function enterNeighborCity(neighbor,state){if(!active)return;if(territoryFactor()>1)return crossTerritory(neighbor,state);const oldScale=group.userData.roadPlan?.spaceScale||1,offset={x:(state.target.x-neighbor.x)/oldScale,z:(state.target.z-neighbor.z)/oldScale},next=neighbor.city;return CityLoading.run(async()=>{selectCity(next.id,false);WorldRoads.sync(true);await Promise.all([window.WorldBiomes?.load(next),loadWorldSquareCatalog(next)]);if(!await enterNow(rebuildResponsive))return false;const newScale=group.userData.roadPlan?.spaceScale||1;target.x=offset.x*newScale;target.z=offset.z*newScale;target.y=Math.max(2,state.target.y-neighbor.y);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();showCityStatus(' · città raggiunta · '+count+' case');return true;},{phase:'travel',priority:30,title:'Prossima fermata: '+GameI18n.city(next)+'.',place:GameI18n.city(next),detail:'Prepariamo la città e i suoi dintorni.'}).catch(error=>recoverCityEntry(error,next.id));}
 function showNeighborCities(){
  localizedPanelRoute={type:'neighbors'};if(!active)return enter().then(ok=>ok?showNeighborCities():null);const panel=$('v4Panel'),body=$('v4Body');panel.hidden=false;$('v4Title').textContent='Città vicine';delete $('v4Title').dataset.i18nSkip;body.replaceChildren();const items=window.WorldNeighbors?.list()||[];
  if(!items.length){const p=document.createElement('p');p.textContent='Nessuna città collegata visibile in questa zona. Puoi cercare altre località nella mappa.';body.append(p);return;}
@@ -11552,7 +11675,7 @@ function enter(){
   const buildings=assets.then(()=>currentCity.id===id&&stage('Architettura locale',()=>window.CityModels?.load(city)));
   const [,,updatedRegion]=await Promise.all([assets,
    stage('Dati delle case',()=>window.HouseShowcase?.loadCity(city)),
-   region,stage('Catalogo piazze',()=>loadWorldSquareCatalog(city)),buildings,
+   region,window.WorldTerritory?.load(),stage('Catalogo piazze',()=>loadWorldSquareCatalog(city)),buildings,
    stage('Modelli piazze',()=>window.SceneAssets?.plazas?.())]);
   if(currentCity.id!==id)return false;
   if(updatedRegion)WorldRoads.sync(true);
