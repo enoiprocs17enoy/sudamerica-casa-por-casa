@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','city-return1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','city-now1']
+  ['city-models.js','CityModels','c6-decode1']
  ];
  let scenePromise,plazaPromise;
 

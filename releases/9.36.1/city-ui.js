@@ -176,10 +176,11 @@
   if (saved?.city===city.id) el.style.zIndex='10001';
  }
  async function openLot(city,lot) {
-  if (!Number.isSafeInteger(lot) || lot < 1 || lot > 5000 || city.id!==currentCity.id) return false;
+  if (!Number.isSafeInteger(lot) || lot < 1 || lot > 34000000 || city.id!==currentCity.id) return false;
+  if(window.WorldStream?.enabled&&!await WorldStream.resolve(city,lot))return false;
   if (!active && !await enter()) return false;
   if (city.id!==currentCity.id || !active) return false;
-  const h = homes[lot-1];
+  const h = localHome(lot);
   if (!h || h.id!==lot) return false;
   const view = romanPropertyView(h);
   if (view) flyToWorld(view.point,view.options);
@@ -317,7 +318,17 @@
   profile.hidden=true;
   const achievements = make('div','mc-medals');
   achievements.dataset.i18nSkip='true';
-  achievements.append(make('b','',tr('Classifica')+' · '+fmt(rank)+' / '+fmt(homes.length)));
+  const standing=make('b','',badge.title);
+  achievements.append(standing);
+  if(count>homes.length){
+   // A local sort cannot infer a city-wide position.
+   badge.textContent='🏆';badge.title=standing.textContent=tr('Classifica');
+   if(resident&&window.CityJourney?.standing)void CityJourney.standing(city.id,resident.id).then(row=>{
+    if(!row||!badge.isConnected||!Number.isSafeInteger(row.position_now))return;
+    badge.textContent='#'+fmt(row.position_now);
+    badge.title=standing.textContent=tr('Classifica')+' · '+fmt(row.position_now)+' / '+fmt(row.total);
+   }).catch(()=>{});
+  }
   for (let i=0;i<=index;i++) achievements.append(make('span','','★ '+tr(HOUSE_TIERS[i].name)));
   profile.append(achievements,info,heading,links);
   const note = make('div','mc-note');

@@ -23,11 +23,25 @@ runInNewContext('var currentCity;'+segment('const BLOCK_X=','const localSport=')
 
 test('Every selectable city owns one unique cell across country and tile boundaries',async()=>{
  const rows=await catalog(),seen=new Set(),ids=new Set();
+ const gaps=JSON.parse(read('c6-clearance.json')),bins=new Map();
+ const W=558000,S=12,columns=W/S;
  for(const [id,lat,lng] of rows){
   const c={id,lat,lng},p=plan.address(c);
   const key=p.z*558000+p.x;
   assert.ok(Number.isSafeInteger(key)&&p.x>=0&&p.x<558000&&!seen.has(key),id);
   seen.add(key);ids.add(id);
+  const a=Math.floor(p.x/S),b=Math.floor(p.z/S),width=gaps[id]??S;
+  assert.ok(width>0&&width<=S);
+  for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++){
+   for(const q of bins.get(j*columns+(i+columns)%columns)||[]){
+    const dx=Math.abs(p.x-q.x),dz=Math.abs(p.z-q.z);
+    const space=Math.max(Math.min(dx,W-dx),dz);
+    assert.ok((width+q.width)*.48<space,id+' '+q.id);
+   }
+  }
+  const bin=b*columns+a;
+  if(!bins.has(bin))bins.set(bin,[]);
+  bins.get(bin).push({...p,id,width});
  }
  assert.equal(seen.size,236965);
  for(const id of Object.keys(exceptions))assert.ok(ids.has(id));
@@ -104,4 +118,81 @@ test('If the terrain file is unavailable the old planner can still be used and r
  const api=env.WorldTerritory,city={id:'a',lat:0,lng:0};
  await api.load();assert.equal(api.project(city,[]),null);
  offline=false;await api.load();assert.ok(api.project(city,[]).factor>1);
+});
+
+runInNewContext(read('world-districts.js'),s);
+const D=s.WorldDistricts;
+test('34 million addresses are an injective product of cell, district and local slot',()=>{
+ const keys=new Set(),gates=new Set();
+ const city={id:'example',lat:45.46,lng:9.19};
+ for(let i=0;i<6800;i++){
+  const first=i*5000+1,last=(i+1)*5000;
+  const a=D.address(city,first),b=D.address(city,last);
+  const c=D.sector(i);
+  assert.equal(D.index(c.x,c.z),i);
+  assert.ok(Math.max(Math.abs(c.x),Math.abs(c.z))<=41);
+  assert.equal(D.page(last),i);
+  assert.equal(a.slot,1);assert.equal(b.slot,5000);
+  assert.equal(a.x,b.x);assert.equal(a.z,b.z);
+  const key=a.x+':'+a.z;
+  assert.ok(!keys.has(key));keys.add(key);
+  if(!i)continue;
+  const gate=D.block(i,0);
+  const parent=D.index(c.x+Math.sign(gate.col),c.z+Math.sign(gate.row));
+  assert.ok(parent>=0&&parent<i,'connected gate in district '+i);
+  gates.add(gate.col+':'+gate.row);
+ }
+ assert.equal(keys.size*D.SIZE,D.MAX);
+ assert.equal(gates.size,4);
+ for(const id of [0,-1,1.5,34000001,Infinity])assert.throws(()=>D.address(city,id));
+});
+
+test('All four growth orientations use disjoint permanent lots, including the last house',()=>{
+ const done=new Set();
+ for(let p=1;p<6800;p++){
+  const gate=D.block(p,0),key=gate.col+':'+gate.row;
+  if(done.has(key))continue;
+  done.add(key);
+  s.currentCity={id:'demo',lat:45,lng:9,pop:937};s.districtPage=p;
+  const parcels=new Set(),blocks=new Set();
+  for(let n=0;n<529;n++){
+   const {col:x,row:z}=D.block(p,n);
+   if(n)assert.ok([[-1,0],[1,0],[0,-1],[0,1]].some(([u,v])=>blocks.has((x+u)+':'+(z+v))));
+   blocks.add(x+':'+z);
+   assert.equal(s.cellBlockIndex(x,z),n);
+  }
+  assert.equal(blocks.size,529);
+  for(let i=0;i<5000;i++){
+   const {block,slot}=s.ensurePlots('house',i),lot=s.plotPosition(block,slot);
+   assert.ok(lot.left>-D.WIDTH/2&&lot.right<D.WIDTH/2&&lot.top>-D.DEPTH/2&&lot.bottom<D.DEPTH/2);
+   parcels.add(lot.x+':'+lot.z);
+   assert.equal(s.slotType(block,slot),'house');
+  }
+  assert.equal(parcels.size,5000);
+ }
+ s.districtPage=0;
+ assert.equal(done.size,4);
+});
+
+test('The registry only pages through the requested district, including a full 34Mth page',async()=>{
+ const requests=[];
+ const env={AbortSignal,fetch:async url=>{
+  const q=new URL(url).searchParams;
+  requests.push(q);
+  const [first,end]=q.getAll('home_id').map(x=>Number(x.split('.')[1]));
+  const n=Number(q.get('limit'));
+  const start=n===1?34000000:first+1;
+  if(n>1){assert.ok(first>=33995000);assert.equal(end,34000000);}
+  return {ok:true,json:async()=>Array.from({length:n},(_,i)=>({city_id:'test',country_code:'IT',username:'demo',points:i,id:String(i),home_id:start+i}))};
+ }};
+ env.window=env;
+ runInNewContext(readFileSync('community-houses.js','utf8'),env);
+ const registry=env.CommunityHomes,city={id:'test'};
+ assert.equal(await registry.latest(city),34000000);
+ const [a,b]=await Promise.all([registry.loadCity(city,6799),registry.loadCity(city,6799)]);
+ assert.equal(a.length,5000);assert.equal(b.at(-1).home_id,34000000);
+ assert.equal(requests.length,6);
+ assert.equal(registry.at(city.id,34000000).points,999);
+ assert.equal(registry.at(city.id,1),undefined);
+ await assert.rejects(registry.loadCity(city,6800));
 });

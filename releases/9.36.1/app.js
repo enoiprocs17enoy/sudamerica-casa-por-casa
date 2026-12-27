@@ -877,7 +877,7 @@ const CITY_CATALOG=[
  {id:'ar-felix-u-camet',name:'Barrio Félix U. Camet',country:'Argentina',lat:-37.89299,lng:-57.53876,pop:1,geoVerified:true}
 ];
 // Virtual continent: five million simulated residents, apportioned across
-// geographic cities. The 3D renderer opens only one city's sample (<= 5000).
+// geographic cities. These are demo seed counts, independent of the live registry.
 const CONTINENT_RESIDENTS=5000000;
 const cityWeightTotal=CITY_CATALOG.reduce((sum,c)=>sum+c.pop,0);
 let assignedResidents=0;
@@ -903,6 +903,7 @@ if(window.WorldAtlas){
  }
  for(const city of largest.values())city.pop=5000;
 }
+let districtPage=0;
 let currentCity=CITY_CATALOG.find(c=>c.id==='ar-mar-del-plata');
 const scoreOverrides=new Map();
 // Demo-only subscription state per city and owner. No payments or backend.
@@ -1087,6 +1088,8 @@ function updateCitySelection(){
  refreshCityMarkers();window.WorldRoads?.refresh();
 }
 function selectCity(id,fly=false,preview=false,keepScene=false){
+ if(!keepScene&&window.WorldStream?.enabled)return WorldStream.visit(id);
+ districtPage=0;
  const next=window.WorldAtlas?.byId.get(id)||CITY_CATALOG.find(c=>c.id===id);
  if(!next||next.geoVerified===false)return;
  window.WorldSearch?.clearCountry();
@@ -1110,6 +1113,7 @@ function selectCity(id,fly=false,preview=false,keepScene=false){
  $('search').value=homes[0]?.user||'';
  if(!keepScene){target={x:-17,y:0,z:16};distance=115;azimuth=.72;elevation=.29;}
  updateCitySelection();renderMilestones();
+ if(keepScene&&window.WorldStream?.enabled){showCityStatus(' · '+count+' case');return;}
  if(preview){
   // A marker tap previews the city. Preserve zoom-to-enter for ordinary gestures.
   suppressMapEntry=true;
@@ -1117,7 +1121,7 @@ function selectCity(id,fly=false,preview=false,keepScene=false){
   finally{suppressMapEntry=false}
  }else if(fly){manualCityNavigation=true;map.flyTo([next.lat,next.lng],12,{duration:1.1});map.once('moveend',()=>{manualCityNavigation=false;});}
  else {suppressMapEntry=true;try{map.setView([next.lat,next.lng],12,keepScene?{animate:false}:undefined);}finally{suppressMapEntry=false;}}
- showCityStatus(` · ${count} case · scegli Entra nel 3D`);
+ showCityStatus(` · ${count} case`);
 }
 function cityAtMapCenter(){
  const center=map.getCenter();
@@ -1154,6 +1158,7 @@ function retainedBlocks(city){
  return last;
 }
 function spiralCell(n){
+ if(typeof districtPage!=="undefined"&&districtPage&&n>=0&&n<529)return WorldDistricts.block(districtPage,n);
  return window.WorldTerritory?.block(currentCity,n,legacyCell,retainedBlocks)??legacyCell(n);
 }
 function legacyCell(n) {
@@ -1465,7 +1470,9 @@ function decorationAllowed(x,z,w,d){
 function cellBlockIndex(col,row){
  // Inverse of spiralCell, computed once and reused across rebuilding.
  const key=col+','+row;
- if(!cellBlockIndex.cache||cellBlockIndex.city!==currentCity){
+ const page=typeof districtPage==='undefined'?0:districtPage;
+ if(!cellBlockIndex.cache||cellBlockIndex.city!==currentCity||cellBlockIndex.page!==page){
+  cellBlockIndex.page=page;
   cellBlockIndex.city=currentCity;decorationAllowed.parcels?.clear();
   cellBlockIndex.cache=new Map();
   for(let i=0;i<529;i++){const c=spiralCell(i);cellBlockIndex.cache.set(c.col+','+c.row,i)}
@@ -2467,13 +2474,20 @@ function drawCitySquare(zone,b){
 
 function publicZones(){
   const zones=[];
-  for(let i=0;i<PUBLIC_STEPS.length;i++){
+  if(!districtPage){
+   for(let i=0;i<PUBLIC_STEPS.length;i++){
     const step=PUBLIC_STEPS[i];
     if(count>=step.at)zones.push({...step,name:i===0?citySquareProfile(currentCity).name:step.name,block:facilityBlock(i)});
-  }
-  for(let i=PUBLIC_STEPS.length;count>=6000+(i-PUBLIC_STEPS.length)*1000;i++){
+   }
+  }else{
+   // One additional public work for every thousand homes after the core.
+   const local=WorldDistricts.length(count,districtPage);
+   for(let k=0;k<Math.floor(local/1000);k++){
+    const i=PUBLIC_STEPS.length+5*(districtPage-1)+k;
     const step=PUBLIC_STEPS[(i*5+3)%PUBLIC_STEPS.length];
-    zones.push({...step,block:facilityBlock(i),name:step.name+' '+(Math.floor(i/PUBLIC_STEPS.length)+1)});
+    const slot=PUBLIC_STEPS.findIndex(item=>!!item.whole===!!step.whole&&item.kind===step.kind);
+    zones.push({...step,block:facilityBlock(slot),name:step.name+' '+(Math.floor(i/PUBLIC_STEPS.length)+1)});
+   }
   }
   return zones;
 }
@@ -2495,10 +2509,11 @@ function demoResidentPoints(i,cityId){
  if(r<.995)return 25000+Math.floor(magnitude*35000);
  return 60000+Math.floor(magnitude*50000);
 }
+function localHome(id){return homes[id-1-districtPage*5000]}
 function createHomes(n){
-  const result=[];
-  for(let i=0;i<n;i++){
-    const {block:blockIndex,slot}=ensurePlots('house',i);
+  const result=[],base=districtPage*5000;
+  for(let i=base;i<Math.min(n,base+5000);i++){
+    const {block:blockIndex,slot}=ensurePlots('house',i-base);
     const pos=plotPosition(blockIndex,slot);
     assertInsideParcel('Casa '+(i+1),pos.x,pos.z,15,16,pos);
     result.push({id:i+1,cityId:currentCity.id,blockIndex,slot,...pos,
@@ -2624,7 +2639,7 @@ function regionalWaterMaterial(clock){
 // Exact bounds of the permanent lot template, including future civic milestones.
 const cityGrowthBoundsCache=new Map();
 function cityGrowthBounds(population,shopCount){
- const n=Math.max(1,Math.floor(Number(population)||1)),shops=Math.max(1,Math.floor(shopCount??Math.round(n/28))),key=n+':'+shops;
+ const n=Math.min(5000,Math.max(1,Math.floor(Number(population)||1))),shops=Math.min(1500,Math.max(1,Math.floor(shopCount??Math.round(n/28)))),key=districtPage+':'+n+':'+shops;
  if(cityGrowthBoundsCache.has(key))return {...cityGrowthBoundsCache.get(key)};
  let houses=0,stores=0,block=0,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
  function include(index){const p=spiralCell(index),x=p.col*BLOCK_X,z=p.row*BLOCK_Z;minX=Math.min(minX,x-BLOCK_X/2);maxX=Math.max(maxX,x+BLOCK_X/2);minZ=Math.min(minZ,z-BLOCK_Z/2);maxZ=Math.max(maxZ,z+BLOCK_Z/2);}
@@ -2810,7 +2825,7 @@ function* buildRegionalStages(houses){
  if(region&&window.WorldForest){const options={group,region,plan:roadPlan,height:terrainHeight,city,bounds:{minX,maxX,minZ,maxZ}};if(WorldForest.buildSteps)yield* WorldForest.buildSteps(options);else WorldForest.build(options);}
  markRegion('Bosco lontano');
  yield;
- if(roadPlan&&window.WorldNeighbors)WorldNeighbors.build({group,camera,
+ if(roadPlan&&window.WorldNeighbors&&!window.WorldStream?.enabled)WorldNeighbors.build({group,camera,
   blocks:territoryBlocks,prepare:prepareTerritory,population:c=>cityStates.get(c.id)?.count??c.pop,shade:applyRegionalHaze,container:$('threeLayer'),plan:roadPlan,height:terrainHeight,getCamera:()=>({target:{...target},distance,azimuth,elevation,dragging}),setCamera:state=>{Object.assign(target,state.target);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();},onEnter:enterNeighborCity});
  markRegion('Anteprime città vicine');
 }
@@ -2990,7 +3005,7 @@ function installReleaseSky(){
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=1000;scene.add(releaseSky);
 }
-function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xc9dced,.00152);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
+function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xc9dced,.00152);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer??=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
 const groundGeometry=new THREE.PlaneGeometry(100000,100000,32,32).rotateX(-Math.PI/2);
 const groundPositions=groundGeometry.attributes.position,groundUV=groundGeometry.attributes.uv;
 const groundAxis=value=>Math.sign(value)*50000*Math.pow(Math.abs(value)/50000,2.4);
@@ -3080,7 +3095,9 @@ canvas.addEventListener('lostpointercapture',e=>releaseNavigationPointer(e,false
 canvas.addEventListener('wheel',e=>{
  e.preventDefault();
  const wheelDelta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
- zoomBy(Math.exp(-clamp(wheelDelta,-200,200)*.0012));
+ const ratio=Math.exp(-clamp(wheelDelta,-200,200)*.0012);
+ if(window.WorldStream?.wide){WorldStream.zoom(ratio,e.clientX,e.clientY);return;}
+ zoomBy(ratio);
  anchorNavigation(e.clientX,e.clientY,e.clientX,e.clientY);
 },{passive:false});
  resize();
@@ -3094,7 +3111,11 @@ canvas.addEventListener('wheel',e=>{
  if(['s','ArrowDown'].includes(e.key)){dx+=forward.x*step;dz+=forward.z*step;}
  if(['a','ArrowLeft'].includes(e.key)){dx-=right.x*step;dz-=right.z*step;}
  if(['d','ArrowRight'].includes(e.key)){dx+=right.x*step;dz+=right.z*step;}
- if(dx||dz){e.preventDefault();target.x+=dx;target.z+=dz;updateCamera();}
+ if(dx||dz){
+  e.preventDefault();
+  if(window.WorldStream?.wide)WorldStream.pan(-dx/step*38,-dz/step*38);
+  else{target.x+=dx;target.z+=dz;updateCamera();}
+ }
  if(e.key==='+'||e.key==='='){zoomBy(1.25);updateCamera();}
  if(e.key==='-'){zoomBy(.8);updateCamera();}
  if(e.key==='r'){azimuth=0;elevation=.95;updateCamera();}
@@ -3103,12 +3124,18 @@ window.addEventListener('resize',resize);threeReady=true;return true}
 function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
 function territoryFactor(){return group?.userData?.roadPlan?.territoryFactor||1;}
 function zoomBy(factor){
+ if(window.WorldStream?.enabled){WorldStream.zoom(factor);return;}
  const rate=distance>7000&&territoryFactor()>1?1.65:1;
  distance=clamp(distance/Math.pow(Math.max(.01,factor),rate),12,24000*territoryFactor());
 }
 function applyTwoFingerNavigation(previous,current,scheduleNavigation){
  const length=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
  const before=length(previous),after=length(current);
+ if(typeof window!=='undefined'&&window.WorldStream?.wide){
+  const mid=(v,k)=>(v[0][k]+v[1][k])*.5;
+  if(before>12&&after>12)WorldStream.zoom(after/before,mid(previous,'x'),mid(previous,'y'));
+  WorldStream.pan(mid(current,'x')-mid(previous,'x'),mid(current,'y')-mid(previous,'y'));return;
+ }
  if(before>12&&after>12)zoomBy(after/before);
  const beforeAngle=Math.atan2(previous[1].y-previous[0].y,previous[1].x-previous[0].x);
  const afterAngle=Math.atan2(current[1].y-current[0].y,current[1].x-current[0].x);
@@ -3126,6 +3153,7 @@ function applyTwoFingerNavigation(previous,current,scheduleNavigation){
  return {scale:before>12&&after>12?after/before:1,angleDelta,midX,midY};
 }
 function panPixels(dx,dy){
+ if(window.WorldStream?.pan(dx,dy))return;
  // Pixel-to-ground projection using the camera's actual right and up vectors.
  // This stays consistent at every tilt angle.
  const scale=2*distance*Math.tan(camera.fov*Math.PI/360)/Math.max(1,renderer.domElement.clientHeight);
@@ -3135,6 +3163,7 @@ function panPixels(dx,dy){
  target.z+=(-dx*axes[2]+dy*axes[6]/flatY)*scale;
 }
 function screenToGround(clientX,clientY){
+ if(window.WorldStream?.distant)return null;
  if(!camera||!renderer)return null;
  const r=renderer.domElement.getBoundingClientRect();
  if(r.width<1||r.height<1)return null;
@@ -3216,6 +3245,7 @@ function clipCameraOrbit(dx,dy,dz,near){
 function updateCamera(){
  if(!camera)return;
  wakeCity();
+ if(window.WorldStream?.camera())return;
  if(romanDistrictActive()){lastRomeCameraInput=performance.now();romeCameraChanged=true;}
  const factor=territoryFactor();
  distance=clamp(Number.isFinite(distance)?distance:180,12,24000*factor);
@@ -3400,6 +3430,7 @@ function animate(now=0){
   cityFrame=0;
   if(!renderer||!active||document.hidden)return;
   cityFrame=requestAnimationFrame(animate);
+  if(window.WorldStream?.frame(now))return;
   if(cityBuildDepth>0)return;
   // The climate sheet previews the active scene. Other sheets can keep
   // the last frame while their own content is displayed.
@@ -3572,6 +3603,7 @@ function updateRegionalOverview(){
 }
 
 function drawCityFrame(minInterval=1000/60){
+ if(window.WorldStream?.distant)return;
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
   // The entry frame is drawn before the animation loop resumes.
   const now=performance.now();
@@ -7192,7 +7224,7 @@ function drawRoadNetwork(selected,safe){
   for(const zone of publicZones()){
     const {col,row}=spiralCell(zone.block);occupied.add(`${col},${row}`);
   }
-  if(window.WorldTerritory)for(const p of worldCityCells(selected))occupied.add(p.col+':'+p.row);
+  if(window.WorldTerritory)for(const p of worldCityCells(selected))occupied.add(p.col+','+p.row);
   const cells=[...occupied].map(k=>k.split(',').map(Number));
   // Warm concrete, fine asphalt and clear curb edge (no change to roads).
   const asphalt=0x474d58,sidewalk=kit?.[1]??0xc4a99e,lane=0xfff7e9;
@@ -9354,7 +9386,7 @@ function* rebuildStages(){
  const previousGroup=group,previousHouseMeshes=houseMeshes;
  clearAvatarLabels();residentBatches=null;
  group=new THREE.Group();houseMeshes=[];window.v47Marker=null;window.v49Focus=null;
- group.userData.cityId=currentCity.id;
+ group.userData.cityId=currentCity.id;group.userData.sector=districtPage;
  const selected=homes,errors=[];
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
  if(!romanDistrictActive())group.panorama=cityPanorama();
@@ -9412,6 +9444,7 @@ function* rebuildStages(){
   });
   yield;
  }
+ if(window.WorldStream?.enabled&&count>5000)yield* WorldBlocks.surround(group);
  if(group.streetNetwork){
   safe('Traffico',()=>CityTraffic.mount(THREE,group,group.streetNetwork,currentCity,CITY_STREET_TOP+.01));
   delete group.streetNetwork;
@@ -9432,7 +9465,7 @@ function* rebuildStages(){
  }
  group=builtGroup;group.name='city-geometry';houseMeshes=builtHouseMeshes;
  if(errors.length)$('status').textContent="Alcuni elementi della città non sono stati caricati. Puoi riprovare.";
- else showCityStatus(` · ${selected.length} case · ${shopPurchases.length} negozi · ${publicZones().length} strutture pubbliche`);
+ else showCityStatus(` · ${count} case · ${cityStates.get(currentCity.id)?.shops??shopPurchases.length} negozi · ${publicZones().length} strutture pubbliche`);
  if(errors.length){
   let warning=document.getElementById('cityErrorNotice');
   if(!warning){warning=document.createElement('div');warning.id='cityErrorNotice';warning.style.cssText='position:fixed;left:12px;bottom:12px;z-index:99999;background:#722;color:white;padding:12px;border-radius:8px;max-width:70vw;font:13px Arial';document.body.appendChild(warning)}
@@ -9440,11 +9473,11 @@ function* rebuildStages(){
  }else{document.getElementById('cityErrorNotice')?.remove()}
 }
 function rebuildNow(){const stages=rebuildStages();while(!stages.next().done){}}
-async function rebuildResponsive(){
+async function rebuildResponsive(current=()=>true){
  if(!threeReady)return;
  const city=currentCity;
  await Promise.all([window.CityModels?.load(city),window.MundoRomanHomes?.load(city),window.MundoRomanBusinesses?.load(city)]);
- if(city.id!==currentCity.id)return;
+ if(city.id!==currentCity.id||!current())return;
  updateLocalWorks();
  cityBuildDepth++;
  // Posted tasks release the main thread without the nested-timer delay.
@@ -9452,7 +9485,18 @@ async function rebuildResponsive(){
  let resume;
  if(channel)channel.port1.onmessage=()=>resume();
  const pause=channel?()=>new Promise(resolve=>{resume=resolve;channel.port2.postMessage(0);}):()=>new Promise(resolve=>setTimeout(resolve,0));
- try{const stages=rebuildStages();while(!stages.next().done){await pause();}}
+ const prior=group,meshes=houseMeshes;
+ try{
+  const stages=rebuildStages();
+  while(!stages.next().done){
+   await pause();
+   if(!current()){
+    stages.return();
+    if(group!==prior){disposeGroup();scene.remove(group);group=prior;houseMeshes=meshes;}
+    return;
+   }
+  }
+ }
  finally{channel?.port1.close();channel?.port2.close();cityBuildDepth--;}
 }
 
@@ -9479,6 +9523,7 @@ function updateDensity(){/* Houses remain visible regardless of camera zoom. */}
 function resolveStructureHit(hit){
  if(!hit)return null;
  const data=hit.object.userData;
+ if(data.adjacent?.[hit.instanceId])return {type:'adjacent',ref:data.adjacent[hit.instanceId],distance:hit.distance};
  if(data.neighborCities?.[hit.instanceId])return {type:'neighbor',ref:data.neighborCities[hit.instanceId],distance:hit.distance};
  if(data.neighborCity)return {type:'neighbor',ref:data.neighborCity,distance:hit.distance};
  if(data.publicZone)return {type:'public',ref:data.publicZone,distance:hit.distance};
@@ -9487,6 +9532,7 @@ function resolveStructureHit(hit){
  return home?{type:'home',ref:home,distance:hit.distance}:null;
 }
 function pick(e){
+ if(window.WorldStream?.pick(e))return;
  if(cityBuildDepth||window.WorldNeighbors?.traveling)return;
  const r=renderer.domElement.getBoundingClientRect();
  if(group.territory?.pick(e,r)||camera.userData.territoryScale<1)return;
@@ -9515,6 +9561,7 @@ function pick(e){
   if(hit&&hit.distance<balloonDistance){balloon=b;balloonDistance=hit.distance;}
  }
  if(balloon&&(!structure||balloonDistance<structure.distance)){showBalloonCard(balloon);return;}
+ if(structure?.type==='adjacent'){void CityUI.openLot(currentCity,structure.ref);return;}
  if(structure?.type==='neighbor'){WorldNeighbors.focus(structure.ref.id);return;}
  if(structure?.type==='public'){openPublicWorks(structure.ref);return;}
  if(structure?.type==='shop'){showShopCard(structure.ref);return;}
@@ -9758,7 +9805,7 @@ function enterNow(build=rebuildNow){if(!active&&window.WorldRoads){WorldRoads.sy
    }
   }
  }}if(!threeReady&&!makeScene())throw Error('3D engine unavailable');active=true;resumeCity();document.body.classList.add("city-view");if(window.matchMedia('(max-width:720px), (max-height:480px)').matches){document.body.classList.add('wide-city');const toggle=$('cityPanelToggle');if(toggle){toggle.textContent='☰ Comandi';toggle.setAttribute('aria-expanded','false');}}$('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;map.dragging.disable();map.scrollWheelZoom.disable();const built=build();const finish=()=>{updateCamera();resize();drawCityFrame();window.MundoExplore?.entered();void ensureCitySquare(currentCity);void ensureRegionalCatalog(currentCity);return true;};return built?.then?built.then(finish):finish();}
-function back(){window.CityJourney?.saveView();window.LaneLevels?.leave(true);clearAvatarLabels();clearResidentFocus();active=false;pauseCity();document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
+function back(){if(window.WorldStream?.enabled)return WorldStream.overview();window.CityJourney?.saveView();window.LaneLevels?.leave(true);clearAvatarLabels();clearResidentFocus();active=false;pauseCity();document.body.classList.remove("city-view");$('threeLayer').style.opacity=0;$('threeLayer').classList.remove('active');$('card').style.display='none';$('cityErrorNotice')?.remove();map.dragging.enable();map.scrollWheelZoom.enable();$('status').textContent='Mappa geografica · le città sono posizionate con coordinate reali'}
 function onZoom(){
  if(active||suppressMapEntry||cityEntryPromise||window.WorldSearch?.getSelectedCountry())return;
  const nearest=cityAtMapCenter();
@@ -9770,6 +9817,8 @@ function onZoom(){
  }else if(active)back();
 }
 function setCountNow(n,build=rebuildNow){
+ n=validPopulation(n);
+ if(districtPage*5000>=n){districtPage=0;window.WorldStream?.resetSector();}
  count=n;syncPopulationControls();cityStates.get(currentCity.id).count=n;
  homes=createHomes(n);
  $('counter').textContent=n.toLocaleString(window.GameI18n?.locale||'it-IT');
@@ -9837,13 +9886,12 @@ if(scoreSelect)scoreSelect.onchange=()=>applyDemoHousePoints(selectedDemoHouseId
 updateDemoHouseLabel();
 function syncPopulationControls(){
  const slider=$('populationSlider'),exact=$('populationExact'),label=$('populationValue');
- if(slider)slider.value=String(count);
- if(exact)exact.value=String(count);
+ for(const control of [slider,exact])if(control){control.max=String(window.WorldDistricts?.MAX||34000000);control.value=String(count);}
  if(label)label.textContent=count.toLocaleString(window.GameI18n?.locale||'it-IT');
 }
 function validPopulation(value){
  const n=Number(value);
- return Number.isFinite(n)?Math.max(1,Math.min(5000,Math.round(n))):count;
+ return Number.isFinite(n)?Math.max(1,Math.min(window.WorldDistricts?.MAX||34000000,Math.round(n))):count;
 }
 $('populationSlider').addEventListener('input',()=>{
  const n=validPopulation($('populationSlider').value);
@@ -11370,7 +11418,7 @@ function openV4(tab,focusHeading=true){
  if(tab==='ranking'){
   const locale=window.GameI18n?.locale||'it-IT';
   const context=document.createElement('p'),city=document.createElement('bdi');city.dataset.i18nSkip='true';city.textContent=GameI18n.city(currentCity);
-  context.append(city,' · ','👥 Abitanti simulati: ',homes.length.toLocaleString(locale));
+  context.append(city,' · ','👥 Abitanti simulati: ',count.toLocaleString(locale));
   const list=document.createElement('ol');list.className='city-rank-list';list.setAttribute('role','list');
   leaderboardEntries(homes).forEach((h,i)=>{
    const row=document.createElement('li');row.className='v4Rank';
@@ -11516,6 +11564,7 @@ document.head.append(cityViewStyle);
 // Neighbourhood silhouettes read the same slot numbers as the detailed city.
 // No residents, scores, scene packs or account lookups are created here.
 function* territoryBlocks(city,n){
+ n=Math.min(n,5000);
  const blocks=new Map();
  function parcel(id){
   let b=blocks.get(id);
@@ -11598,13 +11647,13 @@ async function crossTerritory(neighbor,state){
 }
 function enterNeighborCity(neighbor,state){if(!active)return;if(territoryFactor()>1)return crossTerritory(neighbor,state);const oldScale=group.userData.roadPlan?.spaceScale||1,offset={x:(state.target.x-neighbor.x)/oldScale,z:(state.target.z-neighbor.z)/oldScale},next=neighbor.city;return CityLoading.run(async()=>{selectCity(next.id,false);WorldRoads.sync(true);await Promise.all([window.WorldBiomes?.load(next),loadWorldSquareCatalog(next)]);if(!await enterNow(rebuildResponsive))return false;const newScale=group.userData.roadPlan?.spaceScale||1;target.x=offset.x*newScale;target.z=offset.z*newScale;target.y=Math.max(2,state.target.y-neighbor.y);distance=state.distance;azimuth=state.azimuth;elevation=state.elevation;updateCamera();showCityStatus(' · città raggiunta · '+count+' case');return true;},{phase:'travel',priority:30,title:'Prossima fermata: '+GameI18n.city(next)+'.',place:GameI18n.city(next),detail:'Prepariamo la città e i suoi dintorni.'}).catch(error=>recoverCityEntry(error,next.id));}
 function showNeighborCities(){
- localizedPanelRoute={type:'neighbors'};if(!active)return enter().then(ok=>ok?showNeighborCities():null);const panel=$('v4Panel'),body=$('v4Body');panel.hidden=false;$('v4Title').textContent='Città vicine';delete $('v4Title').dataset.i18nSkip;body.replaceChildren();const items=window.WorldNeighbors?.list()||[];
+ localizedPanelRoute={type:'neighbors'};if(!active)return enter().then(ok=>ok?showNeighborCities():null);const panel=$('v4Panel'),body=$('v4Body');panel.hidden=false;$('v4Title').textContent='Città vicine';delete $('v4Title').dataset.i18nSkip;body.replaceChildren();const items=window.WorldStream?.nearby()||window.WorldNeighbors?.list()||[];
  if(!items.length){const p=document.createElement('p');p.textContent='Nessuna città collegata visibile in questa zona. Puoi cercare altre località nella mappa.';body.append(p);return;}
  const text=key=>WorldNeighbors.text(key);
  const integrated=[],external=items;const explanation=document.createElement('p');explanation.dataset.i18nSkip='';explanation.textContent=text('explanation');body.append(explanation);
  if(integrated.length){const p=document.createElement('p');p.dataset.i18nSkip='';p.textContent=text('explanation');body.append(p);}
  for(const section of [{key:'within',items:integrated},{key:'outside',items:external}]){if(!section.items.length)continue;const heading=document.createElement('h3');heading.dataset.i18nSkip='';heading.textContent=text(section.key)+' · '+section.items.length;body.append(heading);
- for(const e of section.items){const button=document.createElement('button');button.dataset.i18nSkip='';button.textContent=(e.placeKind==='district'?'🏘 '+text('district')+' · ':'🏙 ')+GameI18n.city(e.city)+' · '+(e.distance/1000).toLocaleString(window.GameI18n?.locale||'it-IT',{maximumFractionDigits:1})+' km';if(e.groupSize>1)button.title=text('shared')+' · '+e.groupName;button.onclick=()=>{panel.hidden=true;WorldNeighbors.focus(e.city.id);};body.append(button);}}
+ for(const e of section.items){const button=document.createElement('button');button.dataset.i18nSkip='';button.textContent=(e.placeKind==='district'?'🏘 '+text('district')+' · ':'🏙 ')+GameI18n.city(e.city)+' · '+(e.distance/1000).toLocaleString(window.GameI18n?.locale||'it-IT',{maximumFractionDigits:1})+' km';if(e.groupSize>1)button.title=text('shared')+' · '+e.groupName;button.onclick=()=>{panel.hidden=true;if(window.WorldStream?.enabled)WorldStream.visit(e.city.id);else WorldNeighbors.focus(e.city.id);};body.append(button);}}
 }
 const neighborButton=document.createElement('button');neighborButton.id='nearbyCities';neighborButton.textContent='🏙 Città vicine';neighborButton.title='Avvicinati alle città collegate';neighborButton.onclick=showNeighborCities;neighborButton.style.cssText='width:auto;min-width:132px;padding:10px 12px;font-size:13px;white-space:nowrap';$('earthControls').style.alignItems='flex-end';$('earthControls').append(neighborButton);
 document.addEventListener('pointerdown',e=>{if(e.target.closest?.('#threeLayer'))window.WorldNeighbors?.cancelFlight();},true);
@@ -11651,6 +11700,7 @@ function recoverCityEntry(error,id){
  return false;
 }
 function enter(){
+ if(window.WorldStream?.enabled)return WorldStream.enter();
  if(cityEntryPromise)return cityEntryPromise;
  $('cityLoadRetryNotice')?.remove();
  const city=currentCity,{id,name}=city;
@@ -11694,8 +11744,8 @@ function enter(){
  }).catch(error=>recoverCityEntry(error,id)).finally(()=>{cityEntryPromise=null;});
  return cityEntryPromise;
 }
-function rebuild(){if(!threeReady||!active)return Promise.resolve(false);if(pendingRebuildPromise)return pendingRebuildPromise;const id=currentCity.id;pendingRebuildPromise=CityLoading.run(async()=>{if(!active||currentCity.id!==id)return false;await rebuildResponsive();updateCamera();return true;},{phase:'update',priority:20,title:'La città si rinnova.',place:GameI18n.city(currentCity),detail:'Aggiorniamo edifici, dettagli e abitanti.'}).catch(cityLoadingError).finally(()=>{pendingRebuildPromise=null;});return pendingRebuildPromise;}
-function setCount(n){if(!active)return setCountNow(n);return CityLoading.run(async()=>{const result=setCountNow(n,()=>{});if(active)await rebuildResponsive();return result;},{phase:'population',priority:25,title:'Una città sempre più viva.',place:GameI18n.city(currentCity),detail:'Prepariamo le case e i servizi per i suoi abitanti.'}).catch(cityLoadingError);}
+function rebuild(){if(window.WorldStream?.enabled)return WorldStream.refresh();if(!threeReady||!active)return Promise.resolve(false);if(pendingRebuildPromise)return pendingRebuildPromise;const id=currentCity.id;pendingRebuildPromise=CityLoading.run(async()=>{if(!active||currentCity.id!==id)return false;await rebuildResponsive();updateCamera();return true;},{phase:'update',priority:20,title:'La città si rinnova.',place:GameI18n.city(currentCity),detail:'Aggiorniamo edifici, dettagli e abitanti.'}).catch(cityLoadingError).finally(()=>{pendingRebuildPromise=null;});return pendingRebuildPromise;}
+function setCount(n){if(window.WorldStream?.enabled){setCountNow(n,()=>{});return WorldStream.refresh();}if(!active)return setCountNow(n);return CityLoading.run(async()=>{const result=setCountNow(n,()=>{});if(active)await rebuildResponsive();return result;},{phase:'population',priority:25,title:'Una città sempre più viva.',place:GameI18n.city(currentCity),detail:'Prepariamo le case e i servizi per i suoi abitanti.'}).catch(cityLoadingError);}
 
 // Touch users can switch between moving and orbiting without reopening the sidebar.
 const touchModeButton=document.createElement('button');touchModeButton.id='touchCameraMode';touchModeButton.type='button';touchModeButton.textContent='↻';touchModeButton.title='Ruota e inclina la visuale';touchModeButton.setAttribute('aria-label',touchModeButton.title);touchModeButton.setAttribute('aria-pressed','false');touchModeButton.onclick=()=>{panMode=!panMode;touchModeButton.textContent=panMode?'↻':'✥';touchModeButton.title=panMode?'Ruota e inclina la visuale':'Sposta la visuale';touchModeButton.setAttribute('aria-label',touchModeButton.title);touchModeButton.setAttribute('aria-pressed',String(!panMode));$('panMode').classList.toggle('selected',panMode);$('orbitMode').classList.toggle('selected',!panMode);};$('earthControls').append(touchModeButton);

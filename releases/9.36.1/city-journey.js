@@ -218,7 +218,7 @@
  }
  function observeHome(h){
   if(!active||h.id!==currentCity.id||window.OwnerAccess?.testMode())return;
-  const rank=ui().rankOf(homes[h.lot-1]);
+  const rank=ui().rankOf(localHome(h.lot));
   const old=record('ranks',code(h),{...h,rank});
   if(!old||!matches(old,h))return;
   note(h,'points',old.points,h.points);
@@ -301,8 +301,8 @@
 
   const listOfHomes=follows(),saved=CityUI.bookmark;
   if(saved?.city===city.id&&!listOfHomes.some(h=>h.id===city.id&&h.lot===saved.lot))listOfHomes.push({id:city.id,lot:saved.lot});
-  for(const item of listOfHomes)if(item.id===city.id&&homes[item.lot-1]){
-   const h=ref(homes[item.lot-1]);
+  for(const item of listOfHomes)if(item.id===city.id&&localHome(item.lot)){
+   const h=ref(localHome(item.lot));
    if(item.user&&!matches(item,h))continue;
    const prev=remember(h);
    observeHome(h);
@@ -331,8 +331,9 @@
    if(!b.isConnected)return;
    ui().close();$('#v4Panel').hidden=true;
    if(!active||currentCity.id!==v.id)selectCity(v.id,false);
-   else if(v.lot&&!v.real&&homes[v.lot-1]?.verifiedHouseId)throw Error();
+   else if(v.lot&&!v.real&&localHome(v.lot)?.verifiedHouseId)throw Error();
    if(v.lot){
+    if(window.WorldStream?.enabled&&!await WorldStream.resolve(target,v.lot))throw Error();
     if(!active)await enter();
     if(active&&currentCity.id===v.id&&(!v.real||window.CommunityHomes?.at(v.id,v.lot)?.id===v.real))await CityUI.openLot(target,v.lot);
     else throw Error();
@@ -510,7 +511,7 @@
   const img=model(h,idx,.54,el('canvas'),758);
   g.drawImage(img,71,448,758,758);img.width=1;
   print(t('level')+' '+num(idx+1)+'   ·   '+GameI18n.t(HOUSE_TIERS[idx].name),450,1209,42,'#fff3cf');
-  print(t('position')+'  #'+num(ui().rankOf(homes[h.lot-1])),450,1291,51,'#ffda56');
+  print(t('position')+'  #'+num(ui().rankOf(localHome(h.lot))),450,1291,51,'#ffda56');
   print('★ '+ui().points(h.points),450,1364,41,'#fff9ed');
   print('mundo.city',450,1490,41,'#ffdd72');
   return c;
@@ -549,7 +550,7 @@
     g.font='950 29px Nunito,sans-serif';g.fillText(GameI18n.city(v),0,49,179);g.restore();
    });
   }
-  const url=h?ui().linkFor(homes[h.lot-1]):new URL('./',location.href).href;
+  const url=h?ui().linkFor(localHome(h.lot)):new URL('./',location.href).href;
   c.toBlob(b=>{c.width=1;output(a,b,h?'MundoCity-'+h.id+'-'+h.lot+'.jpg':'MundoCity.jpg',url)},'image/jpeg',.91);
  }
  // Anonymous reads never send a visitor identifier. A ticket only travels on sign / withdraw.
@@ -642,7 +643,7 @@
  function model(h,i,yaw,c=el('canvas','mj-model'),size=480){
   if(c.width!==size||c.height!==size)c.width=c.height=size;
   const g=c.getContext('2d');g.setTransform(size/480,0,0,size/480,0,0);g.clearRect(0,0,480,480);
-  const owner=homes[h.lot-1],paint={...housePaint(owner)},f=HOUSE_TIERS[i].levels;
+  const owner=localHome(h.lot),paint={...housePaint(owner)},f=HOUSE_TIERS[i].levels;
   if(owner.architecturePaint!=null)paint.wall=owner.architecturePaint;
   if(owner.architectureRoof!=null)paint.roof=owner.architectureRoof;
   const w=[9.6,12.6,15.2][i]||16,d=[10.5,13.8,16.5][i]||22,H=3.15*f;
@@ -742,7 +743,7 @@
    group.arrivalShot=null;
    if(!card.isConnected||!card.getClientRects().length||performance.now()>=until||travel||!active||h.id!==currentCity.id)return;
    try{
-    const owner=homes[h.lot-1],src=renderer.domElement,c=el('canvas');
+    const owner=localHome(h.lot),src=renderer.domElement,c=el('canvas');
     const p=new THREE.Vector3(owner.x,(owner._romanHeight||HOUSE_TIERS[level].levels*3)*.48,owner.z).project(camera);
     if(Math.abs(p.x)>.38||Math.abs(p.y)>.65||p.z< -1||p.z>1)return;
     const s=Math.min(src.width,src.height),x=(p.x+1)*src.width/2,y=(1-p.y)*src.height/2;
@@ -777,7 +778,7 @@
     g.drawImage(img,120,y,480,480);
     g.fillText(label+' · '+day(item.at)+' · '+num(item.points)+' ★',360,y+527,676);
    }
-   const url=ui().linkFor(homes[h.lot-1]);
+   const url=ui().linkFor(localHome(h.lot));
    c.toBlob(b=>{c.width=1;output(a,b,'MundoCity-'+h.lot+'.jpg',url)},'image/jpeg',.9);
   }catch{a.append(muted(t('retry')))}
  }
@@ -823,7 +824,7 @@
   const a=page(t('compare'),[showName(h),()=>details(h)]);
   const saved=CityUI.bookmark;
   const items=follows().filter(x=>code(x)!==code(h));
-  if(saved?.city===currentCity.id&&homes[saved.lot-1]&&saved.lot!==h.lot)items.unshift(ref(homes[saved.lot-1]));
+  if(saved?.city===currentCity.id&&localHome(saved.lot)&&saved.lot!==h.lot)items.unshift(ref(localHome(saved.lot)));
   const alt=homes.filter(x=>x.id!==h.lot).sort((a,b)=>Math.abs(a.points-h.points)-Math.abs(b.points-h.points)).slice(0,6);
   for(const v of alt)items.push(ref(v));
   const options=[...new Map(items.map(item=>[code(item),item])).values()];
@@ -831,7 +832,7 @@
   function paint(other){
    pair.replaceChildren();
    for(const v of [h,other]){
-    const points=v.id===currentCity.id?homes[v.lot-1].points:v.points;
+    const points=v.id===currentCity.id?(localHome(v.lot)?.points??v.points):v.points;
     const i=houseTier(points);
     pair.append(box('mj-stat',el('bdi','',showName(v)),el('small','',GameI18n.city(v)),el('strong','',num(points)+' ★'),el('b','',t('level')+' '+(i+1)),el('small','',num(HOUSE_TIERS[i].levels)+' '+(i===0?t('floor'):ui().floors())),muted((v.id!==currentCity.id?t('saved')+' · ':'')+day(v.at))));
    }
@@ -843,7 +844,7 @@
  }
  function tryHome(h,selected){
   if(travel||!active||currentCity.id!==h.id)return;
-  const owner=homes[h.lot-1],models=group.cityModels;
+  const owner=localHome(h.lot),models=group.cityModels;
   if(!models?.preview||!owner?.architectureModel)return;
   const original=ui().pose(),level=houseTier(h.points);
   let tier=selected,paint=-1,garden=false;
@@ -923,7 +924,7 @@
   a.append(box('mj-grid',followButton(h),btn(t('compare'),()=>comparison(h))));
   if(h.real)a.append(btn('♥ '+t('guest'),()=>guest(h),gold));
   preview(a,h);
-  if(group?.cityModels?.preview&&homes[h.lot-1]?.architectureModel){
+  if(group?.cityModels?.preview&&localHome(h.lot)?.architectureModel){
    const trial=btn('3D · '+t('reveal'),()=>tryHome(h,Number(a.querySelector('.mj-level').value)),gold);
    trial.classList.add('mj-try');a.append(trial);
   }
@@ -997,7 +998,7 @@
   if(travel||!active||!canFilm())return;
   ui().close();ui().aim(true);ui().outline(false);
   const u=controls(currentCity.id,'● '+t('film')+' · 4 s');
-  const a=azimuth,z=distance,v=elevation,url=ui().linkFor(homes[h.lot-1]);
+  const a=azimuth,z=distance,v=elevation,url=ui().linkFor(localHome(h.lot));
   const chunks=[];let stream,rec,ok=false;
   u.onend=cancel=>{
    ok=!cancel;
@@ -1042,7 +1043,7 @@
    b.disabled=true;
    close?.();ui().close();
    try{
-    if(active&&currentCity.id!==city.id)back();
+    if(active&&currentCity.id!==city.id){if(window.WorldStream?.enabled)await WorldStream.visit(city.id);else back();}
     if(!active){
      selectCity(city.id,false);
      if(!await enter())return;
@@ -1075,7 +1076,7 @@
   if(!stops.length)a.append(muted(t('empty')));
   const visit=async index=>{
    const h=stops[index];
-   if(!active||currentCity.id!==city.id||!homes[h.lot-1]||!matches(h,ref(homes[h.lot-1])))return ui().close();
+   if(!active||currentCity.id!==city.id||!localHome(h.lot)||!matches(h,ref(localHome(h.lot))))return ui().close();
    ui().close();
    if(!await CityUI.openLot(city,h.lot))return;
    const card=$('#card .mc-summary');
@@ -1116,7 +1117,7 @@
   try{
    if(active)back();
    selectCity(city.id,false);
-   if(!noMotion.matches&&v4.motion){
+   if(!window.WorldStream?.enabled&&!noMotion.matches&&v4.motion){
     map.flyTo([city.lat,city.lng],8,{duration:.86});
     await new Promise(resolve=>setTimeout(resolve,910));
    }
@@ -1181,7 +1182,11 @@
   document.addEventListener('focusout',()=>requestAnimationFrame(resize));
   window.visualViewport?.addEventListener('resize',resize,{passive:true});
  }
- window.CityJourney={init,smallMenu,entered,property,ranking,boards,release,step,passport,details,ref,pulse,
+ async function standing(city,house){
+  const rows=await rpc('standings',{p_house:house,p_city:city,p_country:null,p_week:false});
+  return rows.find(row=>row.id===house&&row.city_id===city);
+ }
+ window.CityJourney={standing,init,smallMenu,entered,property,ranking,boards,release,step,passport,details,ref,pulse,
   saveView,observeCity,observeHome,milestone,suggestions,chosen,dailyButton,
   miniature:(owner,i)=>model(ref(owner),i,.54,el('canvas','mj-mini'),144),
   get running(){return !!travel},cancel:()=>finishTrip(true)};

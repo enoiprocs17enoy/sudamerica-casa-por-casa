@@ -1,0 +1,293 @@
+/* One navigation session. Only the focused district may acquire the native
+   street detail slot. Camera, search, labels and coarse layers never wait for it. */
+(function(){
+ 'use strict';
+ const D=WorldDistricts,rad=Math.PI/180,clampTo=(x,a,b)=>Math.max(a,Math.min(x,b));
+ let enabled=true,started,ready=false,orbit={lat:32,lng:11,h:1.65},labels=[],dirty=true;
+ let version=0,job,building=Promise.resolve(),detail='',spans,settle,oldWide=true;
+ const id=()=>currentCity.id+'/'+districtPage;
+ function extent(city){
+  return Math.max(8500,Math.ceil(Math.sqrt(Math.ceil((cityStates.get(city.id)?.count||city.pop)/D.SIZE)))*D.WIDTH*1.3);
+ }
+ function invalidate(){dirty=true;if(active)wakeCity();}
+ function announce(){
+  document.body.classList.toggle('c6-earth',!!orbit);
+  if(oldWide!==!!orbit){oldWide=!!orbit;window.dispatchEvent(new Event('world-view'));}
+  invalidate();
+ }
+ function ref(city){
+  const grid=WorldTerritory.address(city),gap=spans?(spans[city.id]||12):1;
+  return {lat:45.825-(grid.z+.5)/2224,lng:WorldSurface.wrap(9.08+(grid.x+.5)/1550),
+    unit:gap*.96/(2224*D.SIDE*D.WIDTH)};
+ }
+ function start(){
+  if(started)return started;
+  started=(async()=>{
+   try{
+    document.body.classList.add('c6-live','c6-earth');
+    const assets=SceneAssets.load();
+    const territory=WorldTerritory.load();
+    fetch('releases/9.36.1/c6-clearance.json').then(r=>r.json()).then(data=>{spans=data;invalidate()}).catch(()=>{});
+    // The Earth can be explored even while the architectural engine starts.
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    renderer.setSize(innerWidth,innerHeight,false);
+    $('threeLayer').appendChild(renderer.domElement);
+    $('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;
+    WorldSurface.init(invalidate,visit);
+    const el=renderer.domElement;
+    let before,tap;
+    const take=e=>{tap=before=e;el.setPointerCapture(e.pointerId)};
+    const move=e=>{if(!before||!orbit)return;pan(e.clientX-before.clientX,e.clientY-before.clientY);before=e;paint();};
+    const end=e=>{if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<5)pick(e);before=null};
+    const wheel=e=>{if(!orbit)return;e.preventDefault();zoom(Math.exp(-clampTo(e.deltaY,-150,150)*.002));paint();};
+    el.addEventListener('pointerdown',take);el.addEventListener('pointermove',move);
+    el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+    el.addEventListener('wheel',wheel,{passive:false});
+    if(orbit)paint();
+    await assets;
+    window.installWorldEcology?.();
+    el.removeEventListener('pointerdown',take);el.removeEventListener('pointermove',move);
+    el.removeEventListener('pointerup',end);el.removeEventListener('pointercancel',end);el.removeEventListener('wheel',wheel);
+    await territory;
+    if(!makeScene())throw Error('3D engine unavailable');
+    active=true;ready=true;
+    document.body.classList.add('city-view');
+    if(matchMedia('(max-width:720px), (max-height:480px)').matches)document.body.classList.add('wide-city');
+    map.dragging.disable();map.scrollWheelZoom.disable();
+    resumeCity();announce();resize();window.dispatchEvent(new Event('world-view'));
+    return true;
+   }catch(error){
+    enabled=false;ready=false;active=false;
+    document.body.classList.remove('c6-earth','c6-live','city-view');
+    $('threeLayer').classList.remove('active');$('threeLayer').style.opacity=0;
+    if(!threeReady){renderer?.domElement.remove();renderer?.dispose();renderer=undefined;}
+    map.dragging.enable();map.scrollWheelZoom.enable();map.invalidateSize();
+    cityLoadingError(error);return false;
+   }
+  })();
+  return started;
+ }
+ function overview(){
+  window.CityJourney?.saveView();window.LaneLevels?.leave(true);
+  $('card').style.display='none';clearAvatarLabels();clearResidentFocus();
+  if(window.MundoExplore?.flying)MundoExplore.step(Infinity);
+  if(orbit)orbit={lat:32,lng:11,h:1.65};
+  else orbit={lat:currentCity.lat,lng:currentCity.lng,h:.075};
+  announce();
+ }
+ function country(bounds){
+  const [[s,w],[n,e]]=bounds;
+  orbit={lat:(s+n)/2,lng:WorldSurface.wrap((w+e)/2),h:clampTo(Math.max(n-s,Math.abs(e-w)*innerHeight/innerWidth)*rad*1.52,.0001,2.4)};
+  announce();
+ }
+ function changePage(page){
+  if(page===districtPage)return;
+  detail='';districtPage=page;
+  homes=createHomes(count);
+  shopPurchases.length=0;
+  if(!page)for(let i=0;i<cityStates.get(currentCity.id).shops;i++)shopPurchases.push(shopLot(i));
+  window.WorldSearch?.rememberResidents(currentCity,homes);
+  $('card').style.display='none';clearResidentFocus();clearAvatarLabels();
+  renderMilestones();WorldBlocks.reset();invalidate();
+ }
+ function resetSector(){
+  shopPurchases.length=0;
+  for(let i=0;i<cityStates.get(currentCity.id).shops;i++)shopPurchases.push(shopLot(i));
+  target={x:0,y:0,z:0};distance=420;
+ }
+ function loadDetail(force=false){
+  const address=id(),city=currentCity,page=districtPage;
+  if(!force&&job?.key===address&&job.seq===version)return job.promise;
+  if(!force&&detail===address&&!cityBuildDepth&&group?.userData.cityId===city.id&&group.userData.sector===page){
+   if(job){version++;job=null;cityEntryPromise=null;}
+   updateCamera();return Promise.resolve(true);
+  }
+  const seq=++version,live=()=>seq===version&&currentCity===city&&page===districtPage;
+  const promise=(async()=>{
+   if(!await start()||!live())return false;
+   const tasks=[prepareTerritory(city),SceneAssets.centre(city),SceneAssets.plazas(),HouseShowcase.loadCity(city,page),CityModels.load(city)];
+   await Promise.all(tasks);
+   if(!live())return false;
+   // Only one generator mutates the native scene graph at a time.
+   const run=building.then(async()=>{
+    if(!live())return false;
+    detail='';
+    updateLocalWorks();
+    await rebuildResponsive(live);
+    if(!live())return false;
+    detail=address;WorldBlocks.reset();
+    if(!orbit){
+     updateCamera();invalidate();
+     window.MundoExplore?.entered();
+     if(!page)void ensureCitySquare(city);
+    }
+    return true;
+   });
+   building=run.catch(()=>false);
+   return run;
+  })().catch(error=>{
+   if(live()){
+    console.error('Dettagli della città',error);
+    const warning=$('status');warning.textContent=cityLoadingMessage;
+    warning.onclick=()=>loadDetail(true);
+   }
+   return false;
+  }).finally(()=>{
+   if(job?.seq===seq)job=null;
+   if(cityEntryPromise===promise)cityEntryPromise=null;
+  });
+  job={key:address,seq,promise};cityEntryPromise=promise;
+  return promise;
+ }
+ function visit(key,options={}){
+  const city=WorldAtlas.byId.get(key);
+  if(!city||city.geoVerified===false)return Promise.resolve(false);
+  clearTimeout(settle);
+  clearAvatarLabels();clearResidentFocus();window.LaneLevels?.leave(true);
+  if(window.MundoExplore?.flying)MundoExplore.step(Infinity);
+  if(city!==currentCity||!homes.length){detail='';selectCity(city.id,false,false,true);}
+  else changePage(0);
+  orbit=null;WorldSurface.hide();
+  target={x:options.x||0,y:0,z:options.z||0};distance=options.distance||385;azimuth=options.distance?0:.68;elevation=options.distance?.98:.66;
+  $('card').style.display='none';WorldBlocks.reset();announce();
+  if(ready)updateCamera();
+  if(options.distance>3000){
+   version++;detail='';job=null;cityEntryPromise=null;
+   return Promise.resolve(true);
+  }
+  return loadDetail();
+ }
+ async function resolve(city,lot){
+  if(!D.valid(lot)||currentCity!==city)return false;
+  if(lot>count){
+   try{
+    const n=await CommunityHomes.latest(city);
+    if(currentCity!==city||lot>n)return false;
+    if(n>count)setCountNow(n,()=>{});
+   }catch{return false;}
+  }
+  if(orbit){orbit=null;WorldSurface.hide();announce();}
+  const p=D.page(lot);
+  if(p!==districtPage){
+   changePage(p);
+   const h=localHome(lot);if(!h)return false;
+   target={x:h.x,y:0,z:h.z};distance=145;elevation=.9;azimuth=.5;
+   if(ready)updateCamera();
+  }
+  return !!(await loadDetail()&&city===currentCity&&districtPage===p&&localHome(lot));
+ }
+ function enter(){
+  if(orbit||!homes.length)return visit(currentCity.id);
+  return loadDetail();
+ }
+ function refresh(){WorldBlocks.reset();invalidate();return loadDetail(true);}
+ function zoom(factor,x,y){
+  if(orbit&&Number.isFinite(x)&&Number.isFinite(y)){
+   const box=renderer.domElement.getBoundingClientRect();
+   const change=1-1/Math.pow(clampTo(factor,.2,5),1.8);
+   pan((box.left+box.width*.5-x)*change,(box.top+box.height*.5-y)*change);
+  }
+  factor=clampTo(factor,.2,5);
+  if(orbit){
+   orbit.h=clampTo(orbit.h/Math.pow(factor,1.8),.00000005,3.8);
+   invalidate();
+   return;
+  }
+  distance=clampTo(distance/Math.pow(factor,distance>2200?1.7:1),12,900000);
+ }
+ function pan(dx,dy){
+  if(!enabled)return false;
+  if(!orbit){
+   if(!distant())return false;
+   const f=distance/Math.max(1,renderer.domElement.clientHeight);
+   const sin=Math.sin(azimuth),cos=Math.cos(azimuth),down=dy/Math.max(.22,Math.sin(elevation));
+   target.x-=f*(dx*cos+down*sin);
+   target.z+=f*(dx*sin-down*cos);
+   return true;
+  }
+  const scale=orbit.h/(rad*Math.max(1,renderer.domElement.clientHeight));
+  orbit.lng=WorldSurface.wrap(orbit.lng-dx*scale/Math.max(.02,Math.cos(orbit.lat*rad)));
+  orbit.lat=clampTo(orbit.lat+dy*scale,-89.95,89.95);
+  invalidate();return true;
+ }
+ function distant(){
+  return !!orbit||!ready||cityBuildDepth>0||detail!==id()||distance>3000||
+   Math.abs(target.x)>D.WIDTH*.5||Math.abs(target.z)>D.DEPTH*.5;
+ }
+ function cameraChanged(){
+  if(!enabled)return false;
+  invalidate();
+  if(orbit)return true;
+  elevation=clampTo(elevation,.22,1.55);
+  const old=D.origin(districtPage),x=target.x+old.x,z=target.z+old.z;
+  const page=D.index(Math.round(x/D.WIDTH),Math.round(z/D.DEPTH));
+  if(page>=0&&page!==districtPage&&page*D.SIZE<count){
+   const next=D.origin(page);
+   target.x=x-next.x;target.z=z-next.z;
+   changePage(page);
+   clearTimeout(settle);
+   settle=setTimeout(()=>{if(!orbit&&distance<3400)void loadDetail();},120);
+  }
+  const span=extent(currentCity);
+  if(distance>span||Math.max(Math.abs(x),Math.abs(z))>span){
+   const center=ref(currentCity);
+   orbit={lat:center.lat-z*center.unit,lng:WorldSurface.wrap(center.lng+x*center.unit*2224/1550),h:Math.max(.00000005,center.unit*distance*rad)};
+   announce();return true;
+  }
+  if(!job&&ready&&detail!==id()&&distance<3000){
+   clearTimeout(settle);settle=setTimeout(()=>{if(!orbit&&!job)void loadDetail()},150);
+  }
+  return distant();
+ }
+ function paint(){
+  dirty=false;
+  if(orbit){
+   labels=WorldSurface.draw(orbit,renderer);
+   if(ready&&orbit.h<.00012){
+    for(const {city} of labels){
+     const f=ref(city),span=extent(city);
+     const d=orbit.h/(rad*f.unit);
+     if(d>span*.88)continue;
+     const x=WorldSurface.wrap(orbit.lng-f.lng)*1550/(2224*f.unit),z=(f.lat-orbit.lat)/f.unit;
+     if(Math.max(Math.abs(x),Math.abs(z))<span*.88){
+      void visit(city.id,{x,z,distance:Math.max(800,d)});
+      break;
+     }
+    }
+   }
+  }else WorldBlocks.draw(renderer);
+ }
+ function frame(now){
+  if(!enabled||!distant())return false;
+  if(!orbit&&window.MundoExplore?.flying)MundoExplore.step(now);
+  if(dirty)paint();
+  else if(!dragging)restCity(160);
+  return true;
+ }
+ function pick(e){
+  if(!enabled||!distant())return false;
+  if(orbit){
+   const rect=renderer.domElement.getBoundingClientRect();
+   const hit=labels.find(p=>Math.abs(p.x-e.clientX+rect.left)<p.radius+4&&Math.abs(p.y-e.clientY+rect.top)<23);
+   if(hit)void visit(hit.city.id);
+  }else{
+   const hit=WorldBlocks.pick(e);
+   if(hit?.id>0)void CityUI.openLot(currentCity,hit.id);
+   else if(hit){target={x:hit.x,y:0,z:hit.z};distance=Math.max(180,Math.min(1400,distance*.25));updateCamera();}
+  }
+  return true;
+ }
+ function nearby(){
+  if(!enabled)return null;
+  const {lat,lng}=currentCity;
+  return WorldAtlas.visible({getSouth:()=>lat-1,getNorth:()=>lat+1,getWest:()=>lng-1,getEast:()=>lng+1})
+   .filter(c=>c!==currentCity&&c.geoVerified!==false)
+   .map(city=>({city,distance:map.distance([lat,lng],[city.lat,city.lng])})).sort((a,b)=>a.distance-b.distance).slice(0,40);
+ }
+ window.WorldStream={start,enter,overview,country,visit,resolve,refresh,resetSector,zoom,pan,frame,pick,nearby,ref,camera:cameraChanged,
+  get enabled(){return enabled},get wide(){return enabled&&!!orbit},get distant(){return enabled&&distant()},
+  get detail(){return detail},get view(){return orbit&&{...orbit}}};
+ window.addEventListener('resize',invalidate);
+ document.addEventListener('visibilitychange',invalidate);
+})();

@@ -2,6 +2,7 @@
 (function(){'use strict';
  const overlay=document.getElementById('cityLoading'),title=document.getElementById('loadingTitle'),detail=document.getElementById('loadingDetail'),place=document.getElementById('loadingPlace'),progress=document.getElementById('loadingProgress');
  const requiresHub=Object.hasOwn(document.documentElement.dataset,'requiresHub');
+ const continuous=document.documentElement.hasAttribute('data-continuous');
  const intro=Object.hasOwn(document.documentElement.dataset,'loadingIntro')&&window.top===window;
  const openingMs=1000;
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -298,7 +299,8 @@
   if(!event.ctrlKey&&!event.metaKey&&!event.altKey)event.stopImmediatePropagation();
  },true);
  window.CityLoading={begin,end,run,isBusy:()=>!overlay.hidden,markReady(){hubReady=true;}};
- const boot=begin({phase:'boot',priority:1,title:'Benvenuto, esploratore.',detail:'Carichiamo il mondo e le sue città.'});
+ const boot=!continuous&&begin({phase:'boot',priority:1,title:'Benvenuto, esploratore.',detail:'Carichiamo il mondo e le sue città.'});
+ if(continuous){overlay.hidden=true;document.documentElement.dataset.loadingState='hidden';}
  window.addEventListener('load',()=>{
   if(requiresHub&&!hubReady)showBootFailure();
   else void end(boot);

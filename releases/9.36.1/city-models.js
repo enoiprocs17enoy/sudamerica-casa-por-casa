@@ -24,6 +24,32 @@
   if(start!==bytes.byteLength||which!==sizes.length)throw Error('Modelli incompleti');
   return {id,models,palettes,rows,geometries};
  }
+ // The worker shares this exact decoder with the compatibility path.
+ if(typeof document==='undefined'&&typeof importScripts==='function'){
+  self.onmessage=({data})=>{
+   const pack=decode(data);
+   const transferable=new Set([pack.rows.buffer,data]);
+   for(const parts of pack.geometries)for(const part of parts)if(part)transferable.add(part.buffer);
+   self.postMessage(pack,[...transferable]);
+  };
+  return;
+ }
+ async function unpack(input){
+  const inflate=()=>input[0]===31&&input[1]===139?
+   new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():
+   Promise.resolve(input.slice().buffer);
+  const bytes=await inflate();
+  if(!window.Worker||!window.WorldStream?.enabled)return decode(bytes);
+  let worker;
+  try{
+   worker=new Worker('releases/9.36.1/city-models.js?v=c6-decode1');
+   return await new Promise((resolve,reject)=>{
+    worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.onmessageerror=reject;
+    worker.postMessage(bytes,[bytes]);
+   });
+  }catch{return decode(bytes.byteLength?bytes:await inflate())}
+  finally{worker?.terminate()}
+ }
  function load(city){
   const id=WorldArchitecture.forCity(city).id;
   if(request?.id===id)return request.ready;
@@ -39,9 +65,7 @@
     if(!response.ok||!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
     const bytes=await response.arrayBuffer();
     const input=new Uint8Array(bytes);
-    const payload=input[0]===31&&input[1]===139?
-     new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(bytes);
-    const data=decode(await payload.arrayBuffer());
+    const data=await unpack(input);
     data.courts=await art.json();
     if(data.id!==id||!data.models['h/garden/1/0']||!data.rows?.length)throw Error('Invalid pack '+id);
     if(request===job)current=data;
