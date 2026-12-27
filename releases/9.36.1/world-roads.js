@@ -192,12 +192,38 @@ function horizonPath(points,radius=47000){
 function cityPlan(city,cells,atlas,options=null){if(!cells.length)return{roads:[],neighbors:[],cells:[],bounds:{minX:-92,maxX:92,minZ:-46,maxZ:46}};const minCol=Math.min(...cells.map(c=>c.col)),maxCol=Math.max(...cells.map(c=>c.col)),minRow=Math.min(...cells.map(c=>c.row)),maxRow=Math.max(...cells.map(c=>c.row)),bounds={minX:(minCol-.5)*184,maxX:(maxCol+.5)*184,minZ:(minRow-.5)*92,maxZ:(maxRow+.5)*92},roads=[],neighbors=new Map(regionalCities(city,atlas).map(c=>{const p=local(city,c);return[c.id,{city:c,x:p.x,z:p.z,radius:220}];}));
 const space=options?.footprintFor?(window.WorldTerritory?.project(city,neighbors.values())||citySpace(city,[...neighbors.values()],bounds,options.footprintFor,options.states)):null,spaceScale=space?.scale||1,project=c=>space?.centers.get(c.id)||(()=>{const p=local(city,c);return{x:p.x*spaceScale,z:p.z*spaceScale};})();
 if(space)for(const n of neighbors.values()){const p=project(n.city);n.geoX=n.x;n.geoZ=n.z;n.x=p.x;n.z=p.z;n.reservedRadius=p.radius;n.displaySpan=p.displaySpan;}
+if(options?.routes!==false){
 for(const route of regionalRoutes(city,atlas)){let from=route.a,to=route.b;if(to.id===city.id||from.id!==city.id&&delta(city,from).distance>delta(city,to).distance)[from,to]=[to,from];for(const c of [from,to])if(c.id!==city.id){const geographic=local(city,c),p=project(c);if(Math.hypot(geographic.x,geographic.z)<=46000&&!neighbors.has(c.id))neighbors.set(c.id,{city:c,x:p.x,z:p.z,geoX:geographic.x,geoZ:geographic.z,radius:320,reservedRadius:p.radius});}const actualStart=project(from),end=project(to);let start=actualStart,urbanConnection=false;
 if(from.id===city.id){const len=Math.hypot(end.x,end.z)||1,ux=end.x/len,uz=end.z/len,cx=(bounds.minX+bounds.maxX)/2,cz=(bounds.minZ+bounds.maxZ)/2;let best=-Infinity;for(const cell of cells)for(const sx of [-.5,.5])for(const sz of [-.5,.5]){const p={x:(cell.col+sx)*184,z:(cell.row+sz)*92},score=p.x*ux+p.z*uz-Math.abs((p.x-cx)*uz-(p.z-cz)*ux)*.01;if(score>best){best=score;start=p;}}urbanConnection=end.x>bounds.minX&&end.x<bounds.maxX&&end.z>bounds.minZ&&end.z<bounds.maxZ;}
 const path=horizonPath(projectRoute(route,city,from,start,actualStart,end,spaceScale));if(path.length<2)continue;roads.push({id:route.id,from:from.id,to:to.id,angle:delta(from,to).angle,path,canonical:true,urbanConnection,destination:{...end},route});}
+}
 return{roads,neighbors:[...neighbors.values()],cells,bounds,spaceScale,territoryFactor:space?.factor||0,spaceReservations:space?[...space.centers].map(([id,p])=>({id,...p})):[],coincidentCenters:space?.coincidentCenters||0};}
 function nearSettlement(x,z,plan,margin=100){if(!plan)return false;if(!plan.neighborSpatial){const grid=new Map();for(const n of plan.neighbors||[]){const k=Math.floor(n.x/1000)+':'+Math.floor(n.z/1000);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(n);}plan.neighborSpatial=grid;}const ix=Math.floor(x/1000),iz=Math.floor(z/1000);for(let a=ix-1;a<=ix+1;a++)for(let b=iz-1;b<=iz+1;b++)for(const n of plan.neighborSpatial.get(a+':'+b)||[])if(Math.hypot(x-n.x,z-n.z)<n.radius+margin)return true;return false;}
-function distanceToRoad(x,z,plan){if(plan&&!plan.roadSpatial){const cells=new Map(),size=128;for(const road of plan.roads)for(let i=1;i<road.path.length;i++){const a=road.path[i-1],b=road.path[i],seg={a,b};for(let ix=Math.floor((Math.min(a.x,b.x)-24)/size);ix<=Math.floor((Math.max(a.x,b.x)+24)/size);ix++)for(let iz=Math.floor((Math.min(a.z,b.z)-24)/size);iz<=Math.floor((Math.max(a.z,b.z)+24)/size);iz++){const key=ix+':'+iz;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(seg);}}plan.roadSpatial={size,cells};}let best=Infinity;const segments=plan?.roadSpatial?plan.roadSpatial.cells.get(Math.floor(x/plan.roadSpatial.size)+':'+Math.floor(z/plan.roadSpatial.size))||[]:(plan?.roads||[]).flatMap(r=>r.path.slice(1).map((b,i)=>({a:r.path[i],b})));for(const {a,b}of segments){const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));best=Math.min(best,Math.hypot(x-a.x-t*dx,z-a.z-t*dz));}return best;}
+function distanceToRoad(x,z,plan){
+ if(!plan?.roads?.length)return Infinity;
+ if(!plan.roadSpatial){
+  const cells=new Map(),size=128;
+  for(const road of plan.roads)for(let i=1;i<road.path.length;i++){
+   const a=road.path[i-1],b=road.path[i],seg={a,b};
+   for(let ix=Math.floor((Math.min(a.x,b.x)-24)/size);ix<=Math.floor((Math.max(a.x,b.x)+24)/size);ix++)
+    for(let iz=Math.floor((Math.min(a.z,b.z)-24)/size);iz<=Math.floor((Math.max(a.z,b.z)+24)/size);iz++){
+     const key=ix+':'+iz;
+     if(!cells.has(key))cells.set(key,[]);
+     cells.get(key).push(seg);
+    }
+  }
+  plan.roadSpatial={size,cells};
+ }
+ const {size,cells}=plan.roadSpatial;
+ const segments=cells.get(Math.floor(x/size)+':'+Math.floor(z/size));
+ if(!segments)return Infinity;
+ let best=Infinity;
+ for(const {a,b}of segments){
+  const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+  best=Math.min(best,Math.hypot(x-a.x-t*dx,z-a.z-t*dz));
+ }
+ return best;
+}
 function draw3D(plan,group,height=()=>0,valid=()=>true,blocked=()=>false){
  if(!plan?.roads.length)return;const T=THREE,surfaces=[],markings=[];
  for(const road of plan.roads){if(road.urbanConnection)continue;const points=[];for(let i=1;i<road.path.length;i++){
@@ -225,5 +251,12 @@ let controller,holdNextGraph=false;
 function attach({map,L,atlas,getCity,getCells,zoomLevel,getVisibleCities,getIs3D=()=>false}){const layer=L.layerGroup().addTo(map),renderer=L.canvas({padding:.2});let scheduled=false,previousKey=null,previousRoutes=[];function syncGraph(force=false){if(!force&&(getIs3D()||holdNextGraph)&&previousKey!==null){holdNextGraph=false;return previousRoutes;}const nodes=[...new Map([...(getVisibleCities?getVisibleCities():atlas.visible(map.getBounds())).filter(c=>c.geoVerified!==false).slice(0,450),...regionalCities(getCity(),atlas)].map(c=>[c.id,c])).values()];if(!nodes.some(c=>c.id===getCity().id))nodes.push(getCity());if(nodes.length<2){const city=getCity(),near=atlas.visible(boundsFor(city,80000)).filter(c=>c.id!==city.id&&c.geoVerified!==false).sort((a,b)=>delta(city,a).distance-delta(city,b).distance);if(near[0])nodes.push(near[0]);}const key=atlas.byId.size+':'+nodes.map(c=>c.id+':'+c.lat+':'+c.lng).sort().join(';');if(key===previousKey)return previousRoutes;const routes=edges(nodes);const selected=getCity();if(!routes.some(r=>r.a.id===selected.id||r.b.id===selected.id)){const nearby=atlas.visible(boundsFor(selected,80000)).filter(c=>c.id!==selected.id&&c.geoVerified!==false).sort((a,b)=>delta(selected,a).distance-delta(selected,b).distance);for(const c of nearby){const route=safeRoute(selected,c);if(!route)continue;if(!nodes.some(n=>n.id===c.id))nodes.push(c);routes.push(route);break;}}previousKey=key;previousRoutes=routes;activeGraph=new Map(nodes.map(c=>[c.id,[]]));for(const r of routes){activeGraph.get(r.a.id).push(r);activeGraph.get(r.b.id).push(r);}for(const [id,links]of activeGraph)if(links.length)persistentLinks.set(id,links);return routes;}function refresh(){if(scheduled)return;scheduled=true;setTimeout(()=>{scheduled=false;if(getIs3D())return;layer.clearLayers();const zoom=map.getZoom(),city=getCity();if(zoom<4)return;const core=syncGraph(),extra=links(city,atlas).filter(r=>{const other=r.a.id===city.id?r.b:r.a;return !map.getBounds().contains([other.lat,other.lng]);}),routes=[...new Map([...core,...extra].map(r=>[r.id,r])).values()];const bounds=map.getBounds(),markers=getVisibleCities?new Set(getVisibleCities().map(c=>c.id)):null;
 const visibleEnd=c=>!markers||markers.has(c.id)||!bounds.contains([c.lat,c.lng]);
 const paths=routes.filter(r=>visibleEnd(r.a)&&visibleEnd(r.b)).map(r=>r.path),weight=zoom<7?.8:zoom<9?1.05:1.35;if(paths.length){L.polyline(paths,{renderer,color:'#e5dbc0',weight:weight+1.1,opacity:.75,interactive:false}).addTo(layer);L.polyline(paths,{renderer,color:'#687b76',weight,opacity:.85,interactive:false}).addTo(layer);}if(zoom>=9&&map.getBounds().pad(.15).contains([city.lat,city.lng])){const cells=getCells(),segments=[];for(const c of cells){const x=(c.col-.5)*184,z=(c.row-.5)*92;for(const [a,b]of [[{x,z},{x:x+184,z}],[{x:x+184,z},{x:x+184,z:z+92}],[{x:x+184,z:z+92},{x,z:z+92}],[{x,z:z+92},{x,z}]])segments.push([point(city,a.x,a.z),point(city,b.x,b.z)]);}if(segments.length)L.polyline(segments,{renderer,color:'#596b67',weight:zoom>=11?2:1,opacity:Math.min(.92,.25+(zoom-9)*.3),interactive:false}).addTo(layer);}},60);}map.on('zoomend moveend',refresh);controller={refresh,syncGraph,snapshot:()=>previousRoutes};refresh();return controller;}
-window.WorldRoads={citySpace,landPolygons:polygons,delta,local,regionalCities,regionalRoutes,holdGraph(){holdNextGraph=true;},graphSnapshot(){return controller?.snapshot()||[];},point,curve,onLand,safeRoute,links,edges,cityPlan,nearSettlement,distanceToRoad,draw3D,attach,sync(force=false){return controller?.syncGraph(force);},refresh(){controller?.refresh();}};
+window.WorldRoads={
+ citySpace,landPolygons:polygons,delta,local,regionalCities,regionalRoutes,
+ holdGraph(){holdNextGraph=true;},graphSnapshot(){return controller?.snapshot()||[];},
+ point,curve,onLand,safeRoute,links,edges,cityPlan,nearSettlement,distanceToRoad,draw3D,attach,
+ // A forced refresh after a catalogue load is only needed by the legacy map.
+ sync(force=false){if(!window.WorldStream?.enabled)return controller?.syncGraph(force);},
+ refresh(){if(!window.WorldStream?.enabled)controller?.refresh();}
+};
 })();

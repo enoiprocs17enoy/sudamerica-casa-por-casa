@@ -584,7 +584,9 @@
   street.visible=boxes.visible;
   const edge=Math.max(Math.abs(cx)/W,Math.abs(cz)/H)/Math.ceil(Math.sqrt(Math.max(1,count/D.SIZE)));
   ground.material.opacity=(1-THREE.MathUtils.smoothstep(distance,1800,6800))*(1-THREE.MathUtils.smoothstep(edge,.45,1.3));
-  ground.visible=!backdrop&&ground.material.opacity>.001;
+  // The regional terrain already includes the local coastline and fields.
+  // Reserve the temporary plane for frames without a geographic tile.
+  ground.visible=!backdrop&&!WorldRegion.active&&ground.material.opacity>.001;
   if(ground.visible)WorldCamera.shadeLights(groundView.children[1],groundView.children[2],1.55,1.55);
   land(cx,cz,distance);
   street.position.set(-cx/distance,0,-cz/distance);street.scale.setScalar(1/distance);

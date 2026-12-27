@@ -62,7 +62,7 @@ function roundPath(xy,passes){
  }
  return xy;
 }
-function project(city,scale=1){
+function project(city,scale=1,{routes:includeRoutes=true}={}){
  const tile=cache.get(address(city).key);
  if(!tile)return null;
  const {d,dem,width,margin}=tile;
@@ -72,7 +72,7 @@ function project(city,scale=1){
  // Natural Earth's generalized motorway crosses north of the Fatih
  // Sultan Mehmet bridge and omits the other two Bosphorus crossings.
  // Pin the illustrative spans to the shorelines in the same projection.
- const strait=Math.abs(city.lat-41.10)<.59&&Math.abs(city.lng-29.06)<.72;
+ const strait=includeRoutes&&Math.abs(city.lat-41.10)<.59&&Math.abs(city.lng-29.06)<.72;
  if(strait){
   for(const path of [
    [[28.97,41.057],[29.004,41.054],[29.02,41.049],[29.047,41.043],[29.064,41.028],[29.114,41.029]],
@@ -84,6 +84,8 @@ function project(city,scale=1){
  }
  for(const rec of tile.records){
   const {type,n,i}=rec;
+  // Skip roads, railway lines and motorways before allocating their points.
+  if(!includeRoutes&&(type===6||type===7||type===9))continue;
   if((rec.left-lon)*sx>50100||(rec.right-lon)*sx< -50100||
      (rec.bottom-lat)*sy>50100||(rec.top-lat)*sy< -50100)continue;
   let xy=new Float32Array(n*2);

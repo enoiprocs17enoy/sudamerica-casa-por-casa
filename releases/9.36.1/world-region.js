@@ -39,7 +39,6 @@
   }
   c.lineCap=c.lineJoin='round';
   for(const {type,xy} of atlas.rivers){line(xy);c.strokeStyle='#5faed0';c.lineWidth=type===8?185:98;c.stroke();}
-  for(const {xy} of atlas.routes){line(xy);c.strokeStyle='#d2c49b';c.lineWidth=82;c.stroke();}
  }
  if(typeof document==='undefined'){
   self.onmessage=({data})=>{
@@ -53,10 +52,10 @@
  async function texture(origin,atlas){
   if(window.OffscreenCanvas&&window.Worker){
    try{
-    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c12.1');
+    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c13.1');
     const data=await new Promise((resolve,reject)=>{
      worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
-     worker.postMessage({origin,land:atlas.land,rivers:atlas.rivers,routes:atlas.routes});
+     worker.postMessage({origin,land:atlas.land,rivers:atlas.rivers});
     });
     const map=new THREE.DataTexture(new Uint8Array(data.buffer),1024,1024);
     map.flipY=map.generateMipmaps=map.needsUpdate=true;
@@ -68,7 +67,33 @@
   canvas.width=canvas.height=1024;
   paint(canvas,origin,atlas);return new THREE.CanvasTexture(canvas);
  }
+ // C6 compresses a complete district into a fraction of a metre on the
+ // globe. Keep the two adjacent field levels anchored in longitude/latitude.
+ // The 24/25, 7/25 rotation is periodic after 25 repeats on either axis.
+ function fieldFrame(view,out){
+  const range=Math.max(1e-6,R*view.h);
+  const level=Math.max(0,Math.log(10800/range)/Math.log(3));
+  const index=Math.floor(level),blend=level-index;
+  const frequency=25*3**index;
+  return out.set((view.lng*frequency)%25,(-view.lat*frequency)%25,frequency,blend*blend*(3-2*blend));
+ }
+ // Two channels of low-frequency variation, reused for field edges and water.
+ // Bake once, rather than evaluating procedural noise for every screen pixel.
+ function variation(){
+  const n=32,data=new Uint8Array(n*n*4);
+  for(let i=0;i<data.length;i+=4){
+   const h=Math.imul(i+37,0x45d9f3b);
+   const v=Math.imul(h^(h>>>16),0x45d9f3b);
+   data[i]=v>>>24;data[i+1]=v>>>16;data[i+2]=v>>>8;data[i+3]=255;
+  }
+  const map=new THREE.DataTexture(data,n,n);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.minFilter=map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
+  return map;
+ }
  function build(origin,atlas,map){
+  // A preloaded tile may finish before the first regional draw.
+  if(!scene)init();
   const n=96;
   const geo=new THREE.PlaneGeometry(radius*2,radius*2,n,n).rotateX(-Math.PI/2);
   const a=geo.attributes.position;
@@ -84,28 +109,38 @@
    // is tied to longitude and latitude, never to the last tile request.
    const fields=detail.userData.fields={value:new THREE.Vector4()};
    const amount=detail.userData.amount={value:new THREE.Vector3()};
+   const grain=variation();
    detail.onBeforeCompile=shader=>{
     shader.uniforms.mcFar=detail.userData.far={value:eye.far};
     shader.uniforms.mcFields=fields;
     shader.uniforms.mcAmount=amount;
+    shader.uniforms.mcGrain={value:grain};
     shader.uniforms.mcParcels={value:WorldLandscape.cropTexture()};
     shader.vertexShader='varying vec2 mcField;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      mcField=(modelMatrix*vec4(position,1.)).xz;`);
-    shader.fragmentShader='varying vec2 mcField; uniform vec4 mcFields; uniform float mcFar; uniform vec3 mcAmount; uniform sampler2D mcParcels;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying vec2 mcField; uniform vec4 mcFields; uniform float mcFar; uniform vec3 mcAmount; uniform sampler2D mcParcels,mcGrain;\n'+`
+     vec4 mcFieldTone(vec2 uv){
+      vec3 slope=texture2D(mcGrain,uv).rgb-.5;
+      vec3 plot=texture2D(mcParcels,uv+.024*slope.xy).rgb;
+      float shade=dot(slope,vec3(.39,.21,.08));
+      float pasture=smoothstep(-.30,.14,slope.y+.38*slope.x);
+      vec3 meadow=mix(vec3(.29,.41,.13),vec3(.63,.49,.19),mcAmount.y);
+      vec3 field=plot*plot*vec3(1.+mcAmount.y*.25,.94,.87);
+      return vec4(mix(meadow,field,.28+.66*pasture)*(1.+shade),shade);
+     }
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 edge=abs(vMapUv-.5);
      diffuseColor.a*=(1.-smoothstep(.34,.495,max(edge.x,edge.y)))*
                      smoothstep(1.06,2.38,gl_FragCoord.w*mcFar);
      vec2 p=mcFields.xy+mcField*mcFields.zw;
      vec2 uv=mat2(.96,.28,-.28,.96)*p;
-     vec3 big=texture2D(mcParcels,uv).rgb;
-     vec3 small=texture2D(mcParcels,uv*8.).rgb;
-     vec3 close=texture2D(mcParcels,uv*64.).rgb;
-     vec3 crop=mix(mix(big,small,mcAmount.x),close,mcAmount.y);
-     float grass=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b);
-     vec3 field=crop*crop*vec3(.95,.94,1.);
-     diffuseColor.rgb=mix(diffuseColor.rgb,field,grass*mcAmount.z);
+     vec4 tint=mix(mcFieldTone(uv),mcFieldTone(uv*3.),mcAmount.x);
+     float water=smoothstep(.02,.13,diffuseColor.b-diffuseColor.g);
+     vec3 coast=vec3(.014,.34,.47)*(1.+tint.a*.27);
+     vec3 base=mix(diffuseColor.rgb,tint.rgb,.72);
+     diffuseColor.rgb=mix(diffuseColor.rgb,mix(base,coast,water),mcAmount.z);
      `);
    };
    terrain=new THREE.Mesh(geo,detail);
@@ -126,7 +161,7 @@
   const {lat,lng}=view;
   pending={lat,lng};
   WorldLandscape.load(pending).then(async()=>{
-   const atlas=WorldLandscape.project(pending);
+   const atlas=WorldLandscape.project(pending,1,{routes:false});
    if(!atlas){retry=performance.now()+1500;return;}
    const map=await texture(pending,atlas);
    build(pending,atlas,map);
@@ -163,6 +198,37 @@
   }
   plans.set(city,{pages,rows});return rows;
  }
+ // Use one UV transform, not two superimposed coastlines. At street scale
+ // the raster follows the same metre grid used for the detailed land mask.
+ // Outside the C6 reservation it returns to the geographic frame.
+ function localFrame(view,city,f,range,out){
+  const unit=f.unit*deg,d=range/unit;
+  if(d>=120000)return;
+  const x=delta(view.lng-f.lng)/f.east,z=(f.lat-view.lat)/f.unit;
+  const offset=Math.max(Math.abs(x),Math.abs(z));
+  if(offset>=66000)return;
+  const smooth=THREE.MathUtils.smoothstep;
+  // Match street metres exactly through the overlap. Limit the extent
+  // before neighbouring settlements become visible on the regional map.
+  const excess=Math.max(0,d-6200)/6000;
+  const weight=(1-smooth(d,46000,120000))*(1-smooth(offset,9000,66000))/Math.hypot(1,excess);
+  if(weight<=out.weight)return;
+  out.weight=weight;
+  out.x=delta(city.lng-center.lng)*center.sx+x;
+  out.z=(center.lat-city.lat)*deg+z;
+  out.span=d;
+ }
+ const patch={weight:0,x:0,z:0,span:0};
+ function setInset(range,east,u,v){
+  const w=patch.weight;
+  const width=20*((1-w)*range*center.sx/east+w*patch.span);
+  const height=20*((1-w)*range+w*patch.span);
+  const map=terrain.material.map;
+  inset.scale.setScalar(range*20);
+  map.repeat.set(width/(2*radius),height/(2*radius));
+  map.offset.set(.5+((1-w)*u+w*patch.x-width*.5)/(2*radius),
+                 .5-((1-w)*v+w*patch.z+height*.5)/(2*radius));
+ }
  function draw(view,r,source,refresh,batch){
   if(!scene)init();
   WorldCamera.shadeLights(sun,sky,1.58,1.8);
@@ -176,25 +242,20 @@
   const exaggeration=active?smooth(range,350,12000)*1.12:0;
   const base=exaggeration?alt(u,v)*exaggeration:0;
   const east=deg*WorldCamera.cosLat(view.lat);
+  const close=active&&range<300;
+  patch.weight=0;
   if(terrain){
-   const zoom=range<300;
-   terrain.visible=active&&!zoom;inset.visible=active&&zoom;
+   terrain.visible=active&&!close;inset.visible=close;
    if(active){
     const t=smooth(performance.now()-received,0,320);
     if(t<1)refresh();
     const m=terrain.material;
-    // 9000 periods around Earth. Wrap on full periods of the rotation
-    // matrix to retain precision at the date line and high magnification.
-    m.userData.fields.value.set((view.lng*25)%25,(-view.lat*25)%25,25/east,25/deg);
-    const color=smooth(range,1.3,18)*(1-smooth(range,23000,65000));
-    m.userData.amount.value.set(1-smooth(range,800,5500),1-smooth(range,68,580),color*.53);
+    const fields=fieldFrame(view,m.userData.fields.value);
+    const color=1-smooth(range,23000,65000);
+    m.userData.amount.value.set(fields.w,1-smooth(Math.abs(view.lat),19,48),color);
+    fields.set(fields.x,fields.y,fields.z/east,fields.z/deg);
     m.opacity=t*(1-smooth(range,18000,75000));
-    if(zoom){
-     const size=range*20;
-     inset.scale.set(size,1,size);
-     m.map.repeat.set(size*center.sx/east/(2*radius),size/(2*radius));
-     m.map.offset.set(.5+u/(2*radius)-m.map.repeat.x*.5,.5-v/(2*radius)-m.map.repeat.y*.5);
-    }else{
+    if(!close){
      m.map.offset.set(0,0);m.map.repeat.set(1,1);
      terrain.scale.set(east/center.sx,exaggeration||1e-8,1);
      terrain.position.set(-u*terrain.scale.x,-base,-v);
@@ -216,9 +277,12 @@
    towns.setMatrixAt(n,matrix);towns.setColorAt(n++,tint.setHex(color));
   }
 
+  if(close&&batch)localFrame(view,batch,WorldStream.ref(batch),range,patch);
   for(const city of source){
    if(city===batch)continue;
-   const f=WorldStream.ref(city),x=delta(f.lng-view.lng)*east,z=(view.lat-f.lat)*deg;
+   const f=WorldStream.ref(city);
+   if(close)localFrame(view,city,f,range,patch);
+   const x=delta(f.lng-view.lng)*east,z=(view.lat-f.lat)*deg;
    const m=f.unit*deg,W=m*WorldDistricts.WIDTH,H=m*WorldDistricts.DEPTH;
    if(Math.abs(x)>range*Math.max(4,eye.aspect*4)+W*42||Math.abs(z)>range*4+H*42)continue;
    const y=(exaggeration?alt(u+x*center.sx/east,v+z)*exaggeration-base:0)+range*.0001;
@@ -257,7 +321,7 @@
      const gate=p?WorldDistricts.block(p,0,city):{col:0,row:0};
      const side=W*scale,deep=H*scale;
      const size=side*extent,depth=deep*extent,cx=xx+gate.col*side/23*(1-extent),cz=zz+gate.row*deep/23*(1-extent);
-     if(size*screenHeight>range*22&&n<limit-1060){
+     if(size*screenHeight>range*8&&side*screenHeight>range*25&&n<limit-1060){
       // Use the real C6 street blocks instead of a uniform rectangle.
       const last=ensurePlots('house',WorldDistricts.length(count,p)-1).block;
       for(let k=0;k<=last;k++){
@@ -274,6 +338,7 @@
      }
    }
   }
+  if(close)setInset(range,east,u,v);
   towns.count=n;
   for(const attr of [towns.instanceMatrix,towns.instanceColor])if(attr&&n){
    attr.updateRange.offset=0;attr.updateRange.count=n*attr.itemSize;attr.needsUpdate=true;
@@ -307,5 +372,5 @@
   uv.set(.5+u/(2*radius),.5+v/(2*radius),range/(2*radius));
   return terrain.material.map;
  }
- window.WorldRegion={draw,prime,districtMap,get active(){return active&&performance.now()-received>=320}};
+ window.WorldRegion={draw,prime,fieldFrame,districtMap,get active(){return active&&performance.now()-received>=320}};
 })();

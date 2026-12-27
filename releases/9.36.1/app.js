@@ -2696,7 +2696,10 @@ function* buildRegionalStages(houses){
  let regionalMark=window.ReviewPerformance?performance.now():null;
  const markRegion=label=>{if(regionalMark===null)return;const now=performance.now();window.ReviewPerformance.recordStage(label,now-regionalMark);regionalMark=now;};
  const city=currentCity;
- const roadPlan=typeof window!=='undefined'&&window.WorldRoads&&window.WorldAtlas?window.WorldRoads.cityPlan(city,worldCityCells(houses),window.WorldAtlas,{footprintFor:cityGrowthBounds,states:cityStates}):null;
+ // The continuous world keeps the reserved cells and neighbour positions.
+ // Straight settlement links are schematic, not playable streets.
+ const routes=typeof window==='undefined'||!window.WorldStream?.enabled;
+ const roadPlan=typeof window!=='undefined'&&window.WorldRoads&&window.WorldAtlas?window.WorldRoads.cityPlan(city,worldCityCells(houses),window.WorldAtlas,{footprintFor:cityGrowthBounds,states:cityStates,routes}):null;
  regionalWaterUniform=null;
  const coast=coastalDirections[city.id]||city.coast;
  const angle=coast?.[0]||0;
@@ -2712,7 +2715,7 @@ function* buildRegionalStages(houses){
   minZ=Math.min(minZ,z-halfZ);maxZ=Math.max(maxZ,z+halfZ);
   shore=Math.max(shore,x*east+z*south+Math.abs(east)*halfX+Math.abs(south)*halfZ);
  }
- const atlas=!romanDistrictActive()?window.WorldLandscape?.project(city,roadPlan?.spaceScale||1):null;
+ const atlas=!romanDistrictActive()?window.WorldLandscape?.project(city,roadPlan?.spaceScale||1,{routes}):null;
  const region=window.WorldGeography?WorldGeography.makeRegion(city,{atlas,minX,maxX,minZ,maxZ,neighbors:roadPlan?.neighbors||[],spaceScale:roadPlan?.spaceScale||1}):null;
  markRegion('Geografia e costa');
  yield;
@@ -2795,13 +2798,13 @@ function* buildRegionalStages(houses){
 
  markRegion('Rilievi e materiali');
  yield;
- if(roadPlan&&window.WorldTerrain)window.WorldTerrain.prepare(roadPlan,terrainHeight,region||coastFrame);
+ if(roadPlan?.roads.length&&window.WorldTerrain)window.WorldTerrain.prepare(roadPlan,terrainHeight,region||coastFrame);
  if(roadPlan)group.userData.roadPlan=roadPlan;
  group.userData.terrainHeight=terrainHeight;
  group.territoryGround=surface;
  // The urban street grid owns developed blocks. Regional routes must never
  // lay a second diagonal carriageway across their public and private parcels.
- if(roadPlan){
+ if(roadPlan?.roads.length){
   const firstRoadMesh=group.children.length;
   window.WorldRoads.draw3D(roadPlan,group,terrainHeight,(x,z)=>region?region.landDistance(x,z)>15:!coast||x*east+z*south<shore-20,(a,b)=>roadQuadOverlapsDevelopedBlocks(a,b,cleared));
   for(let i=firstRoadMesh;i<group.children.length;i++){
@@ -2813,7 +2816,7 @@ function* buildRegionalStages(houses){
  }
  if(atlas){
   const first=group.children.length;
-  yield* WorldLandscape.surroundings(group,region,roadPlan,terrainHeight,applyRegionalHaze);
+  if(routes)yield* WorldLandscape.surroundings(group,region,roadPlan,terrainHeight,applyRegionalHaze);
   const relief=surface.geometry,scenery=group.children.slice(first);
   const water=group.children.find(m=>m.userData.regionalWater);
   // From a steep angle only the flat city apron is inside the view cone.
@@ -9579,7 +9582,7 @@ function* rebuildStages(){
   for(const parent of [scene,group])for(const mesh of parent.children){
    const data=mesh.userData;
    if(mesh.isLight||mesh===releaseSky||mesh.name==='city-weather'||data.regionalGround||
-      data.regionalWater||data.regionalMountain||data.intercityRoad)mesh.layers.enable(29);
+      data.regionalWater||data.regionalMountain)mesh.layers.enable(29);
   }
  }
  if(errors.length)$('status').textContent="Alcuni elementi della città non sono stati caricati. Puoi riprovare.";

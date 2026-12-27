@@ -59,7 +59,7 @@
   if(!coastUrl)return Promise.resolve();
   if(!coasts)coasts=script(coastUrl,'WORLD_LAND_DETAIL',true)
    .then(()=>script('world-island-detail.js?v=9.36.1-coast1',null,true))
-   .then(()=>releaseScript('world-roads.js','WorldRoads','territory1'))
+   .then(()=>releaseScript('world-roads.js','WorldRoads','c13.1'))
    .then(()=>window.dispatchEvent(new Event('world-coasts')))
    .catch(error=>{coasts=null;throw error;});
   return coasts;
@@ -87,7 +87,7 @@
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.filter(m=>!streetOnly.has(m[1])).map(m=>releaseScript(...m));
   if(window.MundoExplore){
-   geography.push(releaseScript('world-landscape.js','WorldLandscape','terra2').catch(()=>{}));
+   geography.push(releaseScript('world-landscape.js','WorldLandscape','c13.1').catch(()=>{}));
    geography.push(releaseScript('city-streets.js','CityStreets','horizon1').catch(()=>{}));
   }
   if(!globe)geography.push(district());

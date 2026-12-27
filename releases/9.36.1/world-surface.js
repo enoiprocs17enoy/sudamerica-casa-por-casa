@@ -77,7 +77,7 @@
  // Re-rasterize only intersecting coast paths into one small, reusable
  // texture. Reproject from geodetic coordinates even during a fast pan.
  let patch,patchFrame=0,coastReady=false;
- // Add the river and road vectors from the same five-degree atlas that
+ // Add the river vectors from the same five-degree atlas that
  // the nearby terrain uses. Cache just the latest paths, in degrees.
  let vectors,request='',retry=0;
  function linework(view){
@@ -87,21 +87,20 @@
   request=key;
   WorldLandscape.load(view).then(tile=>{
    if(!tile){retry=performance.now()+2400;return;}
-   const paths=[new Path2D(),new Path2D(),new Path2D()];
+   const rivers=new Path2D();
    let i=0;
    function step(){
     const until=performance.now()+1.6;
     while(i<tile.records.length){
      const record=tile.records[i++];
-     if(record.type<5)continue;
-     const path=paths[record.type===5||record.type===8?0:record.type===9?1:2];
+     if(record.type!==5&&record.type!==8)continue;
      for(let k=0;k<record.n;k++){
       const j=record.i+k*4,x=tile.x+tile.d.getInt16(j,true)/1000,y=tile.y+tile.d.getInt16(j+2,true)/1000;
-      if(k)path.lineTo(x,y);else path.moveTo(x,y);
+      if(k)rivers.lineTo(x,y);else rivers.moveTo(x,y);
      }
      if(performance.now()>until){requestAnimationFrame(step);return;}
     }
-    request='';vectors={key,paths};
+    request='';vectors={key,rivers};
     if(patch)patch.span=0;
     updateView();
    }
@@ -146,12 +145,10 @@
    }
    if(vectors&&span<=8){
     ctx.lineJoin=ctx.lineCap='round';
-    for(let i=0;i<3;i++){
-     ctx.strokeStyle=['#58b1dc','#f9eacc','#dfd8aa'][i];
-     ctx.lineWidth=(i===0?1.6:1.02)*span*2/size;
-     ctx.globalAlpha=i===0?.85:.61;
-     ctx.stroke(vectors.paths[i]);
-    }
+    ctx.strokeStyle='#58b1dc';
+    ctx.lineWidth=1.6*span*2/size;
+    ctx.globalAlpha=.85;
+    ctx.stroke(vectors.rivers);
     ctx.globalAlpha=1;
    }
    patch={lng,lat,span,width};
@@ -186,7 +183,7 @@
  }
  const uniforms={
   mcLight:WorldCamera.light,mcOffscreen:WorldCamera.offscreen,
-  fields:{value:null},fieldOrigin:{value:new THREE.Vector3()},
+  fields:{value:null},fieldOrigin:{value:new THREE.Vector4()},
   earth:{value:new THREE.CanvasTexture(preview())},height:{value:lowTerrain()},stride:{value:2.5},
   axes:{value:new THREE.Vector4()},rect:{value:new THREE.Vector4()},
   coast:{value:null},cover:{value:0},screen:{value:WorldCamera.screen},
@@ -212,7 +209,7 @@
    fragmentShader:`varying vec2 p;
     ${WorldCamera.shadeGLSL}
     uniform sampler2D earth,height,coast,fields;
-    uniform vec3 fieldOrigin;
+    uniform vec4 fieldOrigin;
     uniform vec4 axes,rect;
     uniform float cover,screen;
     uniform vec3 ll;
@@ -252,9 +249,9 @@
      // The first frames can arrive before the geographic tile. Keep
      // the same world-anchored fields through this interval, on land only.
      if(fieldOrigin.z>0.){
-      vec2 xy=fieldOrigin.xy+vec2(n.x/max(.0008,c),-n.y)*1432.3945;
+      vec2 xy=fieldOrigin.xy+vec2(n.x/max(.0008,c),-n.y)*(57.29578*fieldOrigin.z);
       vec2 farm=mat2(.96,.28,-.28,.96)*xy;
-      vec3 crop=texture2D(fields,farm*fieldOrigin.z).rgb;
+      vec3 crop=mix(texture2D(fields,farm).rgb,texture2D(fields,farm*3.).rgb,fieldOrigin.w);
       float amount=.58*land*(1.-smoothstep(.0008,.003,alt));
       color=mix(color,crop,amount);
      }
@@ -332,7 +329,7 @@
    const fields=uniforms.fieldOrigin.value;
    if(regional&&h<.003&&!WorldRegion.active&&window.WorldLandscape){
     uniforms.fields.value=WorldLandscape.cropTexture();
-    fields.set((lng*25)%25,(-lat*25)%25,h<.00005?64:h<.0004?8:1);
+    WorldRegion.fieldFrame(view,fields);
    }else fields.z=0;
    if(h>=.012&&h<.019&&navigator.onLine!==false&&!navigator.connection?.saveData)WorldRegion.prime(view,updateView);
    r.render(earth,eye);
