@@ -1,5 +1,11 @@
 /* Worldwide city directory. GeoNames CC BY 4.0 / Natural Earth public domain. */
 (function(){'use strict';
+if(typeof window==='undefined'){
+ self.onmessage=async({data:{id,data}})=>{
+  try{self.postMessage({id,rows:await decode(data)})}catch{self.postMessage({id})}
+ };
+ return;
+}
 const meta=window.WORLD_ATLAS_DATA,countries=new Map(meta.countries.map(c=>[c.code,c])),byId=new Map(),grid=new Map(),loads=new Map(),readyCountries=new Set(),aliases=new Map(),countryRows=new Map(),searchTexts=new WeakMap();let catalog,overview=[];
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
 const cell=(lat,lng)=>Math.floor((lat+90)/5)+':'+Math.floor((lng+180)/5);
@@ -7,8 +13,87 @@ function index(c){if(!countryRows.has(c.countryCode))countryRows.set(c.countryCo
 function add(code,row){const id='gn-'+row[0];if(byId.has(id))return byId.get(id);const alias=aliases.get(code+':'+norm(row[1]))||aliases.get(code+':'+norm(row[2]));if(alias&&Math.abs(alias.lat-row[3])<.15&&Math.abs(alias.lng-row[4])<.15){alias.geonameId=row[0];alias.realPopulation=row[5];alias.elevationMeters=row[6];alias.coast??=row[8];byId.set(id,alias);return alias;}
  const residents=Math.max(20,Math.min(50000,Math.round(Math.sqrt(Math.max(1,row[5]))*8)));const c={id,name:row[1],asciiName:row[2],aliases:meta.aliases?.[row[0]]||[],country:countries.get(code).name,countryCode:code,continent:countries.get(code).continent,lat:row[3],lng:row[4],realPopulation:row[5],elevationMeters:row[6],adminCode:row[7],regionName:code==='IT'&&row[7]==='20'?'Veneto':'',coast:row[8],geonameId:row[0],geoVerified:true,residents,rankWeight:row[5],points:residents*75,pop:Math.max(20,Math.min(5000,Math.round(residents*.10))),catalogOrdinal:row[0],source:'https://www.geonames.org/'+row[0]};catalog.push(c);index(c);return c;}
 function extend(list){catalog=list;for(let i=0;i<list.length;i++){const c=list[i];c.catalogOrdinal=i;c.countryCode=c.id.slice(0,2).toUpperCase();c.continent=countries.get(c.countryCode)?.continent||'SA';index(c);if(c.geoVerified!==false)aliases.set(c.countryCode+':'+norm(c.name),c);}for(const [code,...row]of meta.seeds)add(code,row);overview=list.filter(c=>c.geoVerified!==false).sort((a,b)=>(b.realPopulation||b.rankWeight||0)-(a.realPopulation||a.rankWeight||0));return list;}
-async function loadCountry(code,quiet=false){if(!countries.has(code))throw Error('Paese non disponibile');if(loads.has(code))return loads.get(code);const promise=(async()=>{const ticket=!quiet&&!window.WorldStream?.enabled&&window.CityLoading?.begin({phase:"catalog",priority:10,title:"Esploriamo nuovi luoghi.",place:window.GameI18n?.country(code,countries.get(code).name)||countries.get(code).name,detail:"Carichiamo le località della regione."});try{let imported=0;for(let page=0;page<countries.get(code).pages;page++){const response=await fetch('world-cities/'+code+'-'+page+'.json');if(!response.ok)throw Error('Impossibile caricare le città: '+response.status);const packed=await response.json();if(packed.encoding!=='gzip-base64')throw Error('Formato geografico non supportato');if(typeof DecompressionStream==='undefined')throw Error('Aggiorna il browser per aprire il catalogo mondiale');const bytes=Uint8Array.from(atob(packed.data),c=>c.charCodeAt(0));const text=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();const rows=JSON.parse(text);for(const row of rows)add(code,row);imported+=rows.length;}readyCountries.add(code);return imported;}finally{if(ticket)void window.CityLoading.end(ticket);}})();loads.set(code,promise);try{return await promise;}catch(e){loads.delete(code);throw e;}}
-function visible(bounds){const result=[],seen=new Set(),south=Math.max(-90,bounds.getSouth()),north=Math.min(90,bounds.getNorth()),west=bounds.getWest(),east=bounds.getEast();for(let y=Math.floor((south+90)/5);y<=Math.floor((north+90)/5);y++)for(let x=Math.floor((west+180)/5);x<=Math.floor((Math.min(east,west+360)+180)/5);x++){const wrap=((x%72)+72)%72;for(const c of grid.get(y+':'+wrap)||[])if(!seen.has(c.id)&&c.lat>=south&&c.lat<=north){let longitude=c.lng;while(longitude<west)longitude+=360;while(longitude>west+360)longitude-=360;if(longitude<=east){seen.add(c.id);result.push(c);}}}return result.sort((a,b)=>(b.realPopulation||b.rankWeight||0)-(a.realPopulation||a.rankWeight||0));}
+// Decode away from navigation, with the same decoder on older browsers.
+async function decode(data){
+ const binary=atob(data),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+ return new Response(stream).json();
+}
+let decoder,serial=0;
+const waiting=new Map();
+async function unpack(data){
+ if(!window.Worker)return decode(data);
+ try{
+  if(!decoder){
+   decoder=new Worker('releases/9.36.1/world-atlas.js?v=c7.1');
+   decoder.onmessage=({data:{id,rows}})=>{
+    const task=waiting.get(id);
+    waiting.delete(id);
+    if(rows)task.resolve(rows);else task.reject();
+   };
+   decoder.onmessageerror=decoder.onerror=()=>{
+    decoder.terminate();decoder=null;
+    for(const job of waiting.values())job.reject();
+    waiting.clear();
+   };
+  }
+  return await new Promise((resolve,reject)=>{
+   const id=++serial;
+   waiting.set(id,{resolve,reject});decoder.postMessage({id,data});
+  });
+ }catch{return decode(data);}
+}
+async function loadCountry(code,quiet=false){if(!countries.has(code))throw Error('Paese non disponibile');if(loads.has(code))return loads.get(code);const promise=(async()=>{const ticket=!quiet&&!window.WorldStream?.enabled&&window.CityLoading?.begin({phase:"catalog",priority:10,title:"Esploriamo nuovi luoghi.",place:window.GameI18n?.country(code,countries.get(code).name)||countries.get(code).name,detail:"Carichiamo le località della regione."});try{let imported=0;for(let page=0;page<countries.get(code).pages;page++){const response=await fetch('world-cities/'+code+'-'+page+'.json');if(!response.ok)throw Error('Impossibile caricare le città: '+response.status);const packed=await response.json();if(packed.encoding!=='gzip-base64')throw Error('Formato geografico non supportato');if(typeof DecompressionStream==='undefined')throw Error('Aggiorna il browser per aprire il catalogo mondiale');const rows=await unpack(packed.data);
+ for(let i=0;i<rows.length;i++){
+  if(i&&i%256===0&&window.document){
+   if(window.scheduler?.yield)await window.scheduler.yield();
+   else await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  add(code,rows[i]);
+ }
+ imported+=rows.length;}readyCountries.add(code);return imported;}finally{if(ticket)void window.CityLoading.end(ticket);}})();loads.set(code,promise);try{return await promise;}catch(e){loads.delete(code);throw e;}}
+function visible(bounds,limit=Infinity){
+ const result=[],south=Math.max(-90,bounds.getSouth()),north=Math.min(90,bounds.getNorth());
+ const west=bounds.getWest(),east=Math.min(bounds.getEast(),west+360);
+ const rank=c=>c.realPopulation||c.rankWeight||0;
+ // Finite queries use a small min-heap. Never sort a whole country to
+ // decide which of its labels should be visible on a phone.
+ function addVisible(c){
+  if(!Number.isFinite(limit)){result.push(c);return;}
+  if(c.geoVerified===false||limit<=0)return;
+  if(result.length<limit){
+   let i=result.length;
+   while(i>0){
+    const parent=(i-1)>>1;
+    if(rank(result[parent])<=rank(c))break;
+    result[i]=result[parent];i=parent;
+   }
+   result[i]=c;
+  }else if(rank(c)>rank(result[0])){
+   let i=0;
+   while(2*i+1<limit){
+    let j=2*i+1;
+    if(j+1<limit&&rank(result[j+1])<rank(result[j]))j++;
+    if(rank(c)<=rank(result[j]))break;
+    result[i]=result[j];i=j;
+   }
+   result[i]=c;
+  }
+ }
+ const first=Math.floor((west+180)/5),last=Math.min(first+71,Math.floor((east+180)/5));
+ for(let y=Math.floor((south+90)/5);y<=Math.floor((north+90)/5);y++){
+  for(let x=first;x<=last;x++){
+   const wrap=((x%72)+72)%72;
+   for(const c of grid.get(y+':'+wrap)||[]){
+    if(c.lat<south||c.lat>north)continue;
+    const longitude=c.lng+360*Math.ceil((west-c.lng)/360);
+    if(longitude<=east)addVisible(c);
+   }
+  }
+ }
+ return result.sort((a,b)=>rank(b)-rank(a));
+}
 function search(code,query='',limit=100){
  const regionHits=new Map(),q=norm(query);
  function matchesRegion(c){

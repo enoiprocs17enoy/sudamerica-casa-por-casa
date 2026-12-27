@@ -120,5 +120,5 @@
   streets.set('0:0',{col:0,row:0});
   return [...streets.values()];
  }
- window.WorldTerritory={load,address,project,block,connect,district,SPAN};
+ window.WorldTerritory={get ready(){return !!offsets},load,address,project,block,connect,district,SPAN};
 })();

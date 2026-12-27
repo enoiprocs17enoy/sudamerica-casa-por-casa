@@ -972,7 +972,13 @@ const HOUSE_PAINTS=[
 // Coordinated architectural palette: wall, trims, pillars and plinth
 // all derive from the user's selected paint rather than fixed ivory/white.
 function coordinatedHouseColor(wall,other,amount){
- return new THREE.Color(wall).lerp(new THREE.Color(other),amount).getHex();
+ // Fixed palettes repeat across thousands of owners.
+ const key=wall+','+other+','+amount;
+ const cache=coordinatedHouseColor.cache??=new Map();
+ if(cache.has(key))return cache.get(key);
+ const value=new THREE.Color(wall).lerp(new THREE.Color(other),amount).getHex();
+ if(cache.size>=512)cache.clear();
+ cache.set(key,value);return value;
 }
 function housePaint(h){
  const index=housePaintIndex(h);
@@ -1158,7 +1164,7 @@ function retainedBlocks(city){
  return last;
 }
 function spiralCell(n){
- if(typeof districtPage!=="undefined"&&districtPage&&n>=0&&n<529)return WorldDistricts.block(districtPage,n);
+ if(typeof districtPage!=="undefined"&&districtPage&&n>=0&&n<529)return WorldDistricts.block(districtPage,n,currentCity);
  return window.WorldTerritory?.block(currentCity,n,legacyCell,retainedBlocks)??legacyCell(n);
 }
 function legacyCell(n) {
@@ -2649,7 +2655,18 @@ function cityGrowthBounds(population,shopCount){
  const result={minX,maxX,minZ,maxZ};if(cityGrowthBoundsCache.size>=256)cityGrowthBoundsCache.delete(cityGrowthBoundsCache.keys().next().value);cityGrowthBoundsCache.set(key,result);return {...result};
 }
 function worldCityCells(selected=homes){
- const cells=new Map();for(const h of selected){const p=spiralCell(h.blockIndex);cells.set(p.col+':'+p.row,p);}for(const shop of shopPurchases){const p=spiralCell(shop.block);cells.set(p.col+':'+p.row,p);}for(const zone of publicZones()){const p=spiralCell(zone.block);cells.set(p.col+':'+p.row,p);}return window.WorldTerritory?.connect(cells.values())||[...cells.values()];
+ const cells=new Map();
+ function add(p){cells.set(p.col+':'+p.row,p);}
+ let last=-1;
+ for(const h of selected)if(h.blockIndex!==last){last=h.blockIndex;add(spiralCell(last));}
+ for(const shop of shopPurchases)add(spiralCell(shop.block));
+ for(const zone of publicZones())add(spiralCell(zone.block));
+ // Extend the street network to both ends of each inhabited link.
+ // Even a parent whose home plots end short of the border has a road.
+ if(count>5000&&window.WorldDistricts){
+  for(const gate of WorldDistricts.gates(currentCity,districtPage,count))add(gate);
+ }
+ return window.WorldTerritory?.connect(cells.values())||[...cells.values()];
 }
 function buildRegionalLandscape(houses){const steps=buildRegionalStages(houses);while(!steps.next().done){}}
 function* buildRegionalStages(houses){
@@ -3064,7 +3081,7 @@ canvas.addEventListener('pointermove',e=>{
   window.CityUI?.explore();
   const ids=[...pointers.keys()].slice(0,2),pts=ids.map(id=>pointers.get(id));
   const prev=ids.map(id=>id===e.pointerId?old:pointers.get(id));
-  applyTwoFingerNavigation(prev,pts,scheduleNavigation);
+  applyTwoFingerNavigation(prev,pts,scheduleNavigation,anchorNavigation);
   moved=true;return;
  }
  const origin=pointerStart.get(e.pointerId);
@@ -3096,7 +3113,9 @@ canvas.addEventListener('wheel',e=>{
  e.preventDefault();
  const wheelDelta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
  const ratio=Math.exp(-clamp(wheelDelta,-200,200)*.0012);
- if(window.WorldStream?.wide){WorldStream.zoom(ratio,e.clientX,e.clientY);return;}
+ if(window.WorldStream?.distant){
+  WorldStream.zoom(ratio,e.clientX,e.clientY);scheduleNavigation();return;
+ }
  zoomBy(ratio);
  anchorNavigation(e.clientX,e.clientY,e.clientX,e.clientY);
 },{passive:false});
@@ -3128,7 +3147,7 @@ function zoomBy(factor){
  const rate=distance>7000&&territoryFactor()>1?1.65:1;
  distance=clamp(distance/Math.pow(Math.max(.01,factor),rate),12,24000*territoryFactor());
 }
-function applyTwoFingerNavigation(previous,current,scheduleNavigation){
+function applyTwoFingerNavigation(previous,current,scheduleNavigation,anchor){
  const length=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
  const before=length(previous),after=length(current);
  if(typeof window!=='undefined'&&window.WorldStream?.wide){
@@ -3136,6 +3155,10 @@ function applyTwoFingerNavigation(previous,current,scheduleNavigation){
   if(before>12&&after>12)WorldStream.zoom(after/before,mid(previous,'x'),mid(previous,'y'));
   WorldStream.pan(mid(current,'x')-mid(previous,'x'),mid(current,'y')-mid(previous,'y'));return;
  }
+ const pinch=before>12&&after>12&&Math.abs(after-before)>.15;
+ const coarse=typeof window!=='undefined'&&window.WorldStream?.distant;
+ const mid=(v,k)=>(v[0][k]+v[1][k])*.5;
+ const point=coarse&&pinch?WorldStream.ground(mid(previous,'x'),mid(previous,'y')):null;
  if(before>12&&after>12)zoomBy(after/before);
  const beforeAngle=Math.atan2(previous[1].y-previous[0].y,previous[1].x-previous[0].x);
  const afterAngle=Math.atan2(current[1].y-current[0].y,current[1].x-current[0].x);
@@ -3147,7 +3170,9 @@ function applyTwoFingerNavigation(previous,current,scheduleNavigation){
  const midX=afterMid.x-beforeMid.x,midY=afterMid.y-beforeMid.y;
  // Two-finger vertical movement controls pitch; lateral movement keeps panning the city.
  elevation=clamp(elevation-midY*.004,.22,1.55);
- if(midX)panPixels(midX,0);
+ if(point)WorldStream.pin(point,afterMid.x,afterMid.y);
+ else if(pinch&&anchor&&!coarse)anchor(beforeMid.x,beforeMid.y,afterMid.x,afterMid.y);
+ else if(midX)panPixels(midX,0);
  if(typeof scheduleNavigation==='function')scheduleNavigation();
  else updateCamera();
  return {scale:before>12&&after>12?after/before:1,angleDelta,midX,midY};
@@ -7206,7 +7231,8 @@ function drawServicePlan(plan,kit){
  }
 }
 
-function drawRoadNetwork(selected,safe){
+function* roadNetworkStages(selected,safe){
+  let segment=0;
   const service=servicePlan(currentCity,shopPurchases,selected,publicZones());
   group.userData.serviceEntrance=service.entrance;
   const kit=streetKits[WorldArchitecture.forCity(currentCity).id];
@@ -7222,6 +7248,7 @@ function drawRoadNetwork(selected,safe){
   const occupied=new Set(selected.map(h=>`${h.col},${h.row}`));
   for(const shop of shopPurchases)occupied.add(`${shop.col},${shop.row}`);
   for(const zone of publicZones()){
+    if(++segment%8===0)yield;
     const {col,row}=spiralCell(zone.block);occupied.add(`${col},${row}`);
   }
   if(window.WorldTerritory)for(const p of worldCityCells(selected))occupied.add(p.col+','+p.row);
@@ -7327,6 +7354,7 @@ function drawRoadNetwork(selected,safe){
   const drivingSide=traffic?.sign||1;
   // Road segments meet the solid asphalt junction at shared endpoints.
   for(const edge of roadEdges.values()){
+    if(++segment%48===0)yield;
     const {vertical,c,r}=edge;
     if(vertical){
       const x=streetEdgeX(c),z0=streetEdgeZ(r-1),z1=streetEdgeZ(r);
@@ -7349,6 +7377,7 @@ function drawRoadNetwork(selected,safe){
   // Intersection surfaces are placed slightly ABOVE segments so crossings
   // are seamless. No white perimeter is drawn over an intersection.
   for(const key of junctions){
+    if(++segment%32===0)yield;
     const [c,r]=key.split(',').map(Number);
     const x=streetEdgeX(c),z=streetEdgeZ(r);
     // Correct orientation: X is the width of the vertical road; Z is
@@ -7438,6 +7467,7 @@ function drawRoadNetwork(selected,safe){
   const surfaceMaterials=new Map();
   const surfaceTransform=new THREE.Object3D();
   for(const {color,entries} of surfaceBatches.values()){
+    if(++segment%24===0)yield;
     if(!surfaceMaterials.has(color)){
       const textured=color===0x474d58||color===0xc4a99e;
 
@@ -7469,6 +7499,7 @@ function drawRoadNetwork(selected,safe){
   let signalMaterial;
   const signalCode=new THREE.Color();
   for(const chunk of markChunks.values()){
+    if(++segment%16===0)yield;
     const signals=chunk.color==='signals';
     if(signals&&!signalMaterial)signalMaterial=CityTraffic.signalMaterial(THREE,traffic);
     const mesh=new THREE.InstancedMesh(markGeo,
@@ -7490,6 +7521,7 @@ function drawRoadNetwork(selected,safe){
   }
 
   for(const zone of publicZones()){
+    if(++segment%8===0)yield;
     const first=group.children.length;drawSpecial(zone);
     for(const mesh of group.children.slice(first)){
      mesh.userData.publicZone=zone;
@@ -9391,7 +9423,8 @@ function* rebuildStages(){
  function safe(label,fn){const started=window.ReviewPerformance?performance.now():null;try{fn()}catch(err){console.error(label,err);errors.push(label+': '+err.message)}finally{if(started!==null)window.ReviewPerformance.recordStage(label,performance.now()-started);}}
  if(!romanDistrictActive())group.panorama=cityPanorama();
  group.cityModels=CityModels.start(THREE,group,currentCity);
- safe('Strade',()=>drawRoadNetwork(selected,safe));
+ try{yield* roadNetworkStages(selected,safe);}
+ catch(err){console.error('Strade',err);errors.push('Strade: '+err.message);}
  if(group.cityModels)yield* group.cityModels.flush();
  yield;
  const buildingsStarted=window.ReviewPerformance?performance.now():null;
@@ -9488,8 +9521,10 @@ async function rebuildResponsive(current=()=>true){
  const prior=group,meshes=houseMeshes;
  try{
   const stages=rebuildStages();
+  let stamp=performance.now();
   while(!stages.next().done){
-   await pause();
+   if(current()&&performance.now()-stamp<(dragging?3:6)&&!navigator.scheduling?.isInputPending?.())continue;
+   await pause();stamp=performance.now();
    if(!current()){
     stages.return();
     if(group!==prior){disposeGroup();scene.remove(group);group=prior;houseMeshes=meshes;}

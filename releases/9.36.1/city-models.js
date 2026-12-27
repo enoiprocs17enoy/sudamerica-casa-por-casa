@@ -42,7 +42,7 @@
   if(!window.Worker||!window.WorldStream?.enabled)return decode(bytes);
   let worker;
   try{
-   worker=new Worker('releases/9.36.1/city-models.js?v=c6-decode1');
+   worker=new Worker('releases/9.36.1/city-models.js?v=c7.1');
    return await new Promise((resolve,reject)=>{
     worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.onmessageerror=reject;
     worker.postMessage(bytes,[bytes]);
@@ -50,26 +50,70 @@
   }catch{return decode(bytes.byteLength?bytes:await inflate())}
   finally{worker?.terminate()}
  }
+ // Only the active profile owns decoded geometry. A speculative fetch
+ // may retain compressed bytes, but never changes the active architecture.
+ const saved=new Map(),fetches=new Map();
+ const budget=(window.navigator?.deviceMemory<=4?10:20)*1048576;
+ let size=0,speculative;
+ function cancelWarm(keep){
+  if(speculative&&speculative.id!==keep){
+   speculative.controller.abort();
+   fetches.delete(speculative.id);speculative=null;
+  }
+ }
+ function profile(id,warm){
+  cancelWarm(id);
+  if(saved.has(id)){
+   const value=saved.get(id);
+   saved.delete(id);saved.set(id,value);return Promise.resolve(value);
+  }
+  if(fetches.has(id)){
+   if(!warm&&speculative?.id===id)speculative=null;
+   return fetches.get(id);
+  }
+  const controller=new AbortController(),root='releases/9.36.1/models/'+id;
+  if(warm)speculative={id,controller};
+  const options={signal:controller.signal,priority:warm?'low':'auto'};
+  const task=Promise.all([fetch(root+'.bin.gz?v='+(revisions[id]||'profili-20261213-6'),options),
+    fetch(root+'.courts.json?v=profili-20261213-10',options)])
+   .then(async([response,art])=>{
+    if(!response.ok||!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
+    const [bytes,courts]=await Promise.all([response.arrayBuffer(),art.text()]);
+    const value={input:new Uint8Array(bytes),courts,cost:bytes.byteLength+courts.length*2};
+    if(value.cost<=budget&&!controller.signal.aborted){
+     while(size+value.cost>budget||saved.size>=3)forget(saved.keys().next().value);
+     saved.set(id,value);size+=value.cost;
+    }
+    return value;
+   }).finally(()=>{
+    if(fetches.get(id)===task)fetches.delete(id);
+    if(speculative?.controller===controller)speculative=null;
+   });
+  fetches.set(id,task);return task;
+ }
+ function forget(id){if(saved.has(id)){size-=saved.get(id).cost;saved.delete(id);}}
+ function warm(city){
+  const net=navigator.connection;
+  if(request||document.hidden||navigator.onLine===false||net?.saveData||/2g|3g/.test(net?.effectiveType))return;
+  const id=WorldArchitecture.forCity(city).id;
+  if(current?.id!==id)void profile(id,true).catch(()=>{});
+ }
  function load(city){
   const id=WorldArchitecture.forCity(city).id;
   if(request?.id===id)return request.ready;
+  cancelWarm(id);
   if(current?.id===id){request=null;return Promise.resolve()}
   const job={id};request=job;
   return job.ready=(async()=>{
    try{
-    const root='releases/9.36.1/models/'+id;
-    const [response,art]=await Promise.all([
-     fetch(root+'.bin.gz?v='+(revisions[id]||'profili-20261213-6')),
-     fetch(root+'.courts.json?v=profili-20261213-10')
-    ]);
-    if(!response.ok||!art.ok)throw Error('HTTP '+(!response.ok?response.status:art.status));
-    const bytes=await response.arrayBuffer();
-    const input=new Uint8Array(bytes);
-    const data=await unpack(input);
-    data.courts=await art.json();
+    const pack=await profile(id,false);
+    if(request!==job)return;
+    const data=await unpack(pack.input);
+    data.courts=JSON.parse(pack.courts);
     if(data.id!==id||!data.models['h/garden/1/0']||!data.rows?.length)throw Error('Invalid pack '+id);
     if(request===job)current=data;
-   }finally{if(request===job)request=null}
+   }catch(error){forget(id);throw error;}
+   finally{if(request===job)request=null}
   })();
  }
  function active(city){return !!current&&current.id===WorldArchitecture.forCity(city).id}
@@ -1017,6 +1061,7 @@
     layers.push(layer);
    }
   }
+  const volumes=new Map();
   function place(key,ref,parcel,angle,paint,lawn,paving){
    if(models[key+'/b']&&simulatedChoice(ref,key[0]==='h'?'house':'shop','fittings',2))key+='/b';
    const model=models[key];if(!model)throw Error('Missing model '+pack.id+' '+key);
@@ -1032,20 +1077,33 @@
    const item={ref,transform,paint,lawn,paving,bounds,range:0,row:kind==='c'?0:16*owners++,sphere:new T.Sphere(new T.Vector3(cx,height/2,cz),Math.hypot(w,d,height)/2+1)};
    // The exact lot check below is needed only in districts that can
    // intersect the camera. Include the whole footprint of borderline lots.
-   const district=Math.floor(cx/144)*65536+Math.floor(cz/144);
+   const district=window.WorldDistricts?WorldDistricts.micro(Math.round(cx/184),Math.round(cz/92)):
+     Math.floor(cx/144)*65536+Math.floor(cz/144);
    if(!districts.has(district))districts.set(district,{bounds:new T.Box3(),visible:false});
    item.district=districts.get(district);item.district.bounds.union(bounds);
    const code=kind==='c'?key+'/'+ref.block:key;
    if(kind!=='c')ref.architectureModel=key;
    if(!batches.has(code))batches.set(code,{model,key,kind,lawn,items:[]});
-   batches.get(code).items.push(item);stats[kind]++;
+   const items=batches.get(code).items;
+   items.push(item);stats[kind]++;
+   if(!items.tiles)items.tiles=new Map();
+   if(!items.tiles.has(item.district))items.tiles.set(item.district,[]);
+   items.tiles.get(item.district).push(item);
    if(kind!=='c'){
     ref[kind==='h'?'_romanHeight':'_romanBusinessHeight']=height;
     // Use individual solid volumes so that the camera can still enter open courts.
-    for(const j of model.r){
-     const i=j*16;if(rows[i+2]||rows[i+3]<1)continue;
+    let indices=volumes.get(model);
+    if(!indices){
+     indices=[];
+     for(const j of model.r){
+      const i=j*16;
+      if(!rows[i+2]&&rows[i+3]>=1&&geometries[rows[i]][0].length===72)indices.push(i);
+     }
+     volumes.set(model,indices);
+    }
+    for(const i of indices){
      const width=Math.abs(rows[i+4])*sx,depth=Math.abs(rows[i+12])*sz,h=Math.abs(rows[i+8])*sy;
-     if(h<1.7||width<1.4||depth<1.4||geometries[rows[i]][0].length!==72)continue;
+     if(h<1.7||width<1.4||depth<1.4)continue;
      recordCameraBuilding(cameraBuildings,tile.boundingBox,{x:x+sign*rows[i+13]*sx,z:z+sign*rows[i+15]*sz,
       y:base+rows[i+14]*sy,w:width,d:depth,height:h,rotation:0});
     }
@@ -1056,7 +1114,7 @@
    let stamp=performance.now();
    for(const b of batches.values()){
     compile(b);
-    if(performance.now()-stamp>9){yield;stamp=performance.now()}
+    if(performance.now()-stamp>4){yield;stamp=performance.now()}
    }
    batches.clear();
   }
@@ -1067,7 +1125,7 @@
    const layouts=[['garden','court','urban'],['urban','garden','court'],['court','urban','garden'],
      ['garden','urban','court'],['urban','court','garden'],['court','garden','urban']];
    for(const h of list){
-    if(h.id%128===0)yield;
+    if(h.id%48===0)yield;
     const custom=window.HouseShowcase?.styleFor(h),chosen=housePaint(h);
     const customGarden=Number.isInteger(custom?.lawn)||Object.keys(custom?.garden||{}).length>0||GARDEN_CATALOG.some(c=>gardenChoices.has(scoreOverrideKey(h.cityId,h.id)+':'+c.id));
     const slot=(h.id-1)%3;
@@ -1173,7 +1231,7 @@
    for(const {mesh,items,k,followers} of layers){
     if(previous!==items){
      previous=items;inside=0;
-     for(const item of items)if(item.district.visible&&frustum.intersectsBox(item.bounds)){
+     for(const [tile,lots] of items.tiles)if(tile.visible)for(const item of lots)if(frustum.intersectsBox(item.bounds)){
       if(item.ref===hiddenLot)continue;
       const sphere=item.sphere,p=sphere.center;
       if(items.hasHorizon){
@@ -1229,5 +1287,5 @@
   }
   return {houses,shops,flush,update,sunPass,serviceDepth,preview,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
  }
- window.CityModels={load,active,start,release(){if(!request)current=null}};
+ window.CityModels={load,active,start,warm,cancelWarm,get cachedBytes(){return size},release(){if(!request)current=null}};
 })();

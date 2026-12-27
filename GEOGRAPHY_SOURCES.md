@@ -149,3 +149,15 @@ python3 tools/build-territory.py /dati/natural-earth-10m /dati/c6/piano.json /tm
 cmp /tmp/territory-v1.json releases/9.36.1/territory-v1.json
 node --test territorio.test.mjs paesaggio.test.mjs traffico.test.mjs
 ```
+
+## C7 e crescita dei quartieri
+
+La C7 conserva la cella di ciascuna città e la disposizione delle prime 5.000 case della C6. Dalla casa 5.001 il piano di espansione usa tre forme orientabili. La forma compatta ha un margine irregolare. Quella allungata segue l'asse di un fiume o di una valle. Quella costiera privilegia l'entroterra. Il piano apre ogni settore sul lato di uno già abitato e unisce i due ingressi con la rete stradale. Il numero di case determina solo quanti indirizzi del piano sono attivi.
+
+Le direzioni derivano dai segmenti di costa, laghi e fiumi di Natural Earth e dalle differenze di quota di ETOPO5 già incluse in `landscape-v1`. Sono preferenze di crescita. La risoluzione di queste fonti e la compressione geografica delle città impediscono di garantire che tutti i singoli lotti coincidano con terreno edificabile reale.
+
+`node tools/build-c7-growth.cjs` prepara il file `world-growth-v1.js` fuori dal browser. Il generatore conserva gli orientamenti pubblicati e controlla che gli ordini e gli indirizzi siano riproducibili. Modificare un piano pubblicato cambierebbe la posizione delle case. I dati dei piani sono indipendenti dalla lingua, dal dispositivo e dalla disponibilità della rete durante la navigazione.
+
+La vista 3D condivide il contesto WebGL tra globo e strada. Le case sono raggruppate per il disegno in gruppi di 4 per 4 isolati, al massimo 192 case ciascuno. La scheda e il registro mantengono il proprio settore di 5.000 indirizzi. I profili compressi hanno un limite di 10 MiB sui dispositivi che segnalano fino a 4 GiB di memoria e di 20 MiB sugli altri. Questo limite riguarda solo la cache dei profili. La geometria attiva, il catalogo e le texture occupano memoria aggiuntiva.
+
+Con `node --test territorio.test.mjs` si controllano la separazione dei centri mondiali, le rotazioni dei piani, i collegamenti stradali e la capienza logica di un miliardo di case in 4.000 località simulate. La prova verifica intervalli interi di indirizzi, assegnando 34 milioni a entrambe le località adiacenti più grandi. Nessun dato di prova viene scritto sul registro.

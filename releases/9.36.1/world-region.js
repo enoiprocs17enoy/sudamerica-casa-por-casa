@@ -4,7 +4,7 @@
  'use strict';
  const R=6378137,deg=111319.49,rad=Math.PI/180;
  const limit=9500;
- let scene,eye,terrain,towns,material,matrix,tint,center,pending,epoch=0;
+ let scene,eye,terrain,towns,material,matrix,tint,center,pending;
  const delta=x=>WorldSurface.wrap(x);
  function init(){
   scene=new THREE.Scene();
@@ -18,9 +18,8 @@
   scene.add(towns);
  }
  const radius=49000;
- function build(origin,atlas){
-  const n=128,canvas=document.createElement('canvas');
-  canvas.width=canvas.height=1024;
+ let active=false,worker;
+ function paint(canvas,origin,atlas){
   const c=canvas.getContext('2d');
   c.translate(512,512);c.scale(512/radius,512/radius);
   c.fillStyle='#57aecd';c.fillRect(-radius,-radius,2*radius,2*radius);
@@ -33,49 +32,88 @@
    c.fillStyle=type===1||type===4?color:'#57aecd';line(xy);c.fill('evenodd');
   }
   // A single inexpensive field texture, clipped to the land mask.
-  const pixels=c.getImageData(0,0,1024,1024),rgb=pixels.data;
-  for(let i=0;i<rgb.length;i+=4){
-   if(rgb[i+2]>rgb[i+1])continue;
-   const x=(i>>2)%1024,z=i>>12;
-   const a=(x+z*.26)>>2,b=(z-x*.26)>>3;
-   const d=((Math.imul(a,7321)^Math.imul(b,6007))&15)-7;
-   rgb[i]+=d;rgb[i+1]+=d*.8;rgb[i+2]+=d*.35;
+  if(typeof document==="undefined"){
+   const pixels=c.getImageData(0,0,1024,1024),rgb=pixels.data;
+   for(let i=0;i<rgb.length;i+=4){
+    if(rgb[i+2]>rgb[i+1])continue;
+    const x=(i>>2)%1024,z=i>>12;
+    const a=(x+z*.26)>>2,b=(z-x*.26)>>3;
+    const d=((Math.imul(a,7321)^Math.imul(b,6007))&15)-7;
+    rgb[i]+=d;rgb[i+1]+=d*.8;rgb[i+2]+=d*.35;
+   }
+   c.putImageData(pixels,0,0);
   }
-  c.putImageData(pixels,0,0);
   c.lineCap=c.lineJoin='round';
   for(const {type,xy} of atlas.rivers){line(xy);c.strokeStyle='#5faed0';c.lineWidth=type===8?185:98;c.stroke();}
   for(const {xy} of atlas.routes){line(xy);c.strokeStyle='#d2c49b';c.lineWidth=82;c.stroke();}
+ }
+ if(typeof document==='undefined'){
+  self.onmessage=({data})=>{
+   const canvas=new OffscreenCanvas(1024,1024);
+   paint(canvas,data.origin,data);
+   const pixels=canvas.getContext('2d').getImageData(0,0,1024,1024).data;
+   self.postMessage(pixels,[pixels.buffer]);
+  };
+  return;
+ }
+ async function texture(origin,atlas){
+  if(window.OffscreenCanvas&&window.Worker){
+   try{
+    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c7.1');
+    const data=await new Promise((resolve,reject)=>{
+     worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
+     worker.postMessage({origin,land:atlas.land,rivers:atlas.rivers,routes:atlas.routes});
+    });
+    const map=new THREE.DataTexture(new Uint8Array(data.buffer),1024,1024);
+    map.flipY=map.generateMipmaps=map.needsUpdate=true;
+    map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+    return map;
+   }catch{worker?.terminate();worker=null;}
+  }
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  paint(canvas,origin,atlas);return new THREE.CanvasTexture(canvas);
+ }
+ function build(origin,atlas,map){
+  const n=96;
   const geo=new THREE.PlaneGeometry(radius*2,radius*2,n,n).rotateX(-Math.PI/2);
   const a=geo.attributes.position;
   for(let i=0;i<a.count;i++)a.setY(i,atlas.altitude(a.getX(i),a.getZ(i)));
   geo.computeVertexNormals();
-  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  const next=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map}));
+  map.colorSpace=THREE.SRGBColorSpace;
   if(terrain){
-   scene.remove(terrain);terrain.geometry.dispose();terrain.material.map.dispose();terrain.material.dispose();
+   terrain.geometry.dispose();terrain.geometry=geo;
+   terrain.material.map.dispose();terrain.material.map=map;
+  }else{
+   terrain=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map}));
+   scene.add(terrain);
   }
-  terrain=next;scene.add(terrain);
   center={...origin,sx:deg*Math.max(.02,Math.cos(origin.lat*rad)),atlas};
  }
+ let retry=0;
  function prepare(view,refresh){
-  if(!window.WorldLandscape)return;
+  if(!window.WorldLandscape||pending||performance.now()<retry||navigator.onLine===false)return;
+  // At most one raster in flight. A refresh after the move requests
+  // the latest origin, without a queue of obsolete intermediate tiles.
   const {lat,lng}=view;
-  if(pending&&Math.abs(lat-pending.lat)<.12&&Math.abs(delta(lng-pending.lng))<.12)return;
-  pending={lat,lng};const token=++epoch;
-  WorldLandscape.load({lat,lng}).then(()=>{
-   if(token!==epoch)return;
-   const atlas=WorldLandscape.project({lat,lng});
-   if(atlas)build({lat,lng},atlas);
-   pending=null;
-   if(atlas)refresh();
-  }).catch(()=>{pending=null;});
+  pending={lat,lng};
+  WorldLandscape.load(pending).then(async()=>{
+   const atlas=WorldLandscape.project(pending);
+   if(!atlas){retry=performance.now()+1500;return;}
+   const map=await texture(pending,atlas);
+   build(pending,atlas,map);
+  }).catch(()=>{retry=performance.now()+1500;}).finally(()=>{
+   pending=null;refresh();
+  });
  }
  function draw(view,r,source,refresh){
+  active=false;
   if(!scene)init();
   const range=R*view.h;
   let u=center?delta(view.lng-center.lng)*center.sx:Infinity,v=center?(center.lat-view.lat)*deg:Infinity;
   if(Math.max(Math.abs(u),Math.abs(v))>12500)prepare(view,refresh);
   if(!center||Math.max(Math.abs(u),Math.abs(v))+range*Math.max(.95,.65*r.domElement.clientWidth/r.domElement.clientHeight)>radius)return;
+  active=true;
   const alt=center.atlas.altitude;
   const exaggeration=Math.min(1.38,range/9500);
   terrain.scale.y=exaggeration;
@@ -92,7 +130,7 @@
    matrix.makeScale(w,h,d).setPosition(x,y+h/2,z);
    towns.setMatrixAt(n,matrix);towns.setColorAt(n++,tint.setHex(color));
   }
-  const colors=[0xd69568,0xf5c580,0xc0ad9b,0xeccba6,0xc06c55];
+
   for(const city of source){
    const f=WorldStream.ref(city),x=delta(f.lng-center.lng)*center.sx,z=(center.lat-f.lat)*deg;
    const m=f.unit*deg,W=f.unit*2224/1550*center.sx*WorldDistricts.WIDTH,H=m*WorldDistricts.DEPTH;
@@ -108,35 +146,59 @@
    const count=cityStates.get(city.id)?.count||city.pop;
    const pages=Math.ceil(count/WorldDistricts.SIZE);
    const maxSide=Math.ceil(Math.sqrt(pages));
+   const colors=WorldArchitecture.forCity(city).homeRoofs;
    if(W*Math.max(lens,maxSide)<range*.003)continue;
    const dx=Math.round((u-x)/W),dz=Math.round((v-z)/H);
    const reach=Math.ceil(range*Math.max(1,eye.aspect)/W)+1;
    if(reach>16&&pages>4){
-    box(x,z,W*(maxSide-1),H*(maxSide-1),Math.min(22,range*.007),y,0xbda387);continue;
+    // Rounded neighbourhood outline and two arterial gaps. Stay inside
+    // the same fixed reservation even when the centre is magnified.
+    const size=W*(maxSide-1),depth=H*(maxSide-1);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+     const breadth=i*j?.27:.32;
+     box(x+i*size*.327,z+j*depth*.327,size*breadth,depth*breadth,Math.min(22,range*.007),y,colors[(i+3*j+4)%colors.length]);
+    }
+    continue;
    }
-   const bound=Math.min(41,Math.ceil(Math.sqrt(pages)/2));
+   const bound=pages===1?0:Math.min(41,Math.ceil(Math.sqrt(pages)*1.6));
    for(let a=Math.max(-bound,dx-reach);a<=Math.min(bound,dx+reach);a++){
     for(let b=Math.max(-bound,dz-reach*2);b<=Math.min(bound,dz+reach*2);b++){
-     const p=WorldDistricts.index(a,b);if(p<0||p>=pages)continue;
+     const p=pages===1?(a||b?-1:0):WorldDistricts.index(a,b,city);if(p<0||p>=pages)continue;
      const xx=x+shift(a)*W,zz=z+shift(b)*H;
      const extent=Math.sqrt(WorldDistricts.length(count,p)/5000);
-     const gate=p?WorldDistricts.block(p,0):{col:0,row:0};
+     const gate=p?WorldDistricts.block(p,0,city):{col:0,row:0};
      const side=W*(a?outer:lens),deep=H*(b?outer:lens);
      const size=side*extent,depth=deep*extent,cx=xx+gate.col*side/23*(1-extent),cz=zz+gate.row*deep/23*(1-extent);
+     if(!p&&size>range*.045&&n<limit-500){
+      // Use the real C6 street blocks instead of a uniform rectangle.
+      const last=ensurePlots('house',Math.min(count,5000)-1).block;
+      for(let k=0;k<=last;k++){
+       const lot=WorldTerritory.block(city,k,legacyCell,retainedBlocks);
+       const dx=side/23,dz=deep/23;
+       const height=k===0?.025:.18+(k*71%17)*.034;
+       box(xx+lot.col*dx,zz+lot.row*dz,dx*.91,dz*.84,height*Math.min(dx,dz),y,k?colors[k%colors.length]:0xdbc699);
+      }
+      continue;
+     }
      const rows=size>range*.16?10:size>range*.035?5:1;
      const w=size/rows,d=depth/rows;
      for(let i=0;i<rows;i++)for(let j=0;j<rows;j++){
       const index=i+rows*j+p;
       const roof=(.15+.62*((index*71%17)/17))*Math.min(w,d);
-      box(cx+size*((i+.5)/rows-.5),cz+depth*((j+.5)/rows-.5),w*.93,d*.87,roof,y,colors[(index*37+j)%5]);
+      box(cx+size*((i+.5)/rows-.5),cz+depth*((j+.5)/rows-.5),w*.93,d*.87,roof,y,colors[(index*37+j)%colors.length]);
      }
     }
    }
   }
-  towns.count=n;towns.instanceMatrix.needsUpdate=true;
-  if(towns.instanceColor)towns.instanceColor.needsUpdate=true;
+  towns.count=n;
+  for(const attr of [towns.instanceMatrix,towns.instanceColor])if(attr&&n){
+   attr.updateRange.offset=0;attr.updateRange.count=n*attr.itemSize;attr.needsUpdate=true;
+  }
   r.render(scene,eye);
   return hits;
  }
- window.WorldRegion={draw};
+ function prime(view,refresh){
+  if(!center||Math.max(Math.abs(delta(view.lng-center.lng)*center.sx),Math.abs((center.lat-view.lat)*deg))>12500)prepare(view,refresh);
+ }
+ window.WorldRegion={draw,prime,get active(){return active}};
 })();

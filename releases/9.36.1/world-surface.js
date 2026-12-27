@@ -23,16 +23,26 @@
  }
  const labels=document.createElement('div');
  labels.className='c6-labels';
- const buttons=[];
+ const buttons=[],positions=new WeakMap();
+ function position(city){
+  let p=positions.get(city);
+  if(!p){
+   const lat=city.lat*rad;
+   p={cos:Math.cos(lat),sin:Math.sin(lat),lng:city.lng*rad};
+   positions.set(city,p);
+  }
+  return p;
+ }
  let mesh,earth,eye,host,atlas,updateView,focus,source=[],loading='',regionTicket=0;
  const uniforms={
   earth:{value:new THREE.CanvasTexture(land)},height:{value:new THREE.DataTexture(new Uint8Array(1),1,1,THREE.RedFormat)},
-  ll:{value:new THREE.Vector2()},alt:{value:1},ratio:{value:1}
+  ll:{value:new THREE.Vector3()},alt:{value:1},ratio:{value:1}
  };
  uniforms.earth.value.wrapS=THREE.RepeatWrapping;
  uniforms.height.value.needsUpdate=true;
  function init(invalidate,visit){
   updateView=invalidate;focus=visit;
+  GameI18n.onChange(invalidate);
   host=$('threeLayer');host.append(labels);
   earth=new THREE.Scene();eye=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
   mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms,
@@ -41,7 +51,7 @@
     void main(){p=position.xy;gl_Position=vec4(p,0.,1.);}`,
    fragmentShader:`varying vec2 p;
     uniform sampler2D earth,height;
-    uniform vec2 ll;
+    uniform vec3 ll;
     uniform float alt,ratio;
     void main(){
      vec2 q=p*vec2(ratio,1.)*.5;
@@ -52,8 +62,8 @@
       gl_FragColor=vec4(sky+vec3(.15,.55,.72)*exp(12.*det),1.);return;
      }
      float t=alt*(2.+alt)/(h+sqrt(det));
-     vec3 n=normalize(vec3(t*q,h-t));
-     float c=cos(ll.y),s=sin(ll.y);
+     vec3 n=vec3(t*q,h-t);
+     float c=ll.y,s=ll.z;
      float lon=ll.x+atan(n.x,c*n.z-s*n.y);
      float lat=asin(clamp(c*n.y+s*n.z,-1.,1.));
      vec2 uv=vec2(fract(.5+lon/6.2831853),.5+lat/3.14159265);
@@ -77,6 +87,31 @@
    uniforms.height.value.dispose();uniforms.height.value=t;updateView();
   }).catch(()=>{});
  }
+ // Invert the sphere shader at the finger. Regional terrain uses its tilted tangent plane.
+ function anchor(view,next,qx,qy){
+  const vector=h=>{
+   const t=1-(qx*qx+qy*qy)*h*(2+h);
+   if(t<0)return null;
+   const d=h*(2+h)/(1+h+Math.sqrt(t));
+   return [d*qx,d*qy,1+h-d];
+  };
+  if(view.h<.0048&&next<.0048&&WorldRegion.active){
+   const f=Math.cos(.59)-qy*Math.sin(.59);
+   const shift=(view.h-next)/(f*rad);
+   view.lat+=qy*shift;
+   view.lng=wrap(view.lng+qx*Math.cos(.59)*shift/Math.max(.02,Math.cos(view.lat*rad)));
+   return;
+  }
+  const a=vector(view.h),b=vector(next);
+  if(!a||!b)return;
+  const lat=view.lat*rad,s=Math.sin(lat),c=Math.cos(lat);
+  const target=Math.atan2(a[0],c*a[2]-s*a[1]);
+  const v=(c*a[1]+s*a[2])/Math.hypot(b[1],b[2]);
+  const angle=Math.asin(Math.max(-1,Math.min(1,v)))-Math.atan2(b[1],b[2]);
+  view.lat=angle/rad;
+  view.lng=wrap(view.lng+(target-Math.atan2(b[0],Math.cos(angle)*b[2]-Math.sin(angle)*b[1]))/rad);
+ }
+ function reset(){atlas=null;loading='';clearTimeout(regionTicket);}
  function cities(view){
   const {lat,lng,h}=view,aspect=uniforms.ratio.value;
   const dy=Math.max(.052,Math.min(180,h*65*Math.max(1,aspect))),dx=Math.max(.07,Math.min(179.99,dy/Math.max(.02,Math.cos(lat*rad))));
@@ -84,14 +119,14 @@
    atlas={lat,lng,h};
    const w=Math.min(179.999,dx*1.6);
    source=h>.13?WorldAtlas.overview.filter(c=>Math.abs(c.lat-lat)<dy*1.6&&Math.abs(wrap(c.lng-lng))<=w).slice(0,380):
-    WorldAtlas.visible({getSouth:()=>lat-dy*1.6,getNorth:()=>lat+dy*1.6,getWest:()=>lng-w,getEast:()=>lng+w}).filter(c=>c.geoVerified!==false).slice(0,380);
+    WorldAtlas.visible({getSouth:()=>lat-dy*1.6,getNorth:()=>lat+dy*1.6,getWest:()=>lng-w,getEast:()=>lng+w},380);
   }
-  if(h<.13){
+  if(h<.13&&navigator.onLine!==false){
    const key=Math.floor(lat*2)+':'+Math.floor(lng*2);
    if(loading!==key){
     loading=key;clearTimeout(regionTicket);
     regionTicket=setTimeout(()=>{
-     WorldAtlas.loadRegion({lat,lng,countryCode:source[0]?.countryCode},true).then(()=>{atlas=null;updateView();}).catch(()=>{loading='';});
+     WorldAtlas.loadRegion({lat,lng},true).then(()=>{atlas=null;updateView();}).catch(()=>{loading='';});
     },180);
    }
   }
@@ -99,15 +134,16 @@
  }
  function draw(view,r){
   const {lat,lng,h}=view;
-  labels.hidden=false;
+  if(labels.hidden)labels.hidden=false;
   const w=r.domElement.clientWidth||innerWidth,b=r.domElement.clientHeight||innerHeight;
-  uniforms.ratio.value=w/b;uniforms.alt.value=h;uniforms.ll.value.set(lng*rad,lat*rad);
+  uniforms.ratio.value=w/b;uniforms.alt.value=h;uniforms.ll.value.set(lng*rad,Math.cos(lat*rad),Math.sin(lat*rad));
   const visible=cities(view);
-  const hits=h<.0048&&window.WorldStream?.enabled?WorldRegion.draw(view,r,visible,updateView):null;
+  if(h>=.0048&&h<.007&&navigator.onLine!==false&&!navigator.connection?.saveData)WorldRegion.prime(view,updateView);
+  const hits=h<.0048&&window.WorldStream?.enabled&&WorldTerritory.ready?WorldRegion.draw(view,r,visible,updateView):null;
   if(!hits)r.render(earth,eye);
-  const c=Math.cos(lat*rad),s=Math.sin(lat*rad),placed=[];
+  const c=uniforms.ll.value.y,s=uniforms.ll.value.z,placed=[],lngRad=lng*rad;
   for(const city of visible){
-   const a=city.lat*rad,d=wrap(city.lng-lng)*rad,ca=Math.cos(a),sa=Math.sin(a);
+   const p=position(city),d=p.lng-lngRad,ca=p.cos,sa=p.sin;
    const v=ca*Math.cos(d),z=c*v+s*sa;
    if(z*(1+h)<=1)continue;
    const point=hits?.get(city.id);
@@ -116,22 +152,34 @@
    if(x<22||x>w-22||y<80||y>b-106||(y>b*.48&&y<b*.69&&x>w-92))continue;
    const name=GameI18n.city(city),radius=Math.min(82,15+name.length*3.8);
    if(placed.some(p=>Math.abs(p.y-y)<50&&Math.abs(p.x-x)<p.radius+radius+7))continue;
-   const i=placed.length;
-   let node=buttons[i];
+   placed.push({city,x:Math.max(radius,Math.min(w-radius,x)),y,radius,name});
+   if(placed.length>=Math.min(26,Math.ceil(w*b/36000)))break;
+  }
+  // Keep the existing DOM node for each city that stays visible.
+  // An incoming label should not force every other name to be laid out.
+  const spare=[];
+  for(const node of buttons){
+   const hit=placed.find(p=>p.city===node.place);
+   if(hit)hit.node=node;else spare.push(node);
+  }
+  for(const hit of placed){
+   let node=hit.node||spare.pop();
    if(!node){
     node=document.createElement('button');node.type='button';node.dir='auto';node.dataset.i18nSkip='';
     node.onclick=()=>focus(node.dataset.city);
     labels.append(node);buttons.push(node);
    }
-   if(node.textContent!==name)node.textContent=name;
-   if(node.dataset.city!==city.id)node.dataset.city=city.id;
+   if(node.place!==hit.city){node.place=hit.city;node.dataset.city=hit.city.id;}
+   if(node.nameText!==hit.name)node.textContent=node.nameText=hit.name;
    if(node.hidden)node.hidden=false;
-   node.style.transform='translate('+Math.round(Math.max(radius,Math.min(w-radius,x)))+'px,'+Math.round(y)+'px) translate(-50%,-50%)';
-   placed.push({city,x:Math.max(radius,Math.min(w-radius,x)),y,radius});
-   if(placed.length>=Math.min(26,Math.ceil(w*b/36000)))break;
+   const left=Math.round(hit.x),top=Math.round(hit.y);
+   if(node.left!==left||node.top!==top){
+    node.left=left;node.top=top;
+    node.style.transform='translate('+left+'px,'+top+'px) translate(-50%,-50%)';
+   }
   }
-  for(let i=placed.length;i<buttons.length;i++)if(!buttons[i].hidden)buttons[i].hidden=true;
+  for(const node of spare)if(!node.hidden)node.hidden=true;
   return placed;
  }
- window.WorldSurface={init,draw,wrap,hide(){labels.hidden=true},refresh(){atlas=null;}};
+ window.WorldSurface={init,draw,wrap,anchor,reset,get candidates(){return source},hide(){labels.hidden=true;clearTimeout(regionTicket);loading='';},refresh(){atlas=null;}};
 })();
