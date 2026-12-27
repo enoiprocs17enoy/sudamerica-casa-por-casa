@@ -106,7 +106,7 @@
  function prepareDecoder(){
   if(!window.Worker||decoder)return;
   try{
-   decoder=new Worker('releases/9.36.1/world-lod.js?v=c10.1');
+   decoder=new Worker('releases/9.36.1/world-lod.js?v=c12.1');
    decoder.onmessage=({data})=>{
     const done=decoding.get(data?.token);
     if(!done)return;
@@ -325,7 +325,9 @@
     const dx=j===0||j===3?-w:w;
     pos.push(x+(w>0?dx:0),y+(j<2?-h:h),z+(w<0?dx:0));
     base.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
-    inks.push(channel);
+    // The high bit marks actual glass from the compact model. It
+    // costs no additional vertex attribute, texture or draw call.
+    inks.push(channel|128);
    }
    ix.push(start,start+1,start+2,start,start+2,start+3);
   }
@@ -343,10 +345,22 @@
   material.userData.table={value:null};material.userData.height={value:8};
   material.onBeforeCompile=shader=>{
    shader.uniforms.mcLodPaint=material.userData.table;shader.uniforms.mcLodRows=material.userData.height;
-   shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; attribute float mcInk,mcOwner; attribute vec3 mcBase; varying vec3 mcShade;\n'+
-    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+
-    'float slot=mcOwner+mcInk; mcShade=mcInk<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,mcLodRows)).rgb; mcShade*=.86+.14*smoothstep(0.,3.8,position.y);');
-   shader.fragmentShader='varying vec3 mcShade;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=mcShade;');
+   shader.uniforms.mcLodSky=window.WorldCamera?.light||{value:{x:0,y:0,z:0}};
+   shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; attribute float mcInk,mcOwner; attribute vec3 mcBase; varying vec4 mcShade;\n'+
+    shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+     float pane=step(128.,mcInk),ink=mcInk-128.*pane,slot=mcOwner+ink;
+     mcShade.rgb=ink<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,mcLodRows)).rgb;
+     mcShade.rgb*=.86+.14*smoothstep(0.,3.8,position.y);
+     float seed=fract(dot(instanceMatrix[3].xz,vec2(.03618,.031)));
+     // Integrate the glow of unresolved rooms into lit wall colours.
+     // Roofs, paving and gardens retain their owner's actual palette.
+     float spill=smoothstep(.45,1.8,position.y)*(.025+.065*seed)*step(.38,mcShade.r)*step(mcShade.r*.53,mcShade.g);
+     mcShade.a=mix(spill,1.,pane)*step(.23,seed);`);
+   shader.fragmentShader='varying vec4 mcShade; uniform vec3 mcLodSky;\n'+shader.fragmentShader
+    .replace('#include <color_fragment>','diffuseColor.rgb*=mcShade.rgb;')
+    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     totalEmissiveRadiance+=vec3(.014,.023,.052)*mcLodSky.y+
+      vec3(1.,.51,.18)*mcShade.a*(mcLodSky.y+.27*mcLodSky.x);`);
   };
   return material;
  }
@@ -515,7 +529,8 @@
      if(fresh.length){
       b.items=fresh;
       const slots=paint(b);b.items=items;
-      if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'),b.end,b.tier===3&&b.model.glass);
+      if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'),b.end,b.tier===3?b.model.glass:
+       b.model.glass?.slice(0,b.tier===1?12:36));
       if(!adjacent)for(const item of fresh)if(item.cached&&!item.ink)item.ink=texels.slice(item.row*4,item.row*4+64);
      }
      yield;

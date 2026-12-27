@@ -4,7 +4,7 @@
  'use strict';
  const D=WorldDistricts,W=D.WIDTH,H=D.DEPTH;
  const limit=12000;
- let view,groundView,eye,boxes,matrix,mat,ground,links=[],stamp='',ray;
+ let sun,sky,view,groundView,eye,boxes,matrix,mat,ground,links=[],stamp='',ray;
  let anchorX=0,anchorZ=0,unit=1;
  // The four half-widths come from the same crossing graph as traffic.
  // Shade curbs, lane markings and crossings on the existing block tops.
@@ -44,11 +44,37 @@
   view.background=null;
   view.fog=new THREE.Fog(0xc3deed,2,5);
   eye=new THREE.PerspectiveCamera(53,1,.007,7);
-  const sun=new THREE.DirectionalLight(0xffeed9,1.55);
+  sun=new THREE.DirectionalLight(0xffeed9,1.55);
   sun.position.set(-.6,.95,.42);
-  view.add(sun,new THREE.HemisphereLight(0xfff8ec,0x8094ac,1.55));
+  sky=new THREE.HemisphereLight(0xfff8ec,0x8094ac,1.55);
+  view.add(sun,sky);
   ground=new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshLambertMaterial({color:0x79aa69,transparent:true,depthWrite:false}));
   ground.rotation.x=-Math.PI/2;
+  ground.userData.region={value:null};
+  ground.userData.fields={value:null};
+  ground.userData.projection={value:new THREE.Vector3()};
+  ground.material.onBeforeCompile=shader=>{
+   shader.uniforms.mcRegion=ground.userData.region;
+   shader.uniforms.mcCrops=ground.userData.fields;
+   shader.uniforms.mcProject=ground.userData.projection;
+   shader.vertexShader='varying vec2 mcGrid;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    mcGrid=(modelMatrix*vec4(position,1.)).xz*vec2(1.,-1.);`);
+   shader.fragmentShader='varying vec2 mcGrid; uniform sampler2D mcRegion,mcCrops; uniform vec3 mcProject;\n'+shader.fragmentShader
+    .replace('#include <map_fragment>',`#include <map_fragment>
+     if(mcProject.z>0.){
+      vec2 uv=mcProject.xy+mcGrid*mcProject.z;
+      vec3 land=texture2D(mcRegion,uv).rgb;
+      float fade=1.-smoothstep(.38,.49,max(abs(uv.x-.5),abs(uv.y-.5)));
+      float water=smoothstep(.02,.13,land.b-land.g);
+      vec3 field=texture2D(mcCrops,vMapUv).rgb;
+      vec3 crop=mix(land,field*field,.52*(1.-water));
+      diffuseColor.rgb=mix(diffuseColor.rgb,crop,fade);
+     }else if(mcProject.z<0.){
+      vec3 field=texture2D(mcCrops,vMapUv).rgb;
+      diffuseColor.rgb=mix(diffuseColor.rgb,field*field,.52);
+     }
+     diffuseColor.a*=smoothstep(.15,.43,gl_FragCoord.w);`);
+  };
   // Draw the terrain under the street mask. Sorting a translucent plane
   // with the lots causes stripes on devices with a 16-bit depth buffer.
   groundView=new THREE.Scene();
@@ -127,6 +153,13 @@
    ground.material.color.setHex(color);
   }
   const map=ground.material.map,span=3600;
+  if(ground.visible){
+   const proj=ground.userData.projection.value;
+   const region=WorldRegion.districtMap(currentCity,cx,cz,range,proj);
+   if(!region)proj.z=window.WorldLandscape?-1:0;
+   ground.userData.region.value=region;
+   if(window.WorldLandscape)ground.userData.fields.value=WorldLandscape.cropTexture();
+  }
   map.repeat.setScalar(18*range/span);
   map.offset.set((cx*.96639-cz*.25708)/span-.5*map.repeat.x,(-cz*.96639-cx*.25708)/span-.5*map.repeat.y);
  }
@@ -341,16 +374,17 @@
    overviewMap.generateMipmaps=true;
    overviewMap.minFilter=THREE.LinearMipmapLinearFilter;overviewMap.magFilter=THREE.LinearFilter;
    overviewSurface=new THREE.ShaderMaterial({
-    uniforms:{uOverview:{value:overviewMap},tone:u.ink,grass:u.soil},
+    uniforms:{mcLight:WorldCamera.light,mcOffscreen:WorldCamera.offscreen,uOverview:{value:overviewMap},tone:u.ink,grass:u.soil},
     vertexShader:`varying vec2 coord;
      void main(){coord=vec2(uv.x,1.-uv.y)*(498./512.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 coord;
+     ${WorldCamera.shadeGLSL}
      uniform sampler2D uOverview;
      uniform vec3 tone,grass;
      void main(){
       float weight=texture2D(uOverview,coord).r;
       vec3 district=tone*.316+vec3(.397,.421,.359);
-      gl_FragColor=vec4(mix(grass,district,weight),1.);
+      gl_FragColor=mcOutput(mcTint(mix(grass,district,weight)));
      }`
    });
   }
@@ -399,11 +433,12 @@
    const occupancy=new THREE.DataTexture(new Uint8Array(D.SIDE*D.SIDE*4),D.SIDE,D.SIDE);
    const texture=new THREE.ShaderMaterial({
     extensions:{derivatives:true},
-    uniforms:{occupancy:{value:occupancy},gates:{value:maskTexture()},ends:{value:maskTexture()},
+    uniforms:{mcLight:WorldCamera.light,mcOffscreen:WorldCamera.offscreen,occupancy:{value:occupancy},gates:{value:maskTexture()},ends:{value:maskTexture()},
      soil:{value:new THREE.Color()},tail:{value:-1},parcels:{value:parcels},streets:{value:streets},detail:{value:0},ink:{value:new THREE.Color()}},
     vertexShader:`varying vec2 tile;
      void main(){tile=vec2(uv.x,1.-uv.y)*83.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 tile;
+     ${WorldCamera.shadeGLSL}
      uniform sampler2D occupancy,streets,parcels;
      uniform sampler2D gates,ends;
      uniform float detail,tail;
@@ -418,6 +453,7 @@
       vec3 road=vec3(.39,.42,.46);
       vec3 roof=mix(ink,vec3(.65,.69,.55),.56+data.a*.10);
       vec3 color=soil;
+      float lamps=0.;
       if(detail<1.){
        vec4 m=texture2D(gates,tile);
        vec2 n=texture2D(ends,tile).rg;
@@ -454,7 +490,9 @@
        vec3 blockColor=mix(home,lawn,max(edge.x,edge.y));
        // No house on an unallocated slot of the last block.
        float address=dot(floor(block.ba*255.+.5),vec2(16.,512.))+dot(floor(lot),vec2(1.,8.));
-       if(data.b>.5&&useType.r>.5&&address>tail)blockColor=lawn;
+       bool emptyLot=data.b>.5&&useType.r>.5&&address>tail;
+       if(emptyLot)blockColor=lawn;
+       else lamps=detail*street*useType.r*(1.-max(edge.x,edge.y))*(.04+.18*useType.a);
        blockColor=mix(blockColor,vec3(.78,.74,.62),useType.b);
        blockColor=mix(blockColor,vec3(.62,.67,.53),useType.g*.86);
        float small=smoothstep(.045,.28,max(span.x,span.y));
@@ -462,9 +500,16 @@
        vec3 parcel=mix(blockColor,average,small);
        float grid=mix(street,.78,smoothstep(.13,.5,max(span.x,span.y)));
        float curb=clamp(4.*street*(1.-street),0.,1.)*clear;
+       // Project a warm glint at the kerb beside occupied lots, with
+       // anti-aliasing from the same derivatives as the street.
+       if(!emptyLot){
+        float bulb=(1.-smoothstep(.02,.07+aa.x,abs(fract(lot.x*.5)-.5)))*
+                   (1.-smoothstep(.02,.06+aa.y,abs(d.y-.095)));
+        lamps+=bulb*detail*(1.-small)*.83;
+       }
        color=mix(color,mix(road,parcel,grid)+vec3(.11,.097,.083)*curb,detail);
       }
-      gl_FragColor=vec4(color,1.);
+      gl_FragColor=mcOutput(mcTint(color)+vec3(1.,.65,.24)*(lamps*mcLight.y));
      }`});
    parcelSurface=texture;
    skyline=new THREE.Mesh(new THREE.PlaneGeometry(D.SIDE*W,D.SIDE*H),texture);
@@ -520,8 +565,9 @@
   skyline.position.set(-cx/range,-.0001,-cz/range);skyline.scale.setScalar(1/range);
   skyline.visible=true;
  }
- function draw(r){
+ function draw(r,backdrop=false){
   if(!view)init();
+  WorldCamera.shadeLights(sun,sky,1.55,1.55);
   if(timer){clearTimeout(timer);timer=null;}
   const o=D.origin(districtPage,currentCity),cx=target.x+o.x,cz=target.z+o.z;
   const h=r.domElement.clientHeight||innerHeight;
@@ -538,13 +584,15 @@
   street.visible=boxes.visible;
   const edge=Math.max(Math.abs(cx)/W,Math.abs(cz)/H)/Math.ceil(Math.sqrt(Math.max(1,count/D.SIZE)));
   ground.material.opacity=(1-THREE.MathUtils.smoothstep(distance,1800,6800))*(1-THREE.MathUtils.smoothstep(edge,.45,1.3));
-  ground.visible=ground.material.opacity>.001;
+  ground.visible=!backdrop&&ground.material.opacity>.001;
+  if(ground.visible)WorldCamera.shadeLights(groundView.children[1],groundView.children[2],1.55,1.55);
   land(cx,cz,distance);
   street.position.set(-cx/distance,0,-cz/distance);street.scale.setScalar(1/distance);
   // A low camera sees a longer horizon. Keep foreground palettes
   // intact and let the remote skyline meet the sky in the same colour.
   const haze=1-THREE.MathUtils.smoothstep(elevation,.26,1.08);
-  view.fog.color.setHex(0xc6deec);
+  const night=WorldCamera.light.value.y;
+  view.fog.color.setRGB(.565-.543*night,.73-.695*night,.84-.76*night);
   view.fog.near=1.86-haze*.69;view.fog.far=4.9-haze*1.85;
   if(skyline)skyline.visible=false;
   if(cartography)distantSurface(cx,cz,distance);

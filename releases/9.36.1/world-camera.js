@@ -56,5 +56,45 @@
   q/=Math.max(.2,Math.min(5,factor));
   return Math.min(3.8,Math.max(1e-11,stop*q*(1+q**.8)));
  }
- window.WorldCamera={create,local,absolute,point,pin,pan,zoom,cosLat,screen,wrap};
+ // The orbital view stays legible. The regional and parcel passes share
+ // the street clock and a single uniform, even before geometry arrives.
+ const light={value:{x:0,y:0,z:0}};
+ function updateLight(view,place,now){
+  const u=light.value,t=Math.min(1,Math.max(0,(.105-view.h)/.087));
+  const strength=t*t*(3-2*t);
+  const sample=strength&&window.CityLight?.previewLight?.(place||view,now);
+  u.x=sample?strength*sample[1]:0;
+  u.y=sample?strength*sample[2]:0;
+  u.z=place?Math.max(0,Math.min(1,window.CityStreets?.shade||0)):0;
+ }
+ // At subpixel sizes the miniature represents a whole settlement.
+ // Stay inside its reserved 83-sector footprint. The true parcel scale
+ // is restored well before any individual building can be picked.
+ function miniature(px){
+  if(!(px>0)||px>=76)return 1;
+  const u=Math.min(1,(76-px)/46);
+  return 1+Math.min(63,Math.hypot(1,36/px)-1)*u*u*(3-2*u);
+ }
+ function shadeLights(sun,sky,key,fill){
+  const {x:warm,y:night,z:shade}=light.value;
+  sun.intensity=key*(1+warm*.14-night*.917)*(1-shade*.78);
+  sky.intensity=fill*(1-warm*.32-night*.78)*(1-shade*.28);
+  sun.color.setRGB(1-.59*night,.86-.45*warm-.35*night,.71-.53*warm+.29*night);
+  sky.color.setRGB(1-.5*night,.96-.11*warm-.32*night,.91+.09*night);
+ }
+ // Raw map shaders work in display colours. The composite target expects
+ // linear output, just like Three's standard surface materials.
+ const offscreen={value:false};
+ const shadeGLSL=`
+  uniform bool mcOffscreen;
+  uniform vec3 mcLight;
+  vec4 mcOutput(vec3 rgb){
+   if(mcOffscreen)rgb=rgb*(rgb*(rgb*.305306+.682171)+.012523);
+   return vec4(rgb,1.);
+  }
+  vec3 mcTint(vec3 rgb){
+   vec3 tint=vec3(1.)+vec3(.02,-.16,-.31)*mcLight.x-vec3(.78,.74,.60)*mcLight.y;
+   return rgb*tint*(1.-.24*mcLight.z);
+  }`;
+ window.WorldCamera={light,offscreen,updateLight,miniature,shadeLights,shadeGLSL,create,local,absolute,point,pin,pan,zoom,cosLat,screen,wrap};
 })();

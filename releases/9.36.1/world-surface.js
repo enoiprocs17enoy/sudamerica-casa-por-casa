@@ -113,7 +113,10 @@
   u.cover.value=0;
   if(!coastReady||h>.42||h<.000005)return;
   linework(view);
-  const span=h>.075?38:h>.036?8:h>.014?3:1.4;
+  // Choose a patch from the current view, including when a swipe
+  // crossed several bands before the pending callback ran.
+  const extent=h=>h>.18?32:h>.085?15:h>.042?7:h>.021?3.5:h>.009?1.7:h>.004?.85:h>.0016?.32:.14;
+  const span=extent(h);
   if(patch){
    u.cover.value=1-THREE.MathUtils.smoothstep(h,.18,.42);
    if(patch.span===span&&Math.abs(view.lat-patch.lat)<span*.4&&Math.abs(wrap(view.lng-patch.lng))<patch.width*.4)return;
@@ -122,8 +125,9 @@
   patchFrame=requestAnimationFrame(()=>{
    patchFrame=0;
    if(view.h>.42||view.h<.000005||document.hidden)return;
+   const span=extent(view.h);
    const {lng,lat}=view,width=Math.min(180,span/WorldCamera.cosLat(lat));
-   const size=768;
+   const size=u.coast.value?.image.width||(window.WorldLod?.constrained?768:1024);
    if(!patch){
     const c=document.createElement('canvas');
     c.width=c.height=size;u.coast.value=new THREE.CanvasTexture(c);
@@ -181,6 +185,8 @@
   return texture;
  }
  const uniforms={
+  mcLight:WorldCamera.light,mcOffscreen:WorldCamera.offscreen,
+  fields:{value:null},fieldOrigin:{value:new THREE.Vector3()},
   earth:{value:new THREE.CanvasTexture(preview())},height:{value:lowTerrain()},stride:{value:2.5},
   axes:{value:new THREE.Vector4()},rect:{value:new THREE.Vector4()},
   coast:{value:null},cover:{value:0},screen:{value:WorldCamera.screen},
@@ -204,7 +210,9 @@
    vertexShader:`varying vec2 p;
     void main(){p=position.xy;gl_Position=vec4(p,0.,1.);}`,
    fragmentShader:`varying vec2 p;
-    uniform sampler2D earth,height,coast;
+    ${WorldCamera.shadeGLSL}
+    uniform sampler2D earth,height,coast,fields;
+    uniform vec3 fieldOrigin;
     uniform vec4 axes,rect;
     uniform float cover,screen;
     uniform vec3 ll;
@@ -217,7 +225,7 @@
      float atmosphere=1.-smoothstep(.005,.15,alt);
      vec3 sky=mix(space,mix(vec3(.82,.92,.99),vec3(.47,.73,.92),.5+.5*p.y),atmosphere);
      if(det<=0.||k<=0.){
-      gl_FragColor=vec4(sky+vec3(.15,.55,.72)*(1.-atmosphere)*exp(12.*min(0.,det)),1.);return;
+      gl_FragColor=mcOutput(mcTint(sky+vec3(.15,.55,.72)*(1.-atmosphere)*exp(12.*min(0.,det))));return;
      }
      float t=l/(k+sqrt(det));
      float back=axes.w*(alt-t)-axes.z*q.y*t;
@@ -241,9 +249,21 @@
      float land=smoothstep(-.05,.08,base.g-base.b);
      vec3 water=base*mix(vec3(.71,.83,.94),vec3(1.,1.05,1.08),.5+.5*n.y);
      vec3 color=mix(water,soil+clamp(slope*1.6,-.19,.18),land);
+     // The first frames can arrive before the geographic tile. Keep
+     // the same world-anchored fields through this interval, on land only.
+     if(fieldOrigin.z>0.){
+      vec2 xy=fieldOrigin.xy+vec2(n.x/max(.0008,c),-n.y)*1432.3945;
+      vec2 farm=mat2(.96,.28,-.28,.96)*xy;
+      vec3 crop=texture2D(fields,farm*fieldOrigin.z).rgb;
+      float amount=.58*land*(1.-smoothstep(.0008,.003,alt));
+      color=mix(color,crop,amount);
+     }
      float rim=1.-min(1.,sqrt(det/(1.+r2)));
      color*=.89+.15*max(0.,dot(n,normalize(vec3(-.46,.63,1.))));
-     gl_FragColor=vec4(mix(color,vec3(.63,.91,1.),rim*rim*.83),1.);
+     float local=1.-smoothstep(.001,.08,alt);
+     vec3 air=mix(vec3(.63,.91,1.),sky,local);
+     float haze=mix(rim*rim*.83,smoothstep(1.7,7.8,t/alt),local);
+     gl_FragColor=mcOutput(mcTint(mix(color,air,haze)));
     }`}));
   mesh.frustumCulled=false;earth.add(mesh);
  }
@@ -309,6 +329,11 @@
   const regional=h<.012&&window.WorldStream?.enabled&&WorldTerritory.ready;
   if(!labelsOnly){
    refine(view);
+   const fields=uniforms.fieldOrigin.value;
+   if(regional&&h<.003&&!WorldRegion.active&&window.WorldLandscape){
+    uniforms.fields.value=WorldLandscape.cropTexture();
+    fields.set((lng*25)%25,(-lat*25)%25,h<.00005?64:h<.0004?8:1);
+   }else fields.z=0;
    if(h>=.012&&h<.019&&navigator.onLine!==false&&!navigator.connection?.saveData)WorldRegion.prime(view,updateView);
    r.render(earth,eye);
   }
@@ -329,9 +354,10 @@
    }
    // As streets become resolvable, move the caption clear of the roofs.
    let opacity=1;
-   if(h<.00008&&window.WorldStream){
+   if(h<.0012&&window.WorldStream){
     const f=WorldStream.ref(city),width=b*rad*f.unit*WorldDistricts.WIDTH/h;
-    y-=Math.min(135,width*.46)*THREE.MathUtils.smoothstep(width,8,90);
+    const marker=width*WorldCamera.miniature(width);
+    y-=Math.min(135,25+marker*.46)*THREE.MathUtils.smoothstep(marker,1,16);
     opacity=THREE.MathUtils.smoothstep(h/(rad*f.unit),8700,15500);
     if(!opacity)continue;
    }

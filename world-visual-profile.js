@@ -61,14 +61,14 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
  const rad=Math.PI/180,turn=Math.PI*2,dayMs=86400000,horizon=Math.sin(-.833*rad);
  const wrap=m=>(m%1440+1440)%1440;
  const display=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
- function sunAt(now){
+ function sunAt(now,origin=place){
   const days=now/dayMs-10957.5,anomaly=(357.528+.9856003*days)*rad;
   const longitude=(280.46+.9856474*days+1.915*Math.sin(anomaly)+.020*Math.sin(2*anomaly))*rad;
   const tilt=(23.439-.0000004*days)*rad;
   const ascension=Math.atan2(Math.cos(tilt)*Math.sin(longitude),Math.cos(longitude));
   const declination=Math.asin(Math.sin(tilt)*Math.sin(longitude));
-  const angle=(280.46061837+360.98564736629*days+place.lng)*rad-ascension;
-  const lat=place.lat*rad;
+  const angle=(280.46061837+360.98564736629*days+origin.lng)*rad-ascension;
+  const lat=origin.lat*rad;
   const mid=Math.sin(lat)*Math.sin(declination),swing=Math.cos(lat)*Math.cos(declination);
   return {mid,swing,declination,angle:Math.atan2(Math.sin(angle),Math.cos(angle))};
  }
@@ -108,6 +108,17 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   if(Number.isInteger(n)&&n>=0&&n<1440)custom=n;
   if(hours.includes(saved)&&(saved!=='custom'||window.MundoExplore))preference=saved;
  }catch{}
+ // Sample the same solar clock before a street scene or its controls exist.
+ // Reading another position must never change the interactive clock.
+ function previewLight(point,now=Date.now()){
+  if(place&&calendar&&point.id&&place.id===point.id){
+   if(tour||preference==='custom')return [hour,toX,toY];
+  }
+  if(preference!=='auto'&&preference!=='custom')return [preference,...presets[preference]];
+  const sun=sunAt(now,point);
+  if(preference==='custom')sun.angle=(custom-720)*turn/1440;
+  return lightAt(sun);
+ }
  function localTime(now){
   const area=zones?.[place?.countryCode];
   const zone=typeof area==='string'?area:area?.[place?.id]||area?.[place?.adminCode]||area?.['*'];
@@ -496,6 +507,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    fromX=weights.value.x;fromY=weights.value.y;started=performance.now();
   }
   toX=x;toY=y;hour=next;phase.value=next==='night'?1:x>.5?-1:0;
+  window.WorldStream?.relight?.();
   showHour(time,sliding);
   if(sliding)return;
   clearTimeout(minuteTimer);
@@ -605,6 +617,10 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   const {x:dawn,y:night}=weights.value,day=1-dawn-night;
   const weather=window.CityStreets?.weather;
   const dark=weather?.dark||0,cover=window.CityStreets?.shade||0;
+  // Match the exact interpolation frame of the native scene, including
+  // a dragged clock, a running daylight tour and adjacent LOD batches.
+  const shared=window.WorldCamera?.light?.value;
+  if(shared){shared.x=dawn;shared.y=night;shared.z=cover;}
   const ambient=day+.68*dawn+.065*night;
   lamps.value.x=dawn;lamps.value.y=Math.max(night,dark*.88,cover*.39);
   shopGlow.value=(.10+.90*shopHours)*(.075+.96*night+.47*dawn+.65*cover);
@@ -867,5 +883,5 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   map?.dispose();fields.delete(group);
   environment.clear();oldCity=null;
  }
- return {phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get restDay(){return !!calendar?.rest},get playing(){return !!tour},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
+ return {previewLight,phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get restDay(){return !!calendar?.rest},get playing(){return !!tour},get changing(){return !!tour||Math.abs(weights.value.x-toX)+Math.abs(weights.value.y-toY)>.0001},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
 })();

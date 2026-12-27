@@ -70,3 +70,74 @@ test('La proiezione delle strade coincide con il punto sul globo alla scala dei 
  near(C.wrap(actual.lng-view.lng)*rad*C.cosLat(view.lat)/view.h,right*b-forward*a,1e-6);
  near((actual.lat-view.lat)*rad/view.h,right*a+forward*b,1e-6);
 });
+
+function clock(preference,minute=720){
+ const window={MundoExplore:{}},storage={'mc.light':preference,'mc.minute':String(minute)};
+ const context={window,localStorage:{getItem:key=>storage[key]}};
+ vm.runInNewContext(fs.readFileSync('world-visual-profile.js','utf8'),context);
+ vm.runInNewContext(read('world-camera.js'),context);
+ return window;
+}
+
+test('Globo, terreno, isolati e dettagli condividono la stessa ora anche al primo zoom',()=>{
+ const city={id:'gn-3169070',lat:41.8918,lng:12.5113};
+ const noon=Date.UTC(2026,5,21,11),midnight=Date.UTC(2026,5,21,23);
+ for(const [pref,time,minute,dawn,night] of [
+  ['night',noon,720,0,1],['day',midnight,720,0,0],['sunset',noon,720,.73,.27],
+  ['auto',noon,720,0,0],['auto',midnight,720,0,1],['custom',noon,0,0,1]
+ ]){
+  const {WorldCamera:cam,CityLight:light}=clock(pref,minute);
+  const u=cam.light.value;
+  for(const h of [.015,.00012,.00000091,.00000077,.00000062,.00000052,.00000077]){
+   const view={lat:city.lat,lng:city.lng,h};
+   cam.updateLight(view,h<.00001?city:null,time);
+   assert.equal(u,cam.light.value);near(u.x,dawn);near(u.y,night);
+  }
+  assert.deepEqual({...light.weights.value},{x:0,y:0});
+  cam.updateLight(cam.create(),null,time);near(u.x,0);near(u.y,0);
+ }
+});
+
+test('Il campionamento solare segue il punto geografico senza modificare la città attiva',()=>{
+ const {WorldCamera:cam}=clock('auto');
+ const now=Date.UTC(2026,2,20,12);
+ for(const lng of [0,179.9,-179.9,0]){
+  cam.updateLight({lat:0,lng,h:.01},null,now);
+  near(cam.light.value.y,lng?1:0);
+ }
+});
+
+test('La miniatura resta nella riserva C6 e si raccorda in modo continuo alla scala reale',()=>{
+ let last=0;
+ for(let i=1;i<=2000;i++){
+  const px=i/10,scale=C.miniature(px),width=px*scale;
+  assert.ok(scale>=1&&scale<83);
+  assert.ok(width>=last-1e-8);
+  if(px>=76)assert.equal(scale,1);
+  last=width;
+ }
+});
+
+test('Durante la transizione urbana il secondo passaggio disegna solo gli edifici e ripristina WebGL',()=>{
+ const js=read('world-stream.js');
+ const events=[],state={color:44,alpha:.7,target:'canvas',autoClear:true,domElement:{width:360,height:720},
+  getRenderTarget(){return this.target},setRenderTarget(t){this.target=t},
+  getClearColor(){return this.color},getClearAlpha(){return this.alpha},
+  setClearColor(c,a){this.color=c;this.alpha=a},
+  clear(){assert.equal(this.alpha,0);events.push('clear')},
+  render(){assert.equal(this.target,'canvas');assert.equal(this.autoClear,false);events.push('composite')}
+ };
+ const ctx={id:()=>1,count:5000,target:{x:0,y:0,z:0},distance:2500,elevation:.34,azimuth:-.24,
+  WorldCamera:C,dirty:true,WorldSurface:{draw(){assert.fail('second terrain')}},
+  WorldBlocks:{},
+  blendView:{texture:{setSize(){}},material:{}},r:state};
+ ctx.WorldBlocks.draw=(r,backdrop)=>{assert.equal(C.offscreen.value,true);assert.equal(r.target,ctx.blendView.texture);assert.equal(backdrop,true);events.push('blocks')};
+ vm.runInNewContext(js.slice(js.indexOf('function mixLayer('),js.indexOf('function paint()'))+';mixLayer(r,.6,false)',ctx);
+ assert.deepEqual(events,['clear','blocks','composite']);
+ assert.equal(state.color,44);assert.equal(state.alpha,.7);assert.equal(state.autoClear,true);
+ ctx.WorldBlocks.draw=()=>{throw Error('interrupted')};
+ ctx.dirty=true;
+ assert.throws(()=>vm.runInNewContext('mixLayer(r,.5,false)',ctx),/interrupted/);
+ assert.equal(C.offscreen.value,false);
+ assert.equal(state.target,'canvas');assert.equal(state.color,44);assert.equal(state.alpha,.7);
+});

@@ -93,7 +93,7 @@
   if(!globe)geography.push(district());
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=horizon1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=c12.1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=c10.1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])

@@ -3690,6 +3690,16 @@ function updateRegionalOverview(){
  group.territory?.draw(scale,target,distance);
 }
 
+function drawWorldBackdrop(){
+ if(releaseSky)releaseSky.position.copy(camera.position);
+ const prev=group.regionalView;
+ try{
+  group.regionalView=true;
+  group.updateCountryside?.();
+  group.weather?.(performance.now(),33);
+  SudamericaRender8.render(scene,camera,renderer,33);
+ }finally{group.regionalView=prev;}
+}
 function drawCityFrame(minInterval=1000/60){
  if(window.WorldStream?.distant)return;
   if(renderer.getContext().isContextLost())throw Error('WebGL context lost');
@@ -9564,6 +9574,14 @@ function* rebuildStages(){
   else{u.mcHaze.value.set(.81,.87,.94);u.mcBlue.value.set(.055,.54,.94);}
  }
  group=builtGroup;group.name='city-geometry';houseMeshes=builtHouseMeshes;
+ if(window.WorldStream?.enabled){
+  // The regional pass reuses these same meshes. Never walk the houses.
+  for(const parent of [scene,group])for(const mesh of parent.children){
+   const data=mesh.userData;
+   if(mesh.isLight||mesh===releaseSky||mesh.name==='city-weather'||data.regionalGround||
+      data.regionalWater||data.regionalMountain||data.intercityRoad)mesh.layers.enable(29);
+  }
+ }
  if(errors.length)$('status').textContent="Alcuni elementi della città non sono stati caricati. Puoi riprovare.";
  else showCityStatus(` · ${count} case · ${cityStates.get(currentCity.id)?.shops??shopPurchases.length} negozi · ${publicZones().length} strutture pubbliche`);
  if(errors.length){

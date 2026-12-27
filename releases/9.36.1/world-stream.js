@@ -534,6 +534,11 @@
   // Avoid submitting a full city underneath a fully opaque distant LOD.
   return distance>=limit()||edge()>=.496;
  }
+ // Reuse the native sky, water and landscape on both sides of the
+ // street detail threshold. Keep the streamed surface outside its bounds.
+ function hasBackdrop(){
+  return tile&&ready&&!cityBuildDepth&&detail===id()&&distance<7200&&edge()<1.25;
+ }
  function edge(){return Math.max(Math.abs(target.x)/D.WIDTH,Math.abs(target.z)/D.DEPTH);}
  function limit(){
   const h=renderer.domElement.clientHeight||innerHeight;
@@ -595,7 +600,7 @@
   if(!job&&ready&&detail!==id()&&distance<=3000&&page===districtPage&&performance.now()>backoff){
    clearTimeout(settle);settle=setTimeout(()=>{if(tile&&!job&&distance<=3000)void loadDetail()},150);
   }
-  return distant();
+  return distant()&&!hasBackdrop();
  }
  // Between frames, use short posted tasks for CPU-only preparation.
  // Do not wait one vsync per invisible chunk, and do not submit GPU work
@@ -629,6 +634,10 @@
    }
    return;
   }
+  sync();
+  mixLayer(r,alpha,false);
+ }
+ function mixLayer(r,alpha,terrain){
   if(!blendView){
    const texture=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.LinearFilter});
    texture.texture.colorSpace=THREE.SRGBColorSpace;
@@ -636,21 +645,30 @@
    const material=new THREE.MeshBasicMaterial({transparent:true,map:texture.texture,depthTest:false,depthWrite:false,toneMapped:false});
    const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
    quad.frustumCulled=false;overlay.add(quad);
-   blendView={texture,overlay,lens,material};
+   blendView={texture,overlay,lens,material,clear:new THREE.Color()};
   }
   const {texture,overlay,lens,material}=blendView;
   const {width:w,height:h}=r.domElement,scale=Math.min(1,960/Math.max(w,h));
-  const key=[id(),count,target.x,target.z,target.y,distance,elevation,azimuth,w,h].join('/');
-  if(blendView.key!==key||WorldBlocks.pending||dirty){
-   sync();
+  const light=WorldCamera.light.value;
+  const key=[terrain,id(),count,target.x,target.z,target.y,distance,elevation,azimuth,w,h,light.x,light.y,light.z].join('/');
+  if(terrain||blendView.key!==key||WorldBlocks.pending||dirty){
    texture.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
-   const old=r.getRenderTarget();
+   const old=r.getRenderTarget(),clear=r.getClearColor(blendView.clear),opacity=r.getClearAlpha();
    dirty=false;
    try{
     r.setRenderTarget(texture);
-    WorldSurface.draw(geo,r,false,currentCity);
-    WorldBlocks.draw(r);
-   }finally{r.setRenderTarget(old);}
+    WorldCamera.offscreen.value=true;
+    if(terrain)WorldSurface.draw(geo,r,false,currentCity);
+    else{
+     // Only rooftops and streets overlap. Never paint a second sky
+     // or ground plane over the river and hills in the native scene.
+     r.setClearColor(0,0);r.clear();
+     WorldBlocks.draw(r,true);
+    }
+   }finally{
+    WorldCamera.offscreen.value=false;
+    r.setClearColor(clear,opacity);r.setRenderTarget(old);
+   }
    blendView.key=key;
   }
   material.opacity=alpha;
@@ -662,11 +680,26 @@
   sync();
   if(!tile&&geo.h<=.0012){WorldSurface.cities(geo);approach();}
   else if(!tile)predict(null);
-  labels=WorldSurface.draw(geo,renderer,false,tile?currentCity:null);
-  if(tile){WorldBlocks.draw(renderer);pump();}
+  WorldCamera.updateLight(geo,tile?currentCity:null);
+  const local=hasBackdrop();
+  if(local){
+   drawWorldBackdrop();
+   const smooth=THREE.MathUtils.smoothstep;
+   const arrival=performance.now()-refinedAt;
+   const amount=Math.max(smooth(distance,3750,7200),smooth(edge(),.68,1.25),1-smooth(arrival,0,320));
+   if(amount>.005)mixLayer(renderer,amount,true);
+   if(arrival<320)invalidate();
+   WorldSurface.hide();labels=[];
+  }else labels=WorldSurface.draw(geo,renderer,false,tile?currentCity:null);
+  if(tile){WorldBlocks.draw(renderer,local);pump();}
  }
+ let minute=-1;
  function frame(now){
   if(!enabled||!distant()){restoreResolution();return false;}
+  if(geo.h<.105){
+   const tick=Math.floor(Date.now()/60000);
+   if(tick!==minute||window.CityLight?.changing&&hasBackdrop()){minute=tick;dirty=true;}
+  }
   if(blendView)blendView.key='';
   if(tile&&window.MundoExplore?.flying)MundoExplore.step(now);
   if(!dirty&&tile&&WorldBlocks.pending){
@@ -697,7 +730,7 @@
    .filter(c=>c!==currentCity&&c.geoVerified!==false)
    .map(city=>({city,distance:map.distance([lat,lng],[city.lat,city.lng])})).sort((a,b)=>a.distance-b.distance).slice(0,40);
  }
- window.WorldStream={redraw,compose,capture:paint,refined,start,enter,overview,country,visit,focus,interrupt,resolve,refresh,resetSector,zoom,wheel,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
+ window.WorldStream={relight:invalidate,redraw,compose,capture:paint,refined,start,enter,overview,country,visit,focus,interrupt,resolve,refresh,resetSector,zoom,wheel,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
   get scale(){return scaleName()},get enabled(){return enabled},get wide(){return enabled&&!tile},get distant(){return enabled&&distant()},
   get detail(){return detail},get view(){sync();return {...geo}}};
  window.addEventListener('resize',invalidate);

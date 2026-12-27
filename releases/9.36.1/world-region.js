@@ -4,14 +4,21 @@
  'use strict';
  const R=6378137,deg=111319.49,rad=Math.PI/180;
  const limit=9500;
- let scene,eye,terrain,towns,material,matrix,tint,center,pending;
+ let sun,sky,scene,eye,terrain,towns,material,matrix,tint,center,pending;
  const delta=x=>WorldSurface.wrap(x);
  function init(){
   scene=new THREE.Scene();
   eye=new THREE.PerspectiveCamera(53,1,.1,150000);
-  const sun=new THREE.DirectionalLight(0xffefd9,1.58);sun.position.set(-1,1.5,.45);
-  scene.add(sun,new THREE.HemisphereLight(0xfffef9,0xa6c994,1.8));
+  sun=new THREE.DirectionalLight(0xffefd9,1.58);sun.position.set(-1,1.5,.45);
+  sky=new THREE.HemisphereLight(0xfffef9,0xa6c994,1.8);
+  scene.add(sun,sky);
   material=new THREE.MeshLambertMaterial();
+  material.onBeforeCompile=shader=>{
+   shader.uniforms.mcSky=WorldCamera.light;
+   shader.fragmentShader='uniform vec3 mcSky;\n'+shader.fragmentShader
+    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     totalEmissiveRadiance+=vec3(.11,.062,.025)*mcSky.y*smoothstep(.15,.42,diffuseColor.r);`);
+  };
   towns=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material,limit);
   towns.frustumCulled=false;matrix=new THREE.Matrix4();tint=new THREE.Color();
   scene.add(towns);
@@ -46,7 +53,7 @@
  async function texture(origin,atlas){
   if(window.OffscreenCanvas&&window.Worker){
    try{
-    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c11.1');
+    if(!worker)worker=new Worker('releases/9.36.1/world-region.js?v=c12.1');
     const data=await new Promise((resolve,reject)=>{
      worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
      worker.postMessage({origin,land:atlas.land,rivers:atlas.rivers,routes:atlas.routes});
@@ -78,16 +85,18 @@
    const fields=detail.userData.fields={value:new THREE.Vector4()};
    const amount=detail.userData.amount={value:new THREE.Vector3()};
    detail.onBeforeCompile=shader=>{
+    shader.uniforms.mcFar=detail.userData.far={value:eye.far};
     shader.uniforms.mcFields=fields;
     shader.uniforms.mcAmount=amount;
     shader.uniforms.mcParcels={value:WorldLandscape.cropTexture()};
     shader.vertexShader='varying vec2 mcField;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      mcField=(modelMatrix*vec4(position,1.)).xz;`);
-    shader.fragmentShader='varying vec2 mcField; uniform vec4 mcFields; uniform vec3 mcAmount; uniform sampler2D mcParcels;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying vec2 mcField; uniform vec4 mcFields; uniform float mcFar; uniform vec3 mcAmount; uniform sampler2D mcParcels;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 edge=abs(vMapUv-.5);
-     diffuseColor.a*=1.-smoothstep(.34,.495,max(edge.x,edge.y));
+     diffuseColor.a*=(1.-smoothstep(.34,.495,max(edge.x,edge.y)))*
+                     smoothstep(1.06,2.38,gl_FragCoord.w*mcFar);
      vec2 p=mcFields.xy+mcField*mcFields.zw;
      vec2 uv=mat2(.96,.28,-.28,.96)*p;
      vec3 big=texture2D(mcParcels,uv).rgb;
@@ -156,6 +165,7 @@
  }
  function draw(view,r,source,refresh,batch){
   if(!scene)init();
+  WorldCamera.shadeLights(sun,sky,1.58,1.8);
   const range=R*view.h;
   const u=center?delta(view.lng-center.lng)*center.sx:Infinity,v=center?(center.lat-view.lat)*deg:Infinity;
   const offset=Math.max(Math.abs(u),Math.abs(v));
@@ -194,10 +204,12 @@
   const horizontal=Math.cos(view.elevation)*range;
   eye.aspect=r.domElement.clientWidth/r.domElement.clientHeight;
   eye.near=range*.006;eye.far=range*9;
+  if(terrain?.material.userData.far)terrain.material.userData.far.value=eye.far;
   eye.position.set(Math.sin(view.azimuth)*horizontal,Math.sin(view.elevation)*range,Math.cos(view.azimuth)*horizontal);
   eye.lookAt(0,0,0);eye.updateProjectionMatrix();eye.updateMatrixWorld();
   const point=new THREE.Vector3(),hits=new Map();
   let n=0;
+  const screenHeight=r.domElement.clientHeight;
   function box(x,z,w,d,h,y,color){
    if(n>=limit)return;
    matrix.makeScale(w,h,d).setPosition(x,y+h/2,z);
@@ -215,7 +227,15 @@
    const count=cityStates.get(city.id)?.count||city.pop;
    const pages=window.WorldGrowth?Math.ceil(count/WorldDistricts.SIZE):1;
    const maxSide=Math.ceil(Math.sqrt(pages));
-   if(W*maxSide<range*.0015)continue;
+   const px=W*screenHeight/range;
+   const scale=pages===1?WorldCamera.miniature(px):1;
+   if(W*maxSide*scale<range*.0015||!count)continue;
+   // Culling subpixel settlements before expanding their blocks avoids
+   // filling the entire instance budget with off-screen towns.
+   if(pages===1&&point.z>=-1&&point.z<=1){
+    const margin=2*W*scale/range;
+    if((Math.abs(point.x)-1)*eye.aspect>margin||Math.abs(point.y)-1>margin)continue;
+   }
    const colors=tones(city);
    const dx=Math.round(-x/W),dz=Math.round(-z/H);
    const reach=Math.ceil(range*Math.max(1,eye.aspect)/W)+1;
@@ -235,9 +255,9 @@
      const xx=x+a*W,zz=z+b*H;
      const extent=Math.sqrt(WorldDistricts.length(count,p)/5000);
      const gate=p?WorldDistricts.block(p,0,city):{col:0,row:0};
-     const side=W,deep=H;
+     const side=W*scale,deep=H*scale;
      const size=side*extent,depth=deep*extent,cx=xx+gate.col*side/23*(1-extent),cz=zz+gate.row*deep/23*(1-extent);
-     if(size>range*.045&&n<limit-1060){
+     if(size*screenHeight>range*22&&n<limit-1060){
       // Use the real C6 street blocks instead of a uniform rectangle.
       const last=ensurePlots('house',WorldDistricts.length(count,p)-1).block;
       for(let k=0;k<=last;k++){
@@ -278,5 +298,14 @@
  function prime(view,refresh){
   if(!center||Math.max(Math.abs(delta(view.lng-center.lng)*center.sx),Math.abs((center.lat-view.lat)*deg))>12500)prepare(view,refresh);
  }
- window.WorldRegion={draw,prime,get active(){return active}};
+ // Sample the existing regional texture in street metres while the
+ // full landscape is being built. Do not copy or retile the atlas.
+ function districtMap(city,x,z,range,uv){
+  if(!active||!terrain)return null;
+  const u=delta(city.lng-center.lng)*center.sx+x,v=(city.lat-center.lat)*deg-z;
+  if(Math.max(Math.abs(u),Math.abs(v))>radius*.7)return null;
+  uv.set(.5+u/(2*radius),.5+v/(2*radius),range/(2*radius));
+  return terrain.material.map;
+ }
+ window.WorldRegion={draw,prime,districtMap,get active(){return active&&performance.now()-received>=320}};
 })();
