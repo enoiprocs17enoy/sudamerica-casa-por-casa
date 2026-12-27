@@ -6,6 +6,39 @@
  const limit=12000;
  let view,eye,boxes,matrix,mat,ground,links=[],stamp='',ray;
  let anchorX=0,anchorZ=0,unit=1;
+ // The four half-widths come from the same crossing graph as traffic.
+ // Shade curbs, lane markings and crossings on the existing block tops.
+ // No extra road meshes, textures, or per-frame CPU loops.
+ const pavement={value:null};
+ function roads(){
+  boxes.geometry.setAttribute('mcEdges',new THREE.InstancedBufferAttribute(new Float32Array(limit*4),4));
+  pavement.value=new THREE.Color(0xc4a99e);
+  boxes.material.extensions={derivatives:true};
+  boxes.material.onBeforeCompile=shader=>{
+   shader.uniforms.mcPaving=pavement;
+   const varying='varying vec4 mcWidth; varying vec2 mcPoint;\n';
+   shader.vertexShader=varying+'attribute vec4 mcEdges;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nmcPoint=position.xz*vec2(184.,92.);mcWidth=mcEdges;');
+   shader.fragmentShader=varying+'uniform vec3 mcPaving;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    if(mcWidth.x>0.){
+     vec2 halfRoad=mix(mcWidth.xz,mcWidth.yw,step(vec2(0.),mcPoint));
+     vec2 corner=vec2(92.,46.)-abs(mcPoint);
+     vec2 edge=corner-halfRoad;
+     float curb=min(edge.x,edge.y);
+     float aa=clamp(.5*fwidth(curb),.07,1.6);
+     vec3 stone=mcPaving+vec3(.17)*(1.-smoothstep(.0,.44+aa,curb));
+     diffuseColor.rgb=mix(vec3(.048,.059,.085),stone,smoothstep(-aa,aa,curb));
+     float across=min(corner.x,corner.y),along=max(edge.x,edge.y);
+     float paint=1.-smoothstep(.12,.22+aa,across);
+     float dash=paint*step(3.,mod(max(corner.x,corner.y),7.))*step(4.,along);
+     float bar=1.-smoothstep(.24,.28+aa,abs(mod(across,.9)-.45));
+     float zebra=bar*(1.-smoothstep(.52,.67+aa,abs(along-1.08)))*step(curb,-.55);
+     float clear=1.-smoothstep(.32,1.35,aa);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.80,.72),clear*(.36*dash+.75*zebra));
+    }`);
+  };
+ }
  function init(){
   view=new THREE.Scene();
   view.background=new THREE.Color(0xb9dcf5);
@@ -17,7 +50,7 @@
   ground=new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshLambertMaterial({color:0x79aa69}));
   ground.rotation.x=-Math.PI/2;ground.position.y=-.0002;view.add(ground);
   boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial(),limit);
-  street=new THREE.Group();view.add(street);
+  roads();street=new THREE.Group();view.add(street);
   boxes.frustumCulled=false;matrix=new THREE.Matrix4();mat=new THREE.Color();
   ray=new THREE.Raycaster();view.add(boxes);
  }
@@ -32,14 +65,15 @@
  }
  let layer,street,timer,plaza,plazaCity,layerCity,task;
  let viewport=0,lastX=0,lastZ=0,pressure=0,cartography=false;
+ let lastFrame='',painted=0,revision=0,revisit=false;
  const budgets=[1,1.22,1.50];
  function advance(){
   if(!task)return false;
   const until=performance.now()+(dragging||pressure?1.7:WorldLod.constrained?2.6:4);
   do{
    const next=task.next();
-   if(next.done){task=null;return true;}
-   if(next.value)return true;
+   if(next.done){task=null;revision++;if(revisit)stamp='';return true;}
+   if(next.value){revision++;return true;}
   }while(performance.now()<until);
   return false;
  }
@@ -47,13 +81,14 @@
   // First show the closest street. During motion keep the previous
   // neighbourhood in view while the new border is being assembled.
   const cold=!layer.drawn;
-  let priority=cold&&lots.length>15;
+  let priority=cold&&lots.length>5;
+  const firstStreet=layer.count+32;
   for(const {p,n,u,v,block} of lots){
    if(layer.count>=cap)break;
    for(let i=block.first;i<Math.min(n,block.end)&&layer.count<cap;i++){
     layer.home(p,i,u,v,block,ensurePlots('house',i).slot);
    }
-   if(priority&&layer.count>=80){
+   if(priority&&layer.count>=firstStreet){
     priority=false;yield* layer.prepare();layer.finish();yield true;
    }
    yield;
@@ -152,7 +187,7 @@
   plaza.position.set(x,0,z);plaza.visible=true;
  }
  function park(){
-  task=null;clearTimeout(timer);
+  task=null;lastFrame='';clearTimeout(timer);
   timer=setTimeout(()=>{layer?.dispose();resetPlaza();layer=null;stamp='';},10000);
  }
  function plan(cx,cz,range){
@@ -166,6 +201,7 @@
   };
  }
  function build(cx,cz,range){
+  revisit=false;
   const visible=plan(cx,cz,range);
   const pack=WorldLod.current(currentCity);
   task=null;
@@ -175,6 +211,7 @@
   const span=Math.min(cartography?(WorldLod.constrained?1040:1320):Infinity,range*Math.max(1.85,eye.aspect*1.4));
   const sin=Math.sin(azimuth),cos=Math.cos(azimuth);
   const ahead=Math.min(span*.26,range*.22);
+  if(!stamp){lastX=cx;lastZ=cz;}
   const offsetX=THREE.MathUtils.clamp((cx-lastX)*1.3,-ahead,ahead);
   const offsetZ=THREE.MathUtils.clamp((cz-lastZ)*1.3,-ahead,ahead);
   lastX=cx;lastZ=cz;
@@ -185,8 +222,14 @@
   let j=0;
   links.length=0;
   const scale=1/range;
-  function box(x,z,w,d,h,tone,y=0,id=0){
+  const widths=boxes.geometry.attributes.mcEdges;
+  function box(x,z,w,d,h,tone,y=0,id=0,localX=x,localZ=z){
    if(j===limit)return;
+   if(tone===0x69717c&&w===184&&d===92){
+    const c=Math.round(localX/184),r=Math.round(localZ/92);
+    widths.setXYZW(j,pedestrianWidth('x',c-1)*.5,pedestrianWidth('x',c)*.5,
+     pedestrianWidth('z',r-1)*.5,pedestrianWidth('z',r)*.5);
+   }else widths.setXYZW(j,0,0,0,0);
    matrix.makeScale(w*scale,h*scale,d*scale).setPosition((x-cx)*scale,(y+h*.5)*scale,(z-cz)*scale);
    boxes.setMatrixAt(j,matrix);boxes.setColorAt(j,mat.setHex(tone));links[j++]=id;
   }
@@ -203,6 +246,7 @@
    districts.push({p,x,z,gap:(x-cx)**2+(z-cz)**2});
   }
   const profile=WorldArchitecture.forCity(currentCity),roofs=profile.homeRoofs;
+  pavement.value.setHex(streetKits[profile.id]?.[1]??0xc4a99e);
   // The roof / garden mixture is used only below the per-lot pixel budget.
   const aggregate=roofs.map(hex=>new THREE.Color(hex).lerp(new THREE.Color(0xa6ac88),.58).getHex());
   const fine=[];
@@ -217,7 +261,7 @@
      if(block.first>=n||Math.abs(u-cx)>span+92||Math.abs(v-cz)>span+46)continue;
      const gap=(u-cx-offsetX)**2+(v-cz-offsetZ)**2;
      if(!visible(u,v))continue;
-     if(!cartography)box(u,v,184,92,.2,0x69717c,-.19,-p-1);
+     if(!cartography)box(u,v,184,92,.2,0x69717c,-.19,-p-1,block.x,block.z);
      fine.push({p,n,u,v,block,gap});
     }
    }
@@ -232,7 +276,7 @@
    for(const zone of publicZones()){
     const b=facilityBounds(zone.block),u=o.x+b.x,v=o.z+b.z;
     if(Math.abs(u-cx)>span||Math.abs(v-cz)>span||!visible(u,v))continue;
-    if(b.width>100&&!cartography)box(u,v,184,92,.2,0x69717c,-.19,-districtPage-1);
+    if(b.width>100&&!cartography)box(u,v,184,92,.2,0x69717c,-.19,-districtPage-1,b.x,b.z);
     const square=!zone.block&&zone.kind==='park'&&citySquareProfile(currentCity);
     if(square)civicPlan(square,b,u,v);
     box(u,v,b.width,b.depth,.065,square?.stone??0xdac6a0,.055,-districtPage-1);
@@ -249,7 +293,7 @@
   }
   if(layer)task=fill(lots,cap);
   boxes.count=j;
-  for(const attr of [boxes.instanceMatrix,boxes.instanceColor])if(attr&&j){
+  for(const attr of [boxes.instanceMatrix,boxes.instanceColor,widths])if(attr&&j){
    attr.updateRange.offset=0;attr.updateRange.count=j*attr.itemSize;attr.needsUpdate=true;
   }
   boxes.boundingSphere=null;
@@ -398,6 +442,11 @@
        vec2 edge=smoothstep(vec2(.39,.30)-blur,vec2(.39,.30)+blur,yard);
        vec3 lawn=vec3(.61,.70,.49);
        vec3 home=mix(ink,vec3(.9,.65,.45),.23+useType.a*.55);
+       // Derive sun and shadow from each real lot. Fade the ridge out
+       // as soon as its faces are too small to resolve individually.
+       float clear=1.-smoothstep(.028,.115,max(span.x,span.y));
+       float ridge=smoothstep(.35,.65,fract(lot.y));
+       home*=1.+clear*(ridge-.5)*.24;
        vec3 blockColor=mix(home,lawn,max(edge.x,edge.y));
        // No house on an unallocated slot of the last block.
        float address=dot(floor(block.ba*255.+.5),vec2(16.,512.))+dot(floor(lot),vec2(1.,8.));
@@ -408,7 +457,8 @@
        vec3 average=mix(roof,lawn,.24)*(.934+.132*block.g);
        vec3 parcel=mix(blockColor,average,small);
        float grid=mix(street,.78,smoothstep(.13,.5,max(span.x,span.y)));
-       color=mix(color,mix(road,parcel,grid),detail);
+       float curb=clamp(4.*street*(1.-street),0.,1.)*clear;
+       color=mix(color,mix(road,parcel,grid)+vec3(.11,.097,.083)*curb,detail);
       }
       gl_FragColor=vec4(color,1.);
      }`});
@@ -478,7 +528,12 @@
   street.visible=boxes.visible;ground.visible=distance<48000;
   if(ground.visible)land(cx,cz,distance);
   street.position.set(-cx/distance,0,-cz/distance);street.scale.setScalar(1/distance);
-  view.background.setHex(ground.visible?0xb9dcf5:0x88af69);
+  // A low camera sees a longer horizon. Keep foreground palettes
+  // intact and let the remote skyline meet the sky in the same colour.
+  const haze=1-THREE.MathUtils.smoothstep(elevation,.26,1.08);
+  view.background.setHex(ground.visible?0xc6deec:0x88af69);
+  view.fog.color.copy(view.background);
+  view.fog.near=1.86-haze*.69;view.fog.far=4.9-haze*1.85;
   if(skyline)skyline.visible=false;
   if(cartography)distantSurface(cx,cz,distance);
   if(!boxes.visible){
@@ -496,6 +551,12 @@
   }
   if(boxes.visible)advance();
   boxes.position.set((anchorX-cx)/distance,0,(anchorZ-cz)/distance);boxes.scale.setScalar(unit/distance);
+  // Static downloads can invalidate the layout several times without
+  // changing a single visible model. Retain the last frame until a batch
+  // is committed. Never skip a gesture or a drawing buffer resize.
+  const signature=[currentCity.id,count,cx,cz,target.y,distance,elevation,azimuth,r.domElement.width,r.domElement.height].join('/');
+  if(signature===lastFrame&&painted===revision&&(task||!layer&&WorldLod.pending(currentCity)))return;
+  lastFrame=signature;painted=revision;
   const flat=Math.cos(elevation);
   eye.position.set(Math.sin(azimuth)*flat,Math.sin(elevation)+target.y/distance,Math.cos(azimuth)*flat);
   eye.lookAt(0,target.y/distance,0);r.render(view,eye);
@@ -563,7 +624,8 @@
   }
  }
  window.WorldBlocks={prime,draw,resetPlaza,
-  refine(){stamp='';task=null;},
+  // A detail response must not discard a nearly finished street.
+  refine(){if(task)revisit=true;else stamp='';},
   pressure(value){pressure=value;},
   get levels(){return layer?.levels.slice()||[]},
   pick,surround,park,advance,get pending(){return !!task},reset(){task=null;stamp='';layer?.clear()},

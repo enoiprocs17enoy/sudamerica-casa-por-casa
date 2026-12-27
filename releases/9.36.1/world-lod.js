@@ -1,4 +1,4 @@
-/* C9. The only building inputs are rows from the same revision of the
+/* C10. The only building inputs are rows from the same revision of the
    street pack. An unavailable template leaves the actual lot visible. */
 (function(){
  'use strict';
@@ -8,16 +8,48 @@
    await new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():input;
   const length=new DataView(bytes).getUint32(0,true);
   const data=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,length)));
-  data.rows=new Float32Array(bytes,(length+7)&~3);
-  if(data.version)data.geom=data.geom.map(([p,ix])=>({p:Float32Array.from(p,n=>n*.0001),ix:Uint16Array.from(ix)}));
+  data.rows=new Float32Array(bytes,(length+(data.packed||0)+7)&~3);
+  if(data.packed){
+   const src=new Uint8Array(bytes,4+length,data.packed);
+   let pos=0;
+   const read=()=>{
+    let n=0,v,s=0;
+    do{
+     if(pos>=src.length||s>28)throw Error('Invalid LOD delta');
+     v=src[pos++];n|=(v&127)<<s;s+=7;
+    }while(v>=128);
+    return n>>>0;
+   };
+   const decodePart=(step,Type)=>{
+    const count=read();
+    if(count>src.length-pos||count%3)throw Error('Invalid LOD length');
+    const out=new Type(count);
+    for(let i=0;i<count;i++){
+     const n=read();
+     out[i]=(i<step?0:out[i-step])+((n>>>1)^-(n&1));
+    }
+    return out;
+   };
+   if(!(data.geom>=0&&data.geom<=src.length/2))throw Error('Invalid LOD mesh count');
+   data.geom=Array.from({length:data.geom},()=>({
+    p:Float32Array.from(decodePart(3,Int32Array),x=>x*.0001),ix:decodePart(1,Uint16Array)
+   }));
+   if(pos!==src.length)throw Error('Trailing LOD data');
+  }else if(data.version){
+   const part=g=>g&&({p:Float32Array.from(g[0],n=>n*.0001),ix:Uint16Array.from(g[1])});
+   if(data.geom)data.geom=data.geom.map(part);
+   if(data.extras)for(const id in data.extras)data.extras[id]=part(data.extras[id]);
+  }
   return data;
  }
  if(typeof window==='undefined'){
   self.onmessage=async({data})=>{
    try{
-    const pack=await unpack(data);
-    self.postMessage(pack,[pack.rows.buffer]);
-   }catch{self.postMessage(null);}
+    const pack=await unpack(data.bytes||data);
+    const transfer=[pack.rows.buffer];
+    if(pack.version)for(const g of pack.geom||Object.values(pack.extras))if(g)transfer.push(g.p.buffer,g.ix.buffer);
+    self.postMessage(data.token?{token:data.token,pack}:pack,transfer);
+   }catch{self.postMessage(data.token?{token:data.token,pack:null}:null);}
   };
   return;
  }
@@ -31,42 +63,70 @@
   if(!storage)storage=Promise.resolve().then(()=>window.caches?.open(disk)).catch(()=>null);
   return storage;
  }
+ // Look up immutable cache keys while the globe opens. A known miss can
+ // start the HTTP request synchronously with a tap, before building lots.
+ let stored;
+ store().then(async cache=>{
+  if(cache)stored=new Set((await cache.keys()).map(req=>req.url));
+ }).catch(()=>{});
  function keep(cache,url,copy){
   write=write.then(async()=>{
    await cache.put(url,copy);
+   stored?.add(new URL(url,document.baseURI).href);
    const limit=constrained?1:2,keys=await cache.keys();
    let full=0,light=0;
    for(const req of keys.reverse()){
     const n=req.url.includes('/lod/')?++light/4:++full;
-    if(n>limit)await cache.delete(req);
+    if(n>limit){await cache.delete(req);stored?.delete(req.url);}
    }
   }).catch(()=>{});
  }
  function forget(url){
-  write=write.then(async()=>{const cache=await store();await cache?.delete(url)}).catch(()=>{});
+  write=write.then(async()=>{const cache=await store();await cache?.delete(url);stored?.delete(new URL(url,document.baseURI).href)}).catch(()=>{});
  }
  async function asset(url,options){
-  const cache=await store();
+  const miss=stored&&!stored.has(new URL(url,document.baseURI).href);
+  const cache=miss?null:await store();
   if(cache){
    const hit=await cache.match(url).catch(()=>null);
    if(options?.signal?.aborted)throw new DOMException('Aborted','AbortError');
    if(hit)return hit;
   }
   const r=await fetch(url,options);
-  if(cache&&r.ok&&r.status===200)keep(cache,url,r.clone());
+  if(r.ok&&r.status===200){const diskCache=cache||await store();if(diskCache)keep(diskCache,url,r.clone());}
   return r;
  }
+ let decoder,serial=0,release;
+ const decoding=new Map();
+ function stopDecoder(){
+  decoder?.terminate();decoder=null;
+  for(const done of decoding.values())done(null);
+  decoding.clear();clearTimeout(release);
+ }
+ function prepareDecoder(){
+  if(!window.Worker||decoder)return;
+  try{
+   decoder=new Worker('releases/9.36.1/world-lod.js?v=c10.1');
+   decoder.onmessage=({data})=>{
+    const done=decoding.get(data?.token);
+    if(!done)return;
+    decoding.delete(data.token);done(data.pack);
+    if(!decoding.size)release=setTimeout(stopDecoder,constrained?5500:12000);
+   };
+   decoder.onerror=decoder.onmessageerror=stopDecoder;
+   release=setTimeout(stopDecoder,10000);
+  }catch{stopDecoder();}
+ }
  async function decode(bytes){
-  if(window.Worker){
-   let worker;
-   try{
-    worker=new Worker('releases/9.36.1/world-lod.js?v=c9.1');
-    const data=await new Promise((resolve,reject)=>{
-     worker.onmessage=e=>resolve(e.data);worker.onerror=worker.onmessageerror=reject;
-     worker.postMessage(bytes);
-    });
-    if(data)return data;
-   }catch{}finally{worker?.terminate();}
+  prepareDecoder();
+  if(decoder){
+   clearTimeout(release);
+   const pack=await new Promise(resolve=>{
+    const token=++serial,timer=setTimeout(stopDecoder,8000);
+    decoding.set(token,value=>{clearTimeout(timer);resolve(value);});
+    try{decoder.postMessage({token,bytes});}catch{stopDecoder();}
+   });
+   if(pack)return pack;
   }
   return unpack(bytes);
  }
@@ -88,7 +148,7 @@
    if(data[currentCity.id]){WorldBlocks.resetPlaza();window.WorldStream?.redraw();}
   }).catch(()=>{if(!controller.signal.aborted)forget(url)}).finally(()=>{if(request?.controller===controller)request=null});
  }
- const loaded=new Map(),jobs=new Map(),upgrades=new Map();
+ const loaded=new Map(),jobs=new Map(),upgrades=new Map(),extensions=new Map();
  const split=id=>{
   const stream=window.CityLodStream?.[id];
   return stream?.source===window.CityLodIndex?.[id]?.asset?stream:null;
@@ -105,6 +165,36 @@
    return data;
   }catch{if(!controller.signal.aborted)forget(url);}
  }
+ // A shop always uses its own original geometry. Download uncommon parts
+ // only when a projected, visible shop needs them. Preserve the indices
+ // across an independently arriving detail pack.
+ function shops(pack){
+  const id=pack.id,compact=window.CityLodCompact?.[id];
+  if(!pack.parent||pack.parent!==compact?.base||extensions.has(id)||document.hidden||navigator.onLine===false||
+     performance.now()<pack.shopRetry||loaded.get(id)!==pack)return;
+  const controller=new AbortController(),url=link(id,'extra-'+compact.extra);
+  extensions.set(id,controller);
+  const timer=setTimeout(()=>controller.abort(),12000);
+  async function complete(){
+   let data=await download(id,url,controller,'high');
+   if(controller.signal.aborted||loaded.get(id)!==pack)return;
+   if(data?.parent!==pack.parent||!data.extras||pack.geom.some((g,i)=>!g&&!data.extras[i])){
+    if(data)forget(url);
+    data=await download(id,link(id,'base-'+compact.base),controller,'high');
+   }
+   if(controller.signal.aborted||loaded.get(id)!==pack)return;
+   const source=data?.extras||data?.geom;
+   if(!source||pack.geom.some((g,i)=>!g&&!source[i])){pack.shopRetry=performance.now()+8000;return;}
+   for(let i=0;i<pack.geom.length;i++)if(!pack.geom[i])pack.geom[i]=source[i];
+   for(const model of Object.values(pack.models))delete model.extension;
+   delete pack.parent;
+   if(currentCity&&profile(currentCity)===id)window.WorldStream?.refined();
+  }
+  complete().catch(()=>forget(url)).finally(()=>{
+   clearTimeout(timer);
+   if(extensions.get(id)===controller)extensions.delete(id);
+  });
+ }
  // Append the remaining original rows only when the projected size warrants
  // it. Existing meshes keep drawing until the refined batches are ready.
  function extend(pack,delta,stream){
@@ -117,10 +207,11 @@
    const tail=delta.extra[key];if(!tail)return false;
    const list=model.r.concat(tail.slice(1));
    if(tail[0]<model.n||tail[0]>list.length)return false;
-   changes.push({model,list,n:tail[0]});
+   changes.push({model,list,n:tail[0],glass:delta.windows?.[key]});
   }
   pack.rows=rows;pack.geom=pack.geom.concat(delta.geom);
-  for(const {model,list,n} of changes){
+  for(const {model,list,n,glass} of changes){
+   if(glass)model.glass=glass;
    model.first=model.n;model.r=list;model.n=n;
   }
   pack.basic=false;return true;
@@ -129,13 +220,20 @@
   if(!pack?.basic||upgrades.has(pack.id)||document.hidden||navigator.onLine===false||performance.now()<pack.retry)return;
   const id=pack.id,stream=split(id);
   if(!stream||loaded.get(id)!==pack)return;
-  const controller=new AbortController(),url=link(id,'detail-'+stream.detail);
+  const compact=window.CityLodCompact?.[id],classic=link(id,'detail-'+stream.detail);
+  const controller=new AbortController(),url=compact?.base===stream.base&&compact.detail?link(id,'polish-'+compact.detail):classic;
   upgrades.set(id,controller);
   const timer=setTimeout(()=>controller.abort(),15000);
   pack.retry=performance.now()+20000;
-  download(id,url,controller,'low').then(data=>{
-   if(!data||controller.signal.aborted||loaded.get(id)!==pack)return;
-   if(!extend(pack,data,stream)){forget(url);return;}
+  download(id,url,controller,'low').then(async data=>{
+   if(controller.signal.aborted||loaded.get(id)!==pack)return;
+   if(!data||!extend(pack,data,stream)){
+    if(data)forget(url);
+    if(url===classic)return;
+    data=await download(id,classic,controller,'low');
+    if(!data||controller.signal.aborted||loaded.get(id)!==pack)return;
+    if(!extend(pack,data,stream)){forget(classic);return;}
+   }
    if(currentCity&&profile(currentCity)===id)window.WorldStream?.refined();
   }).catch(()=>forget(url)).finally(()=>{
    clearTimeout(timer);
@@ -146,8 +244,10 @@
  const current=city=>loaded.get(profile(city));
  function cancel(keep){
   if(request&&!keep){request.controller.abort();request=null;}
+  for(const [id,controller] of extensions)if(id!==keep){controller.abort();extensions.delete(id);}
   for(const [id,controller] of upgrades)if(id!==keep){
    controller.abort();upgrades.delete(id);
+   const pack=loaded.get(id);if(pack)pack.retry=0;
   }
   for(const [id,job] of jobs)if(id!==keep){
    job.controller.abort();jobs.delete(id);
@@ -167,11 +267,17 @@
    return inflight.promise;
   }
   if(warm&&jobs.size)return Promise.resolve();
+  prepareDecoder();
   const controller=new AbortController(),stream=split(id),job={controller,warm};
   const timer=setTimeout(()=>controller.abort(),12000);
   const task=(async()=>{
    let data;
-   if(stream)data=await download(id,link(id,'base-'+stream.base),controller,warm?'low':'high');
+   const compact=window.CityLodCompact?.[id],priority=warm?'low':'high';
+   if(stream&&compact?.base===stream.base){
+    data=await download(id,link(id,'core-'+compact.core),controller,priority);
+    if(data&&(data.parent!==stream.base||!data.models?.['h/garden/1/0'])){forget(link(id,'core-'+compact.core));data=null;}
+   }
+   if(stream&&!data&&!controller.signal.aborted)data=await download(id,link(id,'base-'+stream.base),controller,priority);
    if(data?.models?.['h/garden/1/0']&&data.version===stream.source)data.basic=true;
    else data=null;
    // A previous cached manifest or failed split resource must not leave
@@ -184,12 +290,15 @@
    return data;
   })().finally(()=>{
    clearTimeout(timer);
-   if(jobs.get(id)?.controller===controller)jobs.delete(id);
+   if(jobs.get(id)?.controller===controller){
+    jobs.delete(id);
+    if(!job.warm&&!loaded.has(id)&&typeof currentCity!=='undefined'&&profile(currentCity)===id)window.WorldStream?.refined();
+   }
   });
   job.promise=task;jobs.set(id,job);return task;
  }
  // Build just the requested prefix once per template and active level.
- function geometry(pack,model,slots,lawn,end){
+ function geometry(pack,model,slots,lawn,end,glass){
   const pos=[],inks=[],base=[],ix=[],color=new THREE.Color(),r=pack.rows;
   for(let n=0;n<end;n++){
    const k=model.r[n]*14,g=pack.geom[r[k]],p=g.p,hex=r[k+1],start=pos.length/3;
@@ -205,6 +314,21 @@
    }
    for(const i of g.ix)ix.push(start+i);
   }
+  // A pair of triangles per original pane. Glass shares the facade
+  // material, owner palette, placement and draw call.
+  if(glass)for(let i=0;i<glass.length;i+=6){
+   const x=glass[i]/100,y=glass[i+1]/100,z=glass[i+2]/100;
+   const w=glass[i+3]/200,h=glass[i+4]/200,hex=glass[i+5];
+   const start=pos.length/3,channel=slots.get(hex)||0;
+   color.setHex(hex);
+   for(let j=0;j<4;j++){
+    const dx=j===0||j===3?-w:w;
+    pos.push(x+(w>0?dx:0),y+(j<2?-h:h),z+(w<0?dx:0));
+    base.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
+    inks.push(channel);
+   }
+   ix.push(start,start+1,start+2,start,start+2,start+3);
+  }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('mcInk',new THREE.Uint8BufferAttribute(inks,1));
@@ -216,12 +340,12 @@
  function facade(){
   const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
   material.flatShading=true;
-  material.userData.table={value:null};
+  material.userData.table={value:null};material.userData.height={value:8};
   material.onBeforeCompile=shader=>{
-   shader.uniforms.mcLodPaint=material.userData.table;
-   shader.vertexShader='uniform sampler2D mcLodPaint; attribute float mcInk,mcOwner; attribute vec3 mcBase; varying vec3 mcShade;\n'+
+   shader.uniforms.mcLodPaint=material.userData.table;shader.uniforms.mcLodRows=material.userData.height;
+   shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; attribute float mcInk,mcOwner; attribute vec3 mcBase; varying vec3 mcShade;\n'+
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+
-    'float slot=mcOwner+mcInk; mcShade=mcInk<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,128.)).rgb;');
+    'float slot=mcOwner+mcInk; mcShade=mcInk<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,mcLodRows)).rgb; mcShade*=.86+.14*smoothstep(0.,3.8,position.y);');
    shader.fragmentShader='varying vec3 mcShade;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=mcShade;');
   };
   return material;
@@ -231,11 +355,23 @@
  function layer(pack,parent,adjacent=false){
   const api=CityModels.lod,pages=new Map(),batches=new Map(),pool=[];
   const texels=new Uint8Array(1024*128*4);
-  const texture=new THREE.DataTexture(texels,1024,128);
   const paint=api.makePaint(THREE,pack,texels);
   const material=primed||facade();
-  primed=null;material.userData.table.value=texture;
-  material.addEventListener('dispose',()=>texture.dispose());
+  primed=null;
+  let texture;
+  // Each resident owns 16 texels. Upload only the occupied rows, growing
+  // geometrically to avoid allocations when pinching around a boundary.
+  function upload(){
+   const rows=Math.max(8,2**Math.ceil(Math.log2(used/64)));
+   if(!texture||texture.image.height<rows){
+    texture?.dispose();
+    texture=new THREE.DataTexture(texels.subarray(0,rows*4096),1024,rows);
+    material.userData.table.value=texture;
+    material.userData.height.value=rows;
+   }
+   texture.needsUpdate=true;
+  }
+  material.addEventListener('dispose',()=>texture?.dispose());
   let used=0,triangles=0,drawn=0,view,serial=0,wantsDetail=false;
   const levels=[0,0,0,0];
   function begin(frame){
@@ -269,6 +405,7 @@
     if(size>(prev>=3?28:34))tier=3;
     if(tier>1&&pack.basic){wantsDetail=true;tier=1;}
    }
+   if(item.model.extension){shops(pack);return;}
    item.tier=tier;
    const code=item.key+'#'+tier;
    let batch=batches.get(code);
@@ -294,6 +431,7 @@
    item.id=id;
    const fitted=api.fit(THREE,model.b,ref,angle,kind==='c'?.145:.08);
    item.x=fitted.cx+dx;item.z=fitted.cz+dz;
+   item.front=fitted.w;item.side=fitted.d;
    item.width=Math.min(fitted.w,fitted.d);item.radius=Math.hypot(fitted.w,fitted.d)*.5;
    item.height=fitted.sy*model.b[4];item.jitter=((id*71)&63)/64;
    item.transform=fitted.transform;
@@ -359,15 +497,44 @@
      if(fresh.length){
       b.items=fresh;
       const slots=paint(b);b.items=items;
-      if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'),b.end);
+      if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'),b.end,b.tier===3&&b.model.glass);
       if(!adjacent)for(const item of fresh)if(item.cached&&!item.ink)item.ink=texels.slice(item.row*4,item.row*4+64);
      }
      yield;
     }
    }
   }
+  // One soft footprint per nearby building, sharing one draw. Keep the
+  // sun aligned with the overview light, independent of camera azimuth.
+  let shadows,footprint;
+  function groundPass(){
+   const on=!!view&&!adjacent&&!view.map&&used>0;
+   if(shadows)shadows.visible=on;
+   if(!on)return;
+   if(!shadows){
+    const floor=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+    const shade=new THREE.ShaderMaterial({
+     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+     vertexShader:`varying vec2 fringe;
+      void main(){
+       fringe=uv*2.-1.;
+       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+     fragmentShader:`varying vec2 fringe;
+      void main(){
+       vec2 p=abs(fringe);
+       float a=1.-smoothstep(.48,1.,max(p.x,p.y));
+       gl_FragColor=vec4(.085,.12,.19,.25*a);
+      }`
+    });
+    shadows=new THREE.InstancedMesh(floor,shade,constrained?2600:4300);
+    shadows.frustumCulled=false;shadows.raycast=()=>{};
+    footprint=new THREE.Matrix4();parent.add(shadows);
+   }
+   shadows.count=0;
+  }
   function finish(){
-   triangles=0;drawn=used;levels.fill(0);
+   triangles=0;drawn=used;levels.fill(0);groundPass();
    for(const [code,b] of batches){
     const n=b.items.length;
     if(!n){
@@ -395,6 +562,13 @@
     mesh.visible=true;mesh.count=n;
     for(let i=0;i<n;i++){
      const item=b.items[i];
+     if(shadows?.visible&&shadows.count<shadows.instanceMatrix.count){
+      const offset=Math.min(item.width*.22,item.height*.14);
+      const reach=9+item.height*1.6;
+      footprint.makeScale(Math.min(reach,item.front*1.14+offset),1,Math.min(reach,item.side*1.10+offset*.7))
+       .setPosition(item.x+offset,b.kind==='c'?.135:.069,item.z-offset*.7);
+      shadows.setMatrixAt(shadows.count++,footprint);
+     }
      mesh.setMatrixAt(i,item.transform);owners.array[i]=item.row;mesh.userData.lodIds[i]=item.id;
     }
     mesh.userData.lodIds.length=n;
@@ -402,7 +576,12 @@
     mesh.instanceMatrix.needsUpdate=owners.needsUpdate=true;
     mesh.boundingSphere=null;mesh.frustumCulled=false;triangles+=n*b.geo.index.count/3;
    }
-   if(used)texture.needsUpdate=true;
+   if(used)upload();
+   if(shadows?.visible){
+    shadows.instanceMatrix.updateRange.count=shadows.count*16;
+    shadows.instanceMatrix.needsUpdate=true;
+    triangles+=shadows.count*2;
+   }
    if(wantsDetail)refine(pack);
    // Do not retain departed shops when zooming out.
    pool.length=used;
@@ -451,10 +630,14 @@
    for(const b of batches.values()){
     if(b.mesh){parent.remove(b.mesh);b.mesh.dispose();}b.geo?.dispose();
    }
+   if(shadows){
+    parent.remove(shadows);shadows.dispose();shadows.material.dispose();shadows.geometry.dispose();
+    shadows=null;
+   }
    material.dispose();batches.clear();pages.clear();pool.length=0;
   }
   return {pack,begin,home,shop,civic,prepare,finish,seal,cull,dispose,levels,clear(){pages.clear()},get drawn(){return drawn},
    get count(){return used},get triangles(){return triangles}};
  }
- window.WorldLod={prime,refine,constrained,landmarks:city=>square?.data[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
+ window.WorldLod={pending:city=>jobs.has(profile(city)),prime,shops,refine,constrained,landmarks:city=>square?.data[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
 })();

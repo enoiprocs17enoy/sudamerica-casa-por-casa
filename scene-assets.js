@@ -9,23 +9,23 @@
   ['world-biomes.js','WorldBiomes','citta-standard-20261204'],
   ['world-geography.js','WorldGeography','terra2'],
   ['world-terrain.js','WorldTerrain'],
-  ['world-forest.js','WorldForest','c8.1'],
+  ['world-forest.js','WorldForest','c10.1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','c9.1']
+  ['city-models.js','CityModels','c10.1']
  ];
  let scenePromise,plazaPromise;
 
- function script(source,globalName){
-  if(window[globalName])return Promise.resolve();
+ function script(source,globalName,low=false){
+  if(globalName&&window[globalName])return Promise.resolve();
   if(pending.has(source))return pending.get(source);
   const tag=document.createElement('script');
-  tag.async=false;
+  if(low)tag.fetchPriority='low';else tag.async=false;
   tag.src=source;
   const request=new Promise((resolve,reject)=>{
    function failed(){
     pending.delete(source);tag.remove();reject(new Error('Risorsa 3D non disponibile: '+source));
    }
-   tag.onload=()=>{if(window[globalName])resolve();else failed();};
+   tag.onload=()=>{if(!globalName||window[globalName])resolve();else failed();};
    tag.onerror=failed;
   });
   pending.set(source,request);
@@ -51,24 +51,53 @@
   });
   return plazaPromise;
  }
- function load(){
-  if(scenePromise)return scenePromise;
+ // Coast vectors determine where roads may go. Keep their strict order
+ // without blocking the globe, search, labels or first visible street.
+ const coastUrl=document.currentScript?.dataset.coast;
+ let coasts;
+ function coastline(){
+  if(!coastUrl)return Promise.resolve();
+  if(!coasts)coasts=script(coastUrl,'WORLD_LAND_DETAIL',true)
+   .then(()=>script('world-island-detail.js?v=9.36.1-coast1',null,true))
+   .then(()=>releaseScript('world-roads.js','WorldRoads','territory1'))
+   .then(()=>window.dispatchEvent(new Event('world-coasts')))
+   .catch(error=>{coasts=null;throw error;});
+  return coasts;
+ }
+ if(coastUrl){
+  void coastline().catch(()=>{});
+  window.addEventListener('online',()=>void coastline().catch(()=>{}));
+ }
+ const streetOnly=new Set(['WorldTerrain','WorldGeography','WorldForest']);
+ let streetPromise;
+ function district(){
+  if(!streetPromise){
+   const work=sceneModules.filter(m=>streetOnly.has(m[1])).map(m=>releaseScript(...m));
+   work.push(coastline());
+   if(window.MundoExplore)for(const [file,name] of [['city-vehicles.js','WorldVehicles'],['city-traffic.js','CityTraffic']]){
+    work.push(releaseScript(file,name,'c10.1').catch(()=>{}));
+   }
+   streetPromise=Promise.all(work).catch(error=>{streetPromise=null;throw error;});
+  }
+  return streetPromise;
+ }
+ function load(globe=false){
+  if(scenePromise)return globe?scenePromise:Promise.all([scenePromise,district()]);
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
-  const geography=sceneModules.map(module=>releaseScript(...module));
+  const geography=sceneModules.filter(m=>!streetOnly.has(m[1])).map(m=>releaseScript(...m));
   if(window.MundoExplore){
    geography.push(releaseScript('world-landscape.js','WorldLandscape','terra2').catch(()=>{}));
-   for(const [file,name] of [['city-streets.js','CityStreets'],['city-vehicles.js','WorldVehicles'],['city-traffic.js','CityTraffic']]){
-    geography.push(releaseScript(file,name,name==='CityStreets'?'horizon1':'traffic-live1').catch(()=>{}));
-   }
+   geography.push(releaseScript('city-streets.js','CityStreets','horizon1').catch(()=>{}));
   }
+  if(!globe)geography.push(district());
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
    script('world-visual-profile.js?v=horizon1','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=horizon1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=c10.1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
-   .then(()=>releaseScript('world-neighbors.js','WorldNeighbors','territory1'))
+   .then(()=>globe?undefined:releaseScript('world-neighbors.js','WorldNeighbors','territory1'))
    .catch(error=>{scenePromise=null;throw error;});
   return scenePromise;
  }
@@ -100,5 +129,5 @@
   link.rel='prefetch';link.as='script';link.href='vendor/three-0.152.2/three.min.js';
   document.head.append(link);
  }
- window.SceneAssets=Object.freeze({load,centre,levels,warm,plazas});
+ window.SceneAssets=Object.freeze({load,coastline:coastUrl?coastline:null,district,centre,levels,warm,plazas});
 })();

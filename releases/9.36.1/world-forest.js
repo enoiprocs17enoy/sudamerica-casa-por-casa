@@ -10,11 +10,15 @@ function updateView(group,camera){
  if(!layers)return;
  const angle=Math.abs(camera.getWorldDirection(layers.direction).y);
  // Pans at a fixed pitch do not change the canopy blend.
- if(Math.abs(layers.lastAngle-angle)<.001)return;
+ const reduced=!!(group.panorama?.moving&&group.panorama.limited);
+ if(layers.reduced===reduced&&Math.abs(layers.lastAngle-angle)<.001)return;
+ layers.reduced=reduced;
  layers.lastAngle=angle;
  const side=1-smoothStep((angle-.3)/.5),top=smoothStep((angle-.15)/.55);
- layers.groveMaterial.opacity=side;layers.groves.visible=side>=layers.groveMaterial.alphaTest;
- layers.canopyMaterial.opacity=top;layers.canopies.visible=top>=layers.canopyMaterial.alphaTest;
+ // Drop only the almost transparent side of the cross-fade in motion.
+ const cutoff=reduced?.085:layers.groveMaterial.alphaTest;
+ layers.groveMaterial.opacity=side;layers.groves.visible=side>=cutoff;
+ layers.canopyMaterial.opacity=top;layers.canopies.visible=top>=cutoff;
 }
 
 function random(seed){

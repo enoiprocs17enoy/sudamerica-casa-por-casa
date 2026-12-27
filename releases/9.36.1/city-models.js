@@ -42,7 +42,7 @@
   if(!window.Worker||!window.WorldStream?.enabled)return decode(bytes);
   let worker;
   try{
-   worker=new Worker('releases/9.36.1/city-models.js?v=c9.1');
+   worker=new Worker('releases/9.36.1/city-models.js?v=c10.1');
    return await new Promise((resolve,reject)=>{
     worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.onmessageerror=reject;
     worker.postMessage(bytes,[bytes]);
@@ -1300,7 +1300,7 @@
     min.y-eye.y-1>r.bottom*(r.bottom>0?b:a)&&
     max.y-eye.y+1<r.top*(r.top>0?a:b);
   }
-  let dirty=true,panorama=false;
+  let dirty=true,panorama=false,reduced=false;
   // Compile one temporary lot using the spare palette row. Never insert it into
   // the city catalogue, picking arrays, street lights or static shadow cache.
   let hiddenLot=null,trialBatch=null;
@@ -1348,6 +1348,8 @@
     glass.forceSinglePass=low;
     for(const {geo,full,short} of panoramaRanges)geo.setDrawRange(low?full:0,low?short:full);
    }
+   const moving=low&&group.panorama.moving&&group.panorama.limited;
+   if(moving!==reduced){reduced=moving;dirty=true;}
    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    if(!dirty&&vp.equals(last))return;
    dirty=false;last.copy(vp);frustum.setFromProjectionMatrix(vp);
@@ -1356,7 +1358,7 @@
    for(const district of districts.values())district.visible=frustum.intersectsBox(district.bounds);
    collectWalls(camera);
    const view=camera.matrixWorldInverse.elements;
-   const farDepth=Math.max(700,innerHeight*.94);
+   const farDepth=Math.max(700,innerHeight*.94)*(reduced?.87:1);
    let previous,inside=0;
    for(const {mesh,items,k,followers} of layers){
     if(previous!==items){

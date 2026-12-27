@@ -6,7 +6,8 @@ region.id='worldContinent';country.id='worldCountry';input.id='worldCitySearch';
 for(const [value,label]of [['','Tutti i continenti'],['AF','Africa'],['AN','Antartide'],['AS','Asia'],['EU','Europa'],['NA','America del Nord e centrale'],['OC','Oceania'],['SA','America del Sud']]){const o=make('option',label);o.value=value;region.append(o);}
 for(const [label,node]of [['Continente',region],['Paese o territorio',country],['Cerca una località',input]]){const l=make('label',label);l.htmlFor=node.id;root.append(l,node);}root.append(status,all);
 map.attributionControl?.addAttribution('Località: <a href="https://www.geonames.org/">GeoNames</a> · Terre: Natural Earth');
-if(window.WorldRoads)WorldRoads.attach({map,L,atlas,getIs3D:()=>active,getCity:()=>currentCity,getCells:()=>worldCityCells(),zoomLevel:cityZoomLevel,getVisibleCities:()=>[...cityMarkers.keys()].map(id=>atlas.byId.get(id)).filter(Boolean)});
+const connectRoads=()=>WorldRoads.attach({map,L,atlas,getIs3D:()=>active,getCity:()=>currentCity,getCells:()=>worldCityCells(),zoomLevel:cityZoomLevel,getVisibleCities:()=>[...cityMarkers.keys()].map(id=>atlas.byId.get(id)).filter(Boolean)});
+if(window.WorldRoads)connectRoads();else window.addEventListener('world-coasts',connectRoads,{once:true});
 let sequence=0,timer;
 let searchVersion=0;
 async function render(enter=false){

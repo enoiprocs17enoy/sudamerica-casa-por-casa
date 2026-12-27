@@ -720,7 +720,8 @@
     gestureUntil=now+145;
    lastZoom=distance;
    const fast=now<gestureUntil;
-   const interval=wide?(limited?65:46):minInterval>=40?40:limited?(distance<85?24:33):fast&&distance>110?33:0;
+   const glide=limited&&root.panorama?.moving;
+   const interval=wide?(glide?76:limited?65:46):minInterval>=40?40:glide&&distance>175?42:limited?(distance<85?24:33):fast&&distance>110?33:0;
    const advance=previous===null||limited!==lastLimited||elapsed>=interval||elapsed<0||interval!==previousInterval;
    // Blend the last two poses in the vertex shader. On a stationary camera
    // only uniforms change between steps, with no new instance-buffer upload.

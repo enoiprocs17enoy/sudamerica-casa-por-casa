@@ -1,3 +1,15 @@
+/* The original controls are replaced by the hub when the atlas is ready.
+   Leave the boot error and no-script messages available throughout. */
+html[data-continuous] body:not(.game-hub){background:#281852;overflow:hidden}
+html[data-continuous] body:not(.game-hub)>:is(header,.layout){visibility:hidden}
+html[data-continuous] body:not(.game-hub) #threeLayer.active{
+ position:fixed;inset:0;visibility:visible;transition:none;touch-action:none;background:#281852
+}
+html[data-continuous] body:not(.game-hub)::after{
+ content:"";pointer-events:none;position:fixed;z-index:552;left:12px;top:calc(12px + env(safe-area-inset-top,0px));
+ width:140px;height:40px;border:2px solid #6524c7;border-radius:19px;
+ background:#fff9ed url(../../assets/brand/mundocity-logo-v18.png) center/87% auto no-repeat;box-shadow:0 3px #4c158d
+}
 html[data-continuous] #map{visibility:hidden}
 html[data-continuous] body:not(.c6-live).game-hub #map{visibility:visible}
 .c6-live #threeLayer{touch-action:none;background:#312557}

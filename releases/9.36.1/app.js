@@ -189,6 +189,11 @@ const WorldMapArt=(()=>{
 // that graph on 2D pages or after WebGL startup has actually failed.
 let geo;
 function ensureMapLand(){
+ if(window.SceneAssets?.coastline&&!window.WorldRoads){
+  window.addEventListener('world-coasts',ensureMapLand,{once:true});
+  void SceneAssets.coastline().catch(()=>{});
+  return;
+ }
  if(!geo)geo=L.geoJSON(window.WORLD_LAND_DETAIL||window.WORLD_LAND||window.CONTINENT_LAND,{renderer:WorldMapArt.renderer,onEachFeature:WorldMapArt.prepareLand,style:{color:'#729d7b',weight:.75,fillColor:'#d4e8c9',fillOpacity:1},interactive:false}).addTo(map);
 }
 if(document.querySelector('script[data-mc-stream]')){
@@ -3035,7 +3040,7 @@ function installReleaseSky(){
  }`});
  releaseSky=new THREE.Mesh(new THREE.SphereGeometry(3000,32,20),mat);releaseSky.frustumCulled=false;releaseSky.renderOrder=1000;scene.add(releaseSky);
 }
-function makeScene(){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xc9dced,.00152);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer??=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
+function makeScene(held){if(!window.THREE){$('status').textContent='Motore 3D non caricato. Verifica Internet e ricarica.';return false}scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.FogExp2(0xc9dced,.00152);installReleaseSky();camera=new THREE.PerspectiveCamera(53,1,2,8000);renderer??=new THREE.WebGLRenderer({antialias:true,alpha:false});if(!window.WorldStream?.enabled)renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.98;renderer.domElement.style.filter='saturate(1.18)';if(renderer.domElement.parentNode!==$('threeLayer'))$('threeLayer').appendChild(renderer.domElement);scene.add(new THREE.HemisphereLight(0xc2dbff,0xaaa08f,.82));let sun=new THREE.DirectionalLight(0xffecd4,3.45);sun.position.set(130,240,90);scene.add(sun);if(window.SudamericaRender8)SudamericaRender8.setup(scene,camera,renderer);
 const groundGeometry=new THREE.PlaneGeometry(100000,100000,32,32).rotateX(-Math.PI/2);
 const groundPositions=groundGeometry.attributes.position,groundUV=groundGeometry.attributes.uv;
 const groundAxis=value=>Math.sign(value)*50000*Math.pow(Math.abs(value)/50000,2.4);
@@ -3055,6 +3060,15 @@ canvas.style.touchAction='none';
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const pointerStart=new Map();
 let navigationFrame=0,multiTouch=false,zoomAnchor=null;
+// A pinch can start while the globe is still opening. Continue the gesture
+// on the same canvas. Its release must never count as a new tap on a lot.
+if(Array.isArray(held)&&held.length){
+ for(const e of held){
+  const pos={x:e.clientX,y:e.clientY};
+  pointers.set(e.pointerId,pos);pointerStart.set(e.pointerId,pos);
+ }
+ dragging=moved=true;multiTouch=held.length>1;gesture=multiTouch?'pinch':'pan';
+}
 const scheduleNavigation=()=>{
  if(navigationFrame)return;
  navigationFrame=requestAnimationFrame(()=>{
@@ -3215,7 +3229,8 @@ function screenToGround(clientX,clientY){
 function resize(){
  if(!renderer)return;
  const r=$('threeLayer').getBoundingClientRect();
- renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);
+ const w=Math.max(1,r.width),h=Math.max(1,r.height),ratio=renderer.getPixelRatio();
+ if(renderer.domElement.width!==Math.floor(w*ratio)||renderer.domElement.height!==Math.floor(h*ratio))renderer.setSize(w,h,false);
  camera.aspect=Math.max(1,r.width)/Math.max(1,r.height);
  camera.updateProjectionMatrix();updateCamera();
 }
@@ -3349,12 +3364,37 @@ function flyToWorld(point,opts={}){
 let roadDetailMeshes=[],lastRoadDetailUpdate=0;
 let roadCourtCoarse=false;
 let roadDetailFrustum,roadDetailMatrix,roadDetailSphere;
+// Decorations only. Measure against the CSS viewport, keeping close
+// inspection at full quality and sharing the camera between idle frames.
+function ornamentRange(){
+ const mobile=group.panorama?.mobile;
+ if(!mobile||distance<=200)return distance;
+ const scale=Math.max(.88,Math.min(1.2,innerHeight/740));
+ return distance*(group.panorama.moving&&group.panorama.limited?1.13:1)/scale;
+}
+function visibilityCache(){
+ const states=new WeakMap();
+ return function unchanged(list,range,style){
+  let state=states.get(list);
+  if(!state){state={};states.set(list,state);}
+  if(state.length===list.length&&state.range===range&&state.style===style&&
+     state.x===target.x&&state.z===target.z&&state.view.equals(camera.matrixWorldInverse)&&
+     state.projection.equals(camera.projectionMatrix))return true;
+  state.length=list.length;state.range=range;state.style=style;
+  state.x=target.x;state.z=target.z;
+  (state.view??=new THREE.Matrix4()).copy(camera.matrixWorldInverse);
+  (state.projection??=new THREE.Matrix4()).copy(camera.projectionMatrix);
+  return false;
+ };
+}
+const sameRoadView=visibilityCache(),sameShopView=visibilityCache();
 function updateRoadDetailLOD(now){
  const coarseCourtFoliage=romanDistrictActive()&&distance>=420&&distance*Math.sin(elevation)>=210;
  if(!roadDetailMeshes.length||(coarseCourtFoliage===roadCourtCoarse&&now-lastRoadDetailUpdate<160))return;
  roadCourtCoarse=coarseCourtFoliage;
  lastRoadDetailUpdate=now;
- const maxRange=distance>1050?0:distance>480?260:distance>220?340:410;
+ const d=ornamentRange(),maxRange=d>1050?0:d>480?260:d>220?340:410;
+ if(sameRoadView(roadDetailMeshes,maxRange,coarseCourtFoliage))return;
  if(!maxRange){for(const mesh of roadDetailMeshes)mesh.visible=false;return;}
  if(!roadDetailFrustum){
   roadDetailFrustum=new THREE.Frustum();
@@ -3381,7 +3421,8 @@ let shopDetailFrustum,shopDetailMatrix,shopDetailSphere;
 function updateShopDetailLOD(now){
  if(!shopDetailMeshes.length||now-lastShopDetailUpdate<180)return;
  lastShopDetailUpdate=now;
- const range=distance>850?0:distance>450?125:distance>220?195:275;
+ const d=ornamentRange(),range=d>850?0:d>450?125:d>220?195:275;
+ if(sameShopView(shopDetailMeshes,range))return;
  if(!range){for(const mesh of shopDetailMeshes)mesh.visible=false;return;}
  if(!shopDetailFrustum){
   shopDetailFrustum=new THREE.Frustum();
@@ -8791,9 +8832,11 @@ function* renderHouseStages(selected){
 let nearDetailGroup=null,nearDetailCenter={x:Infinity,z:Infinity},nearDetailTier=-1,nearDetailBuild=null,nearDetailMaterial=null;
 const detailGeo=new Map();
 function lodTier(){
- if(distance>1250)return 0;
- if(distance>420)return 1;
- if(distance>155)return 2;
+ // Keep each mesh a little longer on zoom-out. Zooming in always
+ // restores the original detail at the authored distance.
+ if(distance>(nearDetailTier>=1?1330:1250))return 0;
+ if(distance>(nearDetailTier>=2?448:420))return 1;
+ if(distance>(nearDetailTier>=3?166:155))return 2;
  return 3;
 }
 function* makeCloseDetailMeshStages(geo,placements,destination){
@@ -10255,17 +10298,23 @@ function cityViewBatches(city,residents){
 
 // A dense skyline can overload a mobile GPU even when the street view
 // runs at full speed. Keep full detail on fast devices. Require sustained
-// pressure, ignore loading/background gaps and latch only for this visit.
+// pressure and sustained recovery. Ignore loading, idle and background gaps.
 function cityPanorama(){
  const coarse=window.matchMedia('(pointer:coarse)').matches;
  if(!window.WorldStream?.enabled&&(!coarse||homes.length<1000))return null;
- let last=0,pressure=0,limited=false;
- return {active:false,get limited(){return limited},step(now,height,resting=false){
-  const ms=now-last;last=now;
-  if(resting||ms>900||document.hidden)pressure=0;
-  else if(!limited&&ms>0){
-   pressure=Math.max(0,pressure+(ms>60?3:ms>38?2:ms>27?1:-1));
-   if(pressure>=5)limited=true;
+ let last=0,pressure=0,recovery=0,limited=false;
+ return {active:false,mobile:coarse,moving:false,get limited(){return limited},step(now,height,resting=false){
+  const ms=last?now-last:0;last=now;
+  this.moving=coarse&&!resting&&(dragging||now-lastInput<250);
+  if(resting||ms>900||document.hidden)pressure=recovery=0;
+  else if(ms>0){
+   if(!limited){
+    pressure=Math.max(0,pressure+(ms>60?3:ms>38?2:ms>27?1:-1));
+    if(pressure>=5)limited=true;
+   }else{
+    recovery=ms<24?recovery+ms:Math.max(0,recovery-ms*3);
+    if(recovery>1800){limited=false;pressure=recovery=0;}
+   }
   }
   // The same screen-space threshold at different viewport heights.
   // Hysteresis avoids frequent switches during a pinch gesture.
@@ -10280,8 +10329,10 @@ function updateResidentRenderLOD(){
  // At panorama height these faces and limbs cover very few pixels. Keep
  // their pose and color and restore the original geometry when approaching.
  const height=distance*Math.sin(elevation);
+ const scale=group.panorama?.mobile?Math.max(.88,Math.min(1.2,innerHeight/740)):1;
+ const edge=scale*(residentBatches.distant?.92:1);
  const distant=romanDistrictActive()?distance>=220&&height>=110:
-  !!group.panorama?.active||distance>=850&&height>=500;
+  !!group.panorama?.active||distance>=850*edge&&height>=500*edge;
  if(residentBatches.distant===distant)return;
  residentBatches.distant=distant;
  const {specs,meshes}=residentBatches;

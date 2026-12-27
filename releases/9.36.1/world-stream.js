@@ -18,6 +18,21 @@
  // previous pixel ratio before handing control to the native street engine.
  let lastMove=0,slow=0,lastPaint=0,originalRatio=0,settled=0;
  let predicted,probe,waitingPage=-1,pageTimer,backoff=0,nearStreet=false;
+ let leadTimer,outboundUntil=0;
+ function trackLead(x,z){
+  if(orbit.h>.002){orbit.lead=null;return;}
+  // Use only recent motion. A stationary finger predicts its own centre.
+  const before=orbit.lead;
+  if(before&&before.x*x+before.z*z<0)predict(null);
+  orbit.lead={x,z};
+  clearTimeout(leadTimer);
+  const view=orbit;
+  leadTimer=setTimeout(()=>{
+   if(view!==orbit)return;
+   view.lead=null;
+   if(ready&&enabled&&!document.hidden)approach();
+  },240);
+ }
  function predict(city,close=false){
   if(predicted===city&&nearStreet===close)return;
   nearStreet=close;
@@ -29,7 +44,10 @@
   probe=setTimeout(()=>{
    if(!orbit||predicted!==city)return;
    void WorldLod.load(city,true);
-   if(close)probe=setTimeout(()=>{if(orbit&&predicted===city&&WorldLod.speculative())window.CityModels?.warm(city)},280);
+   if(close)probe=setTimeout(()=>{if(orbit&&predicted===city&&WorldLod.speculative()){
+     void SceneAssets.district().catch(()=>{});
+     window.CityModels?.warm(city);
+    }},280);
   },close?90:180);
  }
  // Ignore label collisions for physical navigation. Use the same anchor
@@ -55,7 +73,7 @@
   }
   if(entry){
    predicted=null;clearTimeout(probe);void visit(entry.city.id,entry);
-  }else predict(near,close);
+  }else predict(performance.now()<outboundUntil?null:near,close);
  }
  let settleFrame=0;
  function movement(){
@@ -148,33 +166,53 @@
   started=(async()=>{
    try{
     document.body.classList.add('c6-live','c6-earth');
-    const assets=SceneAssets.load();
+    const assets=SceneAssets.load(true);
     const territory=WorldTerritory.load();
     void watchGrowth();
     loadClearances();
     // The Earth can be explored even while the architectural engine starts.
-    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-    renderer.setSize(innerWidth,innerHeight,false);
-    $('threeLayer').appendChild(renderer.domElement);
+    const early=WorldSurface.take();
+    if(early&&orbit)orbit=early.view;
+    renderer=early?.renderer||new THREE.WebGLRenderer({antialias:true,alpha:false});
+    if(!early)renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.min(devicePixelRatio,1.5));
+    if(!early)$('threeLayer').appendChild(renderer.domElement);
     $('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;
     WorldSurface.init(invalidate,visit);
     const el=renderer.domElement;
-    let before,tap;
-    const take=e=>{tap=before=e;el.setPointerCapture(e.pointerId)};
-    const move=e=>{if(!before||!orbit)return;pan(e.clientX-before.clientX,e.clientY-before.clientY);before=e;paint();};
-    const end=e=>{if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<5)pick(e);before=null};
-    const wheel=e=>{if(!orbit)return;e.preventDefault();zoom(Math.exp(-clampTo(e.deltaY,-150,150)*.002),e.clientX,e.clientY);paint();};
+    const held=early?.points||new Map();
+    let tap,ticket=0;
+    const schedule=()=>{if(!ticket)ticket=requestAnimationFrame(()=>{ticket=0;if(orbit&&!ready)paint()})};
+    const take=e=>{tap=held.size?null:e;held.set(e.pointerId,e);el.setPointerCapture(e.pointerId)};
+    const move=e=>{
+     const before=held.get(e.pointerId);
+     if(!before||!orbit)return;
+     held.set(e.pointerId,e);
+     const other=held.size===2&&Array.from(held.values()).find(v=>v!==e);
+     if(other){
+      const gap=p=>Math.max(1,Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY));
+      zoom(gap(e)/gap(before),(other.clientX+before.clientX)*.5,(other.clientY+before.clientY)*.5);
+     }
+     if(held.size<=2)pan((e.clientX-before.clientX)/held.size,(e.clientY-before.clientY)/held.size);
+     schedule();
+    };
+    const end=e=>{
+     if(e.type==='pointerup'&&tap?.pointerId===e.pointerId&&Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<5)pick(e);
+     held.delete(e.pointerId);tap=null;
+    };
+    const wheel=e=>{if(!orbit)return;e.preventDefault();zoom(Math.exp(-clampTo(e.deltaY,-150,150)*.002),e.clientX,e.clientY);schedule();};
     el.addEventListener('pointerdown',take);el.addEventListener('pointermove',move);
     el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
     el.addEventListener('wheel',wheel,{passive:false});
-    if(orbit)paint();
-    await assets;
+    el.addEventListener('lostpointercapture',end);
+    if(early?.painted&&orbit)labels=WorldSurface.draw(orbit,renderer,true);
+    else if(orbit)paint();
+    await Promise.all([assets,territory]);
     window.installWorldEcology?.();
     el.removeEventListener('pointerdown',take);el.removeEventListener('pointermove',move);
     el.removeEventListener('pointerup',end);el.removeEventListener('pointercancel',end);el.removeEventListener('wheel',wheel);
-    await territory;
-    if(!makeScene())throw Error('3D engine unavailable');
+    el.removeEventListener('lostpointercapture',end);
+    if(ticket)cancelAnimationFrame(ticket);
+    if(!makeScene(Array.from(held.values())))throw Error('3D engine unavailable');
     active=true;ready=true;
     document.body.classList.add('city-view');
     if(matchMedia('(max-width:720px), (max-height:480px)').matches)document.body.classList.add('wide-city');
@@ -255,7 +293,7 @@
    const plans=Promise.all([prepareTerritory(city),SceneAssets.plazas()]).then(()=>{
     if(live()&&!page){WorldBlocks.resetPlaza();invalidate();}
    });
-   const tasks=[plans,SceneAssets.centre(city),
+   const tasks=[plans,SceneAssets.district(),SceneAssets.centre(city),
     Promise.resolve(HouseShowcase.loadCity(city,page)).then(()=>{if(live())redraw()}),CityModels.load(city)];
    if(count>D.SIZE&&outline)tasks.push(Promise.race([outline,new Promise(resolve=>setTimeout(resolve,1400))]));
    await Promise.all(tasks);
@@ -297,6 +335,10 @@
  function visit(key,options={}){
   const city=WorldAtlas.byId.get(key);
   if(!city||city.geoVerified===false)return Promise.resolve(false);
+  if(window.WorldArchitecture){
+   window.CityModels?.cancelLoad(WorldArchitecture.forCity(city).id);
+   void WorldLod.load(city);
+  }
   cancelPage();clearTimeout(settle);
   clearAvatarLabels();clearResidentFocus();window.LaneLevels?.leave(true);
   if(window.MundoExplore?.flying)MundoExplore.step(Infinity);
@@ -304,10 +346,6 @@
   else changePage(0);
   orbit=null;WorldSurface.hide();
   predicted=null;clearTimeout(probe);
-  if(window.WorldArchitecture){
-   window.CityModels?.cancelLoad(WorldArchitecture.forCity(city).id);
-   void WorldLod.load(city);
-  }
   overhead=false;
   target={x:options.x||0,y:0,z:options.z||0};distance=options.distance||385;azimuth=options.distance?0:.68;elevation=options.distance?.98:.66;
   $('card').style.display='none';WorldBlocks.reset();announce();
@@ -362,11 +400,20 @@
   movement();
   factor=clampTo(factor,.2,5);
   if(orbit){
+   const fromLat=orbit.lat,fromLng=orbit.lng;
    const next=clampTo(orbit.h/Math.pow(factor,1.8),.00000005,3.8);
    if(Number.isFinite(x)&&Number.isFinite(y)){
     const box=renderer.domElement.getBoundingClientRect();
     WorldSurface.anchor(orbit,next,(x-box.left-box.width*.5)/box.height,(box.top+box.height*.5-y)/box.height);
     orbit.lat=clampTo(orbit.lat,-89.95,89.95);
+   }
+   if(next>orbit.h){
+    outboundUntil=performance.now()+240;predict(null);trackLead(0,0);
+   }else if(next<orbit.h){
+    outboundUntil=0;
+    // The true anchor includes the tilt and date line wrapping.
+    const lead=Math.min(3,next/(orbit.h-next));
+    trackLead(WorldSurface.wrap(orbit.lng-fromLng)*lead,(fromLat-orbit.lat)*lead);
    }
    orbit.h=next;
    invalidate();
@@ -389,7 +436,7 @@
   }
   const scale=orbit.h/(rad*Math.max(1,renderer.domElement.clientHeight));
   const dl=-dx*scale/Math.max(.02,Math.cos(orbit.lat*rad));
-  orbit.lead={x:dl*5,z:-dy*scale*5};
+  if(dx||dy)trackLead(dl*5,-dy*scale*5);
   orbit.lng=WorldSurface.wrap(orbit.lng+dl);
   orbit.lat=clampTo(orbit.lat+dy*scale,-89.95,89.95);
   invalidate();return true;
@@ -407,9 +454,31 @@
   if(waitingPage<0)return;
   clearTimeout(pageTimer);waitingPage=-1;
  }
+ let warmAddress='',warmTimer,previousRange=0;
+ function anticipateStreet(){
+  const approaching=distance<previousRange;
+  const departing=distance>previousRange;
+  previousRange=distance;
+  if(orbit||departing||job||!ready||distance>4400||distance<=3000||!WorldLod.speculative()){
+   if(warmAddress){
+    clearTimeout(warmTimer);warmAddress='';
+    if(!job&&(orbit||departing))window.CityModels?.cancelWarm();
+   }
+   return;
+  }
+  if(!approaching||warmAddress===id()||detail===id())return;
+  clearTimeout(warmTimer);
+  const address=warmAddress=id();
+  warmTimer=setTimeout(()=>{
+   if(orbit||job||address!==id()||!WorldLod.speculative())return;
+   void SceneAssets.district().catch(()=>{});
+   window.CityModels?.warm(currentCity);
+  },140);
+ }
  function cameraChanged(){
   if(!enabled)return false;
   invalidate();
+  anticipateStreet();
   if(orbit){cancelPage();return true;}
   elevation=clampTo(elevation,.22,1.55);
   const old=D.origin(districtPage,currentCity),x=target.x+old.x,z=target.z+old.z;
@@ -440,12 +509,27 @@
   }
   return distant();
  }
+ // Between frames, use short posted tasks for CPU-only preparation.
+ // Do not wait one vsync per invisible chunk, and do not submit GPU work
+ // until the new selection is ready to replace the previous one.
+ const work=typeof MessageChannel==='function'?new MessageChannel():null;
+ let queued=false;
+ function pump(){
+  if(!work||queued||dirty||!ready||orbit||dragging||document.hidden||!WorldBlocks.pending)return;
+  queued=true;work.port2.postMessage(0);
+ }
+ if(work)work.port1.onmessage=()=>{
+  queued=false;
+  if(dirty||orbit||dragging||document.hidden||!active||!distant()||!WorldBlocks.pending)return;
+  if(navigator.scheduling?.isInputPending?.({includeContinuous:true}))return;
+  if(WorldBlocks.advance())invalidate();else pump();
+ };
  function paint(){
   dirty=false;
   if(orbit){
    labels=WorldSurface.draw(orbit,renderer);
    approach();
-  }else WorldBlocks.draw(renderer);
+  }else{WorldBlocks.draw(renderer);pump();}
  }
  function frame(now){
   if(!enabled||!distant()){restoreResolution();return false;}
@@ -482,12 +566,19 @@
   get scale(){return scaleName()},get enabled(){return enabled},get wide(){return enabled&&!!orbit},get distant(){return enabled&&distant()},
   get detail(){return detail},get view(){return orbit&&{...orbit}}};
  window.addEventListener('resize',invalidate);
+ function resumeOutline(online){
+  if(orbit)return;
+  const pack=WorldLod.current(currentCity);
+  if(pack&&online)pack.retry=pack.shopRetry=0;
+  void WorldLod.load(currentCity);
+  if(pack&&(pack.parent||pack.basic))WorldBlocks.refine();
+ }
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){WorldLod.cancel();predict(null);window.CityModels?.cancelWarm();restoreResolution();}
-  else {if(!orbit)void WorldLod.load(currentCity);invalidate();}
+  else {resumeOutline(false);invalidate();}
  });
  window.addEventListener('online',()=>{
-  if(!orbit)void WorldLod.load(currentCity);
+  resumeOutline(true);
   backoff=0;void watchGrowth(true);loadClearances();WorldTerritory.load().then(invalidate);WorldSurface.reset();invalidate();
   if(ready&&!orbit&&!job&&detail!==id()&&distance<=3000)void loadDetail();
  });

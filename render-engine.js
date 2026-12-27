@@ -104,7 +104,7 @@
   }
 
   maxRatio=Math.min(renderer.getPixelRatio(),1.5);
-  renderer.setPixelRatio(maxRatio);
+  if(renderer.getPixelRatio()!==maxRatio)renderer.setPixelRatio(maxRatio);
   // PCFSoft in r152 ignores shadow.radius; PCF applies the intended penumbra.
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -124,7 +124,7 @@
   scene.traverse(function(o){
    if(o.isDirectionalLight&&!sun){
     sun=o;sun.castShadow=true;
-    const shadowResolution=Math.min(4096,renderer.capabilities?.maxTextureSize||4096);
+    const shadowResolution=sunResolution(renderer,false);
     sun.shadow.mapSize.set(shadowResolution,shadowResolution);
     const c=sun.shadow.camera;
     c.left=-114;c.right=114;c.top=210;c.bottom=-114;c.near=1;c.far=750;
@@ -173,6 +173,13 @@
   sun.shadow.normalBias=Math.min(.65,Math.max(.035,texel*1.12));
   sun.shadow.bias=-Math.max(.00014,texel*.35/Math.max(1,c.far-c.near));
   c.updateProjectionMatrix();sun.target.updateMatrixWorld();
+ }
+ // Only the broad city map is smaller on memory-constrained touch
+ // screens. The local light, contact shadows and filtering stay intact.
+ function sunResolution(renderer,compactRome){
+  const compactMobile=renderer.capabilities?.isWebGL2&&window.WorldStream?.enabled&&
+   window.WorldLod?.constrained&&window.matchMedia?.('(pointer:coarse)').matches;
+  return Math.min(compactRome||compactMobile?3072:4096,renderer.capabilities?.maxTextureSize||4096);
  }
  function render(scene,camera,renderer,frameInterval=16){
   const city=scene.children.find(child=>child.name==='city-geometry');
@@ -248,10 +255,10 @@
     const next=Math.max(Math.min(.78,maxRatio),ratio-.15);
     if(next!==ratio)renderer.setPixelRatio(next);
     slowFrames=0;
-   }else if(fastFrames>=120&&averageFrame<23){
+   }else if(fastFrames>=(frameInterval>=40?42:120)&&averageFrame<23){
     // Recover clarity after loading once the scene has sustained headroom;
     // requiring sub-18ms forever stranded stable 20–22ms scenes at low resolution.
-    const next=Math.min(maxRatio,ratio+.10);
+    const next=frameInterval>=40?maxRatio:Math.min(maxRatio,ratio+.10);
     if(next!==ratio)renderer.setPixelRatio(next);
     fastFrames=0;
    }
@@ -281,7 +288,7 @@
    // viewports. Refit the bias after resizing and keep local contact resolution.
    const compactRome=roman&&renderer.capabilities.isWebGL2&&
     window.matchMedia?.('(max-width:720px), (max-height:480px)').matches;
-   const mapSize=Math.min(compactRome?3072:4096,renderer.capabilities.maxTextureSize||4096);
+   const mapSize=sunResolution(renderer,compactRome);
    if(sun.shadow.mapSize.x!==mapSize){
     sun.shadow.mapSize.set(mapSize,mapSize);
     sun.shadow.map?.setSize(mapSize,mapSize);
