@@ -607,8 +607,10 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    lights.temp=sun.color.clone();
    mount();
   }
-  if(city&&oldCity!==city){
-   stopTour(false);lastLunarMinute=null;place=window.WorldAtlas?.byId.get(city.userData.cityId)??(typeof currentCity!=='undefined'?currentCity:city);
+  const location=scene.userData.continuous?scene.userData.weatherStation:
+   city&&(window.WorldAtlas?.byId.get(city.userData.cityId)??(typeof currentCity!=='undefined'?currentCity:city));
+  if(location&&place!==location){
+   stopTour(false);lastLunarMinute=null;place=location;
    updateHour(true);
    if(preference==='custom')loadZones();
   }
@@ -877,11 +879,19 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   return mat;
  }
  function clear(group){
-  if(group===oldCity){stopTour(false);clearTimeout(minuteTimer);place=null;calendar=null}
+  if(group===oldCity&&!oldScene?.userData.continuous){stopTour(false);clearTimeout(minuteTimer);place=null;calendar=null}
   const map=fields.get(group)?.map;
   if(map&&map===data.value)install(null);
   map?.dispose();fields.delete(group);
   environment.clear();oldCity=null;
  }
- return {previewLight,phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get restDay(){return !!calendar?.rest},get playing(){return !!tour},get changing(){return !!tour||Math.abs(weights.value.x-toX)+Math.abs(weights.value.y-toY)>.0001},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
+ // Direction of the sun in the same east, north, radial basis as the globe.
+ // Reuse the local time preference and the same solar ephemeris as the streets.
+ function sunVector(point,out,now=Date.now()){
+  const sun=sunAt(now,point),lat=point.lat*rad;
+  const h=preference==='auto'?sun.angle:((preference==='custom'?custom:presets[preference][2])-720)*turn/1440;
+  const c=Math.cos(sun.declination),s=Math.sin(sun.declination),a=c*Math.cos(h);
+  out.set(-c*Math.sin(h),s*Math.cos(lat)-a*Math.sin(lat),s*Math.sin(lat)+a*Math.cos(lat));
+ }
+ return {sunVector,previewLight,phase,weights,lamps,shopGlow,twilight,moonPath,sunPath,moonPhase,residents,shadows,get trafficMinute(){return trafficMinute},get restDay(){return !!calendar?.rest},get playing(){return !!tour},get changing(){return !!tour||Math.abs(weights.value.x-toX)+Math.abs(weights.value.y-toY)>.0001},get morningMist(){return morningMist},apply,fixture,streets,paving,clear,source,illuminate};
 })();

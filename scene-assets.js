@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','c10.1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','c10.1']
+  ['city-models.js','CityModels','c17.1']
  ];
  let scenePromise,plazaPromise;
 
@@ -64,10 +64,11 @@
    .catch(error=>{coasts=null;throw error;});
   return coasts;
  }
- if(coastUrl){
-  void coastline().catch(()=>{});
-  window.addEventListener('online',()=>void coastline().catch(()=>{}));
- }
+ // The route graph and the 2D fallback still use the legacy vectors.
+ // Request them with the first street, not during the initial globe draw.
+ if(coastUrl)window.addEventListener('online',()=>{
+  if(streetPromise||window.WorldRoads)void coastline().catch(()=>{});
+ });
  const streetOnly=new Set(['WorldTerrain','WorldGeography','WorldForest']);
  let streetPromise;
  function district(){
@@ -87,15 +88,15 @@
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.filter(m=>!streetOnly.has(m[1])).map(m=>releaseScript(...m));
   if(window.MundoExplore){
-   geography.push(releaseScript('world-landscape.js','WorldLandscape','c14.1').catch(()=>{}));
-   geography.push(releaseScript('city-streets.js','CityStreets','horizon1').catch(()=>{}));
+   geography.push(releaseScript('world-landscape.js','WorldLandscape','c16.23').catch(()=>{}));
+   geography.push(releaseScript('city-streets.js','CityStreets','c16.1').catch(()=>{}));
   }
   if(!globe)geography.push(district());
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=c12.1','MundoVisualProfile'),
+   script('world-visual-profile.js?v=c16.2','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=c10.1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=c16.1','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>globe?undefined:releaseScript('world-neighbors.js','WorldNeighbors','territory1'))
    .catch(error=>{scenePromise=null;throw error;});

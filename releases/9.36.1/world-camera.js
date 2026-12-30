@@ -8,9 +8,14 @@
  const clamp=x=>Math.min(89.95,Math.max(-89.95,x));
  function create(){return {lat:32,lng:11,h:1.65,azimuth:0,elevation:1.55};}
  function local(view,f){
-  return {x:wrap(view.lng-f.lng)/f.east,z:(f.lat-view.lat)/f.unit,distance:view.h/(rad*f.unit)};
+  const x=wrap(view.lng-f.lng)/f.east,z=(f.lat-view.lat)/f.unit,distance=view.h/(rad*f.unit);
+  if(!f.turn)return {x,z,distance};
+  return {x:x*f.c+z*f.s,z:z*f.c-x*f.s,distance};
  }
  function absolute(view,f,x,z,distance){
+  // Street coordinates turn clockwise in the east/south plane. Geographic
+  // navigation, coast vertices and the compass stay in the earth frame.
+  if(f.turn){const east=x*f.c-z*f.s;z=x*f.s+z*f.c;x=east;}
   view.lat=clamp(f.lat-z*f.unit);view.lng=wrap(f.lng+x*f.east);view.h=distance*f.unit*rad;
   return view;
  }
@@ -73,14 +78,39 @@
   u.y=sample?strength*sample[2]:0;
   u.z=place?Math.max(0,Math.min(1,window.CityStreets?.shade||0)):0;
  }
- // At subpixel sizes the miniature represents a whole settlement.
- // Stay inside its reserved 83-sector footprint. The true parcel scale
- // is restored well before any individual building can be picked.
- function miniature(px){
-  if(!(px>0)||px>=76)return 1;
-  const u=Math.min(1,(76-px)/46);
-  return 1+Math.min(63,Math.hypot(1,36/px)-1)*u*u*(3-2*u);
+ // One lens and one scene for the lifetime of the WebGL canvas. The three
+ // axes of origin are expressed in the current floating buffer's units.
+ // Changing origin is a change of basis, never a camera animation.
+ let shared;
+ function world(){
+  if(!shared){
+   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(53,1,1,10000);
+   scene.userData.continuous=true;
+   shared={scene,camera,origin:new THREE.Vector3(),range:1,metres:1};
+  }
+  return shared;
  }
+ function pose(view,aspect,local){
+  const w=world(),eye=w.camera;
+  const {h,azimuth:a,elevation:e}=view;
+  const range=local?.range??h*6378137;
+  const o=w.origin.set(local?.x||0,local?.y||0,local?.z||0);
+  w.range=range;
+  w.metres=h*6378137/range;
+  const flat=range*Math.cos(e);
+  eye.position.set(o.x+flat*Math.sin(a),o.y+range*Math.sin(e),o.z+flat*Math.cos(a));
+  eye.lookAt(o);
+  eye.aspect=aspect;
+  eye.near=range*.012;
+  // The regional horizon stays 54 km away even in the native lot units.
+  eye.far=Math.max(54000/w.metres,range*12);
+  eye.userData.territoryScale=1;
+  eye.updateProjectionMatrix();eye.updateMatrixWorld(true);
+  return w;
+ }
+ // Only sampling density varies. A settlement occupies exactly the same
+ // geographic footprint even if all its addresses fit inside one pixel.
+ function parcelMetres(f){return 6378137*rad*f.unit;}
  function shadeLights(sun,sky,key,fill){
   const {x:warm,y:night,z:shade}=light.value;
   sun.intensity=key*(1+warm*.14-night*.917)*(1-shade*.78);
@@ -88,19 +118,14 @@
   sun.color.setRGB(1-.59*night,.86-.45*warm-.35*night,.71-.53*warm+.29*night);
   sky.color.setRGB(1-.5*night,.96-.11*warm-.32*night,.91+.09*night);
  }
- // Raw map shaders work in display colours. The composite target expects
- // linear output, just like Three's standard surface materials.
- const offscreen={value:false};
  const shadeGLSL=`
-  uniform bool mcOffscreen;
   uniform vec3 mcLight;
   vec4 mcOutput(vec3 rgb){
-   if(mcOffscreen)rgb=rgb*(rgb*(rgb*.305306+.682171)+.012523);
    return vec4(rgb,1.);
   }
   vec3 mcTint(vec3 rgb){
    vec3 tint=vec3(1.)+vec3(.02,-.16,-.31)*mcLight.x-vec3(.78,.74,.60)*mcLight.y;
    return rgb*tint*(1.-.24*mcLight.z);
   }`;
- window.WorldCamera={light,offscreen,updateLight,miniature,shadeLights,shadeGLSL,create,local,absolute,landFrame,point,pin,pan,zoom,cosLat,screen,wrap};
+ window.WorldCamera={navigation:create(),light,updateLight,world,pose,parcelMetres,shadeLights,shadeGLSL,create,local,absolute,landFrame,point,pin,pan,zoom,cosLat,screen,wrap};
 })();

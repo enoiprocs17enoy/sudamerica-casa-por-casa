@@ -53,6 +53,9 @@
   };
   return;
  }
+ // This file is also its own worker. Reuse the page's full revision
+ // so both paths read the same schema after a release or a rollback.
+ const workerScript=document.currentScript?.src||'releases/9.36.1/world-lod.js?v=c17.1';
  const constrained=navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4;
  const speculative=()=>!document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData&&!/2g|3g/.test(navigator.connection?.effectiveType);
  // Public, versioned static resources only. Never put resident or gallery
@@ -74,9 +77,9 @@
    await cache.put(url,copy);
    stored?.add(new URL(url,document.baseURI).href);
    const limit=constrained?1:2,keys=await cache.keys();
-   let full=0,light=0;
+   let full=0,light=0,shops=0;
    for(const req of keys.reverse()){
-    const n=req.url.includes('/lod/')?++light/4:++full;
+    const n=req.url.includes('-shops-')?++shops/2:req.url.includes('/lod/')?++light/4:++full;
     if(n>limit){await cache.delete(req);stored?.delete(req.url);}
    }
   }).catch(()=>{});
@@ -106,7 +109,7 @@
  function prepareDecoder(){
   if(!window.Worker||decoder)return;
   try{
-   decoder=new Worker('releases/9.36.1/world-lod.js?v=c12.1');
+   decoder=new Worker(workerScript);
    decoder.onmessage=({data})=>{
     const done=decoding.get(data?.token);
     if(!done)return;
@@ -130,23 +133,71 @@
   }
   return unpack(bytes);
  }
- let square,request;
- function preloadSquare(city){
-  const index=window.SquareLodIndex,key=index?.keys[index.ids[city.id]];
-  if(request&&request.key!==key){request.controller.abort();request=null;}
-  if(!key||request||square?.key===key)return;
+ let wantedSquares=new Set();
+ const squares=new Map(),squareJobs=new Map(),squareRetry=new Map();
+ function squareKey(city){
+  const index=window.SquareLodIndex;
+  return index?.keys[index.ids[city.id]];
+ }
+ function squaresFor(rows){
+  const wanted=new Set();
+  for(const row of rows){
+   const key=squareKey(row.city);
+   if(key&&row.px>65)wanted.add(key);
+   if(wanted.size>=(constrained?2:4))break;
+  }
+  wantedSquares=wanted;
+  for(const [key,job] of squareJobs)if(!wanted.has(key)){
+   job.abort();squareJobs.delete(key);
+  }
+  for(const key of wanted)preloadSquare(key);
+ }
+ async function compactJSON(response){
+  const bytes=await response.arrayBuffer();
+  const stream=new Blob([bytes]).stream();
+  return new Response(new Uint8Array(bytes)[0]===31?stream.pipeThrough(new DecompressionStream('gzip')):stream).json();
+ }
+ // Independent of the commercial extension. Never hold the residential
+ // stream or the first frame to wait for this small optional table.
+ const fronts=new Map(),frontJobs=new Map();
+ function shopOutlines(id,warm){
+  const base=window.CityLodCompact?.[id]?.base;
+  if(!base||fronts.has(id)||frontJobs.has(id))return;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
+  const url='releases/9.36.1/lod/'+id+'-shops-'+base+'.json.gz';
+  frontJobs.set(id,controller);
+  asset(url,{signal:controller.signal,priority:warm?'low':'high'}).then(async response=>{
+   if(!response.ok||controller.signal.aborted)return;
+   const models=await compactJSON(response);
+   if(controller.signal.aborted)return;
+   if(fronts.size>=(constrained?2:4))fronts.delete(fronts.keys().next().value);
+   fronts.set(id,models);
+   window.WorldStream?.redraw?.(id);
+  }).catch(()=>{if(!controller.signal.aborted)forget(url)}).finally(()=>{
+   clearTimeout(timer);
+   if(frontJobs.get(id)===controller)frontJobs.delete(id);
+  });
+ }
+ function preloadSquare(key){
+  if(!key||squares.has(key)||squareJobs.has(key)||(squareRetry.get(key)||0)>performance.now())return;
   const controller=new AbortController();
   const url='releases/9.36.1/lod/square-'+key+'.json.gz';
-  request={key,controller};
+  squareJobs.set(key,controller);
   asset(url,{signal:controller.signal,priority:'low'}).then(async response=>{
    if(!response.ok||controller.signal.aborted)return;
-   const bytes=await response.arrayBuffer();
-   const stream=new Blob([bytes]).stream();
-   const data=await new Response(new Uint8Array(bytes)[0]===31?stream.pipeThrough(new DecompressionStream('gzip')):stream).json();
+   const data=await compactJSON(response);
    if(controller.signal.aborted)return;
-   square={key,data};
-   if(data[currentCity.id]){WorldBlocks.resetPlaza();window.WorldStream?.redraw();}
-  }).catch(()=>{if(!controller.signal.aborted)forget(url)}).finally(()=>{if(request?.controller===controller)request=null});
+   if(squares.size>=(constrained?2:4)){
+    const drop=Array.from(squares.keys()).find(k=>!wantedSquares.has(k))??squares.keys().next().value;
+    squares.delete(drop);
+   }
+   squares.set(key,data);squareRetry.delete(key);
+   WorldBlocks.resetPlaza();window.WorldStream?.redraw?.();
+  }).catch(()=>{if(!controller.signal.aborted)forget(url)}).finally(()=>{
+   if(squareJobs.get(key)!==controller)return;
+   squareJobs.delete(key);
+   if(!squares.has(key))squareRetry.set(key,performance.now()+8000);
+  });
  }
  const loaded=new Map(),jobs=new Map(),upgrades=new Map(),extensions=new Map();
  const split=id=>{
@@ -186,9 +237,11 @@
    const source=data?.extras||data?.geom;
    if(!source||pack.geom.some((g,i)=>!g&&!source[i])){pack.shopRetry=performance.now()+8000;return;}
    for(let i=0;i<pack.geom.length;i++)if(!pack.geom[i])pack.geom[i]=source[i];
-   for(const model of Object.values(pack.models))delete model.extension;
+   for(const model of Object.values(pack.models)){
+    delete model.extension;delete model.needsExtraAt;
+   }
    delete pack.parent;
-   if(currentCity&&profile(currentCity)===id)window.WorldStream?.refined();
+   window.WorldStream?.refined?.(id);
   }
   complete().catch(()=>forget(url)).finally(()=>{
    clearTimeout(timer);
@@ -213,6 +266,12 @@
   for(const {model,list,n,glass} of changes){
    if(glass)model.glass=glass;
    model.first=model.n;model.r=list;model.n=n;
+   // Refinements may share an original shape with a shop. On a slow
+   // link the detail file can finish before that shape is available.
+   // Test each new row once, never once per instance or animation frame.
+   if(pack.parent)for(let j=model.first;j<list.length;j++){
+    if(!pack.geom[rows[list[j]*14]]){model.needsExtraAt=j<n?2:3;break;}
+   }
   }
   pack.basic=false;return true;
  }
@@ -234,7 +293,7 @@
     if(!data||controller.signal.aborted||loaded.get(id)!==pack)return;
     if(!extend(pack,data,stream)){forget(classic);return;}
    }
-   if(currentCity&&profile(currentCity)===id)window.WorldStream?.refined();
+   window.WorldStream?.refined?.(id);
   }).catch(()=>forget(url)).finally(()=>{
    clearTimeout(timer);
    if(upgrades.get(id)===controller)upgrades.delete(id);
@@ -242,33 +301,50 @@
  }
  const profile=city=>WorldArchitecture.forCity(city).id;
  const current=city=>loaded.get(profile(city));
+ // Protect the visible profiles when a new one fills the last cache slot.
+ function retain(city){
+  const id=profile(city),entry=loaded.get(id);
+  if(entry){
+   if(loaded.size>1){loaded.delete(id);loaded.set(id,entry);}
+   return true;
+  }
+  const task=jobs.get(id);
+  if(!task)return false;
+  task.shared=true;
+  task.warm=false;
+  return true;
+ }
  function cancel(keep){
-  if(request&&!keep){request.controller.abort();request=null;}
-  for(const [id,controller] of extensions)if(id!==keep){controller.abort();extensions.delete(id);}
-  for(const [id,controller] of upgrades)if(id!==keep){
+  const keepId=id=>keep instanceof Set?keep.has(id):id===keep;
+  if(!keep){for(const job of squareJobs.values())job.abort();squareJobs.clear();}
+  for(const [id,controller] of frontJobs)if(!keepId(id)){controller.abort();frontJobs.delete(id);}
+  for(const [id,controller] of extensions)if(!keepId(id)){controller.abort();extensions.delete(id);}
+  for(const [id,controller] of upgrades)if(!keepId(id)){
    controller.abort();upgrades.delete(id);
    const pack=loaded.get(id);if(pack)pack.retry=0;
   }
-  for(const [id,job] of jobs)if(id!==keep){
+  for(const [id,job] of jobs)if(!keepId(id)){
    job.controller.abort();jobs.delete(id);
   }
  }
- function load(city,warm=false){
+ function load(city,warm=false,shared=false){
   if(warm&&!speculative())return Promise.resolve();
   const id=profile(city),hash=window.CityLodIndex?.[id]?.asset;
   if(!hash)return Promise.resolve();
-  if(!warm){cancel(id);preloadSquare(city);}
+  if(!warm&&!shared){cancel(id);squaresFor([{city,px:Infinity}]);}
   if(loaded.has(id)){
    const value=loaded.get(id);loaded.delete(id);loaded.set(id,value);return Promise.resolve(value);
   }
   const inflight=jobs.get(id);
   if(inflight){
    if(!warm)inflight.warm=false;
+   if(shared)inflight.shared=true;
    return inflight.promise;
   }
   if(warm&&jobs.size)return Promise.resolve();
+  shopOutlines(id,warm);
   prepareDecoder();
-  const controller=new AbortController(),stream=split(id),job={controller,warm};
+  const controller=new AbortController(),stream=split(id),job={controller,warm,shared};
   const timer=setTimeout(()=>controller.abort(),12000);
   const task=(async()=>{
    let data;
@@ -285,17 +361,36 @@
    if(!data&&!controller.signal.aborted&&!job.warm)data=await download(id,link(id,hash),controller,'high');
    if(!data?.models?.['h/garden/1/0']||controller.signal.aborted)return;
    loaded.set(id,data);
-   if(loaded.size>(constrained?1:2))loaded.delete(loaded.keys().next().value);
-   if(typeof currentCity!=='undefined'&&profile(currentCity)===id)window.WorldStream?.redraw();
+   const capacity=job.shared?(constrained?2:4):(constrained?1:2);
+   while(loaded.size>capacity)loaded.delete(loaded.keys().next().value);
+   window.WorldStream?.redraw?.(id);
    return data;
   })().finally(()=>{
    clearTimeout(timer);
    if(jobs.get(id)?.controller===controller){
     jobs.delete(id);
-    if(!job.warm&&!loaded.has(id)&&typeof currentCity!=='undefined'&&profile(currentCity)===id)window.WorldStream?.refined();
+    if(!job.warm&&!loaded.has(id))window.WorldStream?.refined?.(id);
    }
   });
   job.promise=task;jobs.set(id,job);return task;
+ }
+ // Cache soft contact shade in the shared template. Twelve by twelve
+ // columns of actual eaves and walls cost one byte per vertex, no shadow map.
+ function shelter(pos,inks,b){
+  const shade=new Uint8Array(inks.length),top=new Float32Array(144);
+  const sx=11/Math.max(.01,b[3]-b[0]),sz=11/Math.max(.01,b[5]-b[2]);
+  const bin=(v,lo,s)=>Math.max(0,Math.min(11,Math.round((v-lo)*s)));
+  for(let i=0;i<pos.length;i+=3){
+   const k=bin(pos[i],b[0],sx)+12*bin(pos[i+2],b[2],sz);
+   top[k]=Math.max(top[k],pos[i+1]);
+  }
+  for(let i=0,j=0;i<pos.length;i+=3,j++){
+   if(inks[j]&128)continue;
+   const x=bin(pos[i],b[0],sx),z=bin(pos[i+2],b[2],sz),k=x+z*12;
+   const cover=Math.max(top[k],x&&top[k-1],x<11?top[k+1]:0,z&&top[k-12],z<11?top[k+12]:0);
+   shade[j]=Math.min(255,Math.max(0,(cover-pos[i+1]) * 58));
+  }
+  return new THREE.Uint8BufferAttribute(shade,1,true);
  }
  // Build just the requested prefix once per template and active level.
  function geometry(pack,model,slots,lawn,end,glass){
@@ -327,13 +422,14 @@
     base.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
     // The high bit marks actual glass from the compact model. It
     // costs no additional vertex attribute, texture or draw call.
-    inks.push(channel|128);
+    inks.push(channel|128|(((i/6)*5&7)<<4));
    }
    ix.push(start,start+1,start+2,start,start+2,start+3);
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('mcInk',new THREE.Uint8BufferAttribute(inks,1));
+  geo.setAttribute('mcShelter',shelter(pos,inks,model.b));
   geo.setAttribute('mcBase',new THREE.Uint8BufferAttribute(base,3,true));
   geo.setIndex(ix);geo.computeBoundingSphere();
   return geo;
@@ -346,16 +442,20 @@
   material.onBeforeCompile=shader=>{
    shader.uniforms.mcLodPaint=material.userData.table;shader.uniforms.mcLodRows=material.userData.height;
    shader.uniforms.mcLodSky=window.WorldCamera?.light||{value:{x:0,y:0,z:0}};
-   shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; attribute float mcInk,mcOwner; attribute vec3 mcBase; varying vec4 mcShade;\n'+
+   shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; uniform vec3 mcLodSky; attribute float mcInk,mcOwner,mcShelter; attribute vec3 mcBase; varying vec4 mcShade;\n'+
     shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-     float pane=step(128.,mcInk),ink=mcInk-128.*pane,slot=mcOwner+ink;
+     float pane=step(128.,mcInk),ink=mod(mcInk,16.),slot=mcOwner+ink;
      mcShade.rgb=ink<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,mcLodRows)).rgb;
-     mcShade.rgb*=.86+.14*smoothstep(0.,3.8,position.y);
+     float high=smoothstep(.15,4.2,position.y);
+     mcShade.rgb*=(.91+.09*high)*(1.-vec3(.16,.135,.10)*mcShelter);
+     mcShade.rgb*=1.+vec3(.13,.027,-.085)*mcLodSky.x*high*(1.-mcShelter);
+     mcShade.rgb+=pane*mix(vec3(.022,.056,.09),vec3(.12,.066,.028),mcLodSky.x)*(1.-mcLodSky.y);
      float seed=fract(dot(instanceMatrix[3].xz,vec2(.03618,.031)));
      // Integrate the glow of unresolved rooms into lit wall colours.
      // Roofs, paving and gardens retain their owner's actual palette.
      float spill=smoothstep(.45,1.8,position.y)*(.025+.065*seed)*step(.38,mcShade.r)*step(mcShade.r*.53,mcShade.g);
-     mcShade.a=mix(spill,1.,pane)*step(.23,seed);`);
+     float room=fract(seed+.137*floor(mcInk/16.));
+     mcShade.a=mix(spill*step(.23,seed),(.63+.37*room)*step(.26,room),pane);`);
    shader.fragmentShader='varying vec4 mcShade; uniform vec3 mcLodSky;\n'+shader.fragmentShader
     .replace('#include <color_fragment>','diffuseColor.rgb*=mcShade.rgb;')
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
@@ -366,7 +466,7 @@
  }
  // Hold on to the compiled program until the first layer takes ownership.
  function prime(){return primed??=facade();}
- function layer(pack,parent,adjacent=false){
+ function layer(pack,parent,adjacent=false,place=currentCity){
   const api=CityModels.lod,pages=new Map(),batches=new Map(),pool=[];
   const texels=new Uint8Array(1024*128*4);
   const paint=api.makePaint(THREE,pack,texels);
@@ -421,22 +521,36 @@
     if(depth+margin<=0||Math.abs(side)>depth*view.half+margin||
      along*view.up>depth*.505+margin||-along*view.up>depth*.505+margin+item.height*view.flat)return;
     const pixels=view.h/Math.max(1,depth-item.height*view.up*.5);
-    const extent=Math.max(item.width,item.height*view.flat)*pixels;
+    const extent=Math.max(item.width,.68*Math.max(item.front||0,item.side||0),item.height*view.flat)*pixels;
     const scale=view.scale,prev=item.tier||0;
     if(view.map){
      // Fade density into the real parcel map. Large landmarks and towers
      // retain their actual outline after neighbouring cottages become dots.
      const edge=Math.max(Math.abs(dx),Math.abs(dz))/view.radius;
      const min=scale*(2.85+1.6*Math.max(0,edge-.58)+item.jitter*.65);
+     // The short side of a roof can be subpixel while the long side
+     // is still readable. Keep its actual massing in the shared box pass.
+     if(view.outline&&item.cached&&extent<scale*6.9){
+      const size=Math.max(extent,.74*Math.max(item.front,item.side)*pixels)/scale;
+      if(size>=1.12+.55*item.jitter+.62*Math.max(0,edge-.5)&&view.outline(item)){
+       if(scale===1)item.tier=0;
+       return;
+      }
+     }
      if(extent<min*(prev?.91:1)){if(scale===1)item.tier=0;return;}
      item.prominence=extent*scale/min;
     }
-    const size=extent/scale;
+    // Stable per-owner stagger avoids an entire row switching at once.
+    const size=extent/(scale*(1+.085*item.jitter));
     if(size>(prev>=2?9:11))tier=2;
     if(size>(prev>=3?28:34))tier=3;
     if(tier>1&&pack.basic){wantsDetail=true;tier=1;}
    }
    if(item.model.extension){shops(pack);return;}
+   if(tier>=item.model.needsExtraAt){
+    shops(pack);
+    tier=item.model.needsExtraAt-1;
+   }
    // A temporary motion budget must not erase the still-view thresholds.
    if(!view||view.scale===1)item.tier=tier;
    const code=item.key+'#'+tier;
@@ -457,7 +571,7 @@
    if(!model)return;
    const kind=key[0];
    const item=lot?{}:(pool[used]??={});
-   if(lot)lot.item=item;
+   if(lot){lot.item=item;item.dx=dx;item.dz=dz;}
    item.cached=!!lot;item.key=key;item.model=model;item.tier=0;
    item.ref=ref;item.paint=spec.paint;item.lawn=spec.lawn;item.paving=spec.paving;
    item.id=id;
@@ -470,6 +584,12 @@
    item.transform.elements[12]+=dx;item.transform.elements[14]+=dz;
    queue(item);
   }
+  function residentPoints(page,i){
+   const id=page*5000+i+1,cityId=place.id;
+   const source=place===currentCity&&page===districtPage?homes[i]:null;
+   return source?.points??scoreOverrides.get(scoreOverrideKey(cityId,id))??
+     window.HouseShowcase?.styleFor({cityId,id})?.points??demoResidentPoints(id-1,cityId);
+  }
   function home(page,i,x,z,block,slot){
    let bucket=pages.get(page);
    if(!bucket){
@@ -477,10 +597,8 @@
     pages.set(page,bucket={layout:api.lotSequence(),lots:[]});
    }
    if(!bucket.lots[i]){
-    const id=page*5000+i+1,cityId=currentCity.id;
-    const source=page===districtPage?homes[i]:null;
-    const points=source?.points??scoreOverrides.get(scoreOverrideKey(cityId,id))??
-      window.HouseShowcase?.styleFor({cityId,id})?.points??demoResidentPoints(id-1,cityId);
+    const id=page*5000+i+1,cityId=place.id;
+    const points=residentPoints(page,i);
     // Keep the display palette on a separate ref. Never write preview
     // state, material slots or selection data into a live resident.
     const ref={id,cityId,points,blockIndex:block.k,slot,
@@ -548,16 +666,17 @@
     const floor=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
     const shade=new THREE.ShaderMaterial({
      transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-     vertexShader:`varying vec2 fringe;
+     uniforms:{mcSun:window.CityLight?.sunPath||{value:new THREE.Vector3(-.6,.6,.4)},mcSky:WorldCamera.light},
+     vertexShader:`varying vec2 fringe;uniform vec3 mcSun;
       void main(){
-       fringe=uv*2.-1.;
+       fringe=uv*2.-1.+mcSun.xz*.19;
        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
-     fragmentShader:`varying vec2 fringe;
+     fragmentShader:`varying vec2 fringe;uniform vec3 mcSky;
       void main(){
        vec2 p=abs(fringe);
        float a=1.-smoothstep(.48,1.,max(p.x,p.y));
-       gl_FragColor=vec4(.085,.12,.19,.25*a);
+       gl_FragColor=vec4(.065,.098,.175,(.27+.045*mcSky.x-.105*mcSky.y-.07*mcSky.z)*a);
       }`
     });
     shadows=new THREE.InstancedMesh(floor,shade,constrained?2600:4300);
@@ -604,7 +723,7 @@
       const offset=Math.min(item.width*.22,item.height*.14);
       const reach=9+item.height*1.6;
       footprint.makeScale(Math.min(reach,item.front*1.14+offset),1,Math.min(reach,item.side*1.10+offset*.7))
-       .setPosition(item.x+offset,b.kind==='c'?.135:.069,item.z-offset*.7);
+       .setPosition(item.x,b.kind==='c'?.135:.069,item.z);
       shadows.setMatrixAt(shadows.count++,footprint);
      }
      mesh.setMatrixAt(i,item.transform);owners.array[i]=item.row;mesh.userData.lodIds[i]=item.id;
@@ -674,8 +793,8 @@
    }
    material.dispose();batches.clear();pages.clear();pool.length=0;
   }
-  return {pack,begin,home,shop,civic,prepare,finish,seal,cull,dispose,levels,clear(){pages.clear()},get drawn(){return drawn},
+  return {pack,begin,home,residentPoints,shop,civic,prepare,finish,seal,cull,dispose,levels,clear(){pages.clear()},get drawn(){return drawn},
    get count(){return used},get triangles(){return triangles}};
  }
- window.WorldLod={pending:city=>jobs.has(profile(city)),prime,shops,refine,constrained,landmarks:city=>square?.data[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
+ window.WorldLod={storefronts:id=>fronts.get(id),squaresFor,retain,pending:city=>jobs.has(profile(city)),prime,shops,refine,constrained,landmarks:city=>squares.get(squareKey(city))?.[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
 })();

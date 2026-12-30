@@ -204,3 +204,26 @@ La camera esprime la distanza in raggi terrestri. Per proiettare il terreno dall
 Il globo lontano usa il contorno semplificato C9/C10. Nella regione caricata i vettori di `landscape-v1` alimentano la porzione locale del globo, il terreno e le maschere stradali. Il tracciato dei fiumi è smussato in coordinate angolari. I lotti conservano il margine asciutto di gioco. Le larghezze dei fiumi sono indicative e i campi sono decorativi. La vegetazione minuta si filtra con le mipmap su griglie geografiche fisse. I browser con OffscreenCanvas possono riutilizzare i vettori nel worker per un dettaglio di riva di 256 × 256 pixel senza altre richieste di rete.
 
 Verificare con `node --test paesaggio.test.mjs world-camera.test.mjs`. Su Londra e Mindelo controllare anche un punto lontano dal centro dello schermo, nell’andata e nel ritorno dello zoom. Un terreno può essere continuo fotogramma per fotogramma anche se la scala geografica è sbagliata.
+
+## C17 · Coste e valli
+
+Le rive e i tracciati idrografici delle aree dettagliate provengono da
+[OpenFreeMap](https://openfreemap.org/) e OpenMapTiles, dati
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+I dati geografici derivati mantengono la licenza
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Sono disponibili in `releases/9.36.1/c15/` e `releases/9.36.1/c16/`.
+
+Le aree di Milano–Bellinzona, Napoli, Mindelo e Monaco usano i contorni
+di livello 11. Le otto aree costiere di livello 14 usano le tessere
+OpenFreeMap della versione 20261220_080001_pt. La griglia di 64 metri del
+Ticino integra corsi d'acqua, boschi e rilievi da 49 tessere di livello 13.
+Le località e le quote puntuali provengono da
+[GeoNames](https://www.geonames.org/) con licenza
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Il globo semplifica le stesse coste di Natural Earth 1:10.000.000
+(pubblico dominio) del terreno regionale. Le altezze fra i punti rilevati,
+la posizione degli isolati, la larghezza della spiaggia e gli arredi
+sono adattamenti grafici per il gioco. Fiumi minori, porti e isole possono
+apparire semplificati.

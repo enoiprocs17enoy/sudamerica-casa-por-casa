@@ -258,12 +258,14 @@
   const trees=(city.countryCode==='JP'||city.countryCode==='KR')&&foliage(city).spring;
   const haze=sky.material.uniforms.mcWeather;
   const fx=sky.material.uniforms.mcSkyFx?.value||new T.Vector4();
+  if(!root.userData.geographicWeather){
   fx.set(0,0,0,0);
   mist=fog=flash=wind.x=wind.z=cloudShadow.value.x=cloudShadow.value.z=0;
   air.value.x=air.value.y=sparkle.value.x=sparkle.value.y=0;
   weather.storm=weather.precipitation=weather.snow=weather.dark=0;
+  }
   const key=city.id??(city.lat+','+city.lng);
-  if(surfaceCity!==key){
+  if(!root.userData.geographicWeather&&surfaceCity!==key){
    surfaceCity=key;climate.value.w=0;wetness.value=0;shade=0;
   }
   const point='lat='+Number(city.lat).toFixed(2)+'&lon='+Number(city.lng).toFixed(2);
@@ -450,6 +452,7 @@
    if(applied!==mode)configure();
    const instant=!v4.motion||still.matches;
    if(changing)transition(now,instant);
+   if(root.userData.geographicWeather)root.userData.transitioning=changing;
    const limited=root.panorama?.limited;
    const dt=prev?Math.max(0,now-prev):0;
    const step=instant?0:Math.min(.1,dt*.001);
@@ -506,7 +509,8 @@
    prev=now;haze.value.x-=step*.014*wind.x;
    if(sky.material.uniforms.mcCloudZ)sky.material.uniforms.mcCloudZ.value-=step*.014*wind.z;
    // Petals and fireflies stay close to the ground. Precipitation also covers panoramas.
-   const eye=camera.position.distanceTo(target);
+   const focus=root.userData.geographicWeather?WorldCamera.world().origin:target;
+   const eye=camera.position.distanceTo(focus);
    const detail=Math.max(0,Math.min(1,(178-eye)/55));
    u.amount.value=opacity*(u.style.value===1?(storm?.69+.14*wave:.36+.31*wave):u.style.value===2?.86:foggy?0:detail*(trees?.77:Math.max(0,night-.5)*1.24));
    drift.visible=u.amount.value>0;
@@ -514,7 +518,7 @@
    // Scale with the clipped orbit and near plane, keeping density stable at every zoom.
    const span=Math.max(14,Math.min(62,eye*.94),camera.near*5);
    delta.copy(drift.position);
-   drift.position.copy(camera.position).lerp(target,span*.57/Math.max(.01,eye));
+   drift.position.copy(camera.position).lerp(focus,span*.57/Math.max(.01,eye));
    drift.scale.setScalar(span);
    // Accumulate small deltas, avoiding jitter and texture-like sliding far from the origin.
    delta.sub(drift.position);

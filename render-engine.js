@@ -179,10 +179,34 @@
  function sunResolution(renderer,compactRome){
   const compactMobile=renderer.capabilities?.isWebGL2&&window.WorldStream?.enabled&&
    window.WorldLod?.constrained&&window.matchMedia?.('(pointer:coarse)').matches;
-  return Math.min(compactRome||compactMobile?3072:4096,renderer.capabilities?.maxTextureSize||4096);
+  return Math.min(compactMobile?1536:compactRome?3072:4096,renderer.capabilities?.maxTextureSize||4096);
  }
+ let previewSun,previewSky;
  function render(scene,camera,renderer,frameInterval=16){
-  const city=scene.children.find(child=>child.name==='city-geometry');
+  // A frame without street meshes has no shadow casters to update. Do not
+  // bind the previous district's weather, lamps or cached shadow maps.
+  if(scene.userData.continuous&&!scene.userData.shadowSource){
+   if(scene.userData.weatherStation&&window.CityLight){
+    CityLight.apply(scene,sun,hemisphere,keyIntensity,defaultDiffuseIntensity,null);
+    renderer.shadowMap.needsUpdate=false;renderer.render(scene,camera);return;
+   }
+   const key=sun?.intensity,fill=hemisphere?.intensity;
+   if(sun&&hemisphere){
+    previewSun??=new THREE.Color();previewSky??=new THREE.Color();
+    previewSun.copy(sun.color);previewSky.copy(hemisphere.color);
+    WorldCamera.shadeLights(sun,hemisphere,keyIntensity,defaultDiffuseIntensity);
+   }
+   renderer.shadowMap.needsUpdate=false;
+   try{renderer.render(scene,camera);}
+   finally{
+    if(sun&&hemisphere){
+     sun.intensity=key;hemisphere.intensity=fill;
+     sun.color.copy(previewSun);hemisphere.color.copy(previewSky);
+    }
+   }
+   return;
+  }
+  const city=scene.userData.shadowSource||scene.children.find(child=>child.visible&&child.name==='city-geometry');
   if(city!==previousCity){
    shadowDirty=true;previousCity=city;detailCenter.set(Infinity,0,Infinity);
    city?.traverse(object=>{
@@ -192,7 +216,7 @@
    });
   }
   const now=performance.now();
-  const roman=Boolean(city?.userData.romanHomes);
+  const roman=!scene.userData.continuous&&Boolean(city?.userData.romanHomes);
   const daylight=roman?visualProfile.romanDaylight:null;
   offset.set(daylight?.sunOffsetX??-155,daylight?.sunHeight??252,115);
   if(sun&&visualProfile.romanShadowRadius!==undefined){

@@ -203,7 +203,9 @@ body dialog.xp-climate::backdrop{background:transparent!important}
 .xp-dialog .xp-star[aria-pressed=true],.xp-dialog .xp-gold,.xp-formats button[aria-pressed=true],.xp-dialog .xp-install{background:#ffcf32;color:#40126d}
 .xp-dialog .xp-text{background:transparent;font-size:13px;text-decoration:underline}
 .xp-dialog .xp-install{width:100%;margin-block-start:12px}
-.xp-formats button{flex:1;min-width:0;font-size:13px;padding:7px;overflow-wrap:anywhere}
+.xp-formats button{flex:1;min-width:0;min-height:44px;font-size:13px;padding:7px 3px;overflow-wrap:anywhere}
+.xp-formats button[data-mode="portrait"]{flex:0 0 46px;direction:ltr}
+@media(max-width:350px){.xp-formats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 .xp-print{display:block;width:auto;max-width:100%;max-height:54vh;max-height:calc(90dvh - 222px);object-fit:contain;margin:10px auto 16px;border-radius:16px}
 .xp-help{margin:6px 0 0}.xp-help:empty,.xp-content [hidden]{display:none}
 body.game-hub #card.xp-property #username{

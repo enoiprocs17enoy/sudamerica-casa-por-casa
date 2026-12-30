@@ -63,7 +63,7 @@
  // Freeze every existing block. For new growth a frontage must share a
  // side with the town, with preference for infill and short paths to the plaza.
  // Legacy commercial, civic and private slots stay on their original blocks.
- function district(stop,original,seed){
+ function district(stop,original,seed,edge=0){
   const list=[],occupied=new Set(),fringe=new Map(),index=(x,z)=>x+11+SIDE*(z+11);
   const steps=[[-1,0],[1,0],[0,-1],[0,1]];
   function insert(p){
@@ -74,12 +74,19 @@
     if(Math.max(Math.abs(u),Math.abs(v))>11||occupied.has(id))continue;
     let q=fringe.get(id);
     if(!q){
-     const angle=seed*.163,ca=Math.cos(angle),sa=Math.sin(angle);
-     const shape=Math.hypot((u*ca+v*sa)*.86,(v*ca-u*sa)*1.12);
-     q={col:u,row:v,score:shape+.22*(Math.abs(u)+Math.abs(v))+.32*Math.sin(u*.47+v*.29+seed)};
+     q={col:u,row:v};
+     if(edge){
+      const cross=Math.abs(edge)===2?u:v;
+      const inland=11-Math.sign(edge)*(Math.abs(edge)===2?v:u);
+      q.score=Math.hypot(cross*.86,inland)+Math.abs(cross)*.12;
+     }else{
+      const angle=seed*.163,ca=Math.cos(angle),sa=Math.sin(angle);
+      const shape=Math.hypot((u*ca+v*sa)*.86,(v*ca-u*sa)*1.12);
+      q.score=shape+.22*(Math.abs(u)+Math.abs(v))+.32*Math.sin(u*.47+v*.29+seed);
+     }
      fringe.set(id,q);
     }
-    q.score-=1.75;
+    q.score-=edge ? .55 : 1.75;
    }
   }
   for(let i=0;i<=stop;i++)insert(original(i));
@@ -92,8 +99,34 @@
    return list[n];
   };
  }
- function block(city,n,original,stop){
-  if(!city||n<1||n>=SIDE*SIDE)return original(n);
+ // The C16 simulation starts a surveyed town just behind the beach.
+ // One connected 23 x 23 order per exposed edge, shared by all LODs.
+ // Neither growth nor changes in the viewport can reassign a cell.
+ const beachfront=new Map(),centre={col:0,row:0};
+ function coastalCell(edge,n){
+  let plan=beachfront.get(edge);
+  if(!plan){
+   const origin=Math.abs(edge)===2?{col:0,row:9*Math.sign(edge)}:{col:9*Math.sign(edge),row:0};
+   plan=district(0,()=>origin,0,edge);
+   beachfront.set(edge,plan);
+  }
+  return plan(n);
+ }
+ function waterfront(city){
+  return window.WorldDistricts?WorldDistricts.front(city)?.[5]:window.WorldShores?.[city.id]?.[3][5];
+ }
+ function square(city){
+  const edge=city&&waterfront(city);
+  return edge?coastalCell(edge,0):centre;
+ }
+ function block(city,n,original,stop,plain=false){
+  if(!city||n<0||n>=SIDE*SIDE)return original(n);
+  const edge=waterfront(city);
+  if(edge){
+   const cell=coastalCell(edge,n);
+   return !plain&&window.WorldDistricts?WorldDistricts.bend(city,0,cell):cell;
+  }
+  if(!n)return original(n);
   let fn=districts.get(city);
   if(!fn){
    let keep=limits.get(city);
@@ -106,19 +139,20 @@
  }
  // Existing sparse civic reservations occasionally open before their neighbours.
  // Complete a path of public streets without creating any home or shop.
- function connect(cells){
+ function connect(cells,origin=centre){
   const streets=new Map();
   for(const {col,row} of cells){
    let x=col,z=row;
-   while(x||z){
+   while(x!==origin.col||z!==origin.row){
     const id=x+':'+z;
     if(streets.has(id))break;
     streets.set(id,{col:x,row:z});
-    if(Math.abs(x)>Math.abs(z))x-=Math.sign(x);else z-=Math.sign(z);
+    const u=x-origin.col,v=z-origin.row;
+    if(Math.abs(u)>Math.abs(v))x-=Math.sign(u);else z-=Math.sign(v);
    }
   }
-  streets.set('0:0',{col:0,row:0});
+  streets.set(origin.col+':'+origin.row,origin);
   return [...streets.values()];
  }
- window.WorldTerritory={get ready(){return !!offsets},load,address,project,block,connect,district,SPAN};
+ window.WorldTerritory={get ready(){return !!offsets},load,address,project,square,block,connect,district,SPAN};
 })();

@@ -99,7 +99,9 @@
    if(!WorldAtlas.byId.has(item.id))await WorldAtlas.loadCountry(item.country);
    if(!dialog.open||!b.isConnected)return;
    if(!WorldAtlas.byId.has(item.id))throw Error();
-   dialog.close();selectCity(item.id,false);await enter();
+   dialog.close();
+   if(window.WorldStream?.enabled)await WorldStream.focus(item.id);
+   else{selectCity(item.id,false);await enter();}
   }catch{b.textContent=t('error');b.disabled=false}
  }
  function trips(){
@@ -166,7 +168,7 @@
   title(onMap,t('trips'));title(photoButton,t('photo'));
   if(!active){dropFocus();photoOpen=false;stage.classList.remove('xp-photo')}
   if(!stage.classList.contains('mc-clear-view')){photoOpen=false;stage.classList.remove('xp-photo')}
-  if(!photoOpen)photoBar.hidden=true;
+  if(!photoOpen){photoBar.hidden=true;window.WorldStream?.photoMode(false);}
  }
 
  // One optional outline in the current scene. No second renderer or render target.
@@ -188,18 +190,37 @@
   mat.forceSinglePass=true;
   outline=new THREE.Mesh(geo,mat);outline.rotation.y=angle;
   outline.position.set(ref.x,.42,ref.z);outline.renderOrder=1500;scene.add(outline);
+  if(window.WorldStream?.enabled){
+   const o=WorldDistricts.origin(districtPage,currentCity);
+   outline.userData.anchor={city:currentCity,x:o.x+ref.x,z:o.z+ref.z,angle};
+   WorldStream.relight();
+  }
+ }
+ function placeOutline(windows,w){
+  const a=outline?.userData.anchor;
+  if(!a)return;
+  const row=windows.get(a.city);
+  outline.visible=!!row&&!photoOpen;
+  if(!row)return;
+  const unit=w.range/row.distance;
+  outline.scale.setScalar(unit);
+  const f=row.f,x=a.x-row.x,z=a.z-row.z;
+  outline.rotation.y=a.angle-(f.turn||0);
+  outline.position.set(w.origin.x+(f.turn?x*f.c-z*f.s:x)*unit,.42*unit,
+    w.origin.z+(f.turn?x*f.s+z*f.c:z)*unit);
  }
  function aim(photo=false){
   if(!feature||!active)return;
   const {x,z,height,width,angle}=feature;
   const from=[target.x,target.y,target.z,distance,azimuth,elevation];
   const a=angle+.38;
+  const bearing=a-(window.WorldStream?.enabled?WorldStream.ref(currentCity).turn||0:0);
   const d=Math.max(43,(height+14)*1.32,(width+8)*1.35/Math.max(.32,camera.aspect));
   const tilt=height>40?.43:.69;
   // Lift the subject clear of the mobile sheet, leaving the full city behind it.
   const shift=photo||!mobile.matches?0:Math.min(.2,125/innerHeight)*d;
   const dest=[x+Math.sin(a)*shift*Math.sin(tilt),height*.48-shift*Math.cos(tilt),z+Math.cos(a)*shift*Math.sin(tilt),
-   d+shift*.18,azimuth+Math.atan2(Math.sin(a-azimuth),Math.cos(a-azimuth)),tilt];
+   d+shift*.18,azimuth+Math.atan2(Math.sin(bearing-azimuth),Math.cos(bearing-azimuth)),tilt];
   const far=Math.hypot(x-target.x,z-target.z)>450;
   flight={from,dest,start:performance.now()};
   if(reduced.matches||far||photo)step(Infinity);
@@ -308,7 +329,7 @@
    more.addEventListener('click',()=>{if(more.getAttribute('aria-expanded')==='true')compact(false)});
   }
   compact(mobile.matches);
-  aim();
+  if(!window.WorldStream?.enabled)aim();
  }
  function cameraIcon(){
   const span=el('span','xp-lens');
@@ -326,6 +347,7 @@
    hub.setPanorama(false);
    if(feature){sheet().style.display='block';outline.visible=true;compact(mobile.matches);aim()}
   }
+  window.WorldStream?.photoMode(enabled);
   photoOpen=enabled;stage.classList.toggle('xp-photo',enabled);photoBar.hidden=!enabled;
   title(photoBar.firstChild,t('close'));photoBar.lastChild.textContent=t('shot');
   if(enabled)photoBar.lastChild.focus({preventScroll:true});
@@ -333,9 +355,9 @@
  function rankOf(h){
   return 1+homes.reduce((n,r)=>n+Number(r.points>h.points||r.points===h.points&&r.id<h.id),0);
  }
- function linkFor(h){
+ function linkFor(h,city=currentCity){
   const url=new URL('./',location.href);
-  url.searchParams.set('city',currentCity.id);url.searchParams.set('country',currentCity.countryCode);
+  url.searchParams.set('city',city.id);url.searchParams.set('country',city.countryCode);
   url.searchParams.set('lang',lang());
   if(h){const id=window.CommunityHomes?.at(currentCity.id,h.id)?.id;url.searchParams.set(id?'home':'lot',id||h.id)}
   return url.href;
@@ -350,16 +372,27 @@
   releasePhoto();
   // Read in the same task as the draw. Never enable preserveDrawingBuffer.
   const raw=document.createElement('canvas'),source=renderer.domElement;
-  const scale=Math.min(1,1920/Math.max(source.width,source.height));
-  raw.width=Math.max(1,Math.round(source.width*scale));raw.height=Math.max(1,Math.round(source.height*scale));
+  // Use the existing framebuffer for one still. Bound peak memory in
+  // portrait and landscape, including tablets and low-memory phones.
+  const ratio=renderer.getPixelRatio(),size=renderer.getSize(new THREE.Vector2());
+  const low=window.WorldLod?.constrained;
+  const target=Math.min(low?1.7:2.4,(low?1440:1920)/Math.max(size.x,size.y),
+    Math.sqrt((low?1100000:2200000)/Math.max(1,size.x*size.y)));
+  const boost=window.WorldStream?.shooting&&!WorldStream.moving&&target>ratio+.05;
   try{
-   if(window.WorldStream?.distant)WorldStream.capture();
-   else drawCityFrame();
+   if(boost)renderer.setPixelRatio(target);
+   drawCityFrame();
+   const scale=Math.min(1,1920/Math.max(source.width,source.height));
+   raw.width=Math.max(1,Math.round(source.width*scale));raw.height=Math.max(1,Math.round(source.height*scale));
    raw.getContext('2d',{alpha:false}).drawImage(source,0,0,raw.width,raw.height);
   }catch{photoBar.lastChild.textContent=t('error');return}
-  const globalView=window.WorldStream?.wide;
-  const placeName=globalView?'MundoCity':GameI18n.city(currentCity);
-  album={raw,h:!globalView&&feature?.kind==='casa'?feature.h:null,version:0};
+  finally{
+   if(boost){renderer.setPixelRatio(ratio);WorldStream.relight();}
+  }
+  const subject=window.WorldStream?.enabled?WorldStream.caption:currentCity;
+  const globalView=!subject;
+  const placeName=globalView?'MundoCity':GameI18n.city(window.WorldStream?.caption||currentCity);
+  album={raw,h:subject&&subject.id===currentCity?.id&&feature?.kind==='casa'?feature.h:null,version:0};
   show('photo',t('photo')+' · '+placeName);
   const tabs=el('div','xp-formats'),preview=el('img','xp-print');
   preview.alt=placeName;preview.hidden=true;preview.onload=()=>{preview.hidden=false};
@@ -369,7 +402,7 @@
   const share=button(t('share'),async()=>{
    if(!album?.file)return;
    try{
-    await navigator.share({files:[album.file],title:globalView?'MundoCity':'MundoCity · '+placeName,url:globalView?new URL('./',location.href).href:linkFor(album.h)});
+    await navigator.share({files:[album.file],title:globalView?'MundoCity':'MundoCity · '+placeName,url:globalView?new URL('./',location.href).href:linkFor(album.h,subject)});
    }catch(e){if(e.name!=='AbortError')note.textContent=t('error')}
   },'xp-gold');
   share.hidden=true;
@@ -381,7 +414,8 @@
    saveLink.removeAttribute('href');share.disabled=true;note.textContent='';
    const photo=mode==='clean',portrait=mode==='story';
    const out=document.createElement('canvas');
-   const w=out.width=photo?raw.width:portrait?900:1080,h=out.height=photo?raw.height:portrait?1600:810;
+   const w=out.width=photo?raw.width:portrait?900:1080;
+   const h=out.height=photo?raw.height:portrait?1600:mode==='portrait'?1350:810;
    const ctx=out.getContext('2d',{alpha:false});
    const ratio=Math.max(w/raw.width,h/raw.height);
    const sw=w/ratio,sh=h/ratio;
@@ -400,12 +434,19 @@
      (window.CommunityHomes?.at(currentCity.id,item.h.id)?'':' · Demo'):'mundo.city';
     ctx.fillText(label,48,h-66,w-96);
    }
+   // The image may leave the site. Keep attribution on the saved copy.
+   const credit='© OpenStreetMap contributors · openstreetmap.org/copyright';
+   const size=Math.max(9,Math.min(17,Math.round(w/36)));
+   ctx.save();ctx.font='600 '+size+'px sans-serif';ctx.textAlign='right';
+   ctx.lineWidth=3;ctx.strokeStyle='rgba(20,18,42,.88)';ctx.fillStyle='#fff';
+   ctx.strokeText(credit,w-10,h-(photo?10:26),w-20);
+   ctx.fillText(credit,w-10,h-(photo?10:26),w-20);ctx.restore();
    out.toBlob(blob=>{
     out.width=out.height=1;
     if(album!==item||version!==item.version)return;
     if(!blob){note.textContent=t('error');return}
     if(item.url)URL.revokeObjectURL(item.url);
-    const name='MundoCity-'+(globalView?'world':currentCity.id)+'-'+mode+'.jpg';
+    const name='MundoCity-'+(subject?.id||'world')+'-'+mode+'.jpg';
     item.url=URL.createObjectURL(blob);preview.src=item.url;
     saveLink.href=item.url;saveLink.download=name;
     if(window.File&&navigator.canShare){
@@ -415,8 +456,8 @@
     }
    },'image/jpeg',.92);
   }
-  for(const k of ['clean','post','story']){
-   const b=button(t(k),()=>paint(k));b.dataset.mode=k;tabs.append(b);
+  for(const k of ['clean','post','portrait','story']){
+   const b=button(k==='portrait'?'4∶5':t(k),()=>paint(k));b.dataset.mode=k;tabs.append(b);
   }
   paint('clean');
  }
@@ -600,7 +641,7 @@
    if(dialog.open&&dialogKind==='trips')trips();
   });
  }
- window.MundoExplore={init,property,ranking,cityStar,update,entered,favorite,step,points,restore,pose,square,
+ window.MundoExplore={init,property,placeOutline,ranking,cityStar,update,entered,favorite,step,points,restore,pose,square,
   get recent(){return places.recent},rankOf,linkFor,aim,trips,tripsLabel:()=>t('trips'),floors:()=>t('floors'),
   outline:visible=>{if(outline)outline.visible=visible},
   page:(name,kind='journey')=>{show(kind,name);return content},close:()=>dialog.close(),

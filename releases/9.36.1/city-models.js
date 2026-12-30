@@ -592,7 +592,7 @@
      diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);
      float reveal=mcWindow.x<.5?mcWindow.w*(1.-smoothstep(.0,.83,mcWindow.z)):0.;
      float mcAccess=1.-.52*reveal;
-     diffuseColor.rgb*=1.-.15*reveal;
+     diffuseColor.rgb*=1.-vec3(.19,.16,.12)*reveal;
      if(mcSurface.w<5.){
       vec4 yard=texture2D(mcYards,mcYard);
       float covered=yard.b*(1.-smoothstep(.25,3.8,mcSurface.w));
@@ -1300,7 +1300,7 @@
     min.y-eye.y-1>r.bottom*(r.bottom>0?b:a)&&
     max.y-eye.y+1<r.top*(r.top>0?a:b);
   }
-  let dirty=true,panorama=false,reduced=false;
+  let dirty=true,panorama=false,reduced=false,photo=false;
   // Compile one temporary lot using the spare palette row. Never insert it into
   // the city catalogue, picking arrays, street lights or static shadow cache.
   let hiddenLot=null,trialBatch=null;
@@ -1351,6 +1351,8 @@
    const moving=low&&group.panorama.moving&&group.panorama.limited;
    if(moving!==reduced){reduced=moving;dirty=true;}
    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+   const still=!!window.WorldStream?.shooting&&!WorldStream.moving;
+   if(still!==photo){photo=still;dirty=true;}
    if(!dirty&&vp.equals(last))return;
    dirty=false;last.copy(vp);frustum.setFromProjectionMatrix(vp);
    // All layers of one template share the same ordered set of owners.
@@ -1358,7 +1360,13 @@
    for(const district of districts.values())district.visible=frustum.intersectsBox(district.bounds);
    collectWalls(camera);
    const view=camera.matrixWorldInverse.elements;
-   const farDepth=Math.max(700,innerHeight*.94)*(reduced?.87:1);
+   // One owner, one silhouette. Select the geometry for every visible
+   // building by depth, even when the foreground is at street height.
+   const pixels=window.WorldStream?.enabled&&group.panorama;
+   const projection=innerHeight*Math.abs(camera.projectionMatrix.elements[5])*.5;
+   const boost=photo?(WorldLod.constrained?1.08:1.18):1;
+   const farDepth=pixels?Math.max(145,projection*(WorldLod.constrained?.38:.55))*(reduced?.88:boost):
+    Math.max(700,innerHeight*.94)*(reduced?.87:1);
    let previous,inside=0;
    for(const {mesh,items,k,followers} of layers){
     if(previous!==items){
@@ -1372,11 +1380,13 @@
        // Choose just one representation per owner, with hysteresis so
        // a slow orbit does not toggle the same roof at the boundary.
        const z=-(p.x*view[2]+p.y*view[6]+p.z*view[10]+view[14]);
-       item.far=low&&z-sphere.radius>farDepth*(item.far ? .91 : 1);
+       const height=item.bounds.max.y-item.bounds.min.y;
+       const weight=pixels?Math.min(WorldLod.constrained?1.14:1.32,Math.max(.88,(height*.65+13)/24)):1;
+       item.far=(pixels||low)&&z-sphere.radius>farDepth*weight*(item.far ? .91 : 1);
       }
       // Distant lots cannot contribute to either of the detail fades.
       if(!item.far){
-       const d2=p.distanceToSquared(camera.position),cut=460+sphere.radius;
+       const d2=p.distanceToSquared(camera.position),cut=460*boost+sphere.radius;
        item.range=d2>=cut*cut?Infinity:Math.sqrt(d2)-sphere.radius;
       }
       visible[inside++]=item;
@@ -1384,7 +1394,7 @@
     }
     const refs=mesh.userData.homes||mesh.userData.shops;
     const cover=mesh.geometry.attributes.mcCover;
-    const end=k===2?124:460,span=k===2?28:80;
+    const end=(k===2?124:460)*boost,span=k===2?28:80;
     let count=0,firstChange=Infinity,lastChange=0,firstCover=Infinity,lastCover=0;
     for(let n=0;n<inside;n++){
      const item=visible[n];

@@ -1,9 +1,9 @@
 /* Loading transactions: paint before synchronous work, retain the cover through the next rendered frame. */
 (function(){'use strict';
  const overlay=document.getElementById('cityLoading'),title=document.getElementById('loadingTitle'),detail=document.getElementById('loadingDetail'),place=document.getElementById('loadingPlace'),progress=document.getElementById('loadingProgress');
- const requiresHub=Object.hasOwn(document.documentElement.dataset,'requiresHub');
+ const requiresHub=document.documentElement.hasAttribute('data-requires-hub');
  const continuous=document.documentElement.hasAttribute('data-continuous');
- const intro=Object.hasOwn(document.documentElement.dataset,'loadingIntro')&&window.top===window;
+ const intro=document.documentElement.hasAttribute('data-loading-intro')&&window.top===window;
  const openingMs=1000;
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  const brand=overlay.querySelector('.loading-brand');
@@ -175,6 +175,7 @@
   overlay.style.removeProperty('--loading-radius');
  }
  function begin(options={}){
+  if(retryButton)return;
   const id=++serial;
   generation++;
   tickets.set(id,{id,priority:10,title:'La tua città prende forma.',detail:'Prepariamo edifici, strade e paesaggio.',...options});
@@ -219,7 +220,7 @@
   }
  }
  async function end(id){
-  if(!tickets.delete(id))return;
+  if(!tickets.delete(id)||retryButton)return;
   if(activeTicket===id)activeTicket=null;
   if(tickets.size){present();return;}
   const expected=++generation;
@@ -262,6 +263,11 @@
   return 'it';
  }
  function showBootFailure(){
+  if(retryButton)return;
+  generation++;
+  overlay.hidden=false;
+  clearOpening();
+  document.getElementById('worldBootRetry')?.remove();
   const locale=failureLocale();
   const [heading,message,retry]=failureCopy[locale];
   overlay.lang=locale;
@@ -298,7 +304,7 @@
   }
   if(!event.ctrlKey&&!event.metaKey&&!event.altKey)event.stopImmediatePropagation();
  },true);
- window.CityLoading={begin,end,run,isBusy:()=>!overlay.hidden,markReady(){hubReady=true;}};
+ window.CityLoading={begin,end,run,isBusy:()=>!overlay.hidden,retryLabel:()=>failureCopy[failureLocale()][2],markReady(){hubReady=true;}};
  const boot=!continuous&&begin({phase:'boot',priority:1,title:'Benvenuto, esploratore.',detail:'Carichiamo il mondo e le sue città.'});
  if(continuous){overlay.hidden=true;document.documentElement.dataset.loadingState='hidden';}
  window.addEventListener('load',()=>{

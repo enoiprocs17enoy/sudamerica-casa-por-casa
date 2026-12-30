@@ -30,11 +30,19 @@ function decode(buffer,tile){
  return {...tile,dem,margin,width,d,records};
 }
 async function load(city){
+ const fine=window.WorldRelief?.load(city);
+ const valleys=window.WorldRelief?.valleys?.(city);
+ const tile=await loadTile(city);
+ if(fine)await fine;
+ if(valleys)await valleys;
+ return tile;
+}
+async function loadTile(city){
  const ref=address(city),key=ref.key;
  if(cache.has(key))return cache.get(key);
  if(pending.has(key))return pending.get(key);
  const request=(async()=>{
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
   try{
    const res=await fetch('releases/9.36.1/landscape-v1/'+key+'.bin',{signal:controller.signal});
    if(!res.ok)return null;
@@ -74,14 +82,33 @@ function riverPath(tile,rec){
  }
  return rec.path=roundPath(path,3,720000/metres);
 }
-function project(city,scale=1,{routes:includeRoutes=true,geographic=false}={}){
- const tile=cache.get(address(city).key);
- if(!tile)return null;
- const {d,dem,width,margin}=tile;
+// The globe path and the worker's typed arrays use the same metre frame.
+// Keep the subtraction in double precision until we are near the origin.
+function frame(tile,city,scale=1,geographic=true){
  const lat=(city.lat-tile.y)*1000,lon=((city.lng-tile.x+360)%360)*1000;
  const sy=geographic?metres*scale/1000:111.32*scale;
  const cos=Math.max(geographic ? .0008 : .02,Math.cos(city.lat*Math.PI/180));
- const sx=geographic&&city.east ? .001/city.east : sy*cos;
+ return {lat,lon,sy,sx:geographic&&city.east ? .001/city.east : sy*cos,geographic};
+}
+function trace(tile,rec,{lat,lon,sx,sy,geographic},path){
+ const {type,n,i}=rec,d=tile.d;
+ const pts=geographic&&(type===5||type===8)?riverPath(tile,rec):null;
+ const size=pts?pts.length:n*2;
+ const xy=path||new Float32Array(size);
+ for(let j=0;j<size;j+=2){
+  const x=((pts?pts[j]:d.getInt16(i+2*j,true))-lon)*sx;
+  const z=(lat-(pts?pts[j+1]:d.getInt16(i+2*j+2,true)))*sy;
+  if(!path){xy[j]=x;xy[j+1]=z;}
+  else if(j)path.lineTo(x,z);else path.moveTo(x,z);
+ }
+ return xy;
+}
+function project(city,scale=1,{routes:includeRoutes=true,geographic=false}={}){
+ const tile=cache.get(address(city).key);
+ if(!tile)return null;
+ const {dem,width,margin}=tile;
+ const axes=frame(tile,city,scale,geographic);
+ const {lat,lon,sx,sy}=axes;
  const land=[],rivers=[],routes=[];
  // Natural Earth's generalized motorway crosses north of the Fatih
  // Sultan Mehmet bridge and omits the other two Bosphorus crossings.
@@ -97,35 +124,34 @@ function project(city,scale=1,{routes:includeRoutes=true,geographic=false}={}){
   }
  }
  for(const rec of tile.records){
-  const {type,n,i}=rec;
+  const {type}=rec;
   // Skip roads, railway lines and motorways before allocating their points.
   if(!includeRoutes&&(type===6||type===7||type===9))continue;
   const river=type===5||type===8;
   const edge=50100+(geographic&&river?176*scale:0);
   if((rec.left-lon)*sx>edge||(rec.right-lon)*sx< -edge||
      (rec.bottom-lat)*sy>edge||(rec.top-lat)*sy< -edge)continue;
-  const path=geographic&&river?riverPath(tile,rec):null;
-  let xy=new Float32Array(path?path.length:n*2);
-  for(let j=0;j<xy.length;j+=2){
-   xy[j]=((path?path[j]:d.getInt16(i+2*j,true))-lon)*sx;
-   xy[j+1]=(lat-(path?path[j+1]:d.getInt16(i+2*j+2,true)))*sy;
-  }
+  let xy=trace(tile,rec,axes);
   if(strait&&type===9)for(let k=0;k<xy.length;k+=2){
    const lng=city.lng+xy[k]/(sx*1000),lat=city.lat-xy[k+1]/(sy*1000);
    if(lat>41.08&&lat<41.13&&Math.abs(lng-29.06)<.062){
     xy[k+1]+=sy*18*smooth((.062-Math.abs(lng-29.06))/.042);
    }
   }
-  if(type>=5&&!path)xy=roundPath(xy,type===5||type===8?3:1);
+  if(type>=5&&!(geographic&&river))xy=roundPath(xy,type===5||type===8?3:1);
   (type<=4?land:type===5||type===8?rivers:routes).push({type,xy});
  }
+ const patch=geographic&&window.WorldRelief?.project(city,sx*1000,sy*1000);
+ const valley=geographic&&window.WorldRelief?.valleyField?.(city,sx*1000,sy*1000);
  function altitude(x,z){
   const u=clamp((lon+x/sx)*.012+margin+1,0,width-1.001),v=clamp((lat-z/sy)*.012+7,0,73.999);
   const a=u|0,b=v|0,k=b*width+a,tx=u-a,ty=v-b;
-  return ((dem[k]**2*(1-tx)+dem[k+1]**2*tx)*(1-ty)+
+  const base=((dem[k]**2*(1-tx)+dem[k+1]**2*tx)*(1-ty)+
           (dem[k+width]**2*(1-tx)+dem[k+width+1]**2*tx)*ty)/6.76;
+  const h=valley?valley(x,z,base):base;
+  return patch?patch.height(x,z,h):h;
  }
- return {land,rivers,routes,altitude,scale,geographic,key:tile.key};
+ return {land,rivers,routes,altitude,scale,geographic,patch,key:tile.key+(patch?'/'+patch.key:'')};
 }
 // Clip each river segment and its round end caps. Even when a reach spans many
 // millions of game units the work is bounded by the visible rows and columns.
@@ -213,6 +239,7 @@ function raster(atlas,mask,n,extent,bounds){
    }
   }
  }
+ if(atlas.patch)WorldRelief.raster(atlas.patch.geometry,mask,n,extent);
 }
 
 // The surface and every object placed on it share the same triangles. A
@@ -618,5 +645,5 @@ function traffic(root,cars,trains,height,haze,stats){
   if(count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true}
  };
 }
-window.WorldLandscape={load,project,riverPath,raster,terrain,profile,cropTexture,appearance,surroundings};
+window.WorldLandscape={load,project,frame,trace,riverPath,raster,terrain,profile,cropTexture,appearance,surroundings};
 })();

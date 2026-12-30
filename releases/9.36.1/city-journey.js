@@ -1115,15 +1115,19 @@
   if(travel||cityEntryPromise)return;
   const u=controls(city.id,GameI18n.city(city),city.countryCode);
   try{
-   if(active)back();
-   selectCity(city.id,false);
+   if(window.WorldStream?.enabled){
+    if(!await WorldStream.visit(city.id)){finishTrip(true);return;}
+   }else{
+    if(active)back();
+    selectCity(city.id,false);
+   }
    if(!window.WorldStream?.enabled&&!noMotion.matches&&v4.motion){
     map.flyTo([city.lat,city.lng],8,{duration:.86});
     await new Promise(resolve=>setTimeout(resolve,910));
    }
    if(u!==travel||currentCity.id!==city.id)return;
    u.button.hidden=true;clearTimeout(u.limit);
-   const built=await enter();
+   const built=window.WorldStream?.enabled||await enter();
    if(travel!==u)return;
    if(!active||!built||currentCity.id!==city.id){finishTrip(true);return}
    const owner=homes.slice(0,40).find(x=>x.points>=100&&x.points<1500&&!x.verifiedHouseId)||homes[0];

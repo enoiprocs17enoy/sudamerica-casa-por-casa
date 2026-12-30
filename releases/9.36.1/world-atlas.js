@@ -26,7 +26,7 @@ async function unpack(data){
  if(!window.Worker)return decode(data);
  try{
   if(!decoder){
-   decoder=new Worker('releases/9.36.1/world-atlas.js?v=c7.1');
+   decoder=new Worker('releases/9.36.1/world-atlas.js?v=c15.15');
    decoder.onmessage=({data:{id,rows}})=>{
     const task=waiting.get(id);
     waiting.delete(id);
@@ -44,7 +44,18 @@ async function unpack(data){
   });
  }catch{return decode(data);}
 }
-async function loadCountry(code,quiet=false){if(!countries.has(code))throw Error('Paese non disponibile');if(loads.has(code))return loads.get(code);const promise=(async()=>{const ticket=!quiet&&!window.WorldStream?.enabled&&window.CityLoading?.begin({phase:"catalog",priority:10,title:"Esploriamo nuovi luoghi.",place:window.GameI18n?.country(code,countries.get(code).name)||countries.get(code).name,detail:"Carichiamo le località della regione."});try{let imported=0;for(let page=0;page<countries.get(code).pages;page++){const response=await fetch('world-cities/'+code+'-'+page+'.json');if(!response.ok)throw Error('Impossibile caricare le città: '+response.status);const packed=await response.json();if(packed.encoding!=='gzip-base64')throw Error('Formato geografico non supportato');if(typeof DecompressionStream==='undefined')throw Error('Aggiorna il browser per aprire il catalogo mondiale');const rows=await unpack(packed.data);
+// The first directory request starts before WorldStream is installed. It must
+// never take ownership of the continuous world's input or loading screen.
+const continuous=window.document?.documentElement?.hasAttribute('data-continuous');
+async function countryPage(code,page){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const response=await fetch('world-cities/'+code+'-'+page+'.json',{signal:controller.signal});
+  if(!response.ok)throw Error('Impossibile caricare le città: '+response.status);
+  return await response.json();
+ }finally{clearTimeout(timer)}
+}
+async function loadCountry(code,quiet=false){if(!countries.has(code))throw Error('Paese non disponibile');if(loads.has(code))return loads.get(code);const promise=(async()=>{const ticket=!quiet&&!continuous&&!window.WorldStream?.enabled&&window.CityLoading?.begin({phase:"catalog",priority:10,title:"Esploriamo nuovi luoghi.",place:window.GameI18n?.country(code,countries.get(code).name)||countries.get(code).name,detail:"Carichiamo le località della regione."});try{let imported=0;for(let page=0;page<countries.get(code).pages;page++){const packed=await countryPage(code,page);if(packed.encoding!=='gzip-base64')throw Error('Formato geografico non supportato');if(typeof DecompressionStream==='undefined')throw Error('Aggiorna il browser per aprire il catalogo mondiale');const rows=await unpack(packed.data);
  for(let i=0;i<rows.length;i++){
   if(i&&i%256===0&&window.document){
    if(window.scheduler?.yield)await window.scheduler.yield();
