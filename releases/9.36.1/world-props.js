@@ -5,7 +5,7 @@
  'use strict';
  const D=WorldDistricts,cache=new Map(),jobs=new Map(),visible=[],wanted=new Set();
  const retry=new Map();
- let queue=Promise.resolve(),foreground,cleanup,shadowOnly;
+ let queue=Promise.resolve(),foreground,shadowOnly;
  const key=(city,page)=>city.id+'/'+page;
 
  // The original procedural constructors also serve the standalone owner
@@ -47,6 +47,7 @@
  }
  function dispose(s){
   if(!s)return;
+  if(s.releaseTimer)clearTimeout(s.releaseTimer);
   if(s===foreground)foreground=null;
   scene.remove(s.group);
   if(group===s.group){
@@ -55,13 +56,29 @@
   }
   use(s,()=>{clearAvatarLabels();clearCloseDetails();disposeGroup();});
  }
- function trim(expire=false){
+ function trim(){
   let total=0;
   for(const s of cache.values())total+=s.homes.length;
   for(const [k,s] of cache){
    if(wanted.has(k)||s.group.visible)continue;
-   if(expire||total>(WorldLod.constrained?5200:10500)||cache.size>(WorldLod.constrained?2:3)){
+   if(total>(WorldLod.constrained?5200:10500)||cache.size>(WorldLod.constrained?2:3)){
     total-=s.homes.length;cache.delete(k);dispose(s);
+   }
+  }
+ }
+ // A sector that only supplies the shadow map is still in use. Give
+ // each cold sector its own idle interval so another sector's timer
+ // cannot evict it mid-pinch. trim() still enforces the memory cap.
+ function retireUnused(){
+  for(const [k,s] of cache){
+   if(wanted.has(k)||s.group.visible){
+    if(s.releaseTimer){clearTimeout(s.releaseTimer);s.releaseTimer=null;}
+   }else if(!s.releaseTimer){
+    s.releaseTimer=setTimeout(()=>{
+     s.releaseTimer=null;
+     if(cache.get(k)!==s||wanted.has(k)||s.group.visible)return;
+     cache.delete(k);dispose(s);
+    },12000);
    }
   }
  }
@@ -191,9 +208,7 @@
    foreground=main;
 
   }
-  if(cache.size>visible.length&&!cleanup){
-   cleanup=setTimeout(()=>{cleanup=null;trim(true);},12000);
-  }
+  retireUnused();
   return visible;
  }
  function position(){

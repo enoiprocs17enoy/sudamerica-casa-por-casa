@@ -264,7 +264,7 @@
   yield* layer.prepare();
   layer.finish();
   complete=true;
-  depthWeight.value=layer.drawn?requestedDepth:0;
+  updateDepth();
   panorama?.publish();
   if(starterCount&&layer.drawn){
    boxes.count=starterStart;starterCount=0;starterShops=missingShops;links.length=starterStart;
@@ -284,6 +284,12 @@
    if(b.desert)soil.setHex(0xc7ad7c);else if(b.climate===30)soil.setHex(0xe3e8e7);
    soilCity=place;
   }catch{}
+ }
+ // A mapped landmark can arrive after the street's shadow map. Keep
+ // analytic lot shadows until the visible square can show its casters.
+ function updateDepth(){
+  const waiting=plaza?.visible&&plaza.userData.waitingForLandmark;
+  depthWeight.value=complete&&layer?.drawn&&!waiting?requestedDepth:0;
  }
  function resetPlaza(){
   stamp='';if(!plaza)return;
@@ -341,8 +347,9 @@
    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(ix);
    plaza=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true}));
+   plaza.userData.waitingForLandmark=!mesh&&window.SquareLodIndex?.ids[place.id]!=null;
    plaza.receiveShadow=true;
-   plaza.material.onBeforeCompile=shader=>WorldLod.receive(shader,depthWeight);
+   plaza.material.onBeforeCompile=shader=>WorldLod.receive(shader,depthWeight,true);
    street.add(plaza);
   }
   plaza.position.set(x,0,z);plaza.visible=true;
@@ -1018,7 +1025,6 @@
   // A just-released street can still be showing only the first few
   // silhouettes. Do not project missing owners onto empty grass.
   requestedDepth=record.shadowWeight||0;
-  depthWeight.value=complete&&layer?.drawn?requestedDepth:0;
   depthWeight.page.value=record.shadowPage??-1;
   const {x:cx,z:cz,distance}=record;
   const w=WorldCamera.world();
@@ -1075,6 +1081,7 @@
    build(cx,cz,unit);stamp=key;
   }
 
+  updateDepth();
   alignBoxes();
  }
  function pick(e){

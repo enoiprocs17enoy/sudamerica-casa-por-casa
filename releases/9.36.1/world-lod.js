@@ -449,7 +449,12 @@
  // No additional depth texture. The directional term of the normal
  // Lambert pass samples the existing map only in the overlap band.
  const sun={value:{x:-.6,y:.6,z:.4}};
- function receive(shader,blend){
+ function receive(shader,blend,flat=false){
+  // Compact roofs and plazas use fragment derivatives for lighting, so
+  // they have no vertex normals. Three still normalizes the vertex normal
+  // for shadow bias. Offset toward local up instead of normalizing zero.
+  if(flat)shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',
+   'vec3 objectNormal=vec3(0.,1.,0.);');
   shader.uniforms.mcDepthWeight=blend;
   const lights=THREE.ShaderChunk.lights_fragment_begin.replace(
    /\( directLight.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]+?\)) : 1\.0;/,
@@ -463,7 +468,7 @@
   material.userData.depthWeight={value:0};
   material.userData.table={value:null};material.userData.height={value:8};
   material.onBeforeCompile=shader=>{
-   receive(shader,material.userData.depthWeight);
+   receive(shader,material.userData.depthWeight,true);
    shader.uniforms.mcLodPaint=material.userData.table;shader.uniforms.mcLodRows=material.userData.height;
    shader.uniforms.mcLodSky=window.WorldCamera?.light||{value:{x:0,y:0,z:0}};
    shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; uniform vec3 mcLodSky; attribute float mcInk,mcOwner,mcShelter; attribute vec3 mcBase; varying vec4 mcShade;\n'+
