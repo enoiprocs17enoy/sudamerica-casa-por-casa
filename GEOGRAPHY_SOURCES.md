@@ -227,3 +227,15 @@ Il globo semplifica le stesse coste di Natural Earth 1:10.000.000
 la posizione degli isolati, la larghezza della spiaggia e gli arredi
 sono adattamenti grafici per il gioco. Fiumi minori, porti e isole possono
 apparire semplificati.
+
+## C18 · Colore del pianeta, rilievi e acqua
+
+La tavolozza del globo deriva dai biomi RESOLVE 2017 e dalle classi
+climatiche storiche di Beck et al. (2023), con attribuzioni e licenze
+CC BY 4.0 riportate sopra. MundoCity ricampiona le due fonti a 512 × 256
+celle e le trasforma in indici di colore. Il rilievo di dettaglio usa
+le stesse quote ETOPO5 già incluse nelle tessere del paesaggio.
+
+Le tinte dei fondali, il riflesso del cielo, le onde, le nubi e la neve
+sulle creste sono effetti illustrativi. La linea di costa, le quote e
+le posizioni degli edifici restano indipendenti da questi effetti.

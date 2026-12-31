@@ -645,5 +645,5 @@ function traffic(root,cars,trains,height,haze,stats){
   if(count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true}
  };
 }
-window.WorldLandscape={load,project,frame,trace,riverPath,raster,terrain,profile,cropTexture,appearance,surroundings};
+window.WorldLandscape={load,loadTile,project,frame,trace,riverPath,raster,terrain,profile,cropTexture,appearance,surroundings};
 })();

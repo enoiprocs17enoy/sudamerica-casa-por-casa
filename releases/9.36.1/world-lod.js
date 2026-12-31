@@ -447,9 +447,13 @@
      float pane=step(128.,mcInk),ink=mod(mcInk,16.),slot=mcOwner+ink;
      mcShade.rgb=ink<.5?mcBase:texture2D(mcLodPaint,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/vec2(1024.,mcLodRows)).rgb;
      float high=smoothstep(.15,4.2,position.y);
-     mcShade.rgb*=(.91+.09*high)*(1.-vec3(.16,.135,.10)*mcShelter);
+     // Keep the base of each facade grounded as its windows resolve.
+     // The occlusion value belongs to the source template in lot space.
+     mcShade.rgb*=mix(vec3(.72,.765,.813),vec3(1.035,1.015,1.),high)*
+       (1.-vec3(.28,.22,.155)*mcShelter);
      mcShade.rgb*=1.+vec3(.13,.027,-.085)*mcLodSky.x*high*(1.-mcShelter);
-     mcShade.rgb+=pane*mix(vec3(.022,.056,.09),vec3(.12,.066,.028),mcLodSky.x)*(1.-mcLodSky.y);
+     mcShade.rgb+=pane*mix(vec3(.019,.079,.132),vec3(.153,.072,.036),mcLodSky.x)*
+      (.49+.51*high)*(1.-mcLodSky.y);
      float seed=fract(dot(instanceMatrix[3].xz,vec2(.03618,.031)));
      // Integrate the glow of unresolved rooms into lit wall colours.
      // Roofs, paving and gardens retain their owner's actual palette.

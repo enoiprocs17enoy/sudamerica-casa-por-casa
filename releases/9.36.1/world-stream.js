@@ -742,10 +742,13 @@
    // Keep the actual frontages in WorldBlocks instead of submitting all
    // interiors behind them. Leave a margin for the road and dragging.
    const coast=D.front(a.city);
-   if(WorldLod.constrained&&coast?.[7]&&WorldLod.current(a.city)){
+   if(coast?.[7]&&WorldLod.current(a.city)){
     const ground=D.transform(a.city,a.x,a.z,true),xAxis=Math.abs(coast[5])===1;
     const gap=Math.sign(coast[5])*(xAxis?ground.x:ground.z)-(xAxis?D.WIDTH:D.DEPTH)/2;
-    if(gap>Math.max(78,a.distance*.52)){
+    // A wide screen can also point back at the entire skyline from
+    // offshore. Even the nearest possible eye then lies beyond the road.
+    const offshore=WorldLod.constrained?Math.max(78,a.distance*.52):Math.max(310,a.distance+62);
+    if(gap>offshore){
      const pack=WorldLod.current(a.city);
      if(pack.basic&&a.distance<280)WorldLod.refine(pack);
      continue;

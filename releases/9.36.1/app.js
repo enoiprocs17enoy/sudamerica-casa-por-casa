@@ -2939,17 +2939,30 @@ function installReleaseSky(){
     if(height<0.)discard;
    #endif
    vec3 horizon=mcHaze;
-   vec3 color=mix(horizon,mcBlue,smoothstep(-.015,.31,height));
+   vec3 color;
    // Project onto a curved cloud deck. There is no clamped strip along
    // the horizon, even when the camera is kilometres above the city.
    float deckHeight=height+min(.19,max(0.,cameraPosition.y)/84000.);
    float up=max(0.,deckHeight);
    float cloudDepth=romanSky>.5?max(height+.10,.09):sqrt(up*up+.012)+.046;
    vec2 cloudPlane=ray.xz/cloudDepth+vec2(mcWeather.x,mcCloudZ);
-   float cloudBase=noise(cloudPlane*3.),cloudDetail=noise(cloudPlane*7.+vec2(9.7,-3.1));
-   float cloud=mcWeather.y+.63*cloudBase+.26*cloudDetail+.11*noise(cloudPlane*15.+vec2(-2.4,11.8));
-   color=mix(color,mix(vec3(.69,.79,.87),vec3(1.,.99,.95),smoothstep(.56,.77,cloud)),
-             smoothstep(.55,.70,cloud)*smoothstep(.025,.14,height)*.95);
+   // Project each cloud bank once. Three noise samples cover body,
+   // broken edges and the bright rim, even at grazing angles.
+   float cloudBase=noise(cloudPlane*vec2(1.76,2.26));
+   float cloudDetail=noise(cloudPlane*vec2(4.72,6.70)+vec2(9.7,-3.1)+cloudBase*.78);
+   float wisp=noise(cloudPlane*vec2(12.,17.)+vec2(-2.4,11.8)+cloudDetail*1.38);
+   // Even a clear day can have a few sunlit high wisps.
+   float cloud=max(-.18,mcWeather.y)+.53*cloudBase+.32*cloudDetail+.15*wisp;
+   float fullness=smoothstep(.485,.635,cloud);
+   float silver=fullness*(1.-smoothstep(.55,.735,cloud));
+   float vaporLift=smoothstep(.011,.09,height);
+   float sunGap=distance(ray,mcSun);
+   vec3 azur=mix(mcHaze*vec3(1.1,1.025,1.),mix(mcBlue,vec3(.058,.493,.946),.75),smoothstep(.006,.28,height));
+   azur=mix(azur,vec3(.054,.226,.668),smoothstep(.23,.82,height));
+   azur+=vec3(.38,.29,.135)*exp(-sunGap*4.);
+   vec3 cumulus=mix(vec3(.669,.791,.932),vec3(1.,.993,.942),smoothstep(.19,.81,cloudDetail+.3*wisp));
+   cumulus+=vec3(.162,.143,.103)*silver;
+   color=mix(azur,cumulus,fullness*vaporLift*.95);
 
    if(romanSky>.5){
      vec3 blue=mix(vec3(.74,.87,.94),vec3(.11,.57,.92),smoothstep(.0,.45,height));
@@ -3016,7 +3029,12 @@ function installReleaseSky(){
      vec3 opposite=mix(vec3(.23,.30,.64),vec3(.93,.57,.72),band);
      opposite=mix(opposite,vec3(.41,.44,.69),smoothstep(.88,1.,band));
      rose=mix(opposite,rose,.17+.83*facingSun);
-     rose+=clearSky*vec3(.86,.43,.08)*.43*exp(-diskSun*3.4);
+     // Warm edges and cool violet undersides retain the same cloud
+     // silhouettes through a change in the hour or weather.
+     vec3 sunsetCloud=mix(vec3(.388,.23,.482),vec3(1.,.54,.349),silver+.24*facingSun);
+     rose=mix(rose,sunsetCloud,fullness*vaporLift*.61);
+     rose+=clearSky*vec3(.89,.46,.154)*.68*exp(-diskSun*4.);
+     rose+=clearSky*vec3(1.,.75,.305)*.61*exp(-diskSun*16.);
      color+=mcHour.x*(mix(rose,daySky*vec3(1.1,.81,.76),.28)-daySky);
    }
    if(mcSun.y>-.025)color+=clearSky*vec3(1.,.92,.56)*(1.-smoothstep(.022,.025,diskSun));
@@ -3066,7 +3084,8 @@ function installReleaseSky(){
    if(romanSky<.5){
      float atmosphere=smoothstep(.0,.09+.045*mcSkyFx.w,deckHeight);
      float veil=max(atmosphere,.55*clearSky*smoothstep(.0,.02,height));
-     color=mix(fogColor,color,veil);
+     float sunMist=clearSky*mcHour.x*exp(-diskSun*4.)*smoothstep(.0,.018,height);
+     color=mix(fogColor+vec3(.147,.16,.089)*sunMist,color,max(veil,sunMist));
      if(mcSkyFx.w>.4){
       // Soft rain curtains below distant cloud banks, in the same sky pass.
       float rainBand=smoothstep(.03,.54,cloudBase-.28*cloudDetail);

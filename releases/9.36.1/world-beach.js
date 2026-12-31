@@ -221,6 +221,15 @@
   vec3 sun=mix(vec3(.94,.976,1.),vec3(1.,.51,.155),mcSky.x);
   return sun*lit*(band*(.062+.51*flecks)+seam*(.15+1.48*flecks))*(.43+1.52*mcSky.x);
  }
+ // One sky reflection for the entire water column. Keep the sky tint
+ // in linear space here, before the terrain's time-of-day correction.
+ vec3 mcSeaAir(vec3 water,vec2 xy,float chop){
+  float distanceToEye=length(xy-mcShoreEye.xz);
+  float grazing=distanceToEye/(distanceToEye+abs(mcShoreEye.y)+.001);
+  float sky=smoothstep(.57,.995,grazing+.042*chop);
+  vec3 air=mix(vec3(.264,.588,.832),vec3(.895,.46,.274),mcSky.x);
+  return mix(water,air,sky*(.095+.349*sky+.11*chop));
+ }
  // Sand ripples, wind streaks and broken wave crests all sample the
  // terrain's existing mipmapped grain. No second sea or reflection pass.
  vec3 mcShore(vec3 ground, vec2 xy, float grain){
@@ -266,16 +275,25 @@
    // At sub-block resolution a filtered sand/water boundary suffices.
    if(pixel>=.7){
     float blend=smoothstep(-pixel*.6,pixel*.6,depth);
-    vec3 blue=mix(shallows.rgb,vec3(.006,.128,.31),smoothstep(.6,10.4,depth));
+    vec3 blue=mix(shallows.rgb,vec3(.005,.086,.252),smoothstep(.6,10.4,depth));
     return mix(ground,mix(sandProfile.rgb,blue,blend),coverage);
    }
-   vec3 offshore=vec3(.006,.128,.31)*(1.+grain*.38);
-   if(depth>13.)return mix(ground,offshore+mcGleam(xy,grain,grain)*nearView,coverage);
    vec2 st=vec2(x,seaward);
-   vec3 drift=texture2D(mcGrain,st*vec2(.013,.029)).rgb-.5;
-   vec3 ripple=texture2D(mcGrain,st*vec2(.094,.28)+.022*drift.rg).rgb-.5;
-   vec3 grit=texture2D(mcGrain,st*vec2(1.37,2.52)).rgb-.5;
-   vec3 speck=texture2D(mcGrain,st*vec2(7.7,10.2)).rgb-.5;
+   // Low ridges of wind across open water. Their energy fades before
+   // the last strip blends into the geographic ocean.
+   float swellLod=(1.-smoothstep(.08,.58,pixel))*smoothstep(3.,11.,depth);
+   float current=grain;
+   if(swellLod>0.){
+    vec3 streaks=texture2D(mcGrain,st*vec2(.019,.15)+vec2(.0,.005)*mcTide).rgb-.5;
+    current+=swellLod*(streaks.g+streaks.x*.38);
+   }
+   vec3 offshore=vec3(.005,.086,.252)*(1.+current*.35);
+   offshore+=vec3(.099,.24,.31)*smoothstep(.49,.74,current)*swellLod;
+   if(depth>13.)return mix(ground,mcSeaAir(offshore,xy,current)+mcGleam(xy,current,current)*nearView,coverage);
+   vec3 drift=texture2D(mcGrain,st*vec2(.014,.019)).rgb-.5;
+   vec3 ripple=texture2D(mcGrain,st*vec2(.051,.138)+.012*drift.rg).rgb-.5;
+   vec3 grit=texture2D(mcGrain,st*vec2(.73,1.42)).rgb-.5;
+   vec3 speck=texture2D(mcGrain,st*vec2(3.9,5.6)).rgb-.5;
    float swash=depth-.19*drift.r-.085*ripple.y-.024*grit.b-.009*speck.g;
    float fine=dot(grit,vec3(.11,.08,.04))+.23*speck.r;
    float crest=sin(x*1.72+drift.g*3.+mcTide*1.42);
@@ -306,11 +324,16 @@
     float cover=smoothstep(.11,.24,laneGap)*smoothstep(.07,.19,q)*(1.-smoothstep(.36,.57,promenade));
     float dune=smoothstep(-.21,.19,ripple.r+drift.g*.63+grit.r*.22);
     dry*=1.+cover*(dune-.5)*.24;
-    dry=mix(dry,mix(vec3(.243,.318,.106),vec3(.065,.30,.101),shallows.w),
-      cover*smoothstep(.48,.83,dune*.59+drift.b+.24*grit.g)*.62);
+    float marram=smoothstep(.32,.79,dune*.51+drift.b+.31*grit.g+.17*speck.b);
+    vec3 grasses=mix(vec3(.207,.271,.071),vec3(.052,.265,.094),shallows.w);
+    dry=mix(dry,grasses*(1.+.42*grit.r+.27*speck.g),cover*marram*.82);
    }
    dry*=1.+dot(drift,vec3(.11,.07,.07))+ripple.g*.097+fine;
-   dry*=.86+.14*smoothstep(0.,.18,promenade);
+   float wind=sin(seaward*115.+x*23.+6.*ripple.z+2.7*grit.b);
+   float trail=1.-smoothstep(.0,.017,pixel);
+   dry*=.80+.20*smoothstep(0.,.22,promenade);
+   dry*=1.+.042*wind*trail+.124*drift.b;
+   dry=mix(dry,dry*vec3(.97,.79,.64),.33*smoothstep(-.91,-.33,swash));
    // Planks and access paths share the terrain surface. The slope
    // compensates for the length of the normal on a tight bend.
    if(occupied&&promenade<2.1&&pixel<.16){
@@ -355,39 +378,62 @@
     }
    }
    if(depth<-.65)return mix(ground,dry,coverage);
-   vec3 sand=mix(dry,sandProfile.rgb*vec3(.56,.46,.39)*(1.+ripple.x*.09+fine*.52),wet);
-   sand+=vec3(.072,.144,.19)*smoothstep(-.145,.01,swash+.018*grit.g);
-   // Shoals share the low-frequency terrain grain. The ripple moves
-   // over the shallows without sliding the seabed or moving the coast.
+   // Work in unwrapped coastal coordinates. Only the ripples move,
+   // so the beach, dunes and patches of clear sand stay put.
+   vec2 waterUV=vec2(x,depth);
+   // Perturb the parallel fronts along the shore as well as across it.
+   float swell=sin(.94*x+.57*depth+.58*mcTide+1.88*drift.b);
+   vec4 ripples=texture2D(mcGrain,waterUV*vec2(.185,.81)+.024*ripple.rg+
+                      vec2(.003,.028)*mcTide);
+   vec3 wave=ripples.rgb-.5;
+   float chop=dot(wave,vec3(.7,.47,.23))+.24*grit.g;
+   float film=smoothstep(-.27,-.015,swash+.023*grit.g);
+   vec3 damp=sandProfile.rgb*vec3(.51,.443,.361)*(1.+ripple.x*.098+fine*.52);
+   vec3 sand=mix(dry,damp,wet);
+   sand=mix(sand,mcSeaAir(damp+.117,xy,chop),film*.92);
    float bed=swash+smoothstep(.1,2.1,swash)*(drift.b*2.9+drift.g*.94+.23*ripple.r);
-   vec3 lagoon=mix(shallows.rgb*.61+vec3(.218,.442,.34),shallows.rgb,smoothstep(.0,2.45,bed));
-   vec3 sea=mix(lagoon,offshore,smoothstep(.92,9.3,bed));
-   float glow=1.-smoothstep(1.,7.,swash);
-   sea*=1.+glow*(drift.g*.28+ripple.z*.14+fine*.27);
-   float glimmer=abs(ripple.b+.62*grit.g+.39*drift.y);
-   sea+=vec3(.053,.108,.081)*(1.-smoothstep(.0,.091,glimmer))*nearView*glow;
+   vec3 shallowsTint=shallows.rgb*vec3(.85,1.08,1.09);
+   float pool=smoothstep(.12,1.27,bed+.22*ripple.g);
+   vec3 lagoon=mix(vec3(.368,.79,.668),shallowsTint,pool);
+   float reach=smoothstep(1.15,8.65,bed);
+   vec3 sea=mix(lagoon,offshore,reach);
+   float glow=1.-smoothstep(1.,6.8,swash);
+   float chopLod=nearView*(1.-smoothstep(5.,13.,depth));
+   sea*=1.+glow*(drift.g*.33+ripple.z*.19+fine*.3)+chopLod*.31*chop;
+   // Intersect two perturbed sets of caustics. Their alpha is baked in
+   // the shared grain tile, with hardware filtering below pixel size.
+   if(pixel<.041&&glow>0.){
+    vec2 grid=mat2(.8,.6,-.6,.8)*waterUV*vec2(.44,.55)+.016*wave.xy+.066*ripple.xy;
+    float net=texture2D(mcGrain,grid+vec2(.006,-.012)*mcTide).a;
+    float focus=net*(.28+.67*ripples.a);
+    sea+=vec3(.26,.41,.26)*focus*glow*(1.-smoothstep(.006,.041,pixel));
+   }
    float lace=ripple.r+.67*grit.b+.37*drift.b+.76*speck.g;
-   float rim=1.-smoothstep(.022,.099+aa,abs(swash-.025+.025*lace));
-   float roll=fract(swash*1.26+drift.r*.66+.14*ripple.g+mcTide*.207);
-   float peak=roll-.54+.054*ripple.r;
-   float breaker=smoothstep(-.21,.38,lace+.14*crest);
-   float bank=smoothstep(.09,.31,swash)*(1.-smoothstep(.46,4.7,bed));
-   float line=(1.-smoothstep(.0,.12+aa,abs(peak)))*breaker*bank;
-   sea*=1.+bank*nearView*(.17-.37*smoothstep(-.13,.14,peak))*(1.-smoothstep(.12,.43,abs(peak)));
-   float filigree=1.-smoothstep(.0,.11,abs(grit.b+speck.r*.43+ripple.g*.56));
-   float foam=rim*(.71+.56*lace)+line*(.61+.28*filigree)*nearView+
-     filigree*(1.-smoothstep(.0,.28,abs(swash-.1)))*nearView*.48;
-   sea+=vec3(.68,.91,.94)*smoothstep(.39,.55,grit.x+.28*ripple.x+.09*crest)*.46*nearView*glow;
-   if(swash>-.24){
-    // Match the cheaper open-water sample before dropping the ripples.
-    float distant=smoothstep(6.5,13.,depth);
-    vec3 gleam=mcGleam(xy,mix(ripple.x+.49*drift.g,grain,distant),
-                       mix(grit.r+.37*speck.b+.12*crest,grain,distant));
+   float rim=1.-smoothstep(.033,.115+aa,abs(swash-.027+.023*lace));
+   // Broad curved wave fronts, a shaded advancing face and a trailing
+   // broken veil. Filter all three before the high LOD is retired.
+   float phase=swash*1.28+drift.r*.88+.106*ripple.g+.18*swell+mcTide*.214;
+   float peak=fract(phase)-.5+.048*wave.x;
+   float breaker=smoothstep(-.18,.34,lace+.12*crest+.19*chop+.39*swell);
+   float bank=smoothstep(.058,.39,swash)*(1.-smoothstep(.58,4.92,bed));
+   float roll=(1.-smoothstep(.016,.095+aa,abs(peak)))*bank;
+   float wake=smoothstep(-.09,.025,peak)*(1.-smoothstep(.04,.31,peak))*bank;
+   sea*=1.+bank*chopLod*(.27-.62*smoothstep(-.11,.1,peak))*(1.-smoothstep(.11,.38,abs(peak)));
+   float filigree=1.-smoothstep(.0,.123,abs(grit.b+speck.r*.43+wave.g*.62));
+   float foam=rim*(.73+.37*lace)+chopLod*(roll*(.055+.91*breaker)+
+    wake*(.21+.53*filigree)*breaker+filigree*(1.-smoothstep(.0,.39,abs(swash-.12)))*.45);
+   float flash=smoothstep(.391,.546,chop+.21*speck.g+.14*crest);
+   sea+=vec3(.66,.918,1.)*flash*chopLod*.69;
+   float distant=smoothstep(6.5,13.,depth);
+   sea=mcSeaAir(sea,xy,mix(chop,current,distant));
+   if(swash>-.28){
+    vec3 gleam=mcGleam(xy,mix(chop+.31*drift.g,current,distant),
+                       mix(grit.r+.37*speck.b+.12*crest,current,distant));
     sea+=gleam*nearView;
     sand+=gleam*wet*.38;
    }
    vec3 shore=mix(sand,sea,smoothstep(-aa,aa,swash));
-   shore=mix(shore,vec3(.925,1.,1.),clamp(foam,0.,1.)*(1.-smoothstep(.11,.7,pixel)));
+   shore=mix(shore,vec3(.946,1.,1.),clamp(foam,0.,1.)*(1.-smoothstep(.08,.58,pixel)));
    return mix(ground,shore,coverage);
   }
   return ground;

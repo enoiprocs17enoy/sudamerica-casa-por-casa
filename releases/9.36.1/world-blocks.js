@@ -117,7 +117,9 @@
      vec2 pane=1.-smoothstep(vec2(.245,.29)-aa,vec2(.245,.29)+aa,cell);
      float contrast=1.-smoothstep(.10,.31,max(aa.x,aa.y));
      float seam=smoothstep(.43-aa.y,.47+aa.y,cell.y);
-     vec3 glass=mix(vec3(.067,.135,.158),vec3(.92,.56,.19),mcHour.y*.82);
+     float lightwell=smoothstep(0.,2.8,mcPoint.y);
+     diffuseColor.rgb*=mix(vec3(.62,.67,.76),vec3(1.055,1.039,1.),lightwell);
+     vec3 glass=mix(vec3(.038,.106,.161),vec3(.98,.52,.157),mcHour.y*.82);
      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.21*seam*contrast),glass,.74*pane.x*pane.y*contrast);
     }else if(mcWidth.x>0.){
      vec2 halfRoad=mix(mcWidth.xz,mcWidth.yw,step(vec2(0.),mcPoint));
@@ -767,7 +769,7 @@
       if(data.r<.001||all(equal(floor(tile),occupied)))discard;
       vec2 local=fract(tile);
       float kind=floor(data.g*255.+.5);
-      vec3 road=vec3(.39,.42,.46);
+      vec3 road=vec3(.303,.338,.411);
       vec3 roof=mix(ink,vec3(.65,.69,.55),.56+data.a*.10);
       vec3 color=soil;
       float lamps=0.;
@@ -808,7 +810,7 @@
        vec2 inset=vec2(.385,.375)+vec2(.035,.06)*(tint-.5);
        vec2 blur=clamp(.5*footprint,.006,.42);
        vec2 edge=smoothstep(inset-blur,inset+blur,yard);
-       vec3 lawn=vec3(.52,.61,.425);
+       vec3 lawn=vec3(.40,.578,.356);
        vec3 home=mix(ink,vec3(.94,.835,.68),.14+tint*.62);
        // Once a district is ready, sample its original coloured roofs.
        // Under grazing angles keep low-frequency rows instead of aliasing.
@@ -819,10 +821,11 @@
        home=mix(home,roofLot.rgb,fidelity);
        float sun=smoothstep(.36,.64,fract(lot.y));
        float eave=smoothstep(inset.y-.12-blur.y,inset.y-.1+blur.y,fract(lot.y)-.5);
-       home*=1.+clear*((sun-.48)*.35-.46*eave);
+       home*=1.+clear*((sun-.48)*.43-.53*eave);
+       home*=mix(vec3(1.),vec3(1.18,1.04,.94),clear*mcLight.x*sun);
        float shadeLength=clamp(roofLot.a*3.,.05,.41);
        float contact=smoothstep(.58,.88,fract(lot.y)+shadeLength);
-       lawn*=1.-clear*(.14*step(.5,fract(lot.y))+.29*contact);
+       lawn*=1.-clear*(.18*step(.5,fract(lot.y))+.38*contact);
        vec3 blockColor=mix(home,lawn,max(edge.x,edge.y));
        // No house on an unallocated slot of the last block.
        float address=dot(floor(block.ba*255.+.5),vec2(16.,512.))+dot(floor(lot),vec2(1.,8.));

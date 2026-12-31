@@ -133,14 +133,31 @@
  let patch,patchFrame=0,coastReady=false;
  // Keep a single set of projected paths. Navigation only changes the
  // transform and texel spacing. Both rasters read the same metre frame.
- let vectors,request='',retry=0;
+ let vectors,insetKey='',request='',retry=0;
+ // One high resolution elevation inset from the very same landscape
+ // tile used to build the regional mesh. Only one byte per sample.
+ function reliefInset(tile){
+  const u=uniforms.inset;
+  if(u.value?.image.data===tile.dem)return;
+  const tex=new THREE.DataTexture(tile.dem,tile.width,75,THREE.RedFormat);
+  tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  tex.needsUpdate=true;
+  u.value?.dispose();u.value=tex;
+  const dx=1/tile.width;
+  // Match WorldLandscape.project's pixel centres, east and north.
+  uniforms.insetGrid.value.set(tile.x,tile.y,dx,(tile.margin+1.5)*dx);
+ }
  function linework(view){
-  if(!window.WorldLandscape||!window.WorldRegion||view.h>.065||navigator.onLine===false||
+  const overview=view.h>.065;
+  if(!window.WorldLandscape||!window.WorldRegion||view.h>.125||navigator.onLine===false||
+     (overview&&window.WorldStream?.moving)||
      (view.h>=.012&&navigator.connection?.saveData))return;
-  const local=window.WorldRelief?.area(view,15000)||'';
-  const key=local+'/'+Math.floor(view.lat/5)+'/'+Math.floor(view.lng/5);
+  const local=overview?'':window.WorldRelief?.area(view,15000)||'';
+  const tileKey=Math.floor(view.lat/5)+'/'+Math.floor(wrap(view.lng)/5);
+  const key=local+'/'+tileKey;
   if(request||performance.now()<retry)return;
-  if(vectors?.key===key){
+  if(overview&&insetKey===tileKey)return;
+  if(vectors?.key===key&&insetKey===tileKey){
    if(!local||vectors.bank)return;
    // Reuse coarse vectors during a failed transfer. Once the actual
    // survey is due again, also recover the coast on the globe layer.
@@ -150,8 +167,17 @@
   request=key;
   // The navigation object can move to another patch while we fetch.
   const origin={lat:view.lat,lng:view.lng};
-  WorldLandscape.load(origin).then(tile=>{
+  // Do not request street surveys or valley packs to shade a continent.
+  const loadingTile=overview?WorldLandscape.loadTile?.(origin):WorldLandscape.load(origin);
+  if(!loadingTile){request='';return;}
+  loadingTile.then(tile=>{
    if(!tile){retry=performance.now()+2400;return;}
+   reliefInset(tile);insetKey=tileKey;
+   if(overview){
+    // Relief above a whole province needs only the DEM. Avoid preparing
+    // river paths or clipping the continental coastline to a single tile.
+    request='';updateView();return;
+   }
    const axes=WorldLandscape.frame(tile,origin),sx=axes.sx*1000;
    const bank=window.WorldRelief?.project(origin,sx,deg)?.geometry;
    const rivers=[{type:5,path:new Path2D()},{type:8,path:new Path2D()}],land=[];
@@ -218,7 +244,7 @@
     }
     ctx.restore();
    }
-   if(vectors){
+   if(vectors&&span<3.5){
     // No zoom switch between Natural Earth and a local survey. Draw
     // the most precise known boundaries everywhere they intersect.
     const {x,y,margin,origin,sx}=vectors;
@@ -227,7 +253,12 @@
     if(lat+span>=y-.5&&lat-span<=y+5.5&&lng+width>=west+shift&&lng-width<=west+shift+5+2*margin){
      ctx.save();
      ctx.translate(shift,0);
-     ctx.beginPath();ctx.rect(west,y-.5,5+2*margin,6);ctx.clip();
+     // Align the temporary clip, never the projected paths. Two
+     // partially covered fills otherwise leave a hairline across land.
+     const gridX=v=>Math.round((v+width-lng)*size/(2*width))*2*width/size-width+lng;
+     const gridY=v=>lat+span-Math.round((lat+span-v)*size/(2*span))*2*span/size;
+     const left=gridX(west),south=gridY(y-.5);
+     ctx.beginPath();ctx.rect(left,south,gridX(west+5+2*margin)-left,gridY(y+5.5)-south);ctx.clip();
      ctx.fillStyle='#267faa';ctx.fillRect(west,y-.5,5+2*margin,6);
      ctx.translate(origin.lng,origin.lat);ctx.scale(1/sx,-1/deg);
      const extent=Math.max((width+Math.abs(wrap(lng-origin.lng)))*sx,(span+Math.abs(lat-origin.lat))*deg);
@@ -275,9 +306,40 @@
  // One small intensity atlas of populated locations. No synthetic lights,
  // and no city meshes, downloads or extra draw calls at orbital distance.
  const bulbs=new THREE.DataTexture(new Uint8Array(512*256*4),512,256,THREE.RGBAFormat);
- bulbs.wrapS=THREE.RepeatWrapping;
- bulbs.magFilter=bulbs.minFilter=THREE.LinearFilter;
+ bulbs.wrapS=bulbs.wrapT=THREE.RepeatWrapping;
+ bulbs.magFilter=THREE.LinearFilter;
+ bulbs.minFilter=THREE.LinearMipmapLinearFilter;bulbs.generateMipmaps=true;
  bulbs.needsUpdate=true;
+ // B holds a coarse biome tint. A holds stationary, mip-filtered grain.
+ // Both reuse the settlement texture. Neither is used as a land mask.
+ let paletteReady=false;
+ function palette(){
+  const data=bulbs.image.data;
+  for(let i=3;i<data.length;i+=4){
+   const h=Math.imul(i+73,0x45d9f3b);
+   data[i]=Math.imul(h^(h>>>16),0x45d9f3b)>>>24;
+  }
+  bulbs.needsUpdate=true;
+  fetch('releases/9.36.1/world-palette-c18.bin',{priority:'low'}).then(async response=>{
+   if(!response.ok)return;
+   const encoded=new Uint8Array(await response.arrayBuffer());
+   let length=0;
+   for(const v of encoded)length+=1+(v>>4);
+   if(length!==512*256)return;
+   let i=2;
+   for(const v of encoded)for(let n=1+(v>>4);n>0;n--,i+=4)data[i]=(v&15)*17;
+   paletteReady=true;bulbs.needsUpdate=true;updateView();
+  }).catch(()=>{}); // The base relief and all navigation work offline.
+ }
+ function climate(lat,lng){
+  if(!paletteReady)return null;
+  const u=(180+lng)*512/360-.5,v=Math.max(0,Math.min(255,(90+lat)*256/180-.5));
+  const x=Math.floor(u),y=Math.floor(v),a=u-x,b=v-y;
+  const pixels=bulbs.image.data;
+  const row=j=>(pixels[4*(j*512+(x&511))+2]*(1-a)+pixels[4*(j*512+((x+1)&511))+2]*a)/255;
+  const value=row(y)*(1-b)+row(Math.min(255,y+1))*b;
+  return value>0?value:null;
+ }
  let mapped=0;
  function settlementLights(){
   const cities=WorldAtlas.overview;
@@ -306,7 +368,8 @@
  }
  const uniforms={
   sun:{value:new THREE.Vector3(-.25,.25,.94)},lights:{value:bulbs},
-  mcLight:WorldCamera.light,
+  mcLight:WorldCamera.light,horizon:{value:new THREE.Color(0xc9dced)},
+  inset:{value:null},insetGrid:{value:new THREE.Vector4()},
   fields:{value:null},fieldOrigin:{value:new THREE.Vector4()},
   earth:{value:new THREE.CanvasTexture(preview())},height:{value:lowTerrain()},stride:{value:2.5},
   axes:{value:new THREE.Vector4()},rect:{value:new THREE.Vector4()},
@@ -321,7 +384,7 @@
   host=$('threeLayer');host.append(labels);
   if(!earth)globe();
   coast();window.addEventListener('online',coast);
-  relief();
+  relief();palette();
  }
  function globe(){
   ({scene:earth,camera:eye}=WorldCamera.world());
@@ -331,7 +394,9 @@
     void main(){p=position.xy;gl_Position=vec4(p,1.,1.);}`,
    fragmentShader:`varying vec2 p;
     ${WorldCamera.shadeGLSL}
-    uniform sampler2D earth,height,coast,fields,lights;
+    uniform sampler2D earth,height,coast,fields,lights,inset;
+    uniform vec4 insetGrid;
+    uniform vec3 horizon;
     uniform vec3 sun;
     uniform vec4 fieldOrigin;
     uniform vec4 axes,rect;
@@ -342,12 +407,24 @@
      vec2 q=p*vec2(ratio,1.)*(.5*screen);
      float r2=dot(q,q),k=axes.z+alt-axes.w*q.y,l=alt*(2.*axes.z+alt);
      float det=k*k-(1.+r2)*l;
-     vec3 space=mix(vec3(.038,.039,.155),vec3(.125,.20,.435),.56-.42*p.y);
-     space+=vec3(.025,.018,.07)*max(0.,1.-abs(p.x+.7*p.y));
      float atmosphere=1.-smoothstep(.005,.15,alt);
-     vec3 sky=mix(space,mix(vec3(.82,.92,.99),vec3(.47,.73,.92),.5+.5*p.y),atmosphere);
+     float closeAir=1.-smoothstep(.006,.055,alt);
+     vec3 sky=mix(vec3(.82,.92,.99),vec3(.47,.73,.92),.5+.5*p.y);
      if(det<=0.||k<=0.){
-      gl_FragColor=mcOutput(mcTint(sky+vec3(.18,.56,.81)*(1.-atmosphere)*(.72*exp(33.*min(0.,det))+.28*exp(7.*min(0.,det)))));return;
+      // A stable star field, evaluated only on empty space. Soft limb
+      // scattering is measured from the projected sphere, not the screen.
+      vec2 star=q*63.;
+      vec3 seed=fract(floor(star).xyx*vec3(.1031,.103,.0973));
+      seed+=dot(seed,seed.yzx+33.33);
+      seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+      vec2 point=fract(star)-.14-.72*seed.xy;
+      float spark=1.-smoothstep(.013,.083,length(point));
+      float ribbon=max(0.,1.-abs(q.y-.34*q.x+.16));
+      vec3 space=vec3(.016,.029,.103)+vec3(.079,.050,.151)*ribbon*ribbon;
+      space+=vec3(.74,.87,1.)*spark*smoothstep(.57,.98,seed.z);
+      float halo=exp(8.*min(0.,det));
+      space+=vec3(.071,.23,.55)*halo+vec3(.23,.66,.82)*halo*halo*halo*halo;
+      gl_FragColor=mcOutput(mix(mcTint(mix(space,sky,atmosphere)),horizon,closeAir));return;
      }
      float t=l/(k+sqrt(det));
      float back=axes.w*(alt-t)-axes.z*q.y*t;
@@ -357,39 +434,83 @@
      float lat=asin(clamp(c*n.y+s*n.z,-1.,1.));
      vec2 uv=vec2(fract(.5+lon/6.2831853),.5+lat/3.14159265);
      vec3 base=texture2D(earth,uv).rgb;
+     // Use the very same coastline twice, once at a wider footprint to
+     // colour shallow water. Avoid magnifying the planet atlas at city scale.
+     vec3 broad=base;
+     if(alt>.001)broad=texture2D(earth,uv,2.4).rgb;
      if(cover>0.){
       vec2 local=vec2(mod(lon-rect.x+3.14159265,6.2831853)-3.14159265,lat-rect.y)*rect.zw;
       float blend=1.-smoothstep(.38,.5,max(abs(local.x),abs(local.y)));
       base=mix(base,texture2D(coast,local+.5).rgb,blend*cover);
+      if(alt>.001)broad=mix(broad,texture2D(coast,local+.5,3.8).rgb,blend*cover);
      }
      float z=texture2D(height,uv).r;
-     float slope=z-texture2D(height,uv+stride*vec2(-.000694,.001388)).r;
-     float dry=(1.-smoothstep(.08,.27,abs(abs(lat)-.42)))*smoothstep(.01,.14,z);
-     vec3 soil=mix(base,vec3(.86,.76,.53),.53*dry);
-     soil=mix(soil,vec3(.42,.55,.38),smoothstep(.16,.54,z));
-     soil=mix(soil,vec3(.93,.95,.97),max(smoothstep(.57,.84,z),smoothstep(1.05,1.35,abs(lat))));
-     // Keep fractional river coverage when a pixel spans both banks.
-     // The blue minus green values of sea and soil are +43 and -72.
-     float land=clamp((43.+255.*(base.g-base.b))/115.,0.,1.);
-     vec3 water=base*mix(vec3(.71,.83,.94),vec3(1.,1.05,1.08),.5+.5*n.y);
+     vec2 offset=stride*vec2(-.000694,.001388);
+     float slope=z-texture2D(height,uv+offset).r;
+     float ridge=z-texture2D(height,uv-offset).r;
+     if(insetGrid.z>0.&&alt<.125){
+      vec2 llDeg=vec2(lon,lat)*57.29578-insetGrid.xy;
+      llDeg.x=mod(llDeg.x+180.,360.)-180.;
+      vec2 cell=vec2(insetGrid.z,1./75.);
+      vec2 pc=llDeg*12.*cell+vec2(insetGrid.w,.1);
+      vec2 border=min(pc,1.-pc);
+      float blend=smoothstep(.034,.12,min(border.x,border.y))*
+                  (1.-smoothstep(.092,.125,alt))*smoothstep(.00035,.002,alt);
+      if(blend>0.){
+       float peak=texture2D(inset,pc).r;
+       vec2 nw=cell*vec2(-1.,1.);
+       slope=mix(slope,peak-texture2D(inset,pc+nw).r,blend);
+       ridge=mix(ridge,peak-texture2D(inset,pc-nw).r,blend);
+       z=mix(z,peak*(3./2.6),blend);
+      }
+     }
      float orbit=smoothstep(.001,.12,alt);
      float sunDot=dot(n,sun);
-     float day=smoothstep(-.19,.18,sunDot);
-     float shelf=smoothstep(-.18,-.045,base.g-base.b);
-     vec3 blue=mix(vec3(.037,.193,.455),vec3(.016,.585,.695),shelf);
-     blue+=vec3(.03,.16,.17)*max(0.,sunDot);
-     float reflection=max(0.,dot(n,normalize(sun+vec3(0.,0.,1.02))));
-     blue+=vec3(.29,.26,.18)*pow(reflection,62.);
-     water=mix(water,blue,orbit);
-     vec3 color=mix(water,soil+clamp(slope*1.92,-.21,.21),land);
+     float day=smoothstep(-.17,.16,sunDot);
+     vec4 atlas=texture2D(lights,vec2(uv.x,clamp(uv.y,.002,.998)));
+     float grain=atlas.a-.5;
+     float fine=0.,grain2=0.;
      if(orbit>0.){
-      vec2 layer=texture2D(lights,uv).rg;
-      float glow=layer.r;
-      color=mix(color,vec3(.93,.975,1.),layer.g*.51*orbit);
-      vec3 night=color*vec3(.25,.33,.51)+vec3(.024,.043,.115);
-      night+=glow*vec3(1.,.66,.25)*.95;
+      fine=texture2D(lights,uv*5.+vec2(grain*.002,0.)).a-.5;
+      grain2=texture2D(lights,uv*31.+vec2(.02,fine*.002)).a-.5;
+     }
+     float relief=clamp(1.37*slope-.86*ridge,-.33,.29);
+     float variation=grain*.084+fine*.088+grain2*.059;
+     // RESOLVE/Beck colours, with elevation, relief and treeline mixed in
+     // independently. Climate never changes the river or coast geometry.
+     float zone=atlas.b>.013?atlas.b:.36;
+     float dry=zone+variation*.72;
+     vec3 soil=mix(vec3(.075,.35,.245),vec3(.42,.64,.281),smoothstep(.05,.4,dry));
+     soil=mix(soil,vec3(.78,.718,.363),smoothstep(.38,.71,dry));
+     soil=mix(soil,vec3(.944,.683,.39),smoothstep(.60,.78,dry));
+     float bare=smoothstep(.175,.54,z+variation*.58);
+     soil=mix(soil,vec3(.51,.463,.397),bare*.92);
+     float snow=smoothstep(.42,.74,z+.32*smoothstep(.75,1.38,abs(lat))+variation);
+     soil=mix(soil,vec3(.91,.957,1.),max(snow,smoothstep(.83,.99,zone)));
+     soil*=1.+variation+max(0.,relief)*1.62;
+     soil=mix(soil,vec3(.056,.138,.235),max(0.,-relief)*1.92);
+     float land=clamp((43.+255.*(base.g-base.b))/115.,0.,1.);
+     // Modulate ocean colour with a low-frequency coastal fringe from
+     // the existing mip chain. The precise edge above remains unfiltered.
+     float shelf=smoothstep(.51,.87,base.g)*(1.-smoothstep(.10,.48,land));
+     float shoal=smoothstep(.001,.003,alt)*smoothstep(.50,.73,broad.g)*(1.-smoothstep(.12,.45,land));
+     vec3 water=mix(vec3(.008,.113,.292),vec3(.016,.316,.58),
+      clamp(.52+.3*n.y+.27*sunDot+variation,0.,1.));
+     water=mix(water,vec3(.015,.55,.69),.65*shoal);
+     water=mix(water,vec3(.14,.83,.797),shelf);
+     float reflection=max(0.,dot(n,normalize(sun+vec3(0.,0.,1.02))));
+     water+=vec3(.59,.53,.42)*pow(reflection,51.)*(.76+variation*2.);
+     vec3 color=mix(water,soil,land);
+     if(orbit>0.){
+      float glow=atlas.r;
+      float veil=atlas.g;
+      float vapor=smoothstep(.18,.99,veil*.74+fine*.58+grain*.47+grain2*.39)*smoothstep(.012,.19,veil);
+      color*=1.-.17*orbit*veil;
+      color=mix(color,vec3(.956,.98,1.),orbit*(.24*veil+.71*vapor));
+      vec3 night=color*vec3(.135,.228,.366)+vec3(.009,.028,.083);
+      night+=glow*vec3(1.,.616,.183)*(1.13+fine*.62);
       color=mix(color,mix(night,color,day),orbit);
-      color+=orbit*vec3(.19,.084,.013)*(1.-smoothstep(.0,.245,abs(sunDot)));
+      color+=orbit*vec3(.172,.069,.024)*(1.-smoothstep(.0,.21,abs(sunDot)));
      }
      // The first frames can arrive before the geographic tile. Keep
      // the same world-anchored fields through this interval, on land only.
@@ -401,12 +522,16 @@
       color=mix(color,crop,amount);
      }
      float rim=1.-min(1.,sqrt(det/(1.+r2)));
-     color*=.92+.135*max(0.,sunDot);
+     color*=.944+.106*max(0.,sunDot);
+     color+=vec3(.018,.135,.297)*orbit*rim*rim;
      float local=1.-smoothstep(.001,.08,alt);
-     vec3 air=mix(vec3(.63,.91,1.),sky,local);
-     float haze=mix(rim*rim*rim*(.46+.47*day),smoothstep(1.7,7.8,t/alt),local);
-     gl_FragColor=mcOutput(mcTint(mix(color,air,haze)));
+     vec3 air=mix(vec3(.43,.838,1.),sky,local);
+     float haze=mix(rim*rim*rim*(.54+.46*day),smoothstep(1.7,7.8,t/alt),local);
+     gl_FragColor=mcOutput(mix(mcTint(mix(color,air,haze)),horizon,closeAir*haze));
     }`}));
+  mesh.onBeforeRender=()=>{
+   if(earth.fog&&uniforms.alt.value<.055)earth.fog.color.getRGB(uniforms.horizon.value,THREE.SRGBColorSpace);
+  };
   mesh.name='earth';mesh.frustumCulled=false;mesh.renderOrder=990;earth.add(mesh);
  }
  async function elevations(){
@@ -507,11 +632,14 @@
     opacity=THREE.MathUtils.smoothstep(h/(rad*f.unit),8700,15500);
     if(!opacity)continue;
    }
-   if(x<22||x>w-22||y<80||y>b-106||(y>b*.48&&y<b*.69&&x>w-92))continue;
+   // Keep the bottom action and side controls clear of city names.
+   if(y>b-163&&Math.abs(x-.5*w)<128)continue;
+   if(x<22||x>w-22||y<105||y>b-106||(y>b*.48&&y<b*.69&&x>w-92))continue;
    const name=GameI18n.city(city),radius=Math.min(82,15+name.length*3.8);
    if(Math.abs(y-b*.5)<46&&x-radius<68)continue;
-   if(placed.some(p=>Math.abs(p.y-y)<50&&Math.abs(p.x-x)<p.radius+radius+7))continue;
-   placed.push({city,x:Math.max(radius,Math.min(w-radius,x)),y,radius,name,opacity});
+   if(placed.some(p=>Math.abs(p.y-(y-12))<50&&Math.abs(p.x-x)<p.radius+radius+7))continue;
+   const left=Math.max(radius,Math.min(w-radius,x));
+   placed.push({city,x:left,y:y-12,dot:Math.round(x-left),radius,name,opacity});
    if(placed.length>=Math.min(26,Math.ceil(w*b/36000)))break;
   }
   // Keep the existing DOM node for each city that stays visible.
@@ -534,6 +662,7 @@
    if(node.place!==hit.city){node.place=hit.city;node.dataset.city=hit.city.id;}
    if(node.nameText!==hit.name)node.textContent=node.nameText=hit.name;
    if(node.hidden)node.hidden=false;
+   if(node.dot!==hit.dot){node.dot=hit.dot;node.style.setProperty('--pin',hit.dot+'px');}
    if(node.alpha!==hit.opacity){node.alpha=hit.opacity;node.style.opacity=hit.opacity;}
    const left=Math.round(hit.x),top=Math.round(hit.y);
    if(node.left!==left||node.top!==top){
@@ -598,7 +727,7 @@
    r?.domElement.remove();r?.dispose();host.classList.remove('active');host.style.opacity=0;
   }
  }
- window.WorldSurface={get coastReady(){return coastReady},get refining(){return !!(request||patchFrame);},
+ window.WorldSurface={climate,get coastReady(){return coastReady},get refining(){return !!(request||patchFrame);},
   take:()=>opening?.(),init,update,wrap,anchor,reset,cities,get candidates(){return source},refresh(){atlas=null;}};
  if(document.currentScript?.hasAttribute('data-first-globe'))open();
 })();

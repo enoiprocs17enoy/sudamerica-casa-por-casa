@@ -4,9 +4,14 @@ const id='world-daylight-2';
 function applyScene(T,scene){
  if(scene.userData.renderProfile)return false;
  const lights=[];scene.traverse(o=>{if(o.isLight)lights.push(o);});
- for(const light of lights)if(light.isHemisphereLight){light.color.set(0xe0efff);light.groundColor.set(0xffdebf);light.intensity=.94;}
+ // Cool open sky and warmer reflected light on all district LODs.
+ const world=scene.userData.continuous;
+ for(const light of lights)if(light.isHemisphereLight){
+  light.color.set(world?0xc7e4ff:0xe0efff);
+  light.groundColor.set(world?0xe7ccc3:0xffdebf);light.intensity=.94;
+ }
  const sun=lights.find(o=>o.isDirectionalLight&&!o.userData.mundoBounce);
- if(sun){sun.color.set(0xffe8c5);sun.intensity=3.14;}
+ if(sun){sun.color.set(world?0xffefda:0xffe8c5);sun.intensity=3.14;}
  if(!lights.some(o=>o.userData.mundoBounce)){
   const bounce=new T.DirectionalLight(0xe4edff,.28);bounce.position.set(35,18,-45);bounce.userData.mundoBounce=true;scene.add(bounce);
  }

@@ -88,13 +88,13 @@
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.filter(m=>!streetOnly.has(m[1])).map(m=>releaseScript(...m));
   if(window.MundoExplore){
-   geography.push(releaseScript('world-landscape.js','WorldLandscape','c16.23').catch(()=>{}));
+   geography.push(releaseScript('world-landscape.js','WorldLandscape','c18.0').catch(()=>{}));
    geography.push(releaseScript('city-streets.js','CityStreets','c16.1').catch(()=>{}));
   }
   if(!globe)geography.push(district());
   const engine=three.then(()=>Promise.all([
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
-   script('world-visual-profile.js?v=c16.2','MundoVisualProfile'),
+   script('world-visual-profile.js?v=c18.0','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
   ])).then(()=>script('render-engine.js?v=c17.2','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])

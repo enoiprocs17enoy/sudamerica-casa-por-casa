@@ -18,10 +18,11 @@ html[data-continuous] body:not(.c6-live).game-hub #map{visibility:visible}
 body.game-hub.city-view.c6-live .mc-live .hub-launch .mc-send[hidden],
 .c6-live .hub-city-strip[hidden]{display:none!important}
 .c6-labels{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden;contain:strict}
-.c6-labels button{pointer-events:none;position:absolute;left:0;top:0;display:block;width:max-content;max-width:min(164px,50vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:33px;padding:5px 11px 5px 9px;border-radius:20px;border:2px solid #5715a3;background:#fff9eb;color:#33115e;font:800 13px/1.2 Nunito,system-ui,sans-serif;box-shadow:0 3px 0 #411786,0 5px 10px #14124531;touch-action:manipulation}
-.c6-labels button::before{content:'';display:inline-block;width:8px;height:8px;margin-inline-end:6px;border-radius:50%;border:1.5px solid #550e99;background:#ffca21}
+.c6-labels button{pointer-events:none;position:absolute;left:0;top:0;display:block;width:max-content;max-width:min(164px,50vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:40px;padding:2px 6px 12px;border-radius:20px;border:0;background:transparent;color:#fffdf6;font:900 13px/1.3 Nunito,system-ui,sans-serif;-webkit-text-stroke:3px #201641;paint-order:stroke fill;text-shadow:0 2px 4px #0f133f;box-shadow:none;touch-action:manipulation}
+.c6-labels button::before{content:'';position:absolute;box-sizing:border-box;top:calc(50% + 8px);left:calc(50% - 4px + var(--pin,0px));width:8px;height:8px;border-radius:50%;border:1.5px solid #fff3bb;background:#ffb318;box-shadow:0 0 0 1.5px #361364,0 1px 5px #1c102f;vertical-align:1px}
+@supports not (paint-order:stroke fill){.c6-labels button{-webkit-text-stroke:0;background:#271647df}}
 .c6-labels button[hidden],.c6-labels[hidden]{display:none}
-.c6-labels button:active,.c6-labels button:focus-visible{background:#ffcf34}
+.c6-labels button:active,.c6-labels button:focus-visible{background:#34146eeb;color:#ffdc68}
 /* Private coast experiment. One thumb can scrub the city's history. */
 body:has(#c16-growth) .hub-launch{display:none!important}
 #c16-growth{position:fixed;z-index:819;left:50%;transform:translateX(-50%);bottom:calc(var(--hub-bottom,16px) + 87px);width:min(360px,100vw - 24px);box-sizing:border-box;display:grid;grid-template-columns:1fr auto auto;gap:0 10px;align-items:center;padding:9px 10px 0 14px;border:2px solid #5715a3;border-radius:20px;background:#fff9eb;color:#33115e;box-shadow:0 4px 0 #411786,0 6px 16px #28104842;font:800 14px/1.3 Nunito,system-ui,sans-serif}

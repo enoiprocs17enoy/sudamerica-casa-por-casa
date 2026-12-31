@@ -311,11 +311,17 @@
    vec3 grass=texture2D(mcGrain,mcUV(mcGrid[1],pos)).rgb-.5;
    vec3 turf=texture2D(mcGrain,mcUV(mcGrid[2],pos)).rgb-.5;
    vec3 fine=texture2D(mcGrain,mcUV(mcGrid[3],pos)).rgb-.5;
-   float shade=dot(slope,vec3(.39,.21,.08))+dot(grass+turf+fine,vec3(.23,.15,.09));
-   float pasture=smoothstep(-.30,.14,slope.y+.38*slope.x);
-   vec3 meadow=mix(vec3(.29,.41,.13),vec3(.63,.49,.19),mcDry);
-   vec3 field=plot*plot*vec3(1.+mcDry*.25,.94,.87);
-   return vec4(mix(meadow,field,.28+.66*pasture)*(1.+shade),shade);
+   float shade=dot(slope,vec3(.39,.21,.08))+dot(grass+turf+fine,vec3(.26,.17,.10));
+   float pasture=smoothstep(-.23,.22,slope.y+.38*slope.x);
+   float hollow=smoothstep(.12,.35,slope.x-.48*grass.g+.47*turf.b);
+   vec3 meadow=mix(vec3(.113,.292,.082),vec3(.59,.397,.132),mcDry);
+   vec3 field=plot*plot*vec3(.94+mcDry*.36,.95,.86);
+   vec3 turfColour=mix(meadow,field,(.29+.59*pasture)*(1.-.86*mcDry));
+   vec3 copse=mix(vec3(.027,.129,.071),vec3(.24,.21,.078),mcDry);
+   turfColour=mix(turfColour,copse,hollow*.81);
+   float leaf=smoothstep(-.13,.14,grass.b+turf.r*.56+fine.r*.46);
+   turfColour*=1.+shade*.72+(leaf-.5)*(.135+.39*hollow);
+   return vec4(turfColour,shade);
   }
  `;
  let grain;
@@ -328,11 +334,24 @@
  // Low-frequency variation, reused for field edges and water.
  // Bake once, rather than evaluating procedural noise for every screen pixel.
  function variation(){
-  const n=32,data=new Uint8Array(n*n*4);
+  // Periodic cell edges in the old, unused alpha channel. One shared
+  // 64² tile, mip-filtered by the GPU. No cellular search per pixel.
+  const n=64,data=new Uint8Array(n*n*4);
   for(let i=0;i<data.length;i+=4){
    const h=Math.imul(i+37,0x45d9f3b);
    const v=Math.imul(h^(h>>>16),0x45d9f3b);
-   data[i]=v>>>24;data[i+1]=v>>>16;data[i+2]=v>>>8;data[i+3]=255;
+   data[i]=v>>>24;data[i+1]=v>>>16;data[i+2]=v>>>8;
+  }
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   let first=8,second=8;
+   for(let j=(y>>3)-1;j<=(y>>3)+1;j++)for(let i=(x>>3)-1;i<=(x>>3)+1;i++){
+    const seed=4*((j&7)*8+(i&7));
+    const dx=x/8-i-.19-data[seed]/416,dy=y/8-j-.19-data[seed+1]/416;
+    const d=dx*dx+dy*dy;
+    if(d<first){second=first;first=d;}
+    else if(d<second)second=d;
+   }
+   data[(y*n+x)*4+3]=255*Math.max(0,1-5.7*(second-first));
   }
   const map=new THREE.DataTexture(data,n,n);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
@@ -471,22 +490,24 @@
    fields.mcAlpine={value:null};fields.mcAlpineGrid={value:new THREE.Vector4()};
    fields.mcBanks={value:null};fields.mcBankGrid={value:new THREE.Vector4()};
    fields.mcPixel={value:0};
+   fields.mcHorizon={value:WorldCamera.world().scene.fog?.color||new THREE.Color(0xc9dced)};
+   fields.mcMetres={value:1};fields.mcEyeHeight={value:1};
    Object.assign(fields,WorldBeach.uniforms());
    const haze=detail.userData.haze={value:1};
    detail.onBeforeCompile=shader=>{
     shader.uniforms.mcFar=detail.userData.far;
     shader.uniforms.mcHaze=haze;
     Object.assign(shader.uniforms,fields);
-    shader.vertexShader='uniform vec3 mcOffset; uniform float mcDatum,mcCurve; attribute vec3 mcBiome; attribute float mcSlope; varying float mcSunward; varying vec3 mcCover; varying vec2 mcField;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='uniform vec3 mcOffset; uniform float mcDatum,mcCurve; attribute vec3 mcBiome; attribute float mcSlope; varying float mcSunward; varying float mcAltitude; varying vec3 mcCover; varying vec2 mcField;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
-     mcSunward=mcSlope;mcCover=mcBiome;
+     mcSunward=mcSlope;mcCover=mcBiome;mcAltitude=position.y;
      mcField=mcOffset.xy+position.xz*vec2(mcOffset.z,1.);
      // Second order east/north tangent of the globe. Keep the uncurved
      // metre coordinates for UVs, local footprints and surveys.
      float x=mcField.x,z=mcField.y;
      transformed.xz+=vec2(x*z/mcOffset.z,-.5*x*x)*mcCurve;
      transformed.y=position.y-mcDatum-dot(mcField,mcField)/12756274.;`);
-    shader.fragmentShader='uniform vec3 mcSky; varying float mcSunward; varying vec3 mcCover; varying vec2 mcField; uniform float mcFar,mcHaze,mcPixel; uniform vec4 mcBankGrid,mcBayGrid; uniform sampler2D mcBanks,mcAlpine,mcBay; uniform vec4 mcAlpineGrid;\n'+fieldShader+(fields.mcSeaRows?WorldBeach.shader:'')+
+    shader.fragmentShader='uniform vec3 mcSky,mcHorizon; varying float mcSunward; varying float mcAltitude; varying vec3 mcCover; varying vec2 mcField; uniform float mcFar,mcHaze,mcPixel,mcMetres,mcEyeHeight; uniform vec4 mcBankGrid,mcBayGrid; uniform sampler2D mcBanks,mcAlpine,mcBay; uniform vec4 mcAlpineGrid;\n'+fieldShader+(fields.mcSeaRows?WorldBeach.shader:'')+
      shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 edge=abs(vMapUv-.5);
@@ -508,8 +529,8 @@
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(mcBanks,uv).rgb,w);
      }
      // Filter subpixel crops, retaining the underlying terrain and slopes.
-     float detail=1.-smoothstep(10.,125.,mcPixel/gl_FragCoord.w);
-     vec4 tint=vec4(mix(vec3(.213,.394,.139),vec3(.505,.422,.153),mcDry),0.);
+     float detail=1.-smoothstep(14.,156.,mcPixel/gl_FragCoord.w);
+     vec4 tint=vec4(mix(vec3(.153,.336,.091),vec3(.57,.388,.152),mcDry),0.);
      if(detail>0.)tint=mix(tint,mcFieldTone(mcField),detail);
      // In linear RGB, b-g ranges from -.332 on land to .187 on water.
      // Preserve fractional water in the parent mip while a bank resolves.
@@ -519,12 +540,12 @@
      // components are fixed to the shore. No time uniform or new pass.
      float glint=tint.a;
      float shelf=smoothstep(.416,.795,diffuseColor.g+glint*.11);
-     vec3 coast=mix(vec3(.006,.128,.31),vec3(.039,.69,.65),shelf);
+     vec3 coast=mix(vec3(.006,.102,.267),vec3(.029,.62,.585),shelf);
      float foam=smoothstep(.26,.65,diffuseColor.r+glint*.27);
      coast=mix(coast,vec3(.81,.985,1.),foam)*(1.+glint*(.38+shelf*.62));
      float beachInk=diffuseColor.r-diffuseColor.g;
      float sand=smoothstep(.24,.43,beachInk);
-     vec3 base=mix(diffuseColor.rgb,tint.rgb,.72);
+     vec3 base=mix(diffuseColor.rgb,tint.rgb,.89);
      float sunward=mcSunward,canopy=mcCover.z;
      if(mcAlpineGrid.z>0.){
       vec2 uv=mcAlpineGrid.xy+mcField*mcAlpineGrid.zw;
@@ -533,35 +554,48 @@
       sunward=mix(sunward,relief.x*(255./160.),fade*.88);
       canopy=mix(canopy,relief.y,fade*.88);
      }
-     base=mix(base,vec3(.034,.12,.064)*(1.+tint.a*.65),.91*canopy);
-     base=mix(base,vec3(.335,.29,.26)*(1.+tint.a*.42),mcCover.x);
-     base=mix(base,vec3(.84,.9,.95),mcCover.y);
+     // Bedrock follows the real elevation. Offset strata along the
+     // contour and let lighter grasses break up the tree line.
+     vec2 rockUV=mcUV(mcGrid[0],mcField);
+     vec3 gullies=texture2D(mcGrain,rockUV).rgb-.5;
+     vec2 seam=rockUV*vec2(2.,4.)+vec2(.0,mcAltitude*.0018);
+     vec3 stone=texture2D(mcGrain,seam+.008*gullies.xy).rgb-.5;
+     float scree=dot(stone,vec3(.50,.32,.18));
+     float relief=dot(gullies,vec3(.51,.28,.21))+.47*scree;
+     float forest=clamp(canopy*(1.+relief*.87),0.,1.);
+     float ridge=max(mcCover.x,canopy);
+     vec3 pine=mix(vec3(.012,.065,.060),vec3(.089,.236,.065),smoothstep(.62,1.51,sunward+relief));
+     base=mix(base,pine*(1.+tint.a*.71),smoothstep(.008,.81,forest));
+     vec3 cliff=mix(vec3(.121,.143,.171),vec3(.474,.389,.297),smoothstep(.51,1.35,sunward+relief*.92));
+     float vein=smoothstep(.01,.26,stone.x+gullies.z*.26);
+     cliff*=.75+.41*vein+scree*.32;
+     base=mix(base,cliff,smoothstep(.075,.96,mcCover.x+relief*.46*ridge));
+     float snow=smoothstep(.025,.84,mcCover.y*(1.16+relief*1.6));
+     base=mix(base,mix(vec3(.52,.67,.87),vec3(1.,.992,.954),smoothstep(.52,1.32,sunward)),snow);
      // Forest and rock follow the grade, even where flatland fields meet it.
      base=mix(base,mix(vec3(.68,.415,.195),vec3(.98,.79,.51),smoothstep(.31,.53,diffuseColor.g))*(1.+tint.a*.54),sand);
      float wood=smoothstep(.52,.635,beachInk);
      vec3 timber=mix(vec3(.205,.083,.045),vec3(.81,.5,.28),smoothstep(.085,.295,diffuseColor.g));
      base=mix(base,timber*(1.+tint.a*.49),wood);
      base*=sunward;
-     float ridge=max(mcCover.x,canopy);
-     float gullies=dot(texture2D(mcGrain,mcUV(mcGrid[0],mcField)*2.).rg-.5,vec2(.31,.17));
-     // Directional stone and tree bands follow the fixed slope instead
-     // of extending cultivated plains up the highest ridges.
-     vec2 rockUV=mcUV(mcGrid[0],mcField);
-     vec3 stone=texture2D(mcGrain,rockUV*vec2(4.,12.)).rgb-.5;
-     float scree=dot(stone,vec3(.51,.32,.13));
-     float crease=smoothstep(.04,.31,gullies+scree);
-     base=mix(base,vec3(.43,.39,.33)*sunward,crease*mcCover.x*.68);
-     // Cool wooded slopes and warm sunlit cliffs retain the parcel texture
-     // only in the open valley. Reuse the two existing noise samples.
-     base=mix(base,vec3(.023,.096,.073)*sunward*(1.+scree),canopy*.56*(1.-mcCover.y));
-     base*=1.+ridge*(gullies*1.55+scree*.45);
-     // Keep the hillshade legible through successive receding ridges.
-     base=mix(base,vec3(.145,.245,.31),.37*ridge*smoothstep(1200.,9000.,length(mcField)));
-     float haze=smoothstep(1800.,25000.,length(mcField))*mcHaze;
-     base=mix(base,vec3(.39,.55,.69),.76*haze);
+     base*=1.+ridge*relief*.85;
+     // View depth is scaled back into metres even in compressed parcels.
+     // Distance haze separates receding ridges without a camera-centred
+     // halo floating across the valley floor.
+     float rangeM=mcMetres/gl_FragCoord.w;
+     float haze=mcHaze*smoothstep(560.,20200.,rangeM);
+     float shade=smoothstep(.0,.48,1.-sunward);
+     base=mix(base,vec3(.036,.103,.188),.36*shade*ridge);
+     base=mix(base,vec3(.244,.408,.583),.37*mcHaze*ridge*smoothstep(480.,6000.,rangeM));
+     base=mix(base,vec3(.445,.632,.805),.76*haze);
+     coast=mix(coast,vec3(.29,.531,.719),.77*haze);
      diffuseColor.rgb=mix(base,coast,water);
      ${fields.mcSeaRows?'diffuseColor.rgb=mcShore(diffuseColor.rgb,mcField,tint.a);':''}
+     // Compressed city units can put the horizon in a few metres.
+     // Use the surface viewing angle there to soften the farthest strip.
+     float horizon=smoothstep(.907,.997,1.-abs(mcEyeHeight)*gl_FragCoord.w);
      diffuseColor.rgb*=max(vec3(.015),vec3(1.)-mcSky.y*vec3(.95,.94,.85)-mcSky.x*vec3(.04,.31,.52))*(1.-.52*mcSky.z);
+     diffuseColor.rgb=mix(diffuseColor.rgb,mcHorizon,horizon*mcHaze*.983);
      `);
    };
    terrain=new THREE.Mesh(geo,detail);
@@ -690,7 +724,10 @@
      const x=256/(257*alpine.w),z=256/(257*alpine.h);
      fields.mcAlpineGrid.value.set(.5+(u-alpine.x)*x,.5+(v-alpine.z)*z,x*center.sx/east,z);
     }
-    fields.mcDry.value=1-smooth(Math.abs(view.lat),19,48);
+    const zone=WorldSurface.climate?.(view.lat,view.lng)??null;
+    fields.mcDry.value=zone===null?1-smooth(Math.abs(view.lat),19,48):
+     smooth(zone,.31,.8)*(1-smooth(zone,.80,.98));
+    fields.mcMetres.value=world.metres;fields.mcEyeHeight.value=world.range*Math.sin(view.elevation);
     fields.mcPixel.value=world.metres*WorldCamera.screen/Math.max(1,r.domElement.height);
     m.userData.haze.value=1-smooth(Math.sin(view.elevation),.25,.97);
     m.opacity=t*(1-smooth(range,64000,220000));
