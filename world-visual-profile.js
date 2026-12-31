@@ -825,17 +825,21 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
    float access=${architecture?'mcAccess':'1.'};
    float openness=.106+.894*access;
-   vec3 midSky=vec3(.37,.45,.65)*openness+vec3(.119,.067,.039);
-   vec3 earlySky=vec3(.30,.28,.52)*openness+vec3(.093,.046,.039);
-   vec3 lateSky=vec3(.053,.102,.287)*openness+vec3(.011,.015,.048);
+   // Sky fill is cool enough to separate the shaded face from the
+   // sunlit one. Bounce from below keeps arcades readable at dusk.
+   vec3 midSky=vec3(.295,.404,.636)*openness+vec3(.091,.059,.044);
+   vec3 earlySky=vec3(.228,.233,.497)*openness+vec3(.087,.043,.058);
+   vec3 lateSky=vec3(.039,.084,.249)*openness+vec3(.011,.018,.062);
    vec3 mcSky=midSky+(earlySky-midSky)*mcLightPhase.x+(lateSky-midSky)*mcLightPhase.y;
-   float up=inverseTransformDirection(normal,viewMatrix).y;
+   float up=dot(normal,viewMatrix[1].xyz);
    reflectedLight.indirectDiffuse=diffuseColor.rgb*mcSky*(.69+.31*up);
-   reflectedLight.directDiffuse*=.76+.24*access;
+   reflectedLight.directDiffuse*=.65+.35*access;
   `).replace('#include <tonemapping_fragment>',`
    vec3 mcRadiant=max(gl_FragColor.rgb,vec3(0.));
-   vec3 mcFilm=sqrt(mcRadiant*1.22/(mcRadiant*.61+vec3(.86)));
-   gl_FragColor.rgb=mcFilm;
+   // Film shoulder keeps a sunlit pavement warm without losing the
+   // painted lines. No full-screen colour pass or offscreen buffer.
+   vec3 mcFilm=sqrt(mcRadiant*1.35/(mcRadiant*.797+vec3(.86)));
+   gl_FragColor.rgb=max(vec3(.0),mcFilm*1.046-vec3(.039,.031,.019));
   `).replace('#include <encodings_fragment>','');
   if(finish)window.CityStreets?.surface?.(s,architecture?'house':finish);
  }
@@ -855,7 +859,11 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
     s.vertexShader=v+'uniform vec2 mcWind;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
      float seed=fract(dot(instanceMatrix[3].xz,vec2(.031,.041)));
      #ifdef USE_COLOR
-      if(position.y>2.65)vColor.rgb*=mix(vec3(.82,.98,1.10),vec3(1.13,1.06,.81),seed);
+      if(position.y>2.65){
+       float crownLight=smoothstep(2.6,5.9,position.y);
+       vColor.rgb*=mix(vec3(.79,.92,1.08),vec3(1.13,1.02,.76),seed)
+        *mix(vec3(.54,.65,.79),vec3(1.29,1.21,.95),crownLight);
+      }
      #endif
      mcLeaf=vec3(position.x+.43*position.y,position.z+.63*position.y,seed);
      if(position.y>2.65){

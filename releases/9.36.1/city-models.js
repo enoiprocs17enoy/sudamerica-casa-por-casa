@@ -542,20 +542,25 @@
      float detail=1.-smoothstep(.045,.17,max(fwidth(u),fwidth(v)));
      float shade=mix(.81,frame*(1.-.84*split),detail);
      vec3 view=normalize(vViewPosition);
-     float angle=dot(view,vec3(.38,.26,.24));
-     float ref=smoothstep(.02,.84,v+.26*u+.17*angle);
-     ref+=.51*detail*(1.-smoothstep(.0,.13,abs(v+.36*u-.56-angle*.56)));
-     vec3 tint=mix(vec3(.37,.694,1.),vec3(.94,.59,.41),mcHour.x);
+     // Use the glass normal, not a screen-space streak. The horizon
+     // reflection stays horizontal as the camera turns along a street.
+     float glancing=1.-abs(dot(view,normal));
+     float altitude=dot(viewMatrix[1].xyz,view);
+     float skyline=v+.17*u-.24*altitude+.23*(seed-.5);
+     float ref=smoothstep(.31,.74,skyline);
+     ref+=detail*(1.-smoothstep(.0,.084,abs(skyline-.56)))*.57;
+     vec3 tint=mix(vec3(.286,.673,1.),vec3(1.,.53,.252),mcHour.x);
      float warm=step(.51,fract(seed*7.));
      float curtain=mix(1.,.51+.49*smoothstep(.17,.28,min(u,1.-u)),warm*detail);
-     float slats=1.+.11*cos(38.*u)*detail*warm;
+     float slats=1.+.13*cos(38.*u)*detail*warm;
      vec3 temp=mix(vec3(1.44,.55,.13),vec3(1.09,.84,.59),seed);
      // Unlit windows still reflect the sky. Each facade keeps its own pattern at dusk.
      float awake=1.-.94*smoothstep(.05+.9*seed,.26+.9*seed,mcSleep)*step(.16,seed);
      float glow=awake*(smoothstep(.04+.46*seed,.34+.53*seed,mcHour.y)*(.13+.87*step(.10,seed))+mcHour.x*(.10+.37*warm));
-     totalEmissiveRadiance+=shade*(tint*(.015+.23*ref)*(1.-mcHour.y)
-       +temp*glow*mcWindow.y*(.66+.63*v)*curtain*slats);
-     diffuseColor.rgb*=.39+.72*shade;
+     float skyLight=(.023+.31*ref+.18*glancing*glancing)*(.67+.48*seed);
+     totalEmissiveRadiance+=shade*(tint*skyLight*(1.-.91*mcHour.y)
+       +temp*glow*mcWindow.y*(.52+.96*v)*curtain*slats);
+     diffuseColor.rgb*=.21+.53*shade;
     }`);
   }
   glass.onBeforeCompile=lightPanes;
@@ -589,17 +594,19 @@
      float mineral=mix(grain.g,grain.b,nearGround);
      float planted=step(diffuseColor.r*1.35,diffuseColor.g)*step(diffuseColor.b*1.35,diffuseColor.g);
      float relief=mix(mix(mineral,grain.a*1.17,planted),grain.r,mcSurface.z);
-     diffuseColor.rgb*=(1.+relief)*(1.-.10*nearGround);
-     float reveal=mcWindow.x<.5?mcWindow.w*(1.-smoothstep(.0,.83,mcWindow.z)):0.;
-     float mcAccess=1.-.52*reveal;
-     diffuseColor.rgb*=1.-vec3(.19,.16,.12)*reveal;
+     // Keep the original coloured finish. A cooler foot and a narrow
+     // contact at each measured overhang give the facade depth.
+     diffuseColor.rgb*=(1.+relief*1.23)*(1.-vec3(.16,.108,.054)*nearGround);
+     float reveal=mcWindow.x<.5?mcWindow.w*(1.-smoothstep(.0,1.08,mcWindow.z)):0.;
+     float mcAccess=1.-.61*reveal;
+     diffuseColor.rgb*=1.-vec3(.285,.224,.15)*reveal;
      if(mcSurface.w<5.){
       vec4 yard=texture2D(mcYards,mcYard);
       float covered=yard.b*(1.-smoothstep(.25,3.8,mcSurface.w));
       float enclosure=yard.g*(1.-smoothstep(.15,5.,mcSurface.w));
-      mcAccess*=(1.-.61*enclosure)*(1.-.77*covered);
-      diffuseColor.rgb*=1.-nearGround*max(.49*yard.r,.67*yard.a);
-      diffuseColor.rgb*=1.-.12*covered;
+      mcAccess*=(1.-.70*enclosure)*(1.-.81*covered);
+      diffuseColor.rgb*=1.-nearGround*max(.61*yard.r,.76*yard.a);
+      diffuseColor.rgb*=1.-vec3(.29,.215,.126)*max(covered,enclosure);
      }`);
    window.CityLight?.illuminate(shader,true);
   };

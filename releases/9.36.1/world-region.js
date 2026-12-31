@@ -304,9 +304,7 @@
   vec2 mcUV(vec4 grid,vec2 pos){
    return mat2(.96,.28,-.28,.96)*(grid.xy+pos*grid.zw);
   }
-  vec4 mcFieldTone(vec2 pos){
-   vec2 uv=mcUV(mcGrid[0],pos);
-   vec3 slope=texture2D(mcGrain,uv).rgb-.5;
+  vec4 mcFieldCover(vec2 pos,vec2 uv,vec3 slope){
    vec3 plot=texture2D(mcParcels,uv+.024*slope.xy).rgb;
    vec3 grass=texture2D(mcGrain,mcUV(mcGrid[1],pos)).rgb-.5;
    vec3 turf=texture2D(mcGrain,mcUV(mcGrid[2],pos)).rgb-.5;
@@ -314,14 +312,20 @@
    float shade=dot(slope,vec3(.39,.21,.08))+dot(grass+turf+fine,vec3(.26,.17,.10));
    float pasture=smoothstep(-.23,.22,slope.y+.38*slope.x);
    float hollow=smoothstep(.12,.35,slope.x-.48*grass.g+.47*turf.b);
-   vec3 meadow=mix(vec3(.113,.292,.082),vec3(.59,.397,.132),mcDry);
-   vec3 field=plot*plot*vec3(.94+mcDry*.36,.95,.86);
-   vec3 turfColour=mix(meadow,field,(.29+.59*pasture)*(1.-.86*mcDry));
-   vec3 copse=mix(vec3(.027,.129,.071),vec3(.24,.21,.078),mcDry);
-   turfColour=mix(turfColour,copse,hollow*.81);
-   float leaf=smoothstep(-.13,.14,grass.b+turf.r*.56+fine.r*.46);
-   turfColour*=1.+shade*.72+(leaf-.5)*(.135+.39*hollow);
+   // Cool pockets of foliage break up the warm, open side of a field.
+   // The fine layers are mip filtered at the same geographical scale.
+   vec3 meadow=mix(vec3(.077,.234,.071),vec3(.55,.321,.115),mcDry);
+   vec3 field=plot*plot*vec3(.86+mcDry*.42,.97,1.10);
+   vec3 turfColour=mix(meadow,field,(.31+.51*pasture)*(1.-.84*mcDry));
+   vec3 copse=mix(vec3(.014,.092,.057),vec3(.22,.164,.065),mcDry);
+   turfColour=mix(turfColour,copse,hollow*.91);
+   float leaf=smoothstep(-.19,.22,grass.b+turf.r*.56+fine.r*.46);
+   turfColour*=1.+shade*.67+(leaf-.5)*(.14+.42*hollow);
    return vec4(turfColour,shade);
+  }
+  vec4 mcFieldTone(vec2 pos){
+   vec2 uv=mcUV(mcGrid[0],pos);
+   return mcFieldCover(pos,uv,texture2D(mcGrain,uv).rgb-.5);
   }
  `;
  let grain;
@@ -507,7 +511,7 @@
      float x=mcField.x,z=mcField.y;
      transformed.xz+=vec2(x*z/mcOffset.z,-.5*x*x)*mcCurve;
      transformed.y=position.y-mcDatum-dot(mcField,mcField)/12756274.;`);
-    shader.fragmentShader='uniform vec3 mcSky,mcHorizon; varying float mcSunward; varying float mcAltitude; varying vec3 mcCover; varying vec2 mcField; uniform float mcFar,mcHaze,mcPixel,mcMetres,mcEyeHeight; uniform vec4 mcBankGrid,mcBayGrid; uniform sampler2D mcBanks,mcAlpine,mcBay; uniform vec4 mcAlpineGrid;\n'+fieldShader+(fields.mcSeaRows?WorldBeach.shader:'')+
+    shader.fragmentShader='uniform vec3 mcSky,mcHorizon; varying float mcSunward; varying float mcAltitude; varying vec3 mcCover; varying vec2 mcField; uniform float mcFar,mcHaze,mcPixel,mcMetres,mcEyeHeight,mcDatum; uniform vec4 mcBankGrid,mcBayGrid; uniform sampler2D mcBanks,mcAlpine,mcBay; uniform vec4 mcAlpineGrid;\n'+fieldShader+(fields.mcSeaRows?WorldBeach.shader:'')+
      shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 edge=abs(vMapUv-.5);
@@ -531,7 +535,9 @@
      // Filter subpixel crops, retaining the underlying terrain and slopes.
      float detail=1.-smoothstep(14.,156.,mcPixel/gl_FragCoord.w);
      vec4 tint=vec4(mix(vec3(.153,.336,.091),vec3(.57,.388,.152),mcDry),0.);
-     if(detail>0.)tint=mix(tint,mcFieldTone(mcField),detail);
+     vec2 rockUV=mcUV(mcGrid[0],mcField);
+     vec3 gullies=texture2D(mcGrain,rockUV).rgb-.5;
+     if(detail>0.)tint=mix(tint,mcFieldCover(mcField,rockUV,gullies),detail);
      // In linear RGB, b-g ranges from -.332 on land to .187 on water.
      // Preserve fractional water in the parent mip while a bank resolves.
      float water=clamp((diffuseColor.b-diffuseColor.g+.332)/.519,0.,1.);
@@ -556,20 +562,24 @@
      }
      // Bedrock follows the real elevation. Offset strata along the
      // contour and let lighter grasses break up the tree line.
-     vec2 rockUV=mcUV(mcGrid[0],mcField);
-     vec3 gullies=texture2D(mcGrain,rockUV).rgb-.5;
-     vec2 seam=rockUV*vec2(2.,4.)+vec2(.0,mcAltitude*.0018);
-     vec3 stone=texture2D(mcGrain,seam+.008*gullies.xy).rgb-.5;
+     // Oblique strata follow the rock instead of painting a grid over it.
+     // Integer periods keep this pattern locked through a field rebase.
+     // Resolve clusters of trees and outcrops at roughly 5 m per texel.
+     vec2 seam=mat2(11.,-8.,8.,11.)*rockUV+vec2(.0,mcAltitude*.0021);
+     vec3 stone=texture2D(mcGrain,seam+.046*gullies.xy).rgb-.5;
      float scree=dot(stone,vec3(.50,.32,.18));
-     float relief=dot(gullies,vec3(.51,.28,.21))+.47*scree;
+     float relief=dot(gullies,vec3(.51,.28,.21))+.71*scree;
      float forest=clamp(canopy*(1.+relief*.87),0.,1.);
      float ridge=max(mcCover.x,canopy);
-     vec3 pine=mix(vec3(.012,.065,.060),vec3(.089,.236,.065),smoothstep(.62,1.51,sunward+relief));
-     base=mix(base,pine*(1.+tint.a*.71),smoothstep(.008,.81,forest));
-     vec3 cliff=mix(vec3(.121,.143,.171),vec3(.474,.389,.297),smoothstep(.51,1.35,sunward+relief*.92));
-     float vein=smoothstep(.01,.26,stone.x+gullies.z*.26);
-     cliff*=.75+.41*vein+scree*.32;
-     base=mix(base,cliff,smoothstep(.075,.96,mcCover.x+relief*.46*ridge));
+     float sunlit=smoothstep(.49,1.44,sunward+relief*.86);
+     vec3 pine=mix(vec3(.007,.036,.042),vec3(.071,.221,.091),sunlit);
+     base=mix(base,pine*(1.+tint.a*.86),smoothstep(.008,.75,forest));
+     vec3 cliff=mix(vec3(.056,.091,.143),vec3(.462,.393,.313),sunlit);
+     float vein=smoothstep(-.16,.22,stone.x+gullies.z*.33);
+     cliff*=.67+.55*vein+scree*.42;
+     // Keep the tree cover in the crags, especially below the snow line.
+     float outcrop=max(0.,mcCover.x-.42*forest)+relief*.49*ridge;
+     base=mix(base,cliff,smoothstep(.084,.85,outcrop));
      float snow=smoothstep(.025,.84,mcCover.y*(1.16+relief*1.6));
      base=mix(base,mix(vec3(.52,.67,.87),vec3(1.,.992,.954),smoothstep(.52,1.32,sunward)),snow);
      // Forest and rock follow the grade, even where flatland fields meet it.
@@ -578,22 +588,29 @@
      vec3 timber=mix(vec3(.205,.083,.045),vec3(.81,.5,.28),smoothstep(.085,.295,diffuseColor.g));
      base=mix(base,timber*(1.+tint.a*.49),wood);
      base*=sunward;
-     base*=1.+ridge*relief*.85;
+     base*=1.+ridge*(relief*.74+scree*.52);
      // View depth is scaled back into metres even in compressed parcels.
      // Distance haze separates receding ridges without a camera-centred
      // halo floating across the valley floor.
      float rangeM=mcMetres/gl_FragCoord.w;
-     float haze=mcHaze*smoothstep(560.,20200.,rangeM);
+     float haze=mcHaze*smoothstep(850.,21600.,rangeM);
      float shade=smoothstep(.0,.48,1.-sunward);
-     base=mix(base,vec3(.036,.103,.188),.36*shade*ridge);
-     base=mix(base,vec3(.244,.408,.583),.37*mcHaze*ridge*smoothstep(480.,6000.,rangeM));
+     base=mix(base,vec3(.026,.078,.152),.29*shade*ridge);
+     base=mix(base,vec3(.271,.454,.654),.48*mcHaze*ridge*smoothstep(125.,5500.,rangeM));
      base=mix(base,vec3(.445,.632,.805),.76*haze);
      coast=mix(coast,vec3(.29,.531,.719),.77*haze);
      diffuseColor.rgb=mix(base,coast,water);
      ${fields.mcSeaRows?'diffuseColor.rgb=mcShore(diffuseColor.rgb,mcField,tint.a);':''}
      // Compressed city units can put the horizon in a few metres.
      // Use the surface viewing angle there to soften the farthest strip.
-     float horizon=smoothstep(.907,.997,1.-abs(mcEyeHeight)*gl_FragCoord.w);
+     // A low camera can still see a steep face directly ahead. Only
+     // flatten a grazing surface, not the mountains rising behind it.
+     float rise=abs(mcAltitude-mcDatum)/max(.01,rangeM);
+     float grazing=abs(mcEyeHeight)*gl_FragCoord.w+rise;
+     // In a valley the flat foreground is not the horizon. Use optical
+     // distance there, even if a compressed parcel is just metres away.
+     float inland=smoothstep(8.,112.,abs(mcDatum));
+     float horizon=(1.-smoothstep(.002,.052,grazing))*mix(1.,.11+.89*haze,inland);
      diffuseColor.rgb*=max(vec3(.015),vec3(1.)-mcSky.y*vec3(.95,.94,.85)-mcSky.x*vec3(.04,.31,.52))*(1.-.52*mcSky.z);
      diffuseColor.rgb=mix(diffuseColor.rgb,mcHorizon,horizon*mcHaze*.983);
      `);
@@ -875,5 +892,5 @@
   if(!active||!center||pending||refining||needsSurvey(view)||performance.now()-received<320)return false;
   return Math.max(Math.abs(delta(view.lng-center.lng)*center.sx),Math.abs((center.lat-view.lat)*deg))<=12500;
  }
- window.WorldRegion={update,prime,readyAt,paintBanks,paintGeography,elevationAt,lift,fieldFrame,fieldUniforms,fieldShader,get active(){return active&&performance.now()-received>=320}};
+ window.WorldRegion={get grain(){return grain??=variation()},update,prime,readyAt,paintBanks,paintGeography,elevationAt,lift,fieldFrame,fieldUniforms,fieldShader,get active(){return active&&performance.now()-received>=320}};
 })();

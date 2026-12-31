@@ -239,3 +239,11 @@ le stesse quote ETOPO5 già incluse nelle tessere del paesaggio.
 Le tinte dei fondali, il riflesso del cielo, le onde, le nubi e la neve
 sulle creste sono effetti illustrativi. La linea di costa, le quote e
 le posizioni degli edifici restano indipendenti da questi effetti.
+
+## C19 · Luce e paesaggio
+
+Per distinguere le creste dalla foschia, il calcolo usa il dislivello
+rispetto alla quota locale e la distanza sul terreno. La trama delle
+rocce resta orientata rispetto alle coordinate geografiche. Il colore
+delle acque basse, delle nubi e delle luci serali è illustrativo.
+Le fonti per coste, quote, biomi e insediamenti restano quelle della C18.

@@ -367,14 +367,14 @@
   bulbs.needsUpdate=true;
  }
  const uniforms={
-  sun:{value:new THREE.Vector3(-.25,.25,.94)},lights:{value:bulbs},
+  sun:{value:new THREE.Vector3(-.25,.25,.94)},halfSun:{value:new THREE.Vector3(-.125,.125,.984)},lights:{value:bulbs},
   mcLight:WorldCamera.light,horizon:{value:new THREE.Color(0xc9dced)},
   inset:{value:null},insetGrid:{value:new THREE.Vector4()},
   fields:{value:null},fieldOrigin:{value:new THREE.Vector4()},
   earth:{value:new THREE.CanvasTexture(preview())},height:{value:lowTerrain()},stride:{value:2.5},
   axes:{value:new THREE.Vector4()},rect:{value:new THREE.Vector4()},
   coast:{value:null},cover:{value:0},screen:{value:WorldCamera.screen},
-  ll:{value:new THREE.Vector3()},alt:{value:1},ratio:{value:1}
+  ll:{value:new THREE.Vector3()},alt:{value:1},ratio:{value:1},micro:{value:0}
  };
  uniforms.earth.value.wrapS=THREE.RepeatWrapping;
  uniforms.height.value.needsUpdate=true;
@@ -397,12 +397,12 @@
     uniform sampler2D earth,height,coast,fields,lights,inset;
     uniform vec4 insetGrid;
     uniform vec3 horizon;
-    uniform vec3 sun;
+    uniform vec3 sun,halfSun;
     uniform vec4 fieldOrigin;
     uniform vec4 axes,rect;
     uniform float cover,screen;
     uniform vec3 ll;
-    uniform float alt,ratio,stride;
+    uniform float alt,ratio,stride,micro;
     void main(){
      vec2 q=p*vec2(ratio,1.)*(.5*screen);
      float r2=dot(q,q),k=axes.z+alt-axes.w*q.y,l=alt*(2.*axes.z+alt);
@@ -418,12 +418,18 @@
       seed+=dot(seed,seed.yzx+33.33);
       seed=fract((seed.xxy+seed.yzz)*seed.zyx);
       vec2 point=fract(star)-.14-.72*seed.xy;
-      float spark=1.-smoothstep(.013,.083,length(point));
-      float ribbon=max(0.,1.-abs(q.y-.34*q.x+.16));
-      vec3 space=vec3(.016,.029,.103)+vec3(.079,.050,.151)*ribbon*ribbon;
-      space+=vec3(.74,.87,1.)*spark*smoothstep(.57,.98,seed.z);
-      float halo=exp(8.*min(0.,det));
-      space+=vec3(.071,.23,.55)*halo+vec3(.23,.66,.82)*halo*halo*halo*halo;
+      float spark=1.-smoothstep(.00016,.0058,dot(point,point));
+      float ribbon=max(0.,1.-abs(1.67*q.y-.59*q.x+.42));
+      vec3 space=vec3(.009,.015,.057)+vec3(.092,.055,.162)*ribbon*ribbon;
+      space+=mix(vec3(.74,.866,1.),vec3(1.,.823,.55),seed.x)*spark*smoothstep(.52,.98,seed.z);
+      // A thin cyan limb within a broader scattering lobe. Keep the
+      // night side cooler and vary the halo with the same solar vector.
+      float halo=exp(7.*min(0.,det));
+      vec2 rimRay=axes.xy*q.x+vec2(-axes.y,axes.x)*q.y;
+      float sunward=clamp(.5+2.*dot(rimRay,sun.xy),0.,1.);
+      float fringe=halo*halo*halo*halo;
+      space+=mix(vec3(.047,.094,.355),vec3(.038,.294,.614),sunward)*halo;
+      space+=vec3(.31,.61,.85)*fringe*fringe;
       gl_FragColor=mcOutput(mix(mcTint(mix(space,sky,atmosphere)),horizon,closeAir));return;
      }
      float t=l/(k+sqrt(det));
@@ -466,13 +472,13 @@
      }
      float orbit=smoothstep(.001,.12,alt);
      float sunDot=dot(n,sun);
-     float day=smoothstep(-.17,.16,sunDot);
+     float day=smoothstep(-.123,.163,sunDot);
      vec4 atlas=texture2D(lights,vec2(uv.x,clamp(uv.y,.002,.998)));
      float grain=atlas.a-.5;
      float fine=0.,grain2=0.;
      if(orbit>0.){
       fine=texture2D(lights,uv*5.+vec2(grain*.002,0.)).a-.5;
-      grain2=texture2D(lights,uv*31.+vec2(.02,fine*.002)).a-.5;
+      if(micro>0.)grain2=micro*(texture2D(lights,uv*31.+vec2(.02,fine*.002)).a-.5);
      }
      float relief=clamp(1.37*slope-.86*ridge,-.33,.29);
      float variation=grain*.084+fine*.088+grain2*.059;
@@ -494,23 +500,30 @@
      // the existing mip chain. The precise edge above remains unfiltered.
      float shelf=smoothstep(.51,.87,base.g)*(1.-smoothstep(.10,.48,land));
      float shoal=smoothstep(.001,.003,alt)*smoothstep(.50,.73,broad.g)*(1.-smoothstep(.12,.45,land));
-     vec3 water=mix(vec3(.008,.113,.292),vec3(.016,.316,.58),
-      clamp(.52+.3*n.y+.27*sunDot+variation,0.,1.));
-     water=mix(water,vec3(.015,.55,.69),.65*shoal);
-     water=mix(water,vec3(.14,.83,.797),shelf);
-     float reflection=max(0.,dot(n,normalize(sun+vec3(0.,0.,1.02))));
+     vec3 water=mix(vec3(.003,.046,.183),vec3(.006,.305,.606),
+      clamp(.45+.27*n.y+.40*sunDot+variation,0.,1.));
+     water=mix(water,vec3(.005,.63,.733),.77*shoal);
+     water=mix(water,vec3(.093,.871,.779),shelf);
+     // The half vector is constant across the planet for one draw.
+     float reflection=max(0.,dot(n,halfSun));
      water+=vec3(.59,.53,.42)*pow(reflection,51.)*(.76+variation*2.);
      vec3 color=mix(water,soil,land);
      if(orbit>0.){
+      // Resolve dense centres inside the existing light footprint and
+      // leave a cooler, wider halo. Never add points on unpopulated land.
       float glow=atlas.r;
+      float core=glow*clamp(1.3*glow+.32*fine-.18,0.,1.);
       float veil=atlas.g;
-      float vapor=smoothstep(.18,.99,veil*.74+fine*.58+grain*.47+grain2*.39)*smoothstep(.012,.19,veil);
-      color*=1.-.17*orbit*veil;
-      color=mix(color,vec3(.956,.98,1.),orbit*(.24*veil+.71*vapor));
-      vec3 night=color*vec3(.135,.228,.366)+vec3(.009,.028,.083);
-      night+=glow*vec3(1.,.616,.183)*(1.13+fine*.62);
+      float wisp=fine*.51+grain*.37+grain2*.32;
+      float vapor=smoothstep(.089,.875,veil*.83+wisp)*smoothstep(.012,.235,veil);
+      vec3 cloud=mix(vec3(.43,.58,.735),vec3(1.,1.,.984),clamp(.67+2.36*wisp+.25*sunDot,0.,1.));
+      color*=1.-.25*orbit*veil;
+      color=mix(color,cloud,orbit*(.26*veil+.72*vapor));
+      vec3 night=color*vec3(.082,.154,.285)+vec3(.006,.019,.063);
+      night+=(glow*vec3(.614,.252,.038)+core*vec3(1.17,.941,.496))*(1.-.46*veil);
+      float twilight=1.-smoothstep(.0,.175,abs(sunDot));
       color=mix(color,mix(night,color,day),orbit);
-      color+=orbit*vec3(.172,.069,.024)*(1.-smoothstep(.0,.21,abs(sunDot)));
+      color+=orbit*twilight*mix(vec3(.125,.053,.172),vec3(.412,.168,.034),day);
      }
      // The first frames can arrive before the geographic tile. Keep
      // the same world-anchored fields through this interval, on land only.
@@ -523,9 +536,9 @@
      }
      float rim=1.-min(1.,sqrt(det/(1.+r2)));
      color*=.944+.106*max(0.,sunDot);
-     color+=vec3(.018,.135,.297)*orbit*rim*rim;
+     color+=vec3(.018,.125,.253)*orbit*rim*rim;
      float local=1.-smoothstep(.001,.08,alt);
-     vec3 air=mix(vec3(.43,.838,1.),sky,local);
+     vec3 air=mix(mix(vec3(.124,.348,.852),vec3(.49,.893,1.),day),sky,local);
      float haze=mix(rim*rim*rim*(.54+.46*day),smoothstep(1.7,7.8,t/alt),local);
      gl_FragColor=mcOutput(mix(mcTint(mix(color,air,haze)),horizon,closeAir*haze));
     }`}));
@@ -590,11 +603,18 @@
   uniforms.ratio.value=w/b;uniforms.alt.value=h;uniforms.ll.value.set(lng*rad,Math.cos(lat*rad),Math.sin(lat*rad));
   const sa=Math.sin(view.azimuth),ca=Math.cos(view.azimuth),ce=Math.sin(view.elevation),se=Math.cos(view.elevation);
   uniforms.axes.value.set(ca,sa,ce,se);
+  // Projected footprint of the 31x micrograin at the centre of the frame.
+  // Fade to the mip average when even the nearest four texels fit in
+  // a pixel. This uniform drops a full-screen fetch on phone globes.
+  const texels=h*WorldCamera.screen*(31*512/(2*pi))/Math.max(1,r.domElement.height);
+  uniforms.micro.value=Math.max(0,Math.min(1,2-.5*texels));
   WorldCamera.pose(view,w/b,local);
   if(!updateView)return [];
   if(h>.001){
    settlementLights();
    window.CityLight?.sunVector?.(view,uniforms.sun.value);
+   const half=uniforms.halfSun.value.copy(uniforms.sun.value);
+   half.z+=1.02;half.normalize();
   }
   const visible=cities(view);
   refine(view);

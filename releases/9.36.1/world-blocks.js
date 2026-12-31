@@ -119,8 +119,10 @@
      float seam=smoothstep(.43-aa.y,.47+aa.y,cell.y);
      float lightwell=smoothstep(0.,2.8,mcPoint.y);
      diffuseColor.rgb*=mix(vec3(.62,.67,.76),vec3(1.055,1.039,1.),lightwell);
-     vec3 glass=mix(vec3(.038,.106,.161),vec3(.98,.52,.157),mcHour.y*.82);
-     diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.21*seam*contrast),glass,.74*pane.x*pane.y*contrast);
+     // The first boxes retain the same darker sill and evening warmth.
+     vec3 glass=mix(vec3(.025,.077,.154),vec3(.97,.343,.111),mcHour.x*.47+mcHour.y*.82);
+     glass*=1.+(.5-fract(mcPoint.y))*.62*contrast;
+     diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.29*seam*contrast),glass,.79*pane.x*pane.y*contrast);
     }else if(mcWidth.x>0.){
      vec2 halfRoad=mix(mcWidth.xz,mcWidth.yw,step(vec2(0.),mcPoint));
      vec2 corner=vec2(92.,46.)-abs(mcPoint);
@@ -128,7 +130,8 @@
      float curb=min(edge.x,edge.y);
      float aa=clamp(.5*fwidth(curb),.07,1.6);
      vec3 stone=mcPaving+vec3(.17)*(1.-smoothstep(.0,.44+aa,curb));
-     diffuseColor.rgb=mix(vec3(.048,.059,.085),stone,smoothstep(-aa,aa,curb));
+     vec3 asphalt=vec3(.044,.056,.079)*(.73+.27*smoothstep(.0,1.16,-curb));
+     diffuseColor.rgb=mix(asphalt,stone,smoothstep(-aa,aa,curb));
      float across=min(corner.x,corner.y),along=max(edge.x,edge.y);
      float paint=1.-smoothstep(.12,.22+aa,across);
      float dash=paint*step(3.,mod(max(corner.x,corner.y),7.))*step(4.,along);
@@ -810,7 +813,7 @@
        vec2 inset=vec2(.385,.375)+vec2(.035,.06)*(tint-.5);
        vec2 blur=clamp(.5*footprint,.006,.42);
        vec2 edge=smoothstep(inset-blur,inset+blur,yard);
-       vec3 lawn=vec3(.40,.578,.356);
+       vec3 lawn=vec3(.326,.53,.323);
        vec3 home=mix(ink,vec3(.94,.835,.68),.14+tint*.62);
        // Once a district is ready, sample its original coloured roofs.
        // Under grazing angles keep low-frequency rows instead of aliasing.
@@ -821,7 +824,7 @@
        home=mix(home,roofLot.rgb,fidelity);
        float sun=smoothstep(.36,.64,fract(lot.y));
        float eave=smoothstep(inset.y-.12-blur.y,inset.y-.1+blur.y,fract(lot.y)-.5);
-       home*=1.+clear*((sun-.48)*.43-.53*eave);
+       home*=1.+clear*((sun-.48)*.535-.60*eave);
        home*=mix(vec3(1.),vec3(1.18,1.04,.94),clear*mcLight.x*sun);
        float shadeLength=clamp(roofLot.a*3.,.05,.41);
        float contact=smoothstep(.58,.88,fract(lot.y)+shadeLength);

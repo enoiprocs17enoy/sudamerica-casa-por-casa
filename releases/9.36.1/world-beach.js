@@ -227,8 +227,8 @@
   float distanceToEye=length(xy-mcShoreEye.xz);
   float grazing=distanceToEye/(distanceToEye+abs(mcShoreEye.y)+.001);
   float sky=smoothstep(.57,.995,grazing+.042*chop);
-  vec3 air=mix(vec3(.264,.588,.832),vec3(.895,.46,.274),mcSky.x);
-  return mix(water,air,sky*(.095+.349*sky+.11*chop));
+  vec3 air=mix(vec3(.163,.426,.733),vec3(.864,.36,.225),mcSky.x);
+  return mix(water,air,sky*(.128+.342*sky+.19*chop));
  }
  // Sand ripples, wind streaks and broken wave crests all sample the
  // terrain's existing mipmapped grain. No second sea or reflection pass.
@@ -287,8 +287,8 @@
     vec3 streaks=texture2D(mcGrain,st*vec2(.019,.15)+vec2(.0,.005)*mcTide).rgb-.5;
     current+=swellLod*(streaks.g+streaks.x*.38);
    }
-   vec3 offshore=vec3(.005,.086,.252)*(1.+current*.35);
-   offshore+=vec3(.099,.24,.31)*smoothstep(.49,.74,current)*swellLod;
+   vec3 offshore=vec3(.004,.064,.209)*(1.+current*.54);
+   offshore+=vec3(.093,.27,.39)*smoothstep(.41,.78,current)*swellLod;
    if(depth>13.)return mix(ground,mcSeaAir(offshore,xy,current)+mcGleam(xy,current,current)*nearView,coverage);
    vec3 drift=texture2D(mcGrain,st*vec2(.014,.019)).rgb-.5;
    vec3 ripple=texture2D(mcGrain,st*vec2(.051,.138)+.012*drift.rg).rgb-.5;
@@ -387,50 +387,54 @@
                       vec2(.003,.028)*mcTide);
    vec3 wave=ripples.rgb-.5;
    float chop=dot(wave,vec3(.7,.47,.23))+.24*grit.g;
-   float film=smoothstep(-.27,-.015,swash+.023*grit.g);
-   vec3 damp=sandProfile.rgb*vec3(.51,.443,.361)*(1.+ripple.x*.098+fine*.52);
+   float film=smoothstep(-.31,-.049,swash+.033*grit.g);
+   vec3 damp=sandProfile.rgb*vec3(.435,.37,.295)*(1.+ripple.x*.153+fine*.57);
    vec3 sand=mix(dry,damp,wet);
-   sand=mix(sand,mcSeaAir(damp+.117,xy,chop),film*.92);
-   float bed=swash+smoothstep(.1,2.1,swash)*(drift.b*2.9+drift.g*.94+.23*ripple.r);
-   vec3 shallowsTint=shallows.rgb*vec3(.85,1.08,1.09);
-   float pool=smoothstep(.12,1.27,bed+.22*ripple.g);
-   vec3 lagoon=mix(vec3(.368,.79,.668),shallowsTint,pool);
-   float reach=smoothstep(1.15,8.65,bed);
+   sand=mix(sand,mcSeaAir(damp+.073,xy,chop),film);
+   // Sandbars stay fixed below the moving surface. Light only reaches
+   // the bottom in shallow water. Fade the bars into the deep blue.
+   float bed=swash+smoothstep(.12,2.1,swash)*(drift.b*3.47+drift.g*1.21+.53*ripple.r);
+   vec3 shallowsTint=shallows.rgb*vec3(.65,.847,.947);
+   float pool=smoothstep(.12,1.25,bed+.47*ripple.g);
+   vec3 lagoon=mix(vec3(.174,.609,.514),shallowsTint,pool);
+   float reach=smoothstep(.82,7.63,bed);
    vec3 sea=mix(lagoon,offshore,reach);
    float glow=1.-smoothstep(1.,6.8,swash);
    float chopLod=nearView*(1.-smoothstep(5.,13.,depth));
-   sea*=1.+glow*(drift.g*.33+ripple.z*.19+fine*.3)+chopLod*.31*chop;
+   sea*=1.+glow*(drift.g*.48+ripple.z*.32+fine*.32)+chopLod*.39*chop;
    // Intersect two perturbed sets of caustics. Their alpha is baked in
    // the shared grain tile, with hardware filtering below pixel size.
    if(pixel<.041&&glow>0.){
     vec2 grid=mat2(.8,.6,-.6,.8)*waterUV*vec2(.44,.55)+.016*wave.xy+.066*ripple.xy;
     float net=texture2D(mcGrain,grid+vec2(.006,-.012)*mcTide).a;
     float focus=net*(.28+.67*ripples.a);
-    sea+=vec3(.26,.41,.26)*focus*glow*(1.-smoothstep(.006,.041,pixel));
+    sea+=vec3(.186,.317,.231)*focus*glow*(1.-smoothstep(.006,.041,pixel));
    }
    float lace=ripple.r+.67*grit.b+.37*drift.b+.76*speck.g;
-   float rim=1.-smoothstep(.033,.115+aa,abs(swash-.027+.023*lace));
+   float rim=1.-smoothstep(.014,.064+aa,abs(swash-.022+.031*lace));
    // Broad curved wave fronts, a shaded advancing face and a trailing
    // broken veil. Filter all three before the high LOD is retired.
-   float phase=swash*1.28+drift.r*.88+.106*ripple.g+.18*swell+mcTide*.214;
+   float phase=swash*1.14+drift.r*.91+.136*ripple.g+.27*swell+mcTide*.214;
    float peak=fract(phase)-.5+.048*wave.x;
    float breaker=smoothstep(-.18,.34,lace+.12*crest+.19*chop+.39*swell);
    float bank=smoothstep(.058,.39,swash)*(1.-smoothstep(.58,4.92,bed));
    float roll=(1.-smoothstep(.016,.095+aa,abs(peak)))*bank;
    float wake=smoothstep(-.09,.025,peak)*(1.-smoothstep(.04,.31,peak))*bank;
-   sea*=1.+bank*chopLod*(.27-.62*smoothstep(-.11,.1,peak))*(1.-smoothstep(.11,.38,abs(peak)));
+   sea*=1.+bank*chopLod*(.34-.82*smoothstep(-.11,.1,peak))*(1.-smoothstep(.11,.38,abs(peak)));
    float filigree=1.-smoothstep(.0,.123,abs(grit.b+speck.r*.43+wave.g*.62));
-   float foam=rim*(.73+.37*lace)+chopLod*(roll*(.055+.91*breaker)+
-    wake*(.21+.53*filigree)*breaker+filigree*(1.-smoothstep(.0,.39,abs(swash-.12)))*.45);
+   // A narrow bright lip with separated bubbles behind it. The film on
+   // the sand is transparent between bubbles instead of a white sheet.
+   float foam=rim*(.53+.47*lace+.38*filigree)+chopLod*(roll*(.031+.74*breaker)+
+    wake*(.14+.68*filigree)*breaker+filigree*(1.-smoothstep(.0,.26,abs(swash-.085)))*.30);
    float flash=smoothstep(.391,.546,chop+.21*speck.g+.14*crest);
-   sea+=vec3(.66,.918,1.)*flash*chopLod*.69;
+   sea+=vec3(.66,.918,1.)*flash*chopLod*.57;
    float distant=smoothstep(6.5,13.,depth);
    sea=mcSeaAir(sea,xy,mix(chop,current,distant));
    if(swash>-.28){
     vec3 gleam=mcGleam(xy,mix(chop+.31*drift.g,current,distant),
                        mix(grit.r+.37*speck.b+.12*crest,current,distant));
-    sea+=gleam*nearView;
-    sand+=gleam*wet*.38;
+    sea+=gleam*nearView*(1.-.53*glow);
+    sand+=gleam*film*.36;
    }
    vec3 shore=mix(sand,sea,smoothstep(-aa,aa,swash));
    shore=mix(shore,vec3(.946,1.,1.),clamp(foam,0.,1.)*(1.-smoothstep(.08,.58,pixel)));
