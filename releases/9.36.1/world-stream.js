@@ -774,6 +774,9 @@
     if(Math.hypot(dx,dz)>a.distance*.72)continue;
    }
    a.sector=page;a.draw=a.distance<threshold;
+   // The existing prefetch window extends to at least 1.35. Both sides
+   // of the geometry change can therefore use one sector depth texture.
+   a.solarWeight=1-THREE.MathUtils.smoothstep(a.distance/threshold,1.05,1.32);
    high.push(a);slots--;budget-=lots;
   }
   for(const [key,timer] of due)if(!high.some(a=>key===a.city.id+'/'+a.sector)){

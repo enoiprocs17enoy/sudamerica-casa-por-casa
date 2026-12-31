@@ -239,18 +239,24 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   residents.value=1-smooth(30,310,Math.abs(wrap(minute+540)-720));
   morningMist=angle<0?smooth(-.11,.01,height)*(1-smooth(.01,.27,height))*.52:0;
  }
+ // Keep a single *committed* light vector even when there are no street
+ // meshes. A scrub or tiny clock update must not turn just the cheap LOD.
+ let castPlace,castNight,castRay,settleTimer;
  function shadows(city,offset,now){
-  const p=sunPath.value,previous=city.userData.mcSun;
-  const night=weights.value.y>.97;
+  const p=sunPath.value,night=weights.value.y>.97;
   const x=night?-.6:p.x,y=night?.48:Math.max(.32,p.y),z=night?-.79:p.z;
-  // Defer all refits while a finger moves or the accelerated day is playing.
-  if(previous&&(night||tour||now<settleAt||Math.abs(x-previous.x)+Math.abs(y-previous.y)+Math.abs(z-previous.z)<.055)){
-   offset.copy(previous).multiplyScalar(252);return false;
+  if(!castRay||castPlace!==place||(!tour&&now>=settleAt&&
+     (night!==castNight||Math.abs(x-castRay.x)+Math.abs(y-castRay.y)+Math.abs(z-castRay.z)>=.055))){
+   castRay??=offset.clone();
+   castRay.set(x,y,Math.abs(z)+Math.abs(x)<.001?.001:z);
+   castPlace=place;castNight=night;
   }
-  const v=previous||offset.clone();
-  v.set(x,y,Math.abs(z)+Math.abs(x)<.001?.001:z);
-  city.userData.mcSun=v;
-  offset.copy(v).multiplyScalar(252);
+  offset.copy(castRay).multiplyScalar(252);
+  if(window.WorldLod?.sun)window.WorldLod.sun.value=castRay;
+  if(!city)return false;
+  const previous=city.userData.mcSun;
+  if(previous?.equals(castRay))return false;
+  city.userData.mcSun=(previous||offset.clone()).copy(castRay);
   return true;
  }
  function stopTour(restore=true){
@@ -395,7 +401,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
    if(playing)updateHour(true);
    updateHour(false,true);
   };
-  slider.onchange=()=>{updateHour(true);settleAt=performance.now()+140;try{localStorage.setItem('mc.minute',custom);localStorage.setItem('mc.light','custom')}catch{}};
+  slider.onchange=()=>{updateHour(true);settle(140);try{localStorage.setItem('mc.minute',custom);localStorage.setItem('mc.light','custom')}catch{}};
   reset.onclick=()=>{
    stopTour();
    for(const select of [control,weather])if(select.value!=='auto'){
@@ -479,6 +485,15 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   slider.setAttribute('aria-valuetext',display(m)+' · '+part);
   timeline.firstChild.lastChild.textContent=display(m);
  }
+ // A stationary panorama sleeps between inputs. Wake it once for the
+ // committed shadow direction, even between two equally bright hours.
+ function settle(delay){
+  clearTimeout(settleTimer);
+  settleAt=delay?performance.now()+delay:0;
+  if(delay&&window.WorldStream?.enabled){
+   settleTimer=setTimeout(()=>window.WorldStream.relight(),delay+12);
+  }
+ }
  function updateHour(instant=false,sliding=false){
   if(!control||!parts)return;
   const now=Date.now(),auto=preference==='auto';
@@ -500,9 +515,7 @@ window.MundoVisualProfile=Object.freeze({id,applyScene});
   if(tour)return;
   const solar=auto&&located?sunAt(now):null;
   directSun(presetMinute(preference),solar);
-  if(sliding)settleAt=performance.now()+240;
-  else if(!instant)settleAt=performance.now()+480;
-  else settleAt=0;
+  settle(sliding?240:instant?0:480);
   const [next,x,y]=auto?(solar?lightAt(solar):['day',0,0]):
    preference==='custom'?atMinute(custom):
    [preference,...presets[preference]];

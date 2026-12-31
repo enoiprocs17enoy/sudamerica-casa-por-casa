@@ -5,7 +5,7 @@
  'use strict';
  const D=WorldDistricts,cache=new Map(),jobs=new Map(),visible=[],wanted=new Set();
  const retry=new Map();
- let queue=Promise.resolve(),foreground,cleanup;
+ let queue=Promise.resolve(),foreground,cleanup,shadowOnly;
  const key=(city,page)=>city.id+'/'+page;
 
  // The original procedural constructors also serve the standalone owner
@@ -151,6 +151,7 @@
   life=s.life;
  }
  function select(rows){
+  shadowOnly=null;
   wanted.clear();
   for(const row of rows)wanted.add(key(row.city,row.sector));
   for(const s of visible){
@@ -160,16 +161,31 @@
   visible.length=0;
   for(const row of rows){
    const s=lookup(row.city,row.sector);
-   if(!s||s.count!==row.count||!row.draw)continue;
+   if(!s||s.count!==row.count)continue;
+   if(!row.draw&&(shadowOnly||!row.solarWeight||!s.group.userData.cityShadowBounds||!s.group.cityModels?.sunPass))continue;
    const o=D.origin(row.sector,row.city);
    s.f=row.f;
    s.target.x=row.x-o.x;s.target.z=row.z-o.z;s.distance=row.distance;
+   if(!row.draw){
+    // Keep this root detached. Only the depth pass can see its casters.
+    // Never start an extra sector job, simulation or picking hierarchy.
+    shadowOnly=s;
+    s.group.visible=false;
+    continue;
+   }
    s.group.visible=true;
    if(s.group.parent!==scene)scene.add(s.group);
    visible.push(s);
   }
   const main=visible[0];
+  if(main)shadowOnly=null;
   scene.userData.shadowSource=main?.group;
+  scene.userData.shadowOnly=shadowOnly?.group;
+  if(shadowOnly){
+   const row=rows.find(a=>a.city===shadowOnly.currentCity);
+   row.shadowPage=shadowOnly.districtPage;
+   row.shadowWeight=row.solarWeight;
+  }
   if(foreground!==main){
    if(foreground)use(foreground,clearAvatarLabels);
    foreground=main;
@@ -182,7 +198,10 @@
  }
  function position(){
   const w=WorldCamera.world();
-  for(const s of visible){
+  if(shadowOnly)positionSector(shadowOnly,w);
+  for(const s of visible)positionSector(s,w);
+ }
+ function positionSector(s,w){
    const scale=w.range/s.distance;
    // Native static batches disable matrixAutoUpdate. Translate a neighbour
    // too, even if its model was compiled while it was off screen.
@@ -192,6 +211,12 @@
    const y=WorldRegion.lift(s.currentCity);
    if(node.position.x!==x||node.position.y!==y||node.position.z!==z||node.scale.x!==scale||node.rotation.y!==turn){
     node.rotation.y=turn;node.scale.setScalar(scale);node.position.set(x,y,z);node.updateMatrix();
+   }
+   if(s===shadowOnly){
+    // Detached roots skip the scene graph update. Keep their world
+    // frame current without walking thousands of descendants each pan.
+    node.matrixWorld.copy(node.matrix);
+    return;
    }
    // Visibility tests operate in parcel space. Reuse the same small set
    // of matrices when the eye moves, without rotating the camera itself.
@@ -204,7 +229,6 @@
     bounds.near=camera.near/scale;
     node.parcelView=bounds;
    }else node.parcelView=null;
-  }
  }
  function update(now,interval){
   for(const s of visible){

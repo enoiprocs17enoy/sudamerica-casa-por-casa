@@ -88,12 +88,14 @@
  // The four half-widths come from the same crossing graph as traffic.
  // Shade curbs, lane markings and crossings on the existing block tops.
  // No extra road meshes, textures, or per-frame CPU loops.
- const pavement={value:null};
+ const pavement={value:null},depthWeight={value:0,page:{value:-1},coverage:{value:1}};
+ let complete=false,requestedDepth=0;
  function roads(){
   boxes.geometry.setAttribute('mcEdges',new THREE.InstancedBufferAttribute(new Float32Array(limit*4),4));
   pavement.value=new THREE.Color(0xc4a99e);
   boxes.material.extensions={derivatives:true};
   boxes.material.onBeforeCompile=shader=>{
+   WorldLod.receive(shader,depthWeight);
    shader.uniforms.mcPaving=pavement;
    shader.uniforms.mcHour=WorldCamera.light;
    const varying='varying vec4 mcWidth; varying vec2 mcPoint;\n';
@@ -149,6 +151,7 @@
   world.scene.add(view);
   soil=new THREE.Color(0x8eaf77);
   boxes=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial(),limit);
+  boxes.receiveShadow=true;
   roads();street=new THREE.Group();view.add(street);
   boxes.frustumCulled=false;matrix=new THREE.Matrix4();mat=new THREE.Color();
   ray=new THREE.Raycaster();view.add(boxes);
@@ -260,6 +263,8 @@
   }
   yield* layer.prepare();
   layer.finish();
+  complete=true;
+  depthWeight.value=layer.drawn?requestedDepth:0;
   panorama?.publish();
   if(starterCount&&layer.drawn){
    boxes.count=starterStart;starterCount=0;starterShops=missingShops;links.length=starterStart;
@@ -336,6 +341,8 @@
    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(ix);
    plaza=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true}));
+   plaza.receiveShadow=true;
+   plaza.material.onBeforeCompile=shader=>WorldLod.receive(shader,depthWeight);
    street.add(plaza);
   }
   plaza.position.set(x,0,z);plaza.visible=true;
@@ -366,9 +373,9 @@
   const visible=plan(cx,cz,range);
   const pack=WorldLod.current(place);
   task=null;
-  if(layer&&(layer.pack!==pack||layerCity!==place)){layer.dispose();layer=null;}
+  if(layer&&(layer.pack!==pack||layerCity!==place)){layer.dispose();layer=null;complete=false;depthWeight.value=0;}
   layerCity=place;
-  if(!layer&&pack&&window.CityModels)layer=WorldLod.layer(pack,street,false,place);
+  if(!layer&&pack&&window.CityModels)layer=WorldLod.layer(pack,street,false,place,depthWeight);
   // The screen centre may be empty while two entire neighbourhoods
   // are on screen. Apply the distance cap to large address sets only.
   const dense=count>quota;
@@ -753,11 +760,17 @@
    const occupancy=new THREE.DataTexture(new Uint8Array(D.SIDE*D.SIDE*4),D.SIDE,D.SIDE);
    const texture=new THREE.ShaderMaterial({
     extensions:{derivatives:true},
-    uniforms:{baked:{value:baked},tileOrigin:{value:new THREE.Vector2(-1,-1)},mcLight:WorldCamera.light,occupied:{value:new THREE.Vector2(-1,-1)},occupancy:{value:occupancy},gates:{value:maskTexture()},ends:{value:maskTexture()},
+    uniforms:{mcSun:WorldLod.sun,baked:{value:baked},tileOrigin:{value:new THREE.Vector2(-1,-1)},mcLight:WorldCamera.light,occupied:{value:new THREE.Vector2(-1,-1)},occupancy:{value:occupancy},gates:{value:maskTexture()},ends:{value:maskTexture()},
      soil:{value:new THREE.Color()},tail:{value:-1},parcels:{value:parcels},streets:{value:streets},detail:{value:0},ink:{value:new THREE.Color()}},
-    vertexShader:`varying vec2 tile;
-     void main(){tile=vec2(uv.x,1.-uv.y)*${D.SIDE}.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 tile;
+    vertexShader:`varying vec2 tile,lotSun; uniform vec3 mcSun;
+     void main(){
+      tile=vec2(uv.x,1.-uv.y)*${D.SIDE}.;
+      // The plane's +Y axis points along the grid's -Z.
+      lotSun=vec2(dot(mcSun,modelMatrix[0].xyz),-dot(mcSun,modelMatrix[1].xyz))/length(modelMatrix[0].xyz);
+      lotSun/=max(.28,length(lotSun));
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+     }`,
+    fragmentShader:`varying vec2 tile,lotSun;
      ${WorldCamera.shadeGLSL}
      uniform sampler2D occupancy,streets,parcels,baked;
      uniform vec2 tileOrigin;
@@ -822,13 +835,15 @@
        if(readable>0.&&all(equal(floor(tile),tileOrigin)))roofLot=texture2D(baked,loc);
        float fidelity=step(.001,roofLot.a)*readable;
        home=mix(home,roofLot.rgb,fidelity);
-       float sun=smoothstep(.36,.64,fract(lot.y));
-       float eave=smoothstep(inset.y-.12-blur.y,inset.y-.1+blur.y,fract(lot.y)-.5);
-       home*=1.+clear*((sun-.48)*.535-.60*eave);
+       float facingSun=dot(fract(lot)-.5,lotSun);
+       float daylight=clear*(1.-mcLight.y)*(1.-.6*mcLight.z);
+       float sun=smoothstep(-.14,.14,facingSun);
+       float eave=smoothstep(.255-blur.y,.275+blur.y,-facingSun);
+       home*=1.+daylight*((sun-.48)*.41-.19*eave);
        home*=mix(vec3(1.),vec3(1.18,1.04,.94),clear*mcLight.x*sun);
        float shadeLength=clamp(roofLot.a*3.,.05,.41);
-       float contact=smoothstep(.58,.88,fract(lot.y)+shadeLength);
-       lawn*=1.-clear*(.18*step(.5,fract(lot.y))+.38*contact);
+       float contact=smoothstep(.08,.38,-facingSun+shadeLength);
+       lawn*=1.-daylight*(.10*(1.-sun)+.29*contact);
        vec3 blockColor=mix(home,lawn,max(edge.x,edge.y));
        // No house on an unallocated slot of the last block.
        float address=dot(floor(block.ba*255.+.5),vec2(16.,512.))+dot(floor(lot),vec2(1.,8.));
@@ -850,7 +865,7 @@
        vec2 visible=1.-smoothstep(vec2(.38),vec2(1.08),width);
        vec2 localRoof=fract(pairs)-.5;
        vec2 shade=localRoof*(1.-smoothstep(vec2(.24),vec2(.5),abs(localRoof)));
-       float light=dot(shade*visible,vec2(.49,.74));
+       float light=dot(shade*visible,lotSun)*.83*(1.-mcLight.y);
        float seed=fract(block.g+data.a*.71);
        float warm=fract(seed+dot(floor(pairs),vec2(.371,.693)));
        float group=min(visible.x,visible.y);
@@ -987,6 +1002,7 @@
   }
   if(!view)init();
   if(place!==record.city||count!==record.count){
+   complete=false;
    if(place!==record.city){
     layer?.dispose();layer=null;resetPlaza();boxes.count=0;
    }else layer?.clear();
@@ -995,9 +1011,15 @@
   }
   if(nativePage!==(record.nativePage??-1)){
    nativePage=record.nativePage??-1;
-   task=null;stamp='';layer?.clear();
+   complete=false;
+   task=null;stamp='';layer?.clear(true);
   }
   quota=budget;
+  // A just-released street can still be showing only the first few
+  // silhouettes. Do not project missing owners onto empty grass.
+  requestedDepth=record.shadowWeight||0;
+  depthWeight.value=complete&&layer?.drawn?requestedDepth:0;
+  depthWeight.page.value=record.shadowPage??-1;
   const {x:cx,z:cz,distance}=record;
   const w=WorldCamera.world();
   view.visible=true;
@@ -1015,6 +1037,7 @@
   parcelPixels=16*r.domElement.height/distance;
 
   const pixels=16*h/distance;
+  depthWeight.coverage.value=THREE.MathUtils.smoothstep(pixels,5.6,8.5);
   cartography=count>0&&(distance>(cartography?1270:1550)||pixels<(cartography?8.3:7.1)||
    (count>WorldLod.cap&&distance>(cartography?870:1050)));
   // Under sustained frame pressure tiny lots are still drawn by the

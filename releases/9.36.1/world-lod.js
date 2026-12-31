@@ -55,7 +55,7 @@
  }
  // This file is also its own worker. Reuse the page's full revision
  // so both paths read the same schema after a release or a rollback.
- const workerScript=document.currentScript?.src||'releases/9.36.1/world-lod.js?v=c17.1';
+ const workerScript=document.currentScript?.src||'releases/9.36.1/world-lod.js?v=c21.0';
  const constrained=navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4;
  const speculative=()=>!document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData&&!/2g|3g/.test(navigator.connection?.effectiveType);
  // Public, versioned static resources only. Never put resident or gallery
@@ -427,6 +427,18 @@
    ix.push(start,start+1,start+2,start,start+2,start+3);
   }
   const geo=new THREE.BufferGeometry();
+  // Use only the structural prefix shared by all tiers. The plot bounds
+  // include paths and lawns and are much wider than the building itself.
+  let l=Infinity,rgt=-Infinity,t=Infinity,b=-Infinity,top=0;
+  const baseCount=model.first||model.n;
+  let components=0;
+  for(let i=0;i<baseCount;i++)components+=pack.geom[r[model.r[i]*14]].p.length;
+  for(let i=0;i<components;i+=3){
+   if(pos[i+1]<1.2)continue;
+   l=Math.min(l,pos[i]);rgt=Math.max(rgt,pos[i]);
+   t=Math.min(t,pos[i+2]);b=Math.max(b,pos[i+2]);top=Math.max(top,pos[i+1]);
+  }
+  if(rgt>l&&b>t)geo.userData.solar={x:(l+rgt)*.5,z:(t+b)*.5,w:rgt-l,d:b-t,h:top};
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('mcInk',new THREE.Uint8BufferAttribute(inks,1));
   geo.setAttribute('mcShelter',shelter(pos,inks,model.b));
@@ -434,12 +446,24 @@
   geo.setIndex(ix);geo.computeBoundingSphere();
   return geo;
  }
+ // No additional depth texture. The directional term of the normal
+ // Lambert pass samples the existing map only in the overlap band.
+ const sun={value:{x:-.6,y:.6,z:.4}};
+ function receive(shader,blend){
+  shader.uniforms.mcDepthWeight=blend;
+  const lights=THREE.ShaderChunk.lights_fragment_begin.replace(
+   /\( directLight.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]+?\)) : 1\.0;/,
+   '( directLight.visible && receiveShadow && mcDepthWeight > 0. ) ? mix(1., $1, mcDepthWeight) : 1.0;');
+  shader.fragmentShader='uniform float mcDepthWeight;\n'+shader.fragmentShader.replace('#include <lights_fragment_begin>',lights);
+ }
  let primed;
  function facade(){
   const material=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
   material.flatShading=true;
+  material.userData.depthWeight={value:0};
   material.userData.table={value:null};material.userData.height={value:8};
   material.onBeforeCompile=shader=>{
+   receive(shader,material.userData.depthWeight);
    shader.uniforms.mcLodPaint=material.userData.table;shader.uniforms.mcLodRows=material.userData.height;
    shader.uniforms.mcLodSky=window.WorldCamera?.light||{value:{x:0,y:0,z:0}};
    shader.vertexShader='uniform sampler2D mcLodPaint; uniform float mcLodRows; uniform vec3 mcLodSky; attribute float mcInk,mcOwner,mcShelter; attribute vec3 mcBase; varying vec4 mcShade;\n'+
@@ -470,12 +494,16 @@
  }
  // Hold on to the compiled program until the first layer takes ownership.
  function prime(){return primed??=facade();}
- function layer(pack,parent,adjacent=false,place=currentCity){
+ function layer(pack,parent,adjacent=false,place=currentCity,depthWeight){
   const api=CityModels.lod,pages=new Map(),batches=new Map(),pool=[];
   const texels=new Uint8Array(1024*128*4);
   const paint=api.makePaint(THREE,pack,texels);
   const material=primed||facade();
   primed=null;
+  // prime() may already have compiled the material. Retain the same
+  // uniform object through the first use and later pooled windows.
+  const weight=material.userData.depthWeight;
+  if(depthWeight)Object.defineProperty(weight,'value',{get:()=>depthWeight.value});
   let texture;
   // Each resident owns 16 texels. Upload only the occupied rows, growing
   // geometrically to avoid allocations when pinching around a boundary.
@@ -659,28 +687,44 @@
     }
    }
   }
-  // One soft footprint per nearby building, sharing one draw. Keep the
-  // sun aligned with the overview light, independent of camera azimuth.
+  // Project the structural envelope along the same ray as the depth
+  // map. Two triangles per lot, including the oblique sides of the hull.
   let shadows,footprint;
   function groundPass(){
-   const on=!!view&&!adjacent&&!view.map&&used>0;
+   const on=!!view&&!adjacent&&used>0&&(!view.map||view.range<view.h*3.4);
    if(shadows)shadows.visible=on;
    if(!on)return;
    if(!shadows){
     const floor=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
     const shade=new THREE.ShaderMaterial({
      transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-     uniforms:{mcSun:window.CityLight?.sunPath||{value:new THREE.Vector3(-.6,.6,.4)},mcSky:WorldCamera.light},
-     vertexShader:`varying vec2 fringe;uniform vec3 mcSun;
+     uniforms:{mcSun:sun,mcSky:WorldCamera.light,mcDepthWeight:weight,mcPage:depthWeight?.page||{value:-1},
+      mcCoverage:depthWeight?.coverage||{value:1}},
+     vertexShader:`varying vec3 fringe; varying float strength;
+      uniform vec3 mcSun; uniform float mcDepthWeight,mcPage,mcCoverage;
       void main(){
-       fringe=uv*2.-1.+mcSun.xz*.19;
-       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+       // Dot with the two local axes, stripping the floating origin's
+       // uniform scale. Use actual +Z, not the plane's inverted UV.y.
+       vec2 ray=-vec2(dot(mcSun,modelMatrix[0].xyz),dot(mcSun,modelMatrix[2].xyz))/
+                 (length(modelMatrix[0].xyz)*max(.32,mcSun.y));
+       vec2 halfCast=.5*instanceMatrix[1].y*ray;
+       vec2 halfBase=.5*vec2(instanceMatrix[0].x,instanceMatrix[2].z)+.35;
+       vec2 span=halfBase+abs(halfCast);
+       vec2 s=position.xz*2.;
+       vec2 normal=vec2(halfCast.y,-halfCast.x);
+       fringe=vec3(s,dot(normal,s*span)/max(.001,dot(abs(normal),halfBase)));
+       float shared=1.-step(.5,abs(instanceMatrix[0].w-mcPage));
+       strength=mcCoverage*(1.-shared*mcDepthWeight)*smoothstep(1.7,5.2,halfBase.x+halfBase.y);
+       if(strength<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+       vec3 pos=instanceMatrix[3].xyz;
+       pos.xz+=halfCast+s*span;
+       gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
-     fragmentShader:`varying vec2 fringe;uniform vec3 mcSky;
+     fragmentShader:`varying vec3 fringe; varying float strength; uniform vec3 mcSky;
       void main(){
-       vec2 p=abs(fringe);
-       float a=1.-smoothstep(.48,1.,max(p.x,p.y));
-       gl_FragColor=vec4(.065,.098,.175,(.27+.045*mcSky.x-.105*mcSky.y-.07*mcSky.z)*a);
+       vec3 p=abs(fringe);
+       float a=1.-smoothstep(.74,1.,max(max(p.x,p.y),p.z));
+       gl_FragColor=vec4(.065,.098,.175,strength*(.32+.04*mcSky.x-.29*mcSky.y-.16*mcSky.z)*a);
       }`
     });
     shadows=new THREE.InstancedMesh(floor,shade,constrained?2600:4300);
@@ -710,6 +754,7 @@
      const rows=new THREE.InstancedBufferAttribute(new Float32Array(capacity),1);
      b.geo.setAttribute('mcOwner',rows);
      b.mesh=new THREE.InstancedMesh(b.geo,material,capacity);
+     b.mesh.receiveShadow=!adjacent;
      b.mesh.userData.lodIds=[];b.mesh.userData.lodKey=b.key;
      if(adjacent)b.mesh.userData.adjacent=b.mesh.userData.lodIds;
      parent.add(b.mesh);
@@ -724,10 +769,12 @@
      const item=b.items[i];
      if(b.prominence)b.prominence[i]=item.prominence;
      if(shadows?.visible&&shadows.count<shadows.instanceMatrix.count){
-      const offset=Math.min(item.width*.22,item.height*.14);
-      const reach=9+item.height*1.6;
-      footprint.makeScale(Math.min(reach,item.front*1.14+offset),1,Math.min(reach,item.side*1.10+offset*.7))
-       .setPosition(item.x,b.kind==='c'?.135:.069,item.z);
+      const m=item.transform.elements,q=b.geo.userData.solar;
+      if(q)footprint.makeScale(q.w*Math.abs(m[0]),q.h*m[5],q.d*Math.abs(m[10]))
+       .setPosition(m[12]+q.x*m[0],b.kind==='c'?.135:.069,m[14]+q.z*m[10]);
+      else footprint.makeScale(item.front*.65,item.height,item.side*.65).setPosition(item.x,.069,item.z);
+      // The quad shader uses the spare bottom row to distinguish pages.
+      footprint.elements[3]=item.id>0?Math.floor((item.id-1)/WorldDistricts.SIZE):0;
       shadows.setMatrixAt(shadows.count++,footprint);
      }
      mesh.setMatrixAt(i,item.transform);owners.array[i]=item.row;mesh.userData.lodIds[i]=item.id;
@@ -797,8 +844,17 @@
    }
    material.dispose();batches.clear();pages.clear();pool.length=0;
   }
-  return {pack,begin,home,residentPoints,shop,civic,prepare,finish,seal,cull,dispose,levels,clear(){pages.clear()},get drawn(){return drawn},
+  function clear(retire=false){
+   pages.clear();
+   if(!retire)return;
+   // A previous page must not be drawn over the street while the rest
+   // of the window is being rebuilt in short asynchronous slices.
+   for(const b of batches.values())if(b.mesh)b.mesh.visible=false;
+   if(shadows)shadows.visible=false;
+   drawn=triangles=0;levels.fill(0);
+  }
+  return {pack,begin,home,residentPoints,shop,civic,prepare,finish,seal,cull,dispose,levels,clear,get drawn(){return drawn},
    get count(){return used},get triangles(){return triangles}};
  }
- window.WorldLod={storefronts:id=>fronts.get(id),squaresFor,retain,pending:city=>jobs.has(profile(city)),prime,shops,refine,constrained,landmarks:city=>squares.get(squareKey(city))?.[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
+ window.WorldLod={sun,receive,storefronts:id=>fronts.get(id),squaresFor,retain,pending:city=>jobs.has(profile(city)),prime,shops,refine,constrained,landmarks:city=>squares.get(squareKey(city))?.[city.id],cap:constrained?2600:4300,load,cancel,current,layer,asset,forget,speculative,get cached(){return loaded.size}};
 })();
