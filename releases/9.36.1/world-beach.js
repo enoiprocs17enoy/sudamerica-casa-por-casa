@@ -76,7 +76,7 @@
   const ends=entry[8]?.map(v=>v*expansion)||[0,0,0,0,0,0];
   max=Math.max(max,ends[2]+offsets[0],ends[5]+offsets[lanes-1]);
   const style=region(city);
-  p={xAxis,sign,home,step,front,offsets,depths,max,ends,style,
+  p={xAxis,sign,home,step,front,offsets,depths,max,ends,style,interrupted:depths.includes(0),
    palms:Math.abs(city.lat)<32&&style!=='shingle'};
   if(cache.size>=16)cache.delete(cache.keys().next().value);
   cache.set(entry,p);
@@ -95,9 +95,14 @@
   const bias=.96*Math.abs(delta);
   // A wider quadratic spline on the water side lets two small
   // consecutive steps form one inlet. Its tangent is continuous.
-  const t=lane-i+.5,left=(p.offsets[i-1]??base)-base,right=(p.offsets[i+1]??base)-base;
+  const t=lane-i+.5,left=p.offsets[i-1]??base,right=p.offsets[i+1]??base;
+  // Filter the control points, never the addresses. Adjacent spans
+  // share both their endpoint and tangent, including at the last lane.
+  const a=((p.offsets[i-2]??left)+2*left+base)*.25;
+  const b=(left+2*base+right)*.25;
+  const c=(base+2*right+(p.offsets[i+2]??right))*.25;
   return {edge:base+v*(delta+bias*(1-v)),
-   water:base+.5*(left*(1-t)*(1-t)+right*t*t),
+   water:b+.5*((a-b)*(1-t)*(1-t)+(c-b)*t*t),
    slope:dir*6*u*(1-u)*(delta+bias*(1-2*v))/p.step};
  }
  function point(p,lane,depth){
@@ -117,6 +122,21 @@
   if(nearest===null)return null;
   const a=point(p,nearest-.5,1.82),b=point(p,nearest+.5,1.82);
   return {x:(a.x+b.x)*.5,z:(a.z+b.z)*.5};
+ }
+ // A beach belongs to its actual inhabited frontage. This is a UI
+ // address only, never an extra building sector or a camera target.
+ function frontagePage(city,x,z,count){
+  const b=profile(city);
+  if(!b)return -1;
+  const lane=(b.xAxis?z:x)/(block*b.step)+b.home;
+  const i=Math.round(lane);
+  if(i<0||i>=lanes||!b.depths[i])return -1;
+  const normal=(b.xAxis?x:z)*b.sign/block-b.front;
+  if(normal<b.offsets[i]||normal>b.offsets[i]+waterline+2)return -1;
+  if(normal>curve(b,lane).water+waterline)return -1;
+  const band=Math.round((i-b.home)/23);
+  const page=b.xAxis?WorldDistricts.index(0,band,city):WorldDistricts.index(band,0,city);
+  return page>=0&&WorldDistricts.length(count,page)>0&&developed(b,city,count,i)?page:-1;
  }
  function uniforms(){
   const vectors=()=>({value:Array.from({length:slots},()=>new THREE.Vector4())});
@@ -153,6 +173,12 @@
    if(Math.max(Math.abs(loc.x),Math.abs(loc.z))>range*6+lanes*368)continue;
    const p=profile(city);
    if(range>pixels*cutoffs.get(entry))continue;
+   // At an enclosed harbour the local coast occupies a very small
+   // area. Fade it as a whole when its width falls below a pixel.
+   // Using fragment depth here would expose a second coast at grazing angles.
+   const closed=!p.ends[0]&&!p.ends[3];
+   const level=closed?Math.max(0,(range/pixels-1.2)/2.8):0;
+   if(level>=1)continue;
    const along=(p.xAxis?loc.z:loc.x)/92/p.step+p.home+.5;
    const outward=p.sign*(p.xAxis?loc.x:loc.z)/92-p.front;
    const dx=Math.max(0,-along*p.step-p.ends[0],(along-lanes)*p.step-p.ends[3]),dz=Math.max(0,-outward,outward-p.max);
@@ -165,7 +191,7 @@
     if(gap>=active[j].gap)continue;
    }else n++;
    const item=active[j]??={};
-   item.p=p;item.gap=gap;item.city=city;
+   item.p=p;item.gap=gap;item.city=city;item.fade=1-level*level*(3-2*level);
    const c=(f.c??1)/unit,s=(f.s||0)/unit;
    const aspect=WorldCamera.cosLat(f.lat)/WorldCamera.cosLat(view.lat);
    const k=p.sign;
@@ -173,27 +199,42 @@
    if(p.xAxis)axes.set(-s*aspect,c,k*c*aspect,k*s);
    else axes.set(c*aspect/2,s/2,-k*s*aspect,k*c);
    fields.mcSeaRows.value[j].set(along,outward,p.step,p.max);
-   fields.mcSeaLeft.value[j].set(p.ends[0],p.ends[1],p.ends[2],0);
-   fields.mcSeaRight.value[j].set(p.ends[3],p.ends[4],p.ends[5],0);
   }
   fields.mcSeaCount.value=n;
   for(let j=0;j<n;j++){
    const row=active[j],p=row.p;
-   const count=WorldDistricts.population(row.city),pages=Math.floor(count/WorldDistricts.SIZE);
+   const count=WorldDistricts.population(row.city);
+   // The fourth right component holds the footprint fade on continuous
+   // coasts and the last inhabited lane on interrupted ones.
+   if(!p.interrupted)fields.mcSeaRight.value[j].w=row.fade;
+   // While the first district is filling, another row may reach the sea
+   // long before the sector count changes. Match the prop cache key.
+   const pages=count<WorldDistricts.SIZE?count-WorldDistricts.SIZE:Math.floor(count/WorldDistricts.SIZE);
    if(row.loaded===p&&row.pages===pages)continue;
    row.pages=pages;
    const palette=shores[p.style];
    fields.mcSand.value[j].set(...palette.sand,palette.grain);
    fields.mcShallows.value[j].set(...palette.water,p.palms?1:0);
    const bytes=tex.image.data;
+   let firstLane=p.home,lastLane=p.home;
    for(let i=0;i<lanes;i++){
-    // Two 11-bit distances, two signed steps and one occupancy bit.
+    // Two 11-bit distances, four signed steps and one occupancy bit.
     // Nearest sampling keeps the 34M grid in a single 56 KiB texture.
     const a=4*(pitchTex*j+i),height=p.offsets[i],reach=p.depths[i];
     bytes[a]=height;bytes[a+1]=reach;
-    bytes[a+2]=(height>>8)+8*(reach>>8)+(developed(p,row.city,count,i)?128:0);
-    bytes[a+3]=2+p.offsets[i?i-1:0]-height+8*(2+p.offsets[Math.min(lanes-1,i+1)]-height);
+    const occupied=developed(p,row.city,count,i);
+    if(occupied){firstLane=Math.min(firstLane,i);lastLane=Math.max(lastLane,i)}
+    bytes[a+2]=(height>>8)+8*(reach>>8)+(occupied?128:0);
+    // The address raster limits each step to -1, 0 or 1 block.
+    // Two bits per step fit the wider water spline in the same byte.
+    const left=p.offsets[i-1]??height,right=p.offsets[i+1]??height;
+    const unit=p.xAxis?2:1;
+    bytes[a+3]=85+((left-height)+4*(right-height)+16*((p.offsets[i-2]??left)-left)+64*((p.offsets[i+2]??right)-right))/unit;
    }
+   // Keep the apron centred on the developed waterfront, not the
+   // rectangular reservation for millions of future plots.
+   fields.mcSeaLeft.value[j].set(p.ends[0],p.ends[1],p.ends[2],p.interrupted?firstLane*p.step:-1);
+   fields.mcSeaRight.value[j].set(p.ends[3],p.ends[4],p.ends[5],p.interrupted?(lastLane+1)*p.step:row.fade);
    row.loaded=p;tex.needsUpdate=true;
   }
  }
@@ -241,42 +282,62 @@
    float seaward=row.y+dot(xy,axes.zw);
    float side=min(lane,${lanes}.-lane)*row.z;
    vec3 tip=lane<${lanes>>1}.?mcSeaLeft[j].xyz:mcSeaRight[j].xyz;
-   if(side< -tip.x||seaward<-.04||seaward>row.w)continue;
+   if(side< -tip.x||seaward< -1.6||seaward>row.w)continue;
    float x=lane*row.z;
    lane=clamp(lane,0.,${lanes-1}.9999);
    vec4 profile=floor(texture2D(mcSeaProfile,vec2((floor(lane)+.5)/${pitchTex}.,(float(j)+.5)/${slots+4}.))*255.+.5);
    bool occupied=profile.b>=128. && side>=0.;
    profile.rg+=256.*mod(vec2(profile.b,floor(profile.b/8.)),8.);
-   profile.ba=profile.r+vec2(mod(profile.a,8.),floor(profile.a/8.))-2.;
+   vec4 steps=(mod(floor(profile.a*vec4(1.,.25,.0625,.015625)),4.)-1.)*(3.-row.z);
    float q=seaward-profile.r;
    if(side<0.)profile.g=tip.z;
-   if(q<-.035||q>=profile.g||profile.g<4.)continue;
+   if(q<(occupied?-.035:-1.6)||q>=profile.g||profile.g<4.)continue;
 
    float pixel=max(.0004,mcPixel/gl_FragCoord.w*length(axes.zw));
    float nearView=1.-smoothstep(.09,.55,pixel);
    float t=fract(lane);
-   float delta=mix(profile.b,profile.a,step(.5,t))-profile.r;
+   float delta=mix(steps.x,steps.y,step(.5,t));
    float u=abs(t-.5),v=smoothstep(0.,1.,u);
    float bias=.96*abs(delta);
    float arc=v*(delta+bias*(1.-v));
    float promenade=q-arc;
    float turn=smoothstep(0.,max(1.,tip.x),-side);
-   float waterArc=.5*((profile.b-profile.r)*(1.-t)*(1.-t)+(profile.a-profile.r)*t*t);
+   // Same relative controls as curve(). Evaluate in local units to
+   // retain precision even at the edge of a large reservation.
+   float mid=.25*(steps.x+steps.y);
+   vec2 ends=.25*(3.*steps.xy+steps.zw)-mid;
+   float waterArc=mid+.5*dot(ends,vec2((1.-t)*(1.-t),t*t));
    float tideLine=mix(${waterline}.+waterArc,tip.y,turn);
    float depth=q-tideLine;
-   float join=clamp(tideLine+.28,profile.g-5.,profile.g-.45);
-   float mixWater=smoothstep(join,profile.g,q);
    float taper=tip.x>0.?1.-smoothstep(.72,1.,turn):smoothstep(0.,1.2,side);
    float fadeAt=max(4.,row.w*.11);
-   float coverage=(1.-mixWater)*taper*(1.-smoothstep(fadeAt,fadeAt*2.7,pixel));
+   // A partial frontage abuts a headland. Smoothly return the outlying
+   // area to its surveyed coast. Continuous beaches instead have to
+   // cover the entire mapped shelf to avoid exposing a second beach.
+   float apron=mcSeaRight[j].w;
+   if(mcSeaLeft[j].w>=0.){
+    float beyond=max(0.,max(mcSeaLeft[j].w-x,x-mcSeaRight[j].w));
+    apron=(1.-smoothstep(27.,126.,length(vec2(beyond,max(0.,depth)))))
+         *(1.-smoothstep(.19,1.14,pixel));
+    if(apron<=.001)continue;
+    if(tip.x==0.)taper*=smoothstep(-.4,1.2+max(0.,depth)*.62,side);
+   }
+   float join=clamp(tideLine+.28,profile.g-5.,profile.g-.45);
+   float mixWater=smoothstep(join,profile.g,q);
+   float coverage=apron*(1.-mixWater)*taper*(1.-smoothstep(fadeAt,fadeAt*2.7,pixel));
    if(side<0.)coverage*=smoothstep(-6.,-2.95,depth);
    if(coverage<=.001)continue;
    vec4 sandProfile=mcSand[j],shallows=mcShallows[j];
    // At sub-block resolution a filtered sand/water boundary suffices.
-   if(pixel>=.7){
+   vec3 farShore=vec3(0.);
+   if(pixel>.36){
     float blend=smoothstep(-pixel*.6,pixel*.6,depth);
-    vec3 blue=mix(shallows.rgb,vec3(.005,.086,.252),smoothstep(.6,10.4,depth));
-    return mix(ground,mix(sandProfile.rgb,blue,blend),coverage);
+    // Match the geographic ocean at subpixel resolution. Preserve
+    // the water cover across pale shelf pixels, never expose sand twice.
+    vec3 blue=mix(shallows.rgb,vec3(.006,.102,.267),smoothstep(.6,10.4,depth));
+    farShore=mix(sandProfile.rgb,blue,blend);
+    if(!occupied)farShore=mix(ground,farShore,smoothstep(-3.9,-2.36,depth));
+    if(pixel>=.7)return mix(ground,farShore,coverage);
    }
    vec2 st=vec2(x,seaward);
    // Low ridges of wind across open water. Their energy fades before
@@ -289,7 +350,11 @@
    }
    vec3 offshore=vec3(.004,.064,.209)*(1.+current*.54);
    offshore+=vec3(.093,.27,.39)*smoothstep(.41,.78,current)*swellLod;
-   if(depth>13.)return mix(ground,mcSeaAir(offshore,xy,current)+mcGleam(xy,current,current)*nearView,coverage);
+   float shoreLod=smoothstep(.36,.7,pixel);
+   if(depth>13.){
+    vec3 surface=mcSeaAir(offshore,xy,current)+mcGleam(xy,current,current)*nearView;
+    return mix(ground,mix(surface,farShore,shoreLod),coverage);
+   }
    vec3 drift=texture2D(mcGrain,st*vec2(.014,.019)).rgb-.5;
    vec3 ripple=texture2D(mcGrain,st*vec2(.051,.138)+.012*drift.rg).rgb-.5;
    vec3 grit=texture2D(mcGrain,st*vec2(.73,1.42)).rgb-.5;
@@ -302,12 +367,11 @@
    float wet=smoothstep(-.38,-.085,depth-.22*drift.r+.062*ripple.z+.018*grit.g);
    // Sun-dried sand, then a darker damp strip with a thin sky reflection.
    // The colour boundary follows the occupied strip, not the road grid.
-   vec3 dry=sandProfile.rgb*mix(vec3(.927,.815,.746),vec3(1.,1.05,1.116),smoothstep(1.86,2.14,promenade+drift.z*.21));
-   if(!occupied&&depth<-.18){
-    // Leave a naturally irregular edge against undeveloped land.
-    float grass=smoothstep(.22,1.53,promenade+drift.g*.74+grit.r*.29);
-    dry=mix(ground,dry,grass);
-   }
+   vec3 dry=sandProfile.rgb*mix(vec3(.927,.815,.746),vec3(1.,1.05,1.116),smoothstep(1.86,2.14,(occupied?promenade:depth+4.)+drift.z*.21));
+   // Keep the entire inland fade outside the sand lighting. Otherwise
+   // every undeveloped block draws a dark rectangle over the grass.
+   float duneLine=depth+drift.g*.78+grit.r*.24+ripple.b*.29;
+   float openSand=occupied?1.:smoothstep(-3.9,-2.36,duneLine);
    if(sandProfile.a>0.&&pixel<.0026&&depth<.3){
     // The existing mipmapped grain scatters pebble centres, sizes
     // and highlights. A regular array of discs reads as paving.
@@ -319,7 +383,7 @@
     float relief=stone*(.24+.52*cell.y+n.b*.57)-.107+.29*n.r;
     dry*=1.+sandProfile.a*(1.-smoothstep(.00037,.0016,pixel))*relief;
    }
-   if(promenade<.59&&q>.04){
+   if(occupied&&promenade<.59&&q>.04){
     float laneGap=abs(fract(x)-.5);
     float cover=smoothstep(.11,.24,laneGap)*smoothstep(.07,.19,q)*(1.-smoothstep(.36,.57,promenade));
     float dune=smoothstep(-.21,.19,ripple.r+drift.g*.63+grit.r*.22);
@@ -331,7 +395,7 @@
    dry*=1.+dot(drift,vec3(.11,.07,.07))+ripple.g*.097+fine;
    float wind=sin(seaward*115.+x*23.+6.*ripple.z+2.7*grit.b);
    float trail=1.-smoothstep(.0,.017,pixel);
-   dry*=.80+.20*smoothstep(0.,.22,promenade);
+   if(occupied)dry*=.80+.20*smoothstep(0.,.22,promenade);
    dry*=1.+.042*wind*trail+.124*drift.b;
    dry=mix(dry,dry*vec3(.97,.79,.64),.33*smoothstep(-.91,-.33,swash));
    // Planks and access paths share the terrain surface. The slope
@@ -377,7 +441,7 @@
      dry=mix(dry,textile,cover*activeRow*visibility*smoothstep(.004,.012,pixel));
     }
    }
-   if(depth<-.65)return mix(ground,dry,coverage);
+   if(depth<-.65)return mix(ground,mix(mix(ground,dry,openSand),farShore,shoreLod),coverage);
    // Work in unwrapped coastal coordinates. Only the ripples move,
    // so the beach, dunes and patches of clear sand stay put.
    vec2 waterUV=vec2(x,depth);
@@ -438,7 +502,7 @@
    }
    vec3 shore=mix(sand,sea,smoothstep(-aa,aa,swash));
    shore=mix(shore,vec3(.946,1.,1.),clamp(foam,0.,1.)*(1.-smoothstep(.08,.58,pixel)));
-   return mix(ground,shore,coverage);
+   return mix(ground,mix(mix(ground,shore,openSand),farShore,shoreLod),coverage);
   }
   return ground;
  }`;
@@ -899,5 +963,5 @@
    }
   }
  }
- window.WorldBeach={region,profile,site,point,curve,corner,uniforms,update,shader,furnish,waterline,walk,diameter};
+ window.WorldBeach={region,frontagePage,profile,site,point,curve,corner,uniforms,update,shader,furnish,waterline,walk,diameter};
 })();

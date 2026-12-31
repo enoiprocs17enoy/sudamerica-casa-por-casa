@@ -40,9 +40,16 @@
  searchArea.id='mc-search-area';
  findButton.setAttribute('aria-controls',searchArea.id);
  const smallView=matchMedia('(max-width:720px)');
+ let requestedPanel=null,arrival=null;
+ function cancelPanel(){
+  if(!requestedPanel&&!arrival)return;
+  requestedPanel=null;arrival=null;
+  input.placeholder=tr('Città, paese o @nome');
+ }
  function searchOpen(show){
   const expanded=show&&active&&smallView.matches;
   shell.classList.toggle('mc-search-open',expanded);
+  stage.classList.toggle('mc-finding',show&&active);
   findButton.setAttribute('aria-expanded',String(expanded));
  }
  function setPanorama(enabled){
@@ -52,7 +59,7 @@
   panorama.title=title;panorama.setAttribute('aria-label',title);
  }
  function syncView(){
-  if(!active||!smallView.matches)searchOpen(false);
+  if(!active||!smallView.matches)searchOpen(active&&searchArea.contains(document.activeElement)&&!results.hidden);
   setPanorama(active&&stage.classList.contains('mc-clear-view'));
   findButton.title=tr('Cerca');findButton.setAttribute('aria-label',findButton.title);
  }
@@ -62,16 +69,24 @@
   setPanorama(enable);
  };
  findButton.onclick=()=>{
-  if(shell.classList.contains('mc-search-open')){searchOpen(false);closeResults()}
-  else{searchOpen(true);input.focus()}
+  if(shell.classList.contains('mc-search-open')){cancelPanel();searchOpen(false);closeResults()}
+  else showFind();
  };
  document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
+  // A native search input clears itself *after* keydown and fires input
+  // again. That would reopen results over the dock on landscape phones.
+  if(searchArea.contains(e.target))e.preventDefault();
+  cancelPanel();
   if(stage.classList.contains('mc-clear-view'))setPanorama(false);
-  if(shell.classList.contains('mc-search-open')){searchOpen(false);findButton.focus()}
+  if(shell.classList.contains('mc-search-open'))findButton.focus();
+  searchOpen(false);
  });
  document.addEventListener('pointerdown',e=>{
-  if(!findButton.contains(e.target)&&!searchArea.contains(e.target))searchOpen(false);
+  if(!searchArea.contains(e.target)){
+   cancelPanel();
+   if(!findButton.contains(e.target))searchOpen(false);
+  }
  });
  const reveal=new MutationObserver(()=>{
   if(stage.classList.contains('mc-clear-view')&&(!$('v4Panel').hidden||$('card').style.display==='block'))setPanorama(false);
@@ -134,7 +149,25 @@
   more.append(button(ShowcaseUI.t(window.CommunityContact?.instagram?'request':'pending'),()=>{closeDialog();ShowcaseUI.openRequest();}));
   dialog.append(actions,more);
  }
- function showFind(){returnFocus=input;closeDialog();searchOpen(true);input.focus();input.select();}
+ function showFind(){
+  returnFocus=input;closeDialog();searchOpen(true);input.focus();input.select();
+  if(input.value.trim())void renderSearch();
+ }
+ // Resolve a requested service against the city the player actually picked.
+ // A tap elsewhere cancels it, including during a slow directory response.
+ function chooseFor(tab){
+  $('v4Panel').hidden=true;
+  requestedPanel={tab};input.value='';input.placeholder=tr('Scegli una città');
+  showFind();
+ }
+ function presentService(){
+  const target=arrival;
+  if(!target||WorldStream.caption?.id!==target.id)return;
+  arrival=null;
+  WorldStream.menu();
+  if(target.tab==='shop')openCityDirectory('shop');
+  else openPublicWorks();
+ }
  function showExplore(){
   openDialog('explore',ShowcaseUI.t('explore'));
   dialog.append(el('p','',SitePrivacy.ui('explore_help')));
@@ -194,7 +227,18 @@
   if(type==='country')return WorldSearch.showCountry(item.code);
   return WorldSearch.openCity(item);
  }
- async function runSearchAction(action){const fromResults=results.contains(document.activeElement);closeResults();try{await action();searchOpen(false);if(fromResults&&document.activeElement===document.body)(hasCityContext()?cityButton:enterButton).focus({preventScroll:true});}catch(e){console.warn('Ricerca',e);showSearchMessage('error');if(fromResults)input.focus();}}
+ async function runSearchAction(action){const fromResults=results.contains(document.activeElement);closeResults();try{
+   const request=requestedPanel;
+   const result=await action();
+   if(request!==requestedPanel)return;
+   if(request){
+    cancelPanel();
+    if(result?.type==='city'){
+     arrival={id:result.id,tab:request.tab};
+     presentService();
+    }
+   }
+   searchOpen(false);if(fromResults&&document.activeElement===document.body)(hasCityContext()?cityButton:enterButton).focus({preventScroll:true});}catch(e){console.warn('Ricerca',e);showSearchMessage('error');if(fromResults)input.focus();}}
  async function renderSearch(submit=false){
   const request=++searchRequest,raw=input.value.trim(),q=raw.replace(/^@/,'');
   if(!q){
@@ -258,9 +302,9 @@
    if(request===searchRequest){results.removeAttribute('aria-busy');showSearchMessage('error');}
   }
  }
- input.addEventListener('focus',()=>{if(!input.value.trim())void renderSearch()});
- input.addEventListener('click',()=>{if(results.hidden&&!input.value.trim())void renderSearch()});
- input.addEventListener('input',()=>{searchRequest++;clearTimeout(timer);timer=setTimeout(()=>void renderSearch(),160);});input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&!results.hidden&&results.querySelector('button')){e.preventDefault();results.querySelector('button').focus();}if(e.key==='Escape')closeResults();});
+ input.addEventListener('focus',()=>{searchOpen(true);if(!input.value.trim())void renderSearch()});
+ input.addEventListener('click',()=>{searchOpen(true);if(results.hidden)void renderSearch()});
+ input.addEventListener('input',()=>{searchOpen(true);searchRequest++;clearTimeout(timer);timer=setTimeout(()=>void renderSearch(),160);});input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&!results.hidden&&results.querySelector('button')){e.preventDefault();results.querySelector('button').focus();}if(e.key==='Escape'){e.preventDefault();closeResults();searchOpen(false);if(smallView.matches)findButton.focus()}});
  results.addEventListener('keydown',e=>{const buttons=[...results.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);if(e.key==='Escape'){e.stopPropagation();closeResults();input.focus();}if(e.key==='ArrowDown'&&buttons.length){e.preventDefault();buttons[(index+1)%buttons.length]?.focus();}if(e.key==='ArrowUp'){e.preventDefault();if(index===0)input.focus();else buttons[index-1]?.focus();}});
  form.addEventListener('submit',event=>{
   event.preventDefault();clearTimeout(timer);
@@ -274,11 +318,15 @@
  function setActiveTab(tab){for(const node of tabs){const selected=node.dataset.v4===tab;node.classList.toggle('hub-selected',selected);node.setAttribute('aria-pressed',String(selected));}}
  for(const tab of ['world','home','shop','works','ranking','avatar','directory']){const node=tabs.find(n=>n.dataset.v4===tab);if(node)nav.append(node);}
  for(const node of tabs){const tab=node.dataset.v4;if(!isLaboratory&&tab==='directory')node.hidden=true;node.addEventListener('click',event=>{
-  closeDialog();closeDrawer();closeResults();setActiveTab(tab);
+  cancelPanel();closeDialog();closeDrawer();closeResults();setActiveTab(tab);
   if(tab==='world'){event.stopImmediatePropagation();goHome();}
   else if(!isLaboratory&&(tab==='home'||(!hasCityContext()&&tab==='avatar'))){event.stopImmediatePropagation();$('v4Panel').hidden=true;if(tab!=='home'||!window.CityUI?.goSaved())showFind();}
   else if(!isLaboratory&&tab==='ranking'&&!hasCityContext()&&window.CityJourney){event.stopImmediatePropagation();CityJourney.boards('world');}
-  else if(!isLaboratory&&!hasCityContext()){event.stopImmediatePropagation();activateMainAction();}
+  else if(!isLaboratory&&!hasCityContext()){
+   event.stopImmediatePropagation();
+   if(window.WorldStream?.enabled&&(tab==='shop'||tab==='works'))chooseFor(tab);
+   else activateMainAction();
+  }
   else if(!isLaboratory&&tab==='shop'){event.stopImmediatePropagation();openCityDirectory('shop');}
  },true);}
  setActiveTab('world');
@@ -318,7 +366,7 @@
   for(const node of [...shell.querySelectorAll('[data-hub-text]'),drawerTitle,languageLabel,citySelectLabel,showSelectedCity,...tabLabels]){
    if(node&&node!==cityButton&&node!==nextButton&&node!==help&&node!==menu)node.textContent=tr(node.dataset.hubText);
   }
-  input.placeholder=tr('Città, paese o @nome');
+  input.placeholder=tr(requestedPanel?'Scegli una città':'Città, paese o @nome');
   input.setAttribute('aria-label',tr('@nomeutente, città o paese'));
   results.setAttribute('aria-label',tr('Cerca'));
   for(const [button,key] of [[help,'Come funziona?'],[menu,'Impostazioni']]){
@@ -352,6 +400,7 @@
  }
  const params=new URL(location.href).searchParams,cityId=params.get('city'),country=params.get('country');if(!isLaboratory&&window.WorldStream){
   window.addEventListener('world-view',sync);
+  window.addEventListener('world-view',presentService);
   // Resolve a panel's administrative address on demand, without moving the map.
   document.addEventListener('click',event=>{
    if(event.target.closest?.('.hub-city-strip,[data-v4],.hub-launch .mc-send'))WorldStream.menu();

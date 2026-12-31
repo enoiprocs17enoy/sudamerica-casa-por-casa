@@ -627,7 +627,11 @@
   // surface resident while refining geography, including under street meshes.
   WorldRegion.update(view,r,visible,updateView,batch);
   const c=uniforms.ll.value.y,s=uniforms.ll.value.z,placed=[],lngRad=lng*rad;
+  // Labels are DOM overlays, not part of a captured photograph. Clear
+  // the pick list as well while composing a shot.
+  const shooting=window.WorldStream?.shooting;
   for(const city of visible){
+   if(shooting)break;
    const windowRow=batch?.get(city);
    if(windowRow?.hideLabel||windowRow?.distance<9000)continue;
    // Project every anchor in the same spherical frame, even when
@@ -642,14 +646,12 @@
    const scale=b/(depth*WorldCamera.screen);
    const x=w*.5+(ca*east+sa*north)*radiusAt*scale;
    let y=b*.5-(se*rise-ce*back*radiusAt)*scale;
-   // As streets become resolvable, move the caption clear of the roofs.
+   // The dot must stay on the projected square at every bearing.
+   // Lifting the whole marker by the building footprint put it offshore.
    let opacity=1;
    if(h<.0012&&window.WorldStream){
-    const f=WorldStream.ref(city),width=b*rad*f.unit*WorldDistricts.WIDTH/h;
-    const count=WorldDistricts.population(city);
-    const marker=width*Math.min(1,Math.sqrt(count/5000));
-    y-=Math.min(135,25+marker*.46)*THREE.MathUtils.smoothstep(marker,1,16);
-    opacity=THREE.MathUtils.smoothstep(h/(rad*f.unit),8700,15500);
+    const f=WorldStream.ref(city);
+    opacity=THREE.MathUtils.smoothstep(h/(rad*f.unit),9000,15500);
     if(!opacity)continue;
    }
    // Keep the bottom action and side controls clear of city names.
@@ -657,8 +659,8 @@
    if(x<22||x>w-22||y<105||y>b-106||(y>b*.48&&y<b*.69&&x>w-92))continue;
    const name=GameI18n.city(city),radius=Math.min(82,15+name.length*3.8);
    if(Math.abs(y-b*.5)<46&&x-radius<68)continue;
-   if(placed.some(p=>Math.abs(p.y-(y-12))<50&&Math.abs(p.x-x)<p.radius+radius+7))continue;
    const left=Math.max(radius,Math.min(w-radius,x));
+   if(placed.some(p=>Math.abs(p.y-(y-12))<50&&Math.abs(p.x-left)<p.radius+radius+7))continue;
    placed.push({city,x:left,y:y-12,dot:Math.round(x-left),radius,name,opacity});
    if(placed.length>=Math.min(26,Math.ceil(w*b/36000)))break;
   }

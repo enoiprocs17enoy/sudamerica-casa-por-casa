@@ -247,3 +247,10 @@ rispetto alla quota locale e la distanza sul terreno. La trama delle
 rocce resta orientata rispetto alle coordinate geografiche. Il colore
 delle acque basse, delle nubi e delle luci serali è illustrativo.
 Le fonti per coste, quote, biomi e insediamenti restano quelle della C18.
+
+## C20 · Continuità del litorale
+
+La battigia segue la curva dei quartieri costieri. Alle estremità dei
+promontori, la sabbia e il fondale si raccordano alla costa geografica.
+Sono elementi illustrativi, come gli ombrelloni e le passerelle.
+Le coordinate degli edifici e le fonti della C19 restano invariate.

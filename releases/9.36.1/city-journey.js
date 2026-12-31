@@ -170,13 +170,14 @@
  }
  // Only keep the destination of a successful search. Never persist free text.
  async function chosen(type,item){
-  const row=type==='person'?{type,user:item.user,cityName:item.cityName,cityId:item.cityId,countryCode:item.countryCode}
+  const row=type==='person'?{type,user:item.user,cityName:item.cityName,cityId:item.cityId,countryCode:item.countryCode,residentId:item.residentId}
    :type==='city'?{type,id:item.id,name:item.name,countryCode:item.countryCode,region:item.region}:{type,code:item.code,name:item.name};
   if(type==='person')await WorldSearch.openResident(row);
   else if(type==='city')await WorldSearch.openCity(row);
   else await WorldSearch.showCountry(row.code);
   const id=v=>v.type+':'+(v.user||v.id||v.code);
   store('search',[row,...read('search',[]).filter(v=>id(v)!==id(row))].slice(0,5));
+  return row;
  }
  function suggestions(results,select,refresh){
   const recent=read('search',[]),list=recent.slice();

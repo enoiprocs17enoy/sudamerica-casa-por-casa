@@ -878,9 +878,19 @@
   dirty=false;
   sync();
   const list=plan();
-  const center=list.find(a=>a.page>=0&&a.distance<Math.max(9000,
+  // A camera above a promenade is outside the buildable rectangle.
+  // Keep the original page for culling and picking. Resolve a separate
+  // service address only when there is no occupied page under the target.
+  let center=list.find(a=>a.page>=0&&a.distance<Math.max(9000,
    a.city.id===simulation?.id?simulation.range*1.12:0,
    a.count>D.SIZE?Math.sqrt(a.count/D.SIZE)*D.WIDTH*1.3:0));
+  if(!center&&window.WorldBeach){
+   for(const a of list){
+    if(a.distance>=9000||!D.front(a.city)?.[7])continue;
+    const page=WorldBeach.frontagePage(a.city,a.x,a.z,a.count);
+    if(page>=0){a.servicePage=page;center=a;break;}
+   }
+  }
   if(center&&center.city.id===simulation?.id)center.hideLabel=true;
   const code=center?.city.id||'';
   if(caption!==code){
@@ -960,7 +970,7 @@
  }
  function menu(){
   for(const a of windows.values())if(a.city.id===caption){
-   roster(a.city,Math.max(0,a.page));
+   roster(a.city,a.servicePage??Math.max(0,a.page));
    return;
   }
  }

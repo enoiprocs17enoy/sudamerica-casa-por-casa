@@ -34,3 +34,51 @@ body:has(#c16-growth) .hub-launch{display:none!important}
 #c16-growth button{grid-area:1/3/3/4;align-self:center;min-height:44px;min-width:64px;margin:0 0 8px;padding:0 11px;background:linear-gradient(#ffe676,#ffbd13);color:#32105e;border:2px solid #5715a3;border-radius:16px;box-shadow:0 3px #411786;font:inherit;cursor:pointer;touch-action:manipulation}
 #c16-growth button:active{transform:translateY(2px);box-shadow:0 1px #411786}
 @media(max-height:500px){#c16-growth{left:10px;bottom:10px;transform:none;width:min(310px,46vw);font-size:12px}}
+
+/* Search must stay above the dock even before the software keyboard opens.
+   Use the visual viewport height already tracked by CityJourney. */
+body.game-hub.city-view .mc-live .hub-search-form:focus-within{
+ outline:3px solid #ffc528;outline-offset:2px
+}
+body.game-hub.city-view .mc-live .hub-search-form #hubSearch:focus{
+ outline:none!important;box-shadow:none!important
+}
+body.game-hub.city-view .mc-live .hub-results{overscroll-behavior:contain}
+body.game-hub.city-view .mc-live .hub-results button>span:nth-child(2){
+ min-width:0;flex:1;overflow-wrap:anywhere
+}
+body.game-hub.city-view .mc-live .hub-results button .mc-art{flex-shrink:0}
+@media (max-width:720px),(max-height:520px) and (pointer:coarse){
+ body.game-hub.city-view .mc-live.mc-finding :is(.v4Nav,.hub-launch,.mc-panorama,.xp-camera,#mcLighting,.mc-tools-toggle,#earthControls,.hub-city-strip){
+  visibility:hidden!important;pointer-events:none!important
+ }
+ body.game-hub.city-view .mc-live.mc-finding .hub-results{
+  max-height:calc(var(--mj-height,100vh) - 142px - env(safe-area-inset-bottom))!important;
+  max-height:clamp(68px,calc(var(--mj-height,100dvh) - 142px - env(safe-area-inset-bottom)),55dvh)!important;
+  box-sizing:border-box
+ }
+}
+@media(max-height:460px) and (max-width:780px),(max-height:460px) and (pointer:coarse){
+ /* Three reachable buttons per side between the title row and dock. */
+ body.game-hub.city-view .mc-live:not(.mc-clear-view){
+  --rail-y:calc(50% - 13px + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .5)
+ }
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) .hub-launch{top:calc(var(--rail-y) - 75px)}
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) .mc-tools-toggle{top:calc(var(--rail-y) - 23px)}
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) #mcLighting{top:calc(var(--rail-y) - 75px)}
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) .mc-panorama{top:calc(var(--rail-y) - 23px)}
+ body.game-hub.city-view .mc-live:not(.mc-clear-view) .xp-camera{top:calc(var(--rail-y) + 29px)}
+ body.game-hub.city-view .mc-live .hub-city-strip:not([hidden]){
+  max-width:calc(100% - 134px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  flex-flow:row nowrap;gap:6px
+ }
+ body.game-hub.city-view .mc-live .hub-city-strip .hub-city-pill{max-width:57%;min-width:0}
+ body.game-hub.city-view .mc-live.mc-expanded .hub-city-strip{visibility:hidden}
+ body.game-hub.city-view .mc-live.mc-expanded #earthControls{
+  top:var(--rail-y)!important;grid-template-columns:repeat(3,44px)!important;
+  width:max-content!important;max-height:calc(100dvh - 156px);overscroll-behavior:contain
+ }
+}
+@media(max-height:365px) and (min-width:480px){
+ body.game-hub.city-view .mc-live .v4Nav{width:min(528px,calc(100vw - 130px))!important}
+}
