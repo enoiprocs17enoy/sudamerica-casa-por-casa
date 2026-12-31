@@ -96,7 +96,7 @@
    script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
    script('world-visual-profile.js?v=c16.2','MundoVisualProfile'),
    script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=c16.1','SudamericaRender8'));
+  ])).then(()=>script('render-engine.js?v=c17.2','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>globe?undefined:releaseScript('world-neighbors.js','WorldNeighbors','territory1'))
    .catch(error=>{scenePromise=null;throw error;});

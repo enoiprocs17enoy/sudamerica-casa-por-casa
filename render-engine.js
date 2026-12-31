@@ -150,22 +150,52 @@
   }
  }
 
- function fitCityShadows(bounds){
+ // Street vertices and their bounds are in sector coordinates. A coastal
+ // grid can turn relative to north, and the floating origin can move even
+ // when the sun and every caster are stationary in that grid.
+ const shadowFrame=new THREE.Matrix4(),corner=new THREE.Vector3();
+ const relativeSun=new THREE.Vector3(),relativeAim=new THREE.Vector3();
+ function trackCityShadows(frame){
+  const m=frame.elements,old=shadowFrame.elements;
+  // Only translation preserves the light direction and texel scale.
+  for(let i=0;i<12;i++){
+   if(Math.abs(m[i]-old[i])>1e-9){shadowDirty=true;return;}
+  }
+  if(m[12]===old[12]&&m[13]===old[13]&&m[14]===old[14])return;
+  shadowFrame.copy(frame);
+  // Move the existing projection with the sector, including terrain lift.
+  // Use absolute offsets so long drags cannot accumulate rounding errors.
+  sun.position.setFromMatrixPosition(frame).add(relativeSun);
+  sun.target.position.setFromMatrixPosition(frame).add(relativeAim);
+  sun.updateMatrixWorld();
+  sun.target.updateMatrixWorld();
+  sun.shadow.updateMatrices(sun);
+ }
+ function fitCityShadows(bounds,frame){
   target.set((bounds.minX+bounds.maxX)/2,0,(bounds.minZ+bounds.maxZ)/2);
+  if(frame)target.applyMatrix4(frame);
   const length=Math.hypot(offset.x,offset.y,offset.z),horizontal=Math.hypot(offset.x,offset.z);
   const bx=offset.x/length,by=offset.y/length,bz=offset.z/length;
   const rx=offset.z/horizontal,rz=-offset.x/horizontal;
   const ux=-by*offset.x/horizontal,uy=horizontal/length,uz=-by*offset.z/horizontal;
   let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity,minDepth=Infinity,maxDepth=-Infinity;
   for(const x of [bounds.minX,bounds.maxX])for(const y of [0,bounds.maxY])for(const z of [bounds.minZ,bounds.maxZ]){
-   const dx=x-target.x,dz=z-target.z;
-   const u=dx*rx+dz*rz,v=dx*ux+y*uy+dz*uz,depth=dx*bx+y*by+dz*bz;
+   corner.set(x,y,z);
+   if(frame)corner.applyMatrix4(frame);
+   const {x:dx,y:dy,z:dz}=corner.sub(target);
+   const u=dx*rx+dz*rz,v=dx*ux+dy*uy+dz*uz,depth=dx*bx+dy*by+dz*bz;
    left=Math.min(left,u);right=Math.max(right,u);bottom=Math.min(bottom,v);top=Math.max(top,v);
    minDepth=Math.min(minDepth,depth);maxDepth=Math.max(maxDepth,depth);
   }
   const distance=Math.max(400,maxDepth+100);
   sun.target.position.copy(target);
-  sun.position.set(target.x+bx*distance,by*distance,target.z+bz*distance);
+  sun.position.set(target.x+bx*distance,target.y+by*distance,target.z+bz*distance);
+  if(frame){
+   shadowFrame.copy(frame);
+   corner.setFromMatrixPosition(frame);
+   relativeSun.copy(sun.position).sub(corner);
+   relativeAim.copy(target).sub(corner);
+  }
   const c=sun.shadow.camera;
   c.left=left-22;c.right=right+22;c.bottom=bottom-22;c.top=top+22;
   c.near=Math.max(1,distance-maxDepth-50);c.far=distance-minDepth+70;
@@ -305,8 +335,12 @@
    metrics={calls,triangles,pixelRatio:renderer.getPixelRatio(),contactShading:false};
    return;
   }
-  const needsShadowRefresh=shadowDirty;
   const cityBounds=city?.userData?.cityShadowBounds;
+  // WorldProps.position() has committed the sector matrix for this frame.
+  // The scene is its direct parent. matrixWorld can still be one draw old.
+  const sectorFrame=scene.userData.continuous&&cityBounds?city.matrix:null;
+  if(sun&&sectorFrame&&!shadowDirty)trackCityShadows(sectorFrame);
+  const needsShadowRefresh=shadowDirty;
   if(sun&&cityBounds&&shadowDirty){
    // Budget the broad map independently from the close-range light on small
    // viewports. Refit the bias after resizing and keep local contact resolution.
@@ -318,7 +352,7 @@
     sun.shadow.map?.setSize(mapSize,mapSize);
    }
    cityBounds.maxY=Math.max(cityBounds.maxY,city.userData.solarHeight||0);
-   fitCityShadows(cityBounds);
+   fitCityShadows(cityBounds,sectorFrame);
    renderer.shadowMap.needsUpdate=true;
    sun.shadow.needsUpdate=true;
    shadowDirty=false;lastShadow=now;cityShadowRefreshes++;
