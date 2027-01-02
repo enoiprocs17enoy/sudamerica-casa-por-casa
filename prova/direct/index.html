@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Direct simulato · MundoCity</title>
+<link rel="icon" href="/assets/brand/mundocity-icon-v18.png">
+<style>
+@font-face{font-family:Nunito;src:url('/assets/brand/nunito-latin.woff2') format('woff2');font-weight:300 1000;font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:#231644;background:#f2effa;font:600 16px/1.39 Nunito,system-ui,sans-serif}
+main{margin:auto;max-width:520px;display:flex;flex-direction:column;height:100vh;height:100dvh;background:#fff;box-shadow:0 6px 45px #25104412}
+header,form,.map,.language,button,a{display:flex;align-items:center}
+header{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;gap:10px;border-bottom:1px solid #ece7f6}
+header img{border-radius:50%}header div{flex:1;min-width:0}
+header b{font-size:17px;font-weight:900}header small{display:block;color:#705b87;font-size:12px}
+button,a{cursor:pointer;min-height:44px;background:white;color:#5d19b0;font:800 14px/1.24 Nunito,system-ui,sans-serif;text-decoration:none;
+ touch-action:manipulation;justify-content:center;gap:8px;max-width:100%;border:1px solid #bd9ae9;border-radius:22px;padding:8px 12px;overflow-wrap:anywhere}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #9766f8;outline-offset:2px}
+button:active,a:active{filter:brightness(.92)}
+header button,header a{border:0;background:#f4effb;font-size:13px;padding:7px 10px;max-width:35%}
+header a{padding:0;width:44px;flex-shrink:0}
+[dir=rtl] header svg{transform:scaleX(-1)}
+#scope{background:#fff5d5;color:#664310;padding:8px 11px;text-align:center;font-size:13px;font-weight:800}
+#chat{flex:1;overflow:auto;overscroll-behavior:contain;padding:2px 14px 16px;min-height:0}
+.bubble{white-space:pre-line;overflow-wrap:anywhere;width:fit-content;max-width:94%;background:#f3f1f7;border-radius:19px;
+ border-end-start-radius:5px;padding:12px 15px;margin-top:12px;font-size:15px}
+.me{margin-inline-start:auto;border-end-start-radius:19px;border-end-end-radius:5px;background:linear-gradient(120deg,#7c28df,#591ac0);color:#fff}
+#answers{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#answers.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid button{justify-content:flex-start;text-align:start;padding:9px 10px;color:#391574;border-color:#dcd0ef;border-radius:14px}
+.grid img{width:24px;height:18px;object-fit:cover;border-radius:3px;box-shadow:0 0 0 1px #2b15431c;flex-shrink:0}
+.grid span{min-width:0}
+button i{width:19px;height:19px;flex-shrink:0;border-radius:50%;box-shadow:inset 0 0 0 1px #27103b26}
+button[aria-pressed=true]{border:2px solid #6617c6;background:#f7f2ff}
+button[aria-pressed=true]::after{content:"✓";margin-inline-start:auto}
+#answers .secondary{color:#5d347e;background:#f6f2fc;border-color:transparent}
+#answers .wide{grid-column:1/-1;width:100%;justify-content:center}
+.main,form button{background:#631dcb;border-color:#631dcb;color:white}
+.map{width:100%;padding:10px 12px;min-height:54px;border-radius:17px;background:#ffcc38;border:1px solid #e8ad05;color:#34116f;font-size:16px;font-weight:900}
+.map::after{content:"";width:7px;height:7px;border-top:2px solid;border-inline-end:2px solid;transform:rotate(45deg);flex-shrink:0}
+[dir=rtl] .map::after{transform:rotate(-45deg)}
+footer{padding:9px 12px max(11px,env(safe-area-inset-bottom));border-top:1px solid #ece7f6}
+footer p{margin:0 4px 8px;color:#655476;font-size:13px}
+form{background:#f4f2f7;border-radius:30px;padding:4px;padding-inline-start:15px;gap:6px}
+form:focus-within{box-shadow:0 0 0 2px #ad89e3}
+input{flex:1;min-width:0;font:inherit;color:inherit;background:transparent;border:0;height:40px}
+form input:focus-visible{outline:0}
+@media(max-width:370px){header{gap:7px;padding-inline:9px}header img{width:34px;height:34px}#chat{padding-inline:10px}
+ .grid button{padding:7px;gap:6px}.grid img{width:21px;height:16px}#answers{gap:6px}}
+@media(max-height:625px){header{padding-block:calc(4px + env(safe-area-inset-top)) 4px}#scope{padding-block:5px}
+ .bubble{margin-top:7px;padding:9px 12px}#answers{margin-top:8px;gap:5px}#chat{padding-bottom:10px}}
+@media(max-height:400px){header img,header small,footer p:empty{display:none}header{padding-block:1px}footer{padding-block:4px}}
+</style>
+<script defer src="./direct.js?v=c28.43"></script>
+</head>
+<body>
+<main>
+ <header>
+  <a id="back" href="/prova/" aria-label="MundoCity"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></a>
+  <img src="/assets/brand/mundocity-icon-v18.png" width="42" height="42" alt="">
+  <div><b dir="ltr">MundoCity</b><small id="title">Direct simulato</small></div>
+  <button type="button" id="restart">Inizio</button>
+ </header>
+ <div id="scope">Prova sul dispositivo · Nessun invio a Instagram</div>
+ <section id="chat" aria-label="Direct">
+  <div id="messages" role="log" aria-live="polite"></div>
+  <div id="answers"></div>
+  <noscript><p>Attiva JavaScript per provare la chat.</p></noscript>
+ </section>
+ <footer>
+  <p id="hint" role="status"></p>
+  <form autocomplete="off">
+   <input type="text" dir="auto" maxlength="70" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="hint" required>
+   <button id="send" type="submit">Invia</button>
+  </form>
+ </footer>
+</main>
+</body>
+</html>

@@ -6,19 +6,168 @@
  // Private density experiment. Freeze the scale for the lifetime of the tab.
  // The odd grid keeps the centre sector centred and leaves room at the corners.
  const publicHost=/^(?:www\.)?mundo\.city$/i.test(window.location?.hostname||'');
- const trial=!publicHost&&!!window.location&&new URLSearchParams(location.search).get('prova')==='500k';
+ const trial=!publicHost&&!!window.location&&new URLSearchParams(location.search).get('prova')==='500k'&&!window.document?.getElementById('mc-foundations');
  const SIZE=5000, MAX=trial?500000:34000000, SIDE=trial?11:83, HALF=(SIDE-1)/2;
  const WIDTH=23*184, DEPTH=23*92;
  // Only the one city under the private slider needs a varying count.
  let sampleId,sampleCount;
- const population=city=>trial?(city.id===sampleId?sampleCount:MAX):(cityStates.get(city.id)?.count??city.pop);
+ const population=city=>trial?(city.id===sampleId?sampleCount:MAX):(cityStates.get(city.id)?.count??(typeof founded!=='undefined'&&founded?0:city.pop));
  function sample(city,n){
-  if(trial&&valid(n)){sampleId=city.id;sampleCount=n;}
+  if(trial&&valid(n)&&(sampleId!==city.id||sampleCount!==n)){
+   sampleId=city.id;sampleCount=n;revision++;
+  }
  }
  const valid=n=>Number.isSafeInteger(n)&&n>=1&&n<=MAX;
  const page=id=>Math.floor((id-1)/SIZE);
  const local=id=>(id-1)%SIZE+1;
  const length=(count,p)=>Math.max(0,Math.min(SIZE,count-SIZE*p));
+ // Residents and physical house numbers diverge after a move. Keep
+ // immutable intervals and their cumulative sizes, not a city-sized array.
+ let sparse=new Map(),revision=0;
+ // Legacy population controls and direct simulation links can update the
+ // count without replacing the address ledger.
+ function populationChanged(){revision++;}
+ // When adjacent lots alternate between residents and gaps, a range list
+ // can be larger than the city itself. Keep one bit per lot in that sector
+ // and a small rank index every 64 addresses, built once per snapshot.
+ function packedPage(encoded){
+  if(typeof encoded!=='string'||encoded.length!==836)throw Error('Invalid sector');
+  const raw=atob(encoded);
+  if(raw.length!==625)throw Error('Invalid sector');
+  const bits=new Uint8Array(625),prefix=new Uint16Array(80);
+  let total=0,last=0;
+  function ones(x){
+   x-=(x>>1)&85;x=(x&51)+((x>>2)&51);
+   return (x+(x>>4))&15;
+  }
+  for(let i=0;i<bits.length;i++){
+   if(!(i&7))prefix[i>>3]=total;
+   const x=bits[i]=raw.charCodeAt(i);
+   total+=ones(x);
+   if(x)last=8*i+32-Math.clz32(x);
+  }
+  prefix[79]=total;
+  function rank(k){
+   const end=k>>3;
+   let n=prefix[k>>6];
+   for(let i=end&~7;i<end;i++)n+=ones(bits[i]);
+   return n+ones(bits[end]&((1<<(k&7))-1));
+  }
+  function at(k){
+   let l=0,r=79;
+   while(l+1<r){const i=(l+r)>>1;if(prefix[i]<k)l=i;else r=i}
+   k-=prefix[l];
+   for(let i=l*8;i<bits.length;i++){
+    let b=bits[i];const m=ones(b);
+    if(k>m){k-=m;continue}
+    while(--k)b&=b-1;
+    return 8*i+32-Math.clz32(b&-b);
+   }
+  }
+  return {bits,total,last,rank,at};
+ }
+ function foundations(rows,removed){
+  const result=new Map(),next=new Map();
+  for(const [id,n,runs,packed] of rows){
+   if(!valid(n)||result.has(id))throw Error('Invalid population');
+   result.set(id,n);
+   if(!runs&&!packed)continue;
+   if(!Array.isArray(runs)||runs.length%2||packed&&(!Array.isArray(packed)||packed.length>6800))throw Error('Invalid sector list');
+   const masks=packed?new Map():undefined;
+   const ends=new Uint32Array(runs.length/2);
+   let last=0,total=0,m=0;
+   for(let j=0;j<runs.length;j+=2){
+    const a=runs[j],b=runs[j+1];
+    if(!valid(a)||!valid(b)||a<=last||b<a)throw Error('Invalid plots');
+    if(packed&&m<packed.length&&packed[m][0]===page(a)){
+     const mask=packedPage(packed[m++][1]);
+     if(local(a)!==1||mask.last!==b-a+1||!mask.total)throw Error('Invalid sector extent');
+     masks.set(page(a),mask);total+=mask.total;
+    }else{
+     if(masks?.has(page(a)))throw Error('Overlapping sector');
+     total+=b-a+1;
+    }
+    ends[j/2]=total;last=b;
+   }
+   if(total!==n||packed&&m!==packed.length)throw Error('Missing plots');
+   // Number of occupied addresses <= k. Inverse lookup by 1-based rank.
+   function rank(k){
+    let l=0,r=ends.length;
+    while(l<r){const i=(l+r)>>1;if(runs[2*i+1]<k)l=i+1;else r=i;}
+    if(l===ends.length)return n;
+    if(runs[2*l]>k)return ends[l-1]||0;
+    const mask=masks?.get(page(k));
+    return mask?(ends[l-1]||0)+mask.rank(local(k)):ends[l]-runs[2*l+1]+k;
+   }
+   function at(k){
+    if(k<1||k>n)return;
+    let l=0,r=ends.length;
+    while(l<r){const i=(l+r)>>1;if(ends[i]<k)l=i+1;else r=i;}
+    const mask=masks?.get(page(runs[2*l]));
+    return mask?runs[2*l]-1+mask.at(k-(ends[l-1]||0)):runs[2*l+1]-(ends[l]-k);
+   }
+   next.set(id,{n,last,runs,masks,rank,at,has:k=>at(rank(k))===k,
+    size:p=>rank((p+1)*SIZE)-rank(p*SIZE)});
+  }
+  // A partial return reuses unchanged bitmaps and rank indices. Finish
+  // validating all updated lots before touching any live city.
+  if(removed){
+   for(const id of removed)sparse.delete(id);
+   for(const id of result.keys()){
+    if(next.has(id))sparse.set(id,next.get(id));else sparse.delete(id);
+   }
+  }else sparse=next;
+  // Only publish after the whole ledger passed validation. An empty
+  // initial roster also replaces the population from the catalogue.
+  if(!removed||removed.length||result.size)revision++;
+  return result;
+ }
+ const plots=city=>sparse.size?sparse.get(city.id):undefined;
+ const span=(city,n)=>plots(city)?.last??n;
+ const residents=(city,n)=>plots(city)?.n??n;
+ const pageSize=(city,n,p)=>plots(city)?.size(p)??length(n,p);
+ // Just the sectors with internal holes need a parcel mask. Pack the two
+ // rows of each physical block into two bytes. Visit the minority of
+ // occupied or empty lots. Tail clipping stays in the normal shader.
+ function parcelBits(city,partial){
+  if(!partial.length)return;
+  const {runs,masks}=plots(city),cols=Math.min(96,partial.length);
+  const width=cols*16,height=Math.ceil(partial.length/cols)*17;
+  const bytes=new Uint8Array(width*height*4);
+  function flip(start,offset){
+   const {block,slot}=ensurePlots('house',offset);
+   bytes[start+(block>>5)*width*4+(block%32)*2+(slot>>3)]^=1<<(slot%8);
+  }
+  let j=0;
+  for(let i=0;i<partial.length;i++){
+   const base=partial[i].p*SIZE,end=base+SIZE;
+   const start=(i%cols)*64+Math.floor(i/cols)*17*width*4;
+   const dense=partial[i].size>SIZE/2;
+   if(dense)for(let y=0;y<17;y++){
+    const row=start+y*width*4;
+    bytes.fill(255,row,row+64);
+   }
+   const mask=masks?.get(partial[i].p);
+   if(mask){
+    for(let j=0;j<mask.bits.length;j++){
+     let diff=mask.bits[j]^(dense?255:0);
+     while(diff){
+      flip(start,j*8+31-Math.clz32(diff&-diff));
+      diff&=diff-1;
+     }
+    }
+    continue;
+   }
+   while(j<runs.length&&runs[j+1]<=base)j+=2;
+   for(let k=j;k<runs.length;k+=2){
+    const lo=Math.max(base,dense?(k?runs[k-1]:0):runs[k]-1);
+    const hi=Math.min(end,dense?runs[k]-1:runs[k+1]);
+    for(let id=lo;id<hi;id++)flip(start,id-base);
+    if(runs[k+1]>=end)break;
+   }
+  }
+  return {bytes,width,height};
+ }
  // Precomputed, side-connected orders. Decode one 27 KiB typed
  // table per shape, shared by every country, only after core capacity.
  // The geographic origin is the first district. On the coast it occupies
@@ -26,8 +175,10 @@
  let fronts={},byCity=new WeakMap();
  const layouts=[],zero={x:0,z:0};
  function setFronts(data){
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid shoreline catalogue');
   fronts=data;
   byCity=new WeakMap();
+  revision++;
  }
  function front(city){return fronts[city.id];}
  function shift(city){
@@ -129,8 +280,11 @@
  function occupancy(city,count,bytes,representatives){
   const n=window.WorldGrowth?Math.ceil(count/SIZE):Math.min(1,count);
   const plan=n>1?layout(city):null,offset=shift(city);
+  const ledger=plots(city),partial=[];
   bytes.fill(0);representatives.fill(-1);
   for(let p=0;p<n;p++){
+   const size=ledger?.size(p);
+   if(size===0)continue;
    let x=0,z=0,shape=0;
    if(p){
     const {cells,gates,c,s,startX,startZ}=plan,k=cells[p],u=k%SIDE-startX,v=(k/SIDE|0)-startZ;
@@ -140,9 +294,15 @@
    }
    const at=((z+HALF-offset.z)*SIDE+x+HALF-offset.x)*4;
    bytes[at]=255;bytes[at+1]=shape;bytes[at+2]=(p+1)*SIZE>=count?255:0;
+   if(ledger){
+    // Keep active and tail in the high bits. A zero index means no gaps.
+    const ref=size<length(count,p)?partial.push({p,size,at}):0;
+    bytes[at]=128+(ref&127);bytes[at+2]=(bytes[at+2]&128)+(ref>>7);
+   }
    bytes[at+3]=Math.imul((p+17)^Math.imul(x,71)^Math.imul(z,971),2654435761)>>>24;
    representatives[shape]=p;
   }
+  return partial;
  }
  // The 500k experiment stores offsets in complete city blocks. A strip
  // spans the whole reservation. Alongshore coordinates stay unchanged,
@@ -268,7 +428,7 @@
   const end=ensurePlots('house',Math.min(SIZE,count)-1).block,works=new Map();
   for(let i=0;i<PUBLIC_STEPS.length;i++){
    const k=facilityBlock(i);
-   if(k<=end||PUBLIC_STEPS[i].at>count)continue;
+   if(k<=end||PUBLIC_STEPS[i].at>residents(city,count))continue;
    const cell=WorldTerritory.block(city,k,legacyCell,retainedBlocks,true);
    doors.push(cell);works.set(cell.col+32*cell.row,k);
   }
@@ -340,19 +500,27 @@
  // The seafront square is off-centre. Fit the smallest LOD and street
  // requests to occupied blocks, not to the unused half of the first page.
  const coastalBounds=new WeakMap();
+ function shoreOccupied(ledger,p,k){
+  // A reserved civic block on its own does not establish a residential frontage.
+  return !!blockRange(k)&&occupiedBlock(ledger,p,k);
+ }
  function frontage(city,count){
-  if(!front(city)?.[5])return null;
-  const n=Math.min(SIZE,count),old=coastalBounds.get(city);
-  if(old?.n===n)return old;
+  const entry=front(city);
+  if(!entry?.[5])return null;
+  const ledger=plots(city),key=ledger||city;
+  const n=Math.min(SIZE,ledger?.last??count),old=coastalBounds.get(key);
+  if(old?.n===n&&old.entry===entry)return old.bounds;
+  if(!n||ledger&&!ledger.size(0))return null;
   const last=ensurePlots('house',n-1).block;
   let left=11,top=11,right=-11,bottom=-11;
   for(let i=0;i<=last;i++){
+   if(ledger&&!shoreOccupied(ledger,0,i))continue;
    const {col,row}=WorldTerritory.block(city,i,legacyCell,retainedBlocks);
    left=Math.min(left,col);right=Math.max(right,col);
    top=Math.min(top,row);bottom=Math.max(bottom,row);
   }
   const bounds={n,x:(left+right)*92,z:(top+bottom)*46,w:(right-left+1)*184,h:(bottom-top+1)*92};
-  coastalBounds.set(city,bounds);
+  coastalBounds.set(key,{entry,n,bounds});
   return bounds;
  }
  // A 4 x 4 group has at most 192 residential slots (16 x 12).
@@ -362,13 +530,7 @@
  // Atlas objects live for the whole session. Bound this cache explicitly.
  const cores=new Map(),coastalTiles=new Map();
  let ranges;
- function tiles(city,p){
-  const gate=p&&gridBlock(p,0,city),key=gate&&gate.col+gate.row*3;
-  const curvePlan=curve(city),v=curvePlan&&sector(p,city);
-  const laneKey=curvePlan&&city.id+'/'+(curvePlan.xAxis?v.z:v.x)+'/'+key;
-  const bank=curvePlan?coastalTiles:p?templates:cores;
-  const tag=curvePlan?laneKey:p?key:city;
-  if(bank.has(tag))return bank.get(tag);
+ function blockRange(k){
   if(!ranges){
    ranges=[];
    for(let i=0;i<SIZE;i++){
@@ -377,6 +539,22 @@
     else ranges[k].end=i+1;
    }
   }
+  return ranges[k];
+ }
+ function occupiedBlock(ledger,p,k){
+  const range=blockRange(k);
+  if(!range)return true; // public works have their own reservations
+  const base=p*SIZE;
+  return ledger.rank(base+range.first)<ledger.rank(base+range.end);
+ }
+ function tiles(city,p){
+  const gate=p&&gridBlock(p,0,city),key=gate&&gate.col+gate.row*3;
+  const curvePlan=curve(city),v=curvePlan&&sector(p,city);
+  const laneKey=curvePlan&&city.id+'/'+(curvePlan.xAxis?v.z:v.x)+'/'+key;
+  const bank=curvePlan?coastalTiles:p?templates:cores;
+  const tag=curvePlan?laneKey:p?key:city;
+  if(bank.has(tag))return bank.get(tag);
+  if(!ranges)blockRange(0);
   const out=[],byCell=[],plan=p&&blocks(Math.sign(gate.col),Math.sign(gate.row));
   for(let k=0;k<ranges.length;k++){
    if(!ranges[k])continue;
@@ -406,5 +584,5 @@
   const offset=shift(city);
   return {x:cell.x*SIDE+s.x-offset.x,z:cell.z*SIDE+s.z-offset.z,slot:local(id)};
  }
- window.WorldDistricts=Object.freeze({publicHost,trial,population,sample,curve,transform,bend,streetCells,gridBlock,HALF,shift,front,frontage,setFronts,SIZE,MAX,SIDE,WIDTH,DEPTH,valid,page,local,length,sector,index,origin,block,address,micro,tiles,gates,access,occupancy,radius});
+ window.WorldDistricts=Object.freeze({get revision(){return revision},populationChanged,foundations,plots,span,residents,pageSize,parcelBits,occupiedBlock,publicHost,trial,population,sample,curve,transform,bend,streetCells,gridBlock,HALF,shift,front,frontage,shoreOccupied,setFronts,SIZE,MAX,SIDE,WIDTH,DEPTH,valid,page,local,length,sector,index,origin,block,address,micro,tiles,gates,access,occupancy,radius});
 })();

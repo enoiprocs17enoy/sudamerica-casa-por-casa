@@ -14,9 +14,43 @@
  const seedFor=k=>Math.imul(k+71,0x6292e3b1)>>>0;
  const hueFor=(k,section,seed)=>hues[(k*2+section+(seed>>>29))%hues.length];
  const skipThird=seed=>(seed>>>18&3)===0;
+ // Each occupied coastal sector can light up at most 23 lanes. Cache its
+ // bit mask on the immutable ledger, shared by terrain, picking and furniture.
+ const sparseCoasts=new WeakMap();
+ function sparseCoast(p,ledger){
+  let coast=sparseCoasts.get(ledger);
+  if(coast?.profile!==p||coast.growth!==window.WorldGrowth){
+   coast={profile:p,growth:window.WorldGrowth,rows:new Int32Array(WorldDistricts.SIDE).fill(-1)};
+   sparseCoasts.set(ledger,coast);
+  }
+  return coast;
+ }
+ function sparseLane(p,city,ledger,i){
+  const D=WorldDistricts,slot=Math.floor(i/23),coast=sparseCoast(p,ledger);
+  if(coast.rows[slot]<0){
+   const band=Math.round((i-p.home)/23);
+   const page=band?(p.xAxis?D.index(0,band,city):D.index(band,0,city)):0;
+   const n=page<0?0:ledger.size(page);
+   let mask=0;
+   if(n===D.SIZE)mask=0x7fffff;
+   else if(n>=12&&typeof ensurePlots==='function'){
+    const address=ledger.at(ledger.rank((page+1)*D.SIZE));
+    const last=ensurePlots('house',D.local(address)-1).block;
+    for(let k=0;k<=last;k++){
+     const cell=page?D.gridBlock(page,k,city):WorldTerritory.block(city,k,legacyCell,retainedBlocks,true);
+     if(p.sign*(p.xAxis?cell.col:cell.row)===11&&D.shoreOccupied(ledger,page,k))
+      mask|=1<<(11+(p.xAxis?cell.row:cell.col));
+    }
+   }
+   coast.rows[slot]=mask;
+  }
+  return !!(coast.rows[slot]&(1<<(i%23)));
+ }
  function developed(p,city,count,i){
   if(i<0||i>=lanes||!p.depths[i])return false;
   const band=Math.round((i-p.home)/23),D=WorldDistricts;
+  const ledger=D.plots(city);
+  if(ledger)return sparseLane(p,city,ledger,i);
   if(!band&&count>=D.SIZE)return true;
   if(count<=0||band&&count<=D.SIZE)return false;
   const page=band?(p.xAxis?D.index(0,band,city):D.index(band,0,city)):0;
@@ -136,7 +170,7 @@
   if(normal>curve(b,lane).water+waterline)return -1;
   const band=Math.round((i-b.home)/23);
   const page=b.xAxis?WorldDistricts.index(0,band,city):WorldDistricts.index(band,0,city);
-  return page>=0&&WorldDistricts.length(count,page)>0&&developed(b,city,count,i)?page:-1;
+  return page>=0&&WorldDistricts.pageSize(city,count,page)>0&&developed(b,city,count,i)?page:-1;
  }
  function uniforms(){
   const vectors=()=>({value:Array.from({length:slots},()=>new THREE.Vector4())});
@@ -210,8 +244,10 @@
    // While the first district is filling, another row may reach the sea
    // long before the sector count changes. Match the prop cache key.
    const pages=count<WorldDistricts.SIZE?count-WorldDistricts.SIZE:Math.floor(count/WorldDistricts.SIZE);
-   if(row.loaded===p&&row.pages===pages)continue;
-   row.pages=pages;
+   // Keep only the small lane mask here. A retired city ledger can be released.
+   const ledger=WorldDistricts.plots(row.city),mask=ledger&&sparseCoast(p,ledger);
+   if(row.loaded===p&&row.pages===pages&&row.mask===mask&&row.growth===window.WorldGrowth)continue;
+   row.pages=pages;row.mask=mask;row.growth=window.WorldGrowth;
    const palette=shores[p.style];
    fields.mcSand.value[j].set(...palette.sand,palette.grain);
    fields.mcShallows.value[j].set(...palette.water,p.palms?1:0);
@@ -273,7 +309,7 @@
  }
  // Sand ripples, wind streaks and broken wave crests all sample the
  // terrain's existing mipmapped grain. No second sea or reflection pass.
- vec3 mcShore(vec3 ground, vec2 xy, float grain){
+ vec3 mcShore(vec3 ground, vec2 xy, float grain, vec3 offshoreInk){
   if(mcSeaCount==0)return ground;
   for(int j=0;j<3;j++){
    if(j>=mcSeaCount)break;
@@ -310,6 +346,15 @@
    float tideLine=mix(${waterline}.+waterArc,tip.y,turn);
    float depth=q-tideLine;
    float taper=tip.x>0.?1.-smoothstep(.72,1.,turn):smoothstep(0.,1.2,side);
+   // Follow a closed headland back to the mapped shelf. A smooth
+   // minimum rounds the foam at the inside of the corner. Keep the
+   // full dry strip, even when the first row is already occupied.
+   if(tip.x==0.&&side<32.&&depth>0.){
+    float corner=max(0.,1.-abs(side-depth)/12.);
+    float edge=min(depth,side)-3.*corner*corner;
+    float arm=1.-smoothstep(48.,86.,depth);
+    depth=mix(depth,edge,arm*(1.-smoothstep(18.,32.,side)));
+   }
    float fadeAt=max(4.,row.w*.11);
    // A partial frontage abuts a headland. Smoothly return the outlying
    // area to its surveyed coast. Continuous beaches instead have to
@@ -334,9 +379,12 @@
     float blend=smoothstep(-pixel*.6,pixel*.6,depth);
     // Match the geographic ocean at subpixel resolution. Preserve
     // the water cover across pale shelf pixels, never expose sand twice.
-    vec3 blue=mix(shallows.rgb,vec3(.006,.102,.267),smoothstep(.6,10.4,depth));
+    // At altitude let the shelf follow the filtered profile too. A
+    // subpixel row of white surf would otherwise draw a second outline.
+    float reach=max(10.4,pixel*2.7);
+    vec3 blue=mix(shallows.rgb,offshoreInk,smoothstep(.6,reach,depth));
     farShore=mix(sandProfile.rgb,blue,blend);
-    if(!occupied)farShore=mix(ground,farShore,smoothstep(-3.9,-2.36,depth));
+    if(!occupied)farShore=mix(ground,farShore,smoothstep(-3.9,max(-2.36,pixel*.48-3.9),depth));
     if(pixel>=.7)return mix(ground,farShore,coverage);
    }
    vec2 st=vec2(x,seaward);

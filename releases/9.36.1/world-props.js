@@ -47,6 +47,9 @@
  }
  function dispose(s){
   if(!s)return;
+  // An attached preview must release its reference before the group loses
+  // the lot and its GPU resources. Ordinary panning only detaches a group.
+  s.group.dispatchEvent({type:'sector-dispose'});
   if(s.releaseTimer)clearTimeout(s.releaseTimer);
   if(s===foreground)foreground=null;
   scene.remove(s.group);
@@ -83,6 +86,58 @@
   }
  }
  function lookup(city,page){return cache.get(key(city,page));}
+ function forget(city){
+  for(const data of [jobs,retry])for(const k of data.keys())if(k.startsWith(city+'/'))data.delete(k);
+  for(const [k,s] of cache)if(s.currentCity.id===city){
+   cache.delete(k);
+   if(shadowOnly===s)shadowOnly=null;
+   const i=visible.indexOf(s);if(i!==-1)visible.splice(i,1);
+   dispose(s);
+  }
+ }
+ // r152 links each new program synchronously. Prepare the street materials
+ // of the requested foreground one at a time, before exposing its group.
+ // A sector that is only needed for a shadow or a neighbour never primes.
+ const primePause=Symbol();
+ let firstDrawKey;
+ function streetReady(k){
+  return firstDrawKey===k&&!dragging&&!document.hidden&&window.WorldStream?.readingCard?.()&&
+   !WorldStream.moving&&!window.navigator?.scheduling?.isInputPending?.({includeContinuous:true})&&
+   !renderer?.getContext?.()?.isContextLost?.();
+ }
+ function* streetMeshes(parent,scan){
+  for(const node of parent.children){
+   if(--scan.left<0)return;
+   if(!node.visible)continue;
+   if(node.isInstancedMesh&&node.count&&node.material?.visible){
+    const d=node.userData;
+    if(d.streetKit||d.panoramaTop||d.citySquareDetail||d.squareLandmark||
+       d.regionalForest||d.residentGeometries||d.birdInstances)yield node;
+   }
+   if(node.children.length)yield* streetMeshes(node,scan);
+  }
+ }
+ function* primeStreet(k){
+  if(!streetReady(k)||!renderer?.compile||!scene?.isScene)return;
+  const scope=Object.create(scene),seen=new Set(),scan={left:512};
+  scope.children=scene.children.filter(n=>n.isLight);
+  for(const mesh of streetMeshes(group,scan)){
+   const mat=mesh.material;
+   // Many pieces of a monument share a shader. Only try one per family.
+   const d=mesh.userData;
+   const token=d.squareLandmark?'landmark':d.citySquareDetail?'square':d.residentGeometries?'resident':mat;
+   if(seen.has(token))continue;
+   seen.add(token);
+   if(seen.size>32)return;
+   yield primePause;
+   if(!streetReady(k))return;
+   // compile() gathers the same lights with traverseVisible, then uses
+   // traverse for materials. Never detach or clone any part of the world.
+   scope.traverse=visit=>visit(mesh);
+   try{renderer.compile(scope,camera);}
+   catch{return;} // Ordinary first-use compilation remains available.
+  }
+ }
  // Slice address preparation too. Keep partly filled arrays private until
  // the sector is ready, so an input event cannot pick another owner's slot.
  function* prepareSector(city,page,n){
@@ -94,14 +149,16 @@
     if(i%24===23)yield;
    }
   }
-  const total=D.length(n,page);
+  const total=D.pageSize(city,n,page);
   while(homes.length<total){
    createHomes(n,homes,48);
    yield;
   }
   yield* rebuildStages(true);
+  yield* primeStreet(key(city,page));
  }
  function request(city,page,n,explicit=false,force=false){
+  if(typeof founded!=='undefined'&&founded&&(D.population(city)!==n||!D.pageSize(city,n,page)))return Promise.resolve();
   const k=key(city,page),saved=cache.get(k),previous=jobs.get(k);
   if(!force&&saved?.count===n)return Promise.resolve(saved);
   if(!force&&previous?.n===n){
@@ -127,9 +184,20 @@
    let done=false;
    try{
     while(live()&&!done){
+     // Wait outside use(): a paused generator must never leave the
+     // temporary sector installed as the interactive scene.
+     const pause=WorldStream.cardInputDelay?.()||0;
+     if(pause>0){
+      await new Promise(resolve=>setTimeout(resolve,Math.ceil(pause)));
+      if(!live())break;
+     }
      use(s,()=>{
       const until=performance.now()+(dragging?2:WorldLod.constrained?3:5);
-      do{done=stages.next().done;}
+      do{
+       const step=stages.next();
+       done=step.done;
+       if(step.value===primePause)break;
+      }
       while(!done&&performance.now()<until&&!navigator.scheduling?.isInputPending?.());
      });
      if(!done)await new Promise(resolve=>{
@@ -169,6 +237,8 @@
  }
  function select(rows){
   shadowOnly=null;
+  const first=rows.find(r=>r.draw);
+  firstDrawKey=first?key(first.city,first.sector):undefined;
   wanted.clear();
   for(const row of rows)wanted.add(key(row.city,row.sector));
   for(const s of visible){
@@ -178,7 +248,7 @@
   visible.length=0;
   for(const row of rows){
    const s=lookup(row.city,row.sector);
-   if(!s||s.count!==row.count)continue;
+   if(!s||s.count!==D.residents(row.city,row.count))continue;
    if(!row.draw&&(shadowOnly||!row.solarWeight||!s.group.userData.cityShadowBounds||!s.group.cityModels?.sunPass))continue;
    const o=D.origin(row.sector,row.city);
    s.f=row.f;
@@ -282,7 +352,7 @@
   }
   return nearest||(depth===Infinity?visible[0]:undefined);
  }
- window.WorldProps={lookup,request,select,position,update,expose,hit,
+ window.WorldProps={lookup,request,select,position,update,expose,hit,forget,
   busy:(k,n)=>jobs.get(k)?.n===n,
   get visible(){return visible;},get pending(){return jobs.size;},get size(){return cache.size;}};
 })();

@@ -38,7 +38,41 @@
   const data = JSON.parse(localStorage.getItem(key));
   if (typeof data?.city === 'string' && /^[A-Z]{2}$/.test(data.country) && Number.isSafeInteger(data.lot) && data.lot > 0) saved = data;
  } catch {}
- let stage, toggle, works, tr, find, moving = false, expanded = false, timer, lastCity, wasActive = false;
+ // A demo address has no persistent owner. Keep its saved shortcut
+ // available in the demo only, never attach it to a paired home.
+ const bookmarkRef=()=>saved?.houseId||!window.CommunityHomes?.paired?saved:null;
+ function savedLot(){
+  const target=bookmarkRef();
+  if(!target||target.city!==currentCity.id)return null;
+  const resident=window.CommunityHomes?.at(target.city,target.lot);
+  return (target.houseId?target.houseId===resident?.id:!resident)?target.lot:null;
+ }
+ async function followPublic(id){
+  if(!id||!visitHome)return;
+  const pending=saved;
+  const located=await visitHome(id);
+  // A dismissed request or a temporary outage returns undefined. Only
+  // a definitive negative lookup can retire this particular shortcut.
+  if(located===null&&pending===saved&&pending?.houseId===id){
+   try{
+    const stored=JSON.parse(localStorage.getItem(key));
+    if(stored?.houseId===id)localStorage.removeItem(key);
+   }catch{}
+   saved=null;
+   refreshCityMarkers();
+  }
+  return located;
+ }
+ function syncBookmark(city,lot,id){
+  if(!id||saved?.houseId!==id||saved.city===city.id&&saved.lot===lot&&saved.country===city.countryCode)return;
+  const value={city:city.id,country:city.countryCode,lot,houseId:id};
+  saved=value;
+  try{
+   if(JSON.parse(localStorage.getItem(key))?.houseId===id)localStorage.setItem(key,JSON.stringify(value));
+  }catch{}
+  refreshCityMarkers();
+ }
+ let stage, toggle, works, tr, find, visitHome, moving = false, expanded = false, timer, lastCity, wasActive = false;
  const seen = new Map(), visited = new Set();
  function controls(open) {
   expanded = open;
@@ -82,7 +116,7 @@
   else works.removeAttribute('aria-label');
  }
  function init(options) {
-  ({stage,tr,showFind:find}=options);
+  ({stage,tr,showFind:find,visitHome}=options);
   stage.classList.add('mc-live');
   toggle = make('button','mc-tools-toggle');
   toggle.type = 'button';
@@ -167,36 +201,64 @@
   if (!el.dataset.mcSize) el.dataset.mcSize = size <= 3 ? 'large' : size <= 6 ? 'medium' : 'small';
   el.classList.toggle('mc-visited',visited.has(city.id));
   el.classList.toggle('mc-city-fav',!!window.MundoExplore?.favorite(city.id));
-  el.classList.toggle('mc-saved',saved?.city===city.id);
+  el.classList.toggle('mc-saved',bookmarkRef()?.city===city.id);
   const n=nearby?.length?nearby.length+1:0;
   if(n)el.dataset.group=n>99?'99+':fmt(n);
   else delete el.dataset.group;
   el.setAttribute('aria-label',n?tr('Scegli una città')+' · '+fmt(n)+' · '+GameI18n.city(city):el.title);
   if(n)el.title=el.getAttribute('aria-label');
-  if (saved?.city===city.id) el.style.zIndex='10001';
+  if (bookmarkRef()?.city===city.id) el.style.zIndex='10001';
  }
- async function openLot(city,lot) {
+ async function openLot(city,lot,request=null,{demoOnly=false}={}) {
   if (!Number.isSafeInteger(lot) || lot < 1 || lot > 34000000 || city.id!==currentCity.id) return false;
-  if(window.WorldStream?.enabled&&!await WorldStream.resolve(city,lot))return false;
+  if(window.WorldStream?.enabled&&!await WorldStream.resolve(city,lot,request))return false;
   if (!active && !await enter()) return false;
   if (city.id!==currentCity.id || !active) return false;
   const h = localHome(lot);
   if (!h || h.id!==lot) return false;
+  // A verified occupant may arrive while resolve() is loading another city.
+  if(demoOnly&&(h.verifiedHouseId||window.CommunityHomes?.paired||window.CommunityHomes?.at(city.id,lot)))return false;
+  if (request) {
+   const record=CommunityHomes.at(city.id,lot);
+   if (!request.live() || !record || record.id!==request.houseId) return false;
+   h.verifiedHouseId=record.id;h.user=record.username;h.points=HouseShowcase.styleFor(h)?.points??record.points;
+  }
   const view = romanPropertyView(h);
-  if (view) flyToWorld(view.point,view.options);
+  if(request&&window.WorldStream?.enabled&&innerWidth<520&&innerHeight>innerWidth){
+   // Aim a verified link above the collapsed sheet in its very first
+   // pose. Never adjust the camera when models arrive or the sheet closes.
+   const opts=view?.options??{distance:82,elevation:.63,azimuth:facadeAngle(h)-.26};
+   const a=opts.azimuth,e=opts.elevation;
+   const rise=.14*WorldCamera.screen;
+   const offset=opts.distance*rise/(Math.sin(e)-rise*Math.cos(e));
+   const point=view?.point??h;
+   flyToWorld({x:point.x+Math.sin(a)*offset,z:point.z+Math.cos(a)*offset,y:point.y},
+    {...opts,azimuth:a-(WorldStream.ref(city).turn||0)});
+  }
+  else if (view) flyToWorld(view.point,view.options);
+  else if(request)flyToWorld(h,{distance:innerWidth<520?82:60,elevation:.63,azimuth:facadeAngle(h)-.26});
   else flyToWorld(h,{distance:62,elevation:1.05});
   showCard(h);
   return true;
  }
  function goSaved() {
-  if (!saved) return false;
-  const target = saved;
+  const target=bookmarkRef();
+  if(!target)return false;
+  if(target.houseId){
+   if(!visitHome)return false;
+   void followPublic(target.houseId);
+   return true;
+  }
   (async () => {
    if (!WorldAtlas.byId.has(target.city)) await WorldAtlas.loadCountry(target.country);
    const city = WorldAtlas.byId.get(target.city);
    if (!city) return find();
-   if (currentCity.id!==city.id || !active) selectCity(city.id,false);
-   if (!await openLot(city,target.lot) && !active) find();
+   if (currentCity.id!==city.id || !active) {
+    const visit=selectCity(city.id,false);
+    if(currentCity.id!==city.id)await visit;
+   }
+   if(target!==bookmarkRef())return;
+   if (!await openLot(city,target.lot,null,{demoOnly:true})&&target===saved&&city.id===currentCity.id) find();
   })().catch(find);
   return true;
  }
@@ -274,6 +336,12 @@
    overlay.dataset.mcCity = city.id;
   }
  }
+ window.GameI18n?.onPlaces?.(()=>{
+  const title=document.querySelector('#card.mc-house #username');
+  if(!title||title.dataset.place!==currentCity.id||title.lastChild?.nodeType!==3)return;
+  title.lastChild.textContent=' '+GameI18n.city(currentCity)+' · #'+title.dataset.house;
+  title.title=title.textContent;
+ });
  function card(h,kind,details,info,heading,links) {
   if (!stage) return;
   const sheet = document.getElementById('card');
@@ -282,12 +350,15 @@
   const city = currentCity, index = houseTier(h.points), tier = HOUSE_TIERS[index], next = HOUSE_TIERS[index+1];
   const rank = 1+homes.reduce((total,row) => total+Number(row.points>h.points || row.points===h.points && row.id<h.id),0);
   const resident = window.CommunityHomes?.at(city.id,h.id);
+  syncBookmark(city,h.id,resident?.id);
   const head = make('div','mc-summary');
   head.dataset.i18nSkip='true';
   const art = active ? null : landscape(city,h);
   const title = document.getElementById('username');
   title.replaceChildren(flag(city.countryCode),' '+GameI18n.city(city)+' · #'+h.id);
   title.title = title.textContent;
+  title.dataset.place=city.id;
+  title.dataset.house=h.id;
   const person = make('div','mc-person');
   const initials = make('span','mc-initials',Array.from(h.user||'?').slice(0,2).join('').toLocaleUpperCase(locale()));
   const lines = make('div','mc-identity');
@@ -320,13 +391,13 @@
   achievements.dataset.i18nSkip='true';
   const standing=make('b','',badge.title);
   achievements.append(standing);
-  if(count>homes.length){
-   // A local sort cannot infer a city-wide position.
-   badge.textContent='🏆';badge.title=standing.textContent=tr('Classifica');
+  if(resident||count>homes.length){
+   // A local sort among demo neighbours cannot infer a city-wide position.
+   badge.textContent='';badge.title=standing.textContent=tr('Classifica');badge.setAttribute('aria-label',badge.title);
    if(resident&&window.CityJourney?.standing)void CityJourney.standing(city.id,resident.id).then(row=>{
     if(!row||!badge.isConnected||!Number.isSafeInteger(row.position_now))return;
     badge.textContent='#'+fmt(row.position_now);
-    badge.title=standing.textContent=tr('Classifica')+' · '+fmt(row.position_now)+' / '+fmt(row.total);
+    badge.title=standing.textContent=tr('Classifica')+' · '+fmt(row.position_now)+' / '+fmt(row.total);badge.setAttribute('aria-label',badge.title);
    }).catch(()=>{});
   }
   for (let i=0;i<=index;i++) achievements.append(make('span','','★ '+tr(HOUSE_TIERS[i].name)));
@@ -352,9 +423,9 @@
    details.scrollTop=profile.hidden ? 0 : actions.offsetTop-details.offsetTop-8;
   });
   more.setAttribute('aria-expanded','false');
-  const isSaved = () => saved?.city===city.id && saved.lot===h.id;
+  const isSaved = () => saved?.houseId ? saved.houseId===resident?.id : !resident&&bookmarkRef()?.city===city.id&&saved.lot===h.id;
   const bookmark = button('',()=>{
-   const value = isSaved()?null:{city:city.id,country:city.countryCode,lot:h.id};
+   const value = isSaved()?null:{city:city.id,country:city.countryCode,lot:h.id,houseId:resident?.id};
    try {
     if(value) localStorage.setItem(key,JSON.stringify(value));
     else localStorage.removeItem(key);
@@ -418,5 +489,5 @@
    tick();
   }
  }
- window.CityUI={init,sync,explore,endGesture,pin,choose,arrival,loading,card,goSaved,openLot,landscape,flag,get ready(){return !!stage},get favorite(){return saved?.city;},get bookmark(){return saved},get savedLot(){return saved?.city===currentCity.id?saved.lot:null;}};
+ window.CityUI={init,sync,explore,endGesture,pin,choose,arrival,loading,card,goSaved,openLot,landscape,flag,get ready(){return !!stage},followPublic,get favorite(){return bookmarkRef()?.city;},get bookmark(){return bookmarkRef()},get savedLot(){return savedLot();}};
 })();

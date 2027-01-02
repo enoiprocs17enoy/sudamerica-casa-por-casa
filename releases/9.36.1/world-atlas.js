@@ -9,10 +9,47 @@ if(typeof window==='undefined'){
 const meta=window.WORLD_ATLAS_DATA,countries=new Map(meta.countries.map(c=>[c.code,c])),byId=new Map(),grid=new Map(),loads=new Map(),readyCountries=new Set(),aliases=new Map(),countryRows=new Map(),searchTexts=new WeakMap();let catalog,overview=[];
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
 const cell=(lat,lng)=>Math.floor((lat+90)/5)+':'+Math.floor((lng+180)/5);
-function index(c){if(!countryRows.has(c.countryCode))countryRows.set(c.countryCode,[]);countryRows.get(c.countryCode).push(c);byId.set(c.id,c);const key=cell(c.lat,c.lng);if(!grid.has(key))grid.set(key,[]);grid.get(key).push(c);}
-function add(code,row){const id='gn-'+row[0];if(byId.has(id))return byId.get(id);const alias=aliases.get(code+':'+norm(row[1]))||aliases.get(code+':'+norm(row[2]));if(alias&&Math.abs(alias.lat-row[3])<.15&&Math.abs(alias.lng-row[4])<.15){alias.geonameId=row[0];alias.realPopulation=row[5];alias.elevationMeters=row[6];alias.coast??=row[8];byId.set(id,alias);return alias;}
+function index(c){
+ let rows=countryRows.get(c.countryCode);
+ if(!rows)countryRows.set(c.countryCode,rows=[]);
+ rows.push(c);
+ byId.set(c.id,c);
+ const key=cell(c.lat,c.lng);
+ let square=grid.get(key);
+ if(!square)grid.set(key,square=[]);
+ square.push(c);
+}
+function add(code,row){
+ const id='gn-'+row[0],known=byId.get(id);
+ if(known)return known;
+ // Only countries with verified, pre-existing places have aliases to
+ // resolve. Never fold two names per record on an empty dictionary.
+ const names=aliases.get(code);
+ if(names){
+  const alias=names.get(norm(row[1]))||(row[1]!==row[2]&&names.get(norm(row[2])));
+  if(alias&&Math.abs(alias.lat-row[3])<.15&&Math.abs(alias.lng-row[4])<.15){
+   alias.geonameId=row[0];alias.realPopulation=row[5];alias.elevationMeters=row[6];
+   alias.coast??=row[8];byId.set(id,alias);return alias;
+  }
+ }
  const residents=Math.max(20,Math.min(50000,Math.round(Math.sqrt(Math.max(1,row[5]))*8)));const c={id,name:row[1],asciiName:row[2],aliases:meta.aliases?.[row[0]]||[],country:countries.get(code).name,countryCode:code,continent:countries.get(code).continent,lat:row[3],lng:row[4],realPopulation:row[5],elevationMeters:row[6],adminCode:row[7],regionName:code==='IT'&&row[7]==='20'?'Veneto':'',coast:row[8],geonameId:row[0],geoVerified:true,residents,rankWeight:row[5],points:residents*75,pop:Math.max(20,Math.min(5000,Math.round(residents*.10))),catalogOrdinal:row[0],source:'https://www.geonames.org/'+row[0]};catalog.push(c);index(c);return c;}
-function extend(list){catalog=list;for(let i=0;i<list.length;i++){const c=list[i];c.catalogOrdinal=i;c.countryCode=c.id.slice(0,2).toUpperCase();c.continent=countries.get(c.countryCode)?.continent||'SA';index(c);if(c.geoVerified!==false)aliases.set(c.countryCode+':'+norm(c.name),c);}for(const [code,...row]of meta.seeds)add(code,row);overview=list.filter(c=>c.geoVerified!==false).sort((a,b)=>(b.realPopulation||b.rankWeight||0)-(a.realPopulation||a.rankWeight||0));return list;}
+function extend(list){
+ catalog=list;
+ for(let i=0;i<list.length;i++){
+  const c=list[i];
+  c.catalogOrdinal=i;
+  c.countryCode=c.id.slice(0,2).toUpperCase();
+  c.continent=countries.get(c.countryCode)?.continent||'SA';
+  index(c);
+  if(c.geoVerified===false)continue;
+  let names=aliases.get(c.countryCode);
+  if(!names)aliases.set(c.countryCode,names=new Map());
+  names.set(norm(c.name),c);
+ }
+ for(const [code,...row]of meta.seeds)add(code,row);
+ overview=list.filter(c=>c.geoVerified!==false).sort((a,b)=>(b.realPopulation||b.rankWeight||0)-(a.realPopulation||a.rankWeight||0));
+ return list;
+}
 // Decode away from navigation, with the same decoder on older browsers.
 async function decode(data){
  const binary=atob(data),bytes=new Uint8Array(binary.length);
@@ -26,7 +63,7 @@ async function unpack(data){
  if(!window.Worker)return decode(data);
  try{
   if(!decoder){
-   decoder=new Worker('releases/9.36.1/world-atlas.js?v=c15.15');
+   decoder=new Worker('releases/9.36.1/world-atlas.js?v=c28.38');
    decoder.onmessage=({data:{id,rows}})=>{
     const task=waiting.get(id);
     waiting.delete(id);
@@ -64,6 +101,29 @@ async function loadCountry(code,quiet=false){if(!countries.has(code))throw Error
   add(code,rows[i]);
  }
  imported+=rows.length;}readyCountries.add(code);return imported;}finally{if(ticket)void window.CityLoading.end(ticket);}})();loads.set(code,promise);try{return await promise;}catch(e){loads.delete(code);throw e;}}
+// Nearby labels, street foundations and the terrain can query the same
+// five-degree cell many times while the camera moves by only a few metres.
+// Cache the shortlist in catalog order. The grid is append-only, so only
+// new entries need scanning when another page or country arrives.
+const nearby=new Map();
+function candidates(rows,south,north,west,east){
+ if(rows.length<256||north-south>1||east-west>1)return rows;
+ let box=nearby.get(rows);
+ if(!box||south<box.south||north>box.north||west<box.west||east>box.east){
+  if(!box&&nearby.size>=4)nearby.delete(nearby.keys().next().value);
+  box={south:south-.12,north:north+.12,west:west-.12,east:east+.12,next:0,list:[]};
+  nearby.set(rows,box);
+ }
+ if(!box.list)return rows;
+ for(;box.next<rows.length;box.next++){
+  const c=rows[box.next];
+  if(c.lat<box.south||c.lat>box.north)continue;
+  if(c.lng+360*Math.ceil((box.west-c.lng)/360)>box.east)continue;
+  if(box.list.length>=512){box.list=null;return rows}
+  box.list.push(c);
+ }
+ return box.list;
+}
 function visible(bounds,limit=Infinity){
  const result=[],south=Math.max(-90,bounds.getSouth()),north=Math.min(90,bounds.getNorth());
  const west=bounds.getWest(),east=Math.min(bounds.getEast(),west+360);
@@ -96,7 +156,9 @@ function visible(bounds,limit=Infinity){
  for(let y=Math.floor((south+90)/5);y<=Math.floor((north+90)/5);y++){
   for(let x=first;x<=last;x++){
    const wrap=((x%72)+72)%72;
-   for(const c of grid.get(y+':'+wrap)||[]){
+   const rows=grid.get(y+':'+wrap);
+   if(!rows)continue;
+   for(const c of candidates(rows,south,north,west,east)){
     if(c.lat<south||c.lat>north)continue;
     const longitude=c.lng+360*Math.ceil((west-c.lng)/360);
     if(longitude<=east)addVisible(c);

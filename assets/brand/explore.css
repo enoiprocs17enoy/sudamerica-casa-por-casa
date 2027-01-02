@@ -607,6 +607,40 @@ body.game-hub .hub-results button.mj-reset{display:block;font-size:13px;text-ali
 .mj-styles button.mj-btn{padding:4px!important;overflow-wrap:anywhere}
 .mj-copy{min-width:0;width:100%;font-size:16px;border:2px solid #6328bd;border-radius:10px}
 .xp-dialog .mj-grid>a:first-child:nth-last-child(3){grid-column:1/-1}
+/* Keep the close button and style choices in place during local JPEG encoding.
+   The share action is optional. Leave enough room for two lines in all locales. */
+.xp-dialog .xp-content[data-postcard]{
+ --print-height:min(51vh,90vh - 219px);
+ display:grid;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto max(96px,var(--print-height)) minmax(54px,auto);
+ gap:7px;align-items:center
+}
+@supports (height:1dvh){
+ .xp-dialog .xp-content[data-postcard]{--print-height:min(51dvh,90dvh - 219px - env(safe-area-inset-bottom,0px))}
+}
+.xp-content[data-postcard] .mj-output,.xp-content[data-postcard][aria-busy=true]::after{
+ grid-area:2/1;display:block;margin:auto;max-height:100%;height:100%;width:auto;
+ max-width:100%;aspect-ratio:9/16;object-fit:contain;border-radius:14px
+}
+.xp-content[data-postcard][aria-busy=true]::after{
+ content:"";background:linear-gradient(165deg,#e7dafa,#fff2ce 62%,#decaf7)
+}
+.xp-content[data-postcard] .mj-grid{display:flex;grid-area:3/1;gap:6px}
+.xp-content[data-postcard] .mj-grid>*{flex:1 1 auto;width:auto;margin:0;padding:5px 3px!important;min-width:44px}
+@media(max-width:370px){
+ .xp-content[data-postcard] .mj-grid .mj-btn{font-size:13px!important}
+}
+@media(max-height:530px) and (orientation:landscape) and (min-width:480px){
+ .xp-dialog .xp-content[data-postcard]{
+  grid-template-columns:30% minmax(0,1fr);grid-template-rows:auto minmax(54px,auto);
+  height:calc(90vh - 70px);height:calc(90dvh - 70px - env(safe-area-inset-bottom,0px));box-sizing:border-box
+ }
+ .xp-content[data-postcard] .mj-styles{grid-area:1/2}
+ .xp-content[data-postcard] .mj-output,.xp-content[data-postcard][aria-busy=true]::after{
+  grid-area:1/1/3/2;min-height:0
+ }
+ .xp-content[data-postcard] .mj-grid{grid-area:2/2}
+}
 @media(min-height:580px){
  body.game-hub:not(.city-view,.mj-keyboard) .mc-arrived .hub-launch button.mj-resume.mj-here{display:block!important}
 }

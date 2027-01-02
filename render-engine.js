@@ -328,21 +328,27 @@
    fastFrames=0;
   }else if(elapsed>0){
    frameTimes[frames++%frameTimes.length]=elapsed;
-   const sample=Math.min(elapsed,180)*16/Math.max(16,frameInterval);
-   averageFrame+=(sample-averageFrame)*.06;
-   slowFrames=sample>27?slowFrames+1:0;
-   fastFrames=sample<24?fastFrames+1:0;
-   const ratio=renderer.getPixelRatio();
-   if(slowFrames>=30&&averageFrame>27){
-    const next=Math.max(Math.min(.78,maxRatio),ratio-.15);
-    if(next!==ratio)renderer.setPixelRatio(next);
-    slowFrames=0;
-   }else if(fastFrames>=(frameInterval>=40?42:120)&&averageFrame<23){
-    // Recover clarity after loading once the scene has sustained headroom;
-    // requiring sub-18ms forever stranded stable 20–22ms scenes at low resolution.
-    const next=frameInterval>=40?maxRatio:Math.min(maxRatio,ratio+.10);
-    if(next!==ratio)renderer.setPixelRatio(next);
-    fastFrames=0;
+   // During a gesture WorldStream already owns the drawing buffer. A
+   // second resize clears the frame and can increase load on slow phones.
+   if(scene.userData.continuous&&window.WorldStream?.moving){
+    slowFrames=fastFrames=0;
+   }else{
+    const sample=Math.min(elapsed,180)*16/Math.max(16,frameInterval);
+    averageFrame+=(sample-averageFrame)*.06;
+    slowFrames=sample>27?slowFrames+1:0;
+    fastFrames=sample<24?fastFrames+1:0;
+    const ratio=renderer.getPixelRatio();
+    if(slowFrames>=30&&averageFrame>27){
+     const next=Math.max(Math.min(.78,maxRatio),ratio-.15);
+     if(next<ratio)renderer.setPixelRatio(next);
+     slowFrames=0;
+    }else if(fastFrames>=(frameInterval>=40?42:120)&&averageFrame<23){
+     // Recover clarity after loading once the scene has sustained headroom;
+     // requiring sub-18ms forever stranded stable 20–22ms scenes at low resolution.
+     const next=frameInterval>=40?maxRatio:Math.min(maxRatio,ratio+.10);
+     if(next>ratio)renderer.setPixelRatio(next);
+     fastFrames=0;
+    }
    }
   }
 

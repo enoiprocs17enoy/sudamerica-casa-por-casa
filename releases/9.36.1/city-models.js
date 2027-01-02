@@ -10,45 +10,64 @@
   function take(){
    const block=new Int32Array(bytes,start,sizes[which++]);start+=block.byteLength;return block;
   }
-  const count=sizes[0],rows=new Float32Array(count*16);
+  // This is a private inflated buffer, never the download kept in cache.
+  // Interleave the 16 columns using temporary row storage only. The
+  // positions, normals, face indices and model references can stay where
+  // they are. All of these views then cross the worker boundary together.
+  const count=sizes[0],rows=new Float32Array(bytes,start,count*16);
+  const columns=new Int32Array(bytes,start,rows.length).slice();
   for(let col=0;col<16;col++){
-   const a=take(),scale=col>=3?.0001:1;
-   for(let j=0;j<count;j++)rows[j*16+col]=a[j]*scale;
+   if(take().length!==count)throw Error('Colonne del modello incomplete');
+   const offset=col*count,scale=col>=3?.0001:1;
+   for(let j=0;j<count;j++)rows[j*16+col]=columns[offset+j]*scale;
+  }
+  function vectors(scale){
+   const ints=take(),out=new Float32Array(bytes,ints.byteOffset,ints.length);
+   for(let i=0;i<ints.length;i++)out[i]=ints[i]*scale;
+   return out;
   }
   const geometries=[];
   for(let j=0;j<n;j++){
-   const p=take(),norm=take(),ix=take();
-   geometries.push([Float32Array.from(p,x=>x*.0001),Float32Array.from(norm,x=>x*.001),ix.length?ix:null]);
+   const p=vectors(.0001),norm=vectors(.001),ix=take();
+   geometries.push([p,norm,ix.length?ix:null]);
   }
   for(const model of Object.values(models))model.r=take();
   if(start!==bytes.byteLength||which!==sizes.length)throw Error('Modelli incompleti');
   return {id,models,palettes,rows,geometries};
  }
  // The worker shares this exact decoder with the compatibility path.
+ function inflate(input){
+  return input[0]===31&&input[1]===139?
+   new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():
+   input.buffer;
+ }
  if(typeof document==='undefined'&&typeof importScripts==='function'){
-  self.onmessage=({data})=>{
-   const pack=decode(data);
-   const transferable=new Set([pack.rows.buffer,data]);
-   for(const parts of pack.geometries)for(const part of parts)if(part)transferable.add(part.buffer);
-   self.postMessage(pack,[...transferable]);
+  self.onmessage=async({data})=>{
+   try{
+    const bytes=await inflate(new Uint8Array(data));
+    self.postMessage(decode(bytes),[bytes]);
+   }catch{self.postMessage(null)}
   };
   return;
  }
  async function unpack(input){
-  const inflate=()=>input[0]===31&&input[1]===139?
-   new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():
-   Promise.resolve(input.slice().buffer);
-  const bytes=await inflate();
-  if(!window.Worker||!window.WorldStream?.enabled)return decode(bytes);
-  let worker;
-  try{
-   worker=new Worker('releases/9.36.1/city-models.js?v=c10.1');
-   return await new Promise((resolve,reject)=>{
-    worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.onmessageerror=reject;
-    worker.postMessage(bytes,[bytes]);
-   });
-  }catch{return decode(bytes.byteLength?bytes:await inflate())}
-  finally{worker?.terminate()}
+  if(window.Worker&&window.WorldStream?.enabled){
+   let worker;
+   try{
+    worker=new Worker('releases/9.36.1/city-models.js?v=c28.36');
+    const packet=await new Promise((resolve,reject)=>{
+     worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.onmessageerror=reject;
+     const bytes=input.slice().buffer;
+     worker.postMessage(bytes,[bytes]);
+    });
+    if(packet)return packet;
+   }catch{/* Standalone browser or embedded webview without worker support. */}
+   finally{worker?.terminate()}
+  }
+  // A server can also return data it has already decompressed. Copy
+  // that path before modifying any bytes shared with another request.
+  const bytes=await inflate(input);
+  return decode(bytes===input.buffer?input.slice().buffer:bytes);
  }
  // Only the active profile owns decoded geometry. A speculative fetch
  // may retain compressed bytes, but never changes the active architecture.
@@ -204,13 +223,13 @@
   const custom=window.HouseShowcase?.styleFor(h);
   const garden=Number.isInteger(custom?.lawn)||Object.keys(custom?.garden||{}).length>0||
    (gardenChoices.size&&GARDEN_CATALOG.some(c=>gardenChoices.has(scoreOverrideKey(h.cityId,h.id)+':'+c.id)));
-  const shape=garden?'garden':layout;
+  const shape=custom?.shape||(garden?'garden':layout);
   const key=['h',shape,houseTier(h.points)+1,+isPremiumHouse(h)].join('/');
   const paint=housePaint(h);
   return {key,shape,paint:paint.explicit?paint:null,lawn:shape==='garden'?houseLawnColor(h):null};
  }
  function shopSpec(s){
-  const state=shopProgressFor(s),type=s.id%24===14?14:s.id%shopStyles.length;
+  const state=shopProgressFor(s),type=s.lease?.model??(s.id%24===14?14:s.id%shopStyles.length);
   const key=['s',type,houseTier(state.points)+1,+state.premium].join('/');
   const paint=shopProgress.get(scoreOverrideKey(s.cityId,s.id))?.paintIndex;
   return {key,paint:HOUSE_PAINTS[paint],paving:state.pavingIndex};
@@ -618,7 +637,10 @@
   surface.addEventListener('dispose',releaseMaps);
   // Screen coverage varies continuously for the trim only. An ordered
   // 4x4 coverage mask avoids sorting transparent walls and works without MSAA.
-  const trim=surface.clone();
+  // Keep the original material sort order on coplanar details. The two
+  // unmasked finishes share their GPU programs and textures with the body.
+  const plainTrim=surface.clone(),trim=surface.clone();
+  plainTrim.onBeforeCompile=surface.onBeforeCompile;
   trim.onBeforeCompile=shader=>{
    surface.onBeforeCompile(shader);
    shader.vertexShader='attribute float mcCover;varying float mcVisible;\n'+
@@ -664,9 +686,9 @@
    for(const e of edges)if(!edges.has(e%ids.size*ids.size+Math.floor(e/ids.size)))return false;
    closed.set(g,true);return true;
   }
-  const solidBody=surface.clone(),solidTrim=trim.clone();
-  solidBody.side=solidTrim.side=T.FrontSide;
-  solidBody.onBeforeCompile=surface.onBeforeCompile;
+  const solidBody=surface.clone(),plainSolidTrim=surface.clone(),solidTrim=trim.clone();
+  solidBody.side=plainSolidTrim.side=solidTrim.side=T.FrontSide;
+  solidBody.onBeforeCompile=plainSolidTrim.onBeforeCompile=surface.onBeforeCompile;
   solidTrim.onBeforeCompile=trim.onBeforeCompile;
   solidBody.addEventListener('dispose',releaseMaps);
   let owners=0;
@@ -1010,7 +1032,7 @@
      }
      // Keep complete structural pieces, not individual triangles. Tiny
      // ornaments are smaller than a texel of the city-wide depth map.
-     if(k===0){
+     if(k===0&&!batch.trial){
       const w=Math.abs(rows[i+4])+Math.abs(rows[i+7])+Math.abs(rows[i+10]);
       const h=Math.abs(rows[i+5])+Math.abs(rows[i+8])+Math.abs(rows[i+11]);
       const d=Math.abs(rows[i+6])+Math.abs(rows[i+9])+Math.abs(rows[i+12]);
@@ -1071,7 +1093,9 @@
     }
     const fine=k===1||k===2;
     if(fine)geo.setAttribute('mcCover',new T.InstancedBufferAttribute(new Float32Array(batch.items.length),1).setUsage(T.DynamicDrawUsage));
-    const mat=fine?(solid?solidTrim:trim):(solid?solidBody:surface);
+    // At full coverage the trim mask is a no-op, including in previews.
+    // Keep its instance data independent for the first distance fade.
+    const mat=fine?(solid?plainSolidTrim:plainTrim):(solid?solidBody:surface);
     addMesh(batch,geo,k===3?glass:mat,k);
     if(skyline)horizon.push({geo,indices:skyline});
    }
@@ -1310,16 +1334,33 @@
   let dirty=true,panorama=false,reduced=false,photo=false;
   // Compile one temporary lot using the spare palette row. Never insert it into
   // the city catalogue, picking arrays, street lights or static shadow cache.
-  let hiddenLot=null,trialBatch=null;
+  let hiddenLot=null,trialBatch=null,pausedLot=null;
   const trial=[];
   function clearTrial(){
    for(const mesh of trial){group.remove(mesh);mesh.geometry.dispose();mesh.dispose()}
-   trial.length=0;hiddenLot=trialBatch=null;dirty=true;
+   trial.length=0;hiddenLot=trialBatch=pausedLot=null;dirty=true;
   }
-  function preview(owner,tier,paint,garden){
+  // Only for the lifetime of an open comparison. Keep at most one
+  // small alternate, never a cache per house. Ordinary previews still
+  // release immediately. A hidden trial has no draw or picking pass.
+  function pausePreview(owner){
+   if(!owner||hiddenLot!==owner||!trial.length)return false;
+   let bytes=0;
+   for(const mesh of trial){
+    const g=mesh.geometry;
+    bytes+=mesh.instanceMatrix.array.byteLength+(g.index?.array.byteLength||0);
+    for(const a of Object.values(g.attributes))bytes+=a.array.byteLength;
+   }
+   if(bytes>1280*1024)return false;
+   for(const mesh of trial)mesh.visible=false;
+   hiddenLot=null;pausedLot=owner;dirty=true;
+   return true;
+  }
+  function preview(owner,tier,paint,garden,premium){
    if(!owner)return clearTrial();
    const key=owner.architectureModel.split('/');
    key[2]=String(tier+1);
+   if(typeof premium==='boolean')key[3]=String(+premium);
    if(garden)key[1]='garden';
    if(!models[key.join('/')])key.length=4;
    const model=models[key.join('/')];
@@ -1327,6 +1368,13 @@
    const {transform,sy}=fit(T,model.b,owner,facadeAngle(owner),.08);
    const chosen=housePaint(owner),lawn=key[1]==='garden'?houseLawnColor(owner):null;
    const finish=paint||(chosen.explicit?chosen:null);
+   if(pausedLot===owner&&trialBatch?.model===model&&trialBatch.items[0].transform.equals(transform)&&
+      trialBatch.items[0].lawn===lawn&&trialBatch.items[0].paint?.wall===finish?.wall&&
+      trialBatch.items[0].paint?.roof===finish?.roof&&trial.every(mesh=>mesh.parent===group)){
+    for(const mesh of trial)mesh.visible=true;
+    pausedLot=null;hiddenLot=owner;dirty=true;
+    return model.b[4]*sy;
+   }
    if(hiddenLot===owner&&trialBatch?.model===model){
     // Repainting only changes the palette. Keep every vertex and buffer.
     trialBatch.items[0].paint=finish;swatches(trialBatch);
@@ -1402,7 +1450,7 @@
     const refs=mesh.userData.homes||mesh.userData.shops;
     const cover=mesh.geometry.attributes.mcCover;
     const end=(k===2?124:460)*boost,span=k===2?28:80;
-    let count=0,firstChange=Infinity,lastChange=0,firstCover=Infinity,lastCover=0;
+    let count=0,firstChange=Infinity,lastChange=0,firstCover=Infinity,lastCover=0,fading=false;
     for(let n=0;n<inside;n++){
      const item=visible[n];
      if(items.hasHorizon&&item.far!==(k===6))continue;
@@ -1410,6 +1458,7 @@
       const range=item.range;
       if(range>=end)continue;
       const t=Math.min(1,(end-range)/span),alpha=Math.fround(t*t*(3-2*t));
+      if(alpha<1)fading=true;
       if(cover.array[count]!==alpha){cover.array[count]=alpha;firstCover=Math.min(firstCover,count);lastCover=count+1}
      }
      if(refs?refs[count]!==item.ref:mesh.instanceMatrix.version===0){
@@ -1422,7 +1471,13 @@
     }
     const oldCount=mesh.count;
     mesh.count=count;mesh.visible=count>0;
-    if(lastCover)changedRange(cover,firstCover,lastCover);
+    if(cover){
+     // One partially visible instance requires the original mask for this
+     // entire draw. Preserve the winding test used to choose the body.
+     const solid=mesh.material.side===T.FrontSide;
+     mesh.material=fading?(solid?solidTrim:trim):(solid?plainSolidTrim:plainTrim);
+     if(lastCover)changedRange(cover,firstCover,lastCover);
+    }
     if(lastChange){
      changedRange(mesh.instanceMatrix,firstChange,lastChange);
      const row=mesh.geometry.attributes.mcRow;
@@ -1436,7 +1491,8 @@
     }
    }
   }
-  return {houses,shops,flush,update,sunPass,serviceDepth,preview,civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
+  return {houses,shops,flush,update,sunPass,serviceDepth,preview,pausePreview,materials:[surface,solidBody,trim,solidTrim,glass,plainTrim,plainSolidTrim],
+   civic:(zone,b)=>place('c/'+zone.kind,zone,b,0)};
  }
  window.CityModels={lod:Object.freeze({lotSequence,houseSpec,shopSpec,makePaint,variant,fit}),load,active,start,warm,cancelWarm,cancelLoad,get cachedBytes(){return size},release(){if(!request)current=null}};
 })();

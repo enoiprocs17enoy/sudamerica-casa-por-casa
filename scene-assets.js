@@ -11,7 +11,7 @@
   ['world-terrain.js','WorldTerrain'],
   ['world-forest.js','WorldForest','c10.1'],
   ['world-architecture.js','WorldArchitecture','profili-20261213-11'],
-  ['city-models.js','CityModels','c19.0']
+  ['city-models.js','CityModels','c28.36']
  ];
  let scenePromise,plazaPromise;
 
@@ -40,7 +40,7 @@
  // Public works can be opened from the map, independently of WebGL.
  function plazas(){
   if(!plazaPromise)plazaPromise=Promise.all([
-   script('square-details.js?v=9.36.1-civic-priority-models6','SquareDetails'),
+   script('square-details.js?v=c28.21','SquareDetails'),
    script('square-details-data.js?v=9.36.1-world2','SQUARE_DETAIL_DATA'),
    script('city-square-resolver.js?v=9.36.1-civic-evidence2','PlazaMapResolver'),
    script('city-squares-data.js?v=9.36.1-world2','CITY_SQUARE_DATA')
@@ -82,8 +82,11 @@
   }
   return streetPromise;
  }
+ // The separate Roman study uses a screen-space contact pass. The
+ // continuous scene always uses native sunlight and parcel shadows.
+ function contacts(){return script('render-surface-contact.js?v=studio9','CitySurfaceContactPass');}
  function load(globe=false){
-  if(scenePromise)return globe?scenePromise:Promise.all([scenePromise,district()]);
+  if(scenePromise)return globe?scenePromise:Promise.all([scenePromise,district(),scenePromise.then(contacts)]);
   const three=script('vendor/three-0.152.2/three.min.js','THREE')
    .catch(()=>script(engineUrl,'THREE'));
   const geography=sceneModules.filter(m=>!streetOnly.has(m[1])).map(m=>releaseScript(...m));
@@ -93,10 +96,10 @@
   }
   if(!globe)geography.push(district());
   const engine=three.then(()=>Promise.all([
-   script('render-surface-contact.js?v=studio9','CitySurfaceContactPass'),
+   globe?undefined:contacts(),
    script('world-visual-profile.js?v=c21.0','MundoVisualProfile'),
-   script('roman-environment.js?v=foundation1','MundoRomanEnvironment')
-  ])).then(()=>script('render-engine.js?v=c21.0','SudamericaRender8'));
+   script('roman-environment.js?v=c28.12','MundoRomanEnvironment')
+  ])).then(()=>script('render-engine.js?v=c28.20','SudamericaRender8'));
   scenePromise=Promise.all([engine,...geography])
    .then(()=>globe?undefined:releaseScript('world-neighbors.js','WorldNeighbors','territory1'))
    .catch(error=>{scenePromise=null;throw error;});

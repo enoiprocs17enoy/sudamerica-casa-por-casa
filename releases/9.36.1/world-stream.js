@@ -9,6 +9,13 @@
  const windows=new Map(),layers=new Map(),profiles=new Set();
  let caption='';
  function invalidate(){dirty=true;if(active)wakeCity();}
+ // An open sheet normally freezes its backdrop. Coalesce registry changes
+ // into one submission so the frozen image cannot retain a former resident.
+ let territoryPending=false;
+ function refreshTerritory(){
+  territoryPending=true;
+  invalidate();
+ }
  let lastMove=0,slow=0,lastPaint=0,originalRatio=0,settled=0;
  // An address is a local coordinate system for existing UI commands. A
  // camera gesture never takes coordinates back from the interface.
@@ -34,7 +41,7 @@
   const tilt=Math.sin(view.elevation),flat=Math.cos(view.elevation);
   for(const city of source){
    const f=ref(city),{x,z,distance:d}=WorldCamera.local(view,f);
-   const count=D.population(city);
+   const count=D.span(city,D.population(city));
    if(!count)continue;
    const pages=Math.ceil(count/D.SIZE);
    const px=D.WIDTH*height/Math.max(1,d)*Math.min(1,Math.sqrt(count/D.SIZE));
@@ -59,7 +66,7 @@
    const grid=curved&&D.transform(city,x,z,true);
    const gx=Math.round((grid?grid.x:x)/D.WIDTH),gz=Math.round((grid?grid.z:z)/D.DEPTH);
    const page=pages===1?(gx||gz?-1:0):D.index(gx,gz,city);
-   const occupied=page>=0&&page<pages;
+   const occupied=page>=0&&page<pages&&D.pageSize(city,count,page)>0;
    const gap=Math.hypot(dx,dz)/d;
    const rank=(occupied?2:0)+Math.min(1,px/height)/(1+gap);
    list.push({city,f,count,x,z,hideLabel:!!preview,distance:d,page:occupied?page:-1,rank,px,
@@ -119,13 +126,14 @@
   }
   return list;
  }
- let settleFrame=0,recovering=false;
+ let settleFrame=0,recovering=false,repeatedMove=false;
  function subpixel(){
   for(const a of windows.values())if(a.distance<=3000)return false;
   return true;
  }
  function movement(){
   const t=performance.now();
+  repeatedMove=!!lastMove;
   if(!lastMove){
    lastPaint=t;
    // On a small device avoid compiling subpixel extrusions on the
@@ -173,7 +181,9 @@
   slow=delta>37?Math.min(12,slow+(delta>100?4:1)):Math.max(0,slow-1);
   if(slow>=3&&pressure<1)setPressure(1);
   if(slow>=8&&pressure<2)setPressure(2);
-  if(slow>=3&&!originalRatio&&renderer.getPixelRatio()>.82){
+  // A single jump to a direct address has already reached its final
+  // pose. Never resize the drawing buffer twice just for that frame.
+  if(repeatedMove&&slow>=3&&!originalRatio&&renderer.getPixelRatio()>.82){
    originalRatio=renderer.getPixelRatio();
    const stressed=typeof WorldLod!=='undefined'&&WorldLod.constrained&&subpixel();
    const floor=stressed?.52:.62;
@@ -278,6 +288,7 @@
     $('threeLayer').classList.add('active');$('threeLayer').style.opacity=1;
     WorldSurface.init(invalidate,focus);
     const el=renderer.domElement;
+    el.addEventListener('webglcontextlost',()=>{submitted=null});
     const held=early?.points||new Map();
     let tap,ticket=0;
     const schedule=()=>{if(!ticket)ticket=requestAnimationFrame(()=>{ticket=0;if(!ready)paint()})};
@@ -317,10 +328,10 @@
     resumeCity();announce();resize();window.dispatchEvent(new Event('world-view'));
     // Keep shader setup off the opening frame and out of a pinch gesture.
     window.requestIdleCallback?.(deadline=>{
-     if(!enabled||lastMove||deadline.timeRemaining()<12)return;
+     if(!enabled||lastMove||cardInputDelay()||deadline.timeRemaining()<12)return;
      try{WorldBlocks.prime(renderer)}catch{/* Ordinary lazy compilation remains available. */}
      window.requestIdleCallback(deadline=>{
-      if(!enabled||lastMove||deadline.timeRemaining()<15)return;
+      if(!enabled||lastMove||cardInputDelay()||deadline.timeRemaining()<15)return;
       try{WorldBlocks.primeSurface(renderer)}catch{/* Warm-up is optional. */}
      });
     });
@@ -420,6 +431,7 @@
   else{
    const state=cityStates.get(city.id);
    cityStates.set(city.id,{shops:Math.max(1,Math.round(city.pop/28)),balloons:8,...state,count:n});
+   D.populationChanged?.();
   }
  }
  // This control is opt-in. Keep the same frame and immutable addresses
@@ -625,7 +637,8 @@
   if(D.trial)seed(city,D.population(city));
   if(city!==currentCity||!homes.length){
    previewCityId=null;
-   districtData(city);
+   districtData(city,page);
+   if(page){clearResidentFocus();clearAvatarLabels();}
    updateCitySelection();renderMilestones();showCityStatus(' · '+count+' case');
   }
   if(page!==districtPage)changePage(page);
@@ -638,33 +651,54 @@
   const city=WorldAtlas.byId.get(key);
   if(!city||city.geoVerified===false)return Promise.resolve(false);
   if((!spans||!WorldTerritory.ready)&&!await locateAddress())return false;
+  // A verified remote address can skip the entire core roster. Recheck
+  // both occupancy and ownership after waiting for its geographic plan.
+  let page=0;
+  if(options.address){
+   const {cityId,residentId:lot,houseId}=options.address;
+   if(cityId!==key||!houseId||!D.valid(lot)||!options.live?.())return false;
+   page=D.page(lot);
+   if(page&&!await watchGrowth(true))return false;
+   if(CommunityHomes.at(key,lot)?.id!==houseId||!(D.plots(city)?.has(lot)??(lot<=D.population(city))))return false;
+  }
+  if(options.live&&!options.live())return false;
   interrupt();
   const f=ref(city);
   const {col,row}=WorldTerritory.square(city);
-  WorldCamera.absolute(geo,f,options.x??col*184,options.z??row*92,options.distance||385);
-  roster(city,0);invalidate();
+  const origin=page?D.origin(page,city):null;
+  WorldCamera.absolute(geo,f,options.x??origin?.x??col*184,options.z??origin?.z??row*92,options.distance||385);
+  roster(city,page);invalidate();
   if(ready)setLens();
-  if(options.distance>3000)return true;
+  // A verified deep link will resolve its exact sector immediately.
+  // Never wait for the full first district before starting another one.
+  if(options.deferDetail||options.distance>3000)return true;
   return loadDetail();
  }
- async function resolve(city,lot){
+ async function resolve(city,lot,request){
   if(!D.valid(lot)||!city)return false;
   if(city!==currentCity||!mirrored)roster(city,0);
-  if(lot>count){
+  if(founded){
+   if(!(D.plots(city)?.has(lot)??(lot<=count)))return false;
+  }else if(lot>count){
    try{
-    const n=await CommunityHomes.latest(city);
-    if(currentCity!==city||lot>n)return false;
+    const verified=request&&request.live()&&CommunityHomes.at(city.id,lot)?.id===request.houseId;
+    const n=verified?lot:await CommunityHomes.latest(city);
+    if(currentCity!==city||lot>n||request&&!request.live())return false;
     if(n>count)setCountNow(n,()=>{});
    }catch{return false;}
   }
   const p=D.page(lot);
-  if(p&&(!await watchGrowth(true)||city!==currentCity))return false;
+  if(p&&!window.WorldGrowth&&(!await watchGrowth(true)||city!==currentCity))return false;
+  if(request&&!request.live())return false;
   if(p!==districtPage){
    roster(city,p);
    const h=localHome(lot);if(!h)return false;
    target={x:h.x,y:0,z:h.z};distance=145;
    if(ready)updateCamera();
   }
+  // The original geometry and LOD scheduler own the camera. A verified
+  // link already has its plot and styling, even on a slow sector request.
+  if(request)return !!localHome(lot)&&CommunityHomes.at(city.id,lot)?.id===request.houseId;
   return !!(await loadDetail()&&city===currentCity&&districtPage===p&&localHome(lot));
  }
  function refresh(){WorldBlocks.reset();invalidate();return loadDetail(true);}
@@ -783,7 +817,7 @@
    clearTimeout(timer);due.delete(key);
   }
   for(const a of high){
-   const {city,sector,count}=a,key=city.id+'/'+sector;
+   const {city,sector}=a,count=D.residents(city,a.count),key=city.id+'/'+sector;
    if(WorldProps.lookup(city,sector)?.count===count||WorldProps.busy(key,count)||due.has(key))continue;
    due.set(key,setTimeout(()=>{
     due.delete(key);
@@ -795,18 +829,21 @@
   for(const s of visible){
    // A high-resolution sector replaces exactly its own plots. The rest
    // of a metropolis stays in the same frustum and retains its pick IDs.
-   if(s.count<=D.SIZE&&!D.front(s.currentCity)?.[7])layers.delete(s.currentCity);
+   if(D.span(s.currentCity,s.count)<=D.SIZE&&!D.front(s.currentCity)?.[7])layers.delete(s.currentCity);
    else layers.get(s.currentCity).nativePage=s.districtPage;
   }
  }
- function cameraChanged(){
+ function cameraChanged(instantPose=false){
   if(!enabled)return false;
   // Rotating with two fingers and changing range through address
   // controls also move the camera. Model completions alone never do.
   const orbit=dragging&&(geo.azimuth!==azimuth||geo.elevation!==elevation);
   const zooming=mirrored&&mirrored.city===currentCity&&mirrored.page===districtPage&&
     mirrored.d>0&&distance>0&&Math.abs(distance-mirrored.d)>mirrored.d*.04;
-  if(ready&&(orbit||zooming))movement();
+  // flyToWorld assigned the final pose synchronously. An artificial
+  // 450 ms gesture here would disable the queue limit behind a new sheet.
+  // A real gesture that was in progress keeps its own recovery deadline.
+  if(ready&&(orbit||(zooming&&!instantPose)))movement();
   sync();setLens();invalidate();return true;
  }
  // Between frames, use short posted tasks for CPU-only preparation.
@@ -821,6 +858,14 @@
  if(work)work.port1.onmessage=()=>{
   queued=false;
   if(dirty||dragging||document.hidden||!active||!WorldBlocks.pending)return;
+  const delay=cardInputDelay();
+  if(delay){
+   // A resting camera may not schedule another draw. Keep a single wakeup
+   // and recheck both the pending work and the input window on resumption.
+   queued=true;
+   setTimeout(()=>{queued=false;pump()},Math.ceil(delay));
+   return;
+  }
   if(navigator.scheduling?.isInputPending?.({includeContinuous:true}))return;
   if(WorldBlocks.advance())invalidate();else pump();
  };
@@ -925,17 +970,177 @@
   const w=WorldCamera.world();
   renderer.render(w.scene,w.camera);
  }
- let minute=-1;
+ let minute=-1,lastCardPaint=-Infinity,paintSheet=false,lastYield=-Infinity;
+ let buttonClick=false,controlUntil=0,lastCardClick=-Infinity;
+ let inputUntil=0,burstEnd=-Infinity;
+ let submitted=null;
+ function stationary(){
+  return !dragging&&!lastMove&&!flight&&!shooting&&!group.motionProbe&&
+   !window.MundoExplore?.previewingClimate&&!window.MundoExplore?.flying&&!window.CityJourney?.running&&
+   !window.CityLight?.changing&&!(air?.visible&&scene.userData.weatherStation&&
+    (CityStreets.weather.precipitation>0||air.userData.transitioning));
+ }
+ function readingCard(){
+  return (reduceCityMotion.matches||!v4.motion||window.WorldLod?.constrained)&&
+    $('card')?.style.display==='block'&&stationary();
+ }
+ // Sector construction has its own MessageChannel. A pause of the render
+ // loop alone cannot yield those tasks to the controls. Keep the pause
+ // bounded even while a finger repeatedly taps the same button.
+ function cardInputDelay(){
+  if(!inputUntil)return 0;
+  const left=inputUntil-performance.now();
+  if(left>0&&!territoryPending&&readingCard())return left;
+  inputUntil=0;
+  return 0;
+ }
+ function quietStreet(){
+  return !dirty&&!repaintSector&&!sectorWaiters.size&&!WorldBlocks.pending&&!WorldProps.pending&&
+    WorldProps.visible.length&&$('card')?.style.display!=='block'&&stationary()&&
+    !WorldProps.visible.some(s=>s.nearDetailBuild);
+ }
+ function limitQueue(){
+  if(readingCard())return true;
+  if(!controlUntil)return false;
+  if(performance.now()>=controlUntil){controlUntil=0;return false;}
+  return quietStreet();
+ }
+ function releaseFence(){
+  if(!submitted)return;
+  const {gl,fence}=submitted;
+  submitted=null;
+  if(!gl.isContextLost())gl.deleteSync(fence);
+ }
+ // Model preparation can finish before the camera has drawn that sector.
+ // Resolve on a submitted street frame, never on a shadow-only draw.
+ const sectorWaiters=new Set();
+ // Only the resident changes. Reuse the current geographic window if
+ // its real sector is already on screen. Never cancel another invalidation.
+ let repaintSector=false;
+ function refreshSector(sector){
+  if(!WorldProps.visible.includes(sector))return invalidate();
+  repaintSector=true;
+  if(active)wakeCity();
+ }
+ function afterSectorDraw(sector,resolve){
+  const entry={sector,resolve};
+  sectorWaiters.add(entry);
+  return ()=>sectorWaiters.delete(entry);
+ }
+ // Only one outstanding draw behind a stationary sheet. Do not query
+ // shader logs or wait for the GPU here. A camera gesture always wins.
+ function submittedCard(){
+  territoryPending=false;
+  repaintSector=false;
+  if(sectorWaiters.size)for(const entry of sectorWaiters){
+   if(!WorldProps.visible.includes(entry.sector))continue;
+   sectorWaiters.delete(entry);
+   entry.resolve();
+  }
+  releaseFence();
+  if(!limitQueue())return;
+  const time=performance.now();
+  lastCardPaint=time;
+  const gl=renderer.getContext();
+  if(!gl.fenceSync||!gl.clientWaitSync||gl.isContextLost())return;
+  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  if(fence)submitted={gl,fence,time};
+ }
+ function backlogged(){
+  if(!submitted)return false;
+  const {gl,fence,time}=submitted;
+  const elapsed=performance.now()-time;
+  if(!territoryPending&&elapsed<1200&&limitQueue()&&gl===renderer.getContext()&&!gl.isContextLost()&&
+    gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+   restCity(elapsed<120?16:60);
+   return true;
+  }
+  releaseFence();
+  return false;
+ }
+ // A sheet may open on the very frame that a detailed sector becomes
+ // available. Let the browser present the controls first. Do not lose the
+ // dirty flag, cancel the render loop, or repeatedly defer a camera gesture.
+ function sheetInput(event){
+  if(event.target?.closest?.('button,[role="button"],#card,dialog')){
+   paintSheet=true;
+   buttonClick=event.type==='click';
+   if(!territoryPending&&event.target.closest('#card')&&readingCard()){
+    const now=performance.now();
+    if(now>=burstEnd+80)burstEnd=now+112;
+    inputUntil=Math.min(burstEnd,now+64);
+   }
+  }else if(event.type==='pointerdown'){
+   paintSheet=buttonClick=false;
+   inputUntil=controlUntil=0;
+  }
+ }
+ document.addEventListener('pointerdown',sheetInput,{capture:true,passive:true});
+ document.addEventListener('click',sheetInput,{capture:true,passive:true});
  function updateWeather(now,interval){
   if(air?.visible&&scene.userData.weatherStation)air.weather?.(now,interval);
  }
  function frame(now){
   if(!enabled)return false;
+  // A tap may still be queued after an expensive first frame. Yield
+  // before beginning new LOD or driver work, even before pointerdown.
+  const modest=reduceCityMotion.matches||!v4.motion||window.WorldLod?.constrained;
+  if(territoryPending){
+   paintSheet=buttonClick=false;
+   inputUntil=0;
+  }else if(paintSheet||(modest&&window.navigator?.scheduling?.isInputPending?.())){
+   const clicked=buttonClick;
+   paintSheet=buttonClick=false;
+   // Immediately after closing a sheet a second control is often tapped.
+   // Give a stationary street a short rest even if the sheet has gone.
+   // Pointer input, navigation and invalidation wake it without a timer.
+   if(modest&&clicked&&stationary())controlUntil=performance.now()+1200;
+   if(modest&&(clicked||now-lastYield>80)&&quietStreet()){
+    lastYield=now;
+    restCity(clicked?160:32);
+    return true;
+   }
+   // A click can land on the next animation frame after pointerdown.
+   // Give its updated controls a chance to paint as well. Keep the two
+   // limits independent so that repeated clicks cannot starve the scene.
+   if(clicked&&now-lastCardClick>80&&readingCard()){
+    lastCardClick=lastYield=now;
+    // The click handler itself can use most of the initial interval.
+    // Protect the frame carrying the new DOM as well, within this burst.
+    inputUntil=Math.min(burstEnd,performance.now()+64);
+    restCity(64);
+    return true;
+   }
+   if(now-lastYield>80&&stationary()){
+    lastYield=now;
+    if(readingCard())restCity(64);
+    return true;
+   }
+  }
+  if(backlogged())return true;
   const tick=Math.floor(Date.now()/60000);
   if(tick!==minute||window.CityLight?.changing){minute=tick;dirty=true;}
   if(!dirty&&WorldBlocks.pending&&WorldBlocks.advance())dirty=true;
-  if(dirty){pace(now);return false;}
-  if((air?.visible&&scene.userData.weatherStation&&(CityStreets.weather.precipitation>0||air.userData.transitioning))||WorldProps.visible.length||window.MundoExplore?.flying||window.CityJourney?.running)return false;
+  if(dirty||repaintSector){
+   lastCardPaint=now;
+   if(dirty)pace(now);
+   return false;
+  }
+  if((air?.visible&&scene.userData.weatherStation&&(CityStreets.weather.precipitation>0||air.userData.transitioning))||window.MundoExplore?.flying||window.CityJourney?.running)return false;
+  if(WorldProps.visible.length){
+   // Let touches on a stationary details sheet paint before submitting
+   // another identical street frame. Camera movement, changes to a lot,
+   // pending detail and lighting still use the normal invalidation path.
+   if(!dragging&&!lastMove&&!flight&&!shooting&&!WorldBlocks.pending&&
+      !group.motionProbe&&!window.MundoExplore?.previewingClimate&&
+      (reduceCityMotion.matches||!v4.motion)&&$('card')?.style.display==='block'&&
+      !WorldProps.visible.some(s=>s.nearDetailBuild)){
+    const remaining=Math.min(1000,1000-(now-lastCardPaint));
+    if(remaining>0){restCity(remaining);return true;}
+   }
+   lastCardPaint=now;
+   return false;
+  }
   if(!dragging&&!WorldBlocks.pending)restCity(1000);
   return true;
  }
@@ -989,7 +1194,8 @@
   if(shooting===value)return;
   shooting=value;invalidate();
  }
- window.WorldStream={photoMode,get shooting(){return shooting},get moving(){return !!lastMove||dragging},updateWeather,relight:invalidate,redraw,prepare,refined:redraw,start,overview,country,visit,focus,interrupt,resolve,refresh,resetSector,zoom,wheel,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
+ window.WorldStream={readingCard,submittedCard,afterSectorDraw,refreshSector,photoMode,get shooting(){return shooting},get moving(){return !!lastMove||dragging},updateWeather,relight:invalidate,redraw,prepare,refined:redraw,start,overview,country,visit,focus,interrupt,resolve,refresh,resetSector,zoom,wheel,pan,ground,pin,frame,pick,nearby,ref,camera:cameraChanged,
+  refreshTerritory,cardInputDelay,get territoryPending(){return territoryPending},
   menu,get caption(){return caption&&WorldAtlas.byId.get(caption)},
   get enabled(){return enabled},get view(){sync();return {...geo}},
   get coverage(){return Array.from(windows.values(),a=>({id:a.city.id,x:a.x,z:a.z,distance:a.distance,page:a.page}))}};
@@ -1003,6 +1209,7 @@
   WorldBlocks.refine();
  }
  document.addEventListener('visibilitychange',()=>{
+  releaseFence();
   if(document.hidden){WorldLod.cancel();profiles.clear();window.CityModels?.cancelWarm();restoreResolution();}
   else {resumeOutline(false);invalidate();}
  });

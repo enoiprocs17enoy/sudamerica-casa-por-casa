@@ -442,7 +442,12 @@ function meskelTerraceGeometry(T){
   return ['meskel-'+kind,geometry];
  }));
 }
+// Standalone previews finish synchronously. Streamed districts can
+// return control at the same checkpoints as streets and parcel models.
 function render(plan,group,b){
+ for(const _ of renderStages(plan,group,b)){}
+}
+function* renderStages(plan,group,b){
  if(!plan?.items.length)return;
  const T=THREE,UP=new T.Vector3(0,1,0);
  const parts=[],bronze=0x526b62,stone=0xd6cbb3,marble=0xe4e0d2,gold=0xb1a06d,water=0x67c4dc;
@@ -775,10 +780,12 @@ function render(plan,group,b){
    previous=position;
   }
  }
- function build(model){
-  if(model==='accademia-conegliano'){accademia();return;}
-  if(model==='stone-sphinx'){sphinx();return;}
-  if(model==='hangzhou-wulin-eight-girls'){
+ // Keep individual builders lazy. A single square uses only a few of
+ // these models. The selector creates a closure only for a matching item.
+ function builderFor(model){
+  if(model==='accademia-conegliano')return ()=>{accademia();return;};
+  if(model==='stone-sphinx')return ()=>{sphinx();return;};
+  if(model==='hangzhou-wulin-eight-girls')return ()=>{
    const porcelain=0xf0eee6,basalt=0xa6a491,waterJet=0xbadddf;
    cylinder(basalt,0,.18,0,4.7,.36);
    const dancers=[[-1.77,.71],[-.08,-1.92],[1.82,.93]];
@@ -813,8 +820,8 @@ function render(plan,group,b){
     limb([7.25*s,.12,7.25*c],[6.52*s,1.25+(i%2)*.56,6.52*c],.058,waterJet,'water');
    }
    return;
-  }
-  if(model==='suzhou-gate-to-the-east'){
+  };
+  if(model==='suzhou-gate-to-the-east')return ()=>{
    const glass=0x637f91,bright=0x7899af,frames=0xb8c2c1;
    box(0xabada6,0,2.5,0,180,5,102);
    add('suzhou-orient-portal','stone',glass,0,0,0,1,1,100);
@@ -833,8 +840,8 @@ function render(plan,group,b){
     limb([47*side,288,0],[47*side,301.8,0],1.45,frames);
    }
    return;
-  }
-  if(model==='suzhou-jinji-lake-fountain'){
+  };
+  if(model==='suzhou-jinji-lake-fountain')return ()=>{
    const jet=0xc4e1e3,ripple=0x92cacc;
    for(let i=0;i<31;i++){
     const z=(i-15)*6.2,profile=Math.cos((i-15)*Math.PI/32),x=20*(1-profile);
@@ -847,8 +854,8 @@ function render(plan,group,b){
     }
    }
    return;
-  }
-  if(model==='tehran-azadi-tower'){
+  };
+  if(model==='tehran-azadi-tower')return ()=>{
    const marbleCladding=0xf0ede0,stoneShadow=0xe0daca,turquoise=0x568c8d;
    for(const side of [-1,1]){
     add(side<0?'azadi-west-arch':'azadi-east-arch','stone',marbleCladding,0,0,0,1,1,1);
@@ -859,8 +866,8 @@ function render(plan,group,b){
    box(marbleCladding,0,43.76,0,22,2.48,18);
    box(stoneShadow,0,39.9,0,20,2.4,17.8);
    return;
-  }
-  if(model==='tunis-clock-tower'){
+  };
+  if(model==='tunis-clock-tower')return ()=>{
    const copper=0xbf8544,dark=0x655341,frame=0xd6a054,cap=0xe4b14d,dial=0xf5edd5;
    basin(13.8);
    cylinder(0xa29a84,0,.51,0,4.0,.61);
@@ -898,8 +905,8 @@ function render(plan,group,b){
     limb([10.5*x,.42,10.5*z],[9.45*x,1.53+n%3*.26,9.45*z],.045,0xa0ced0,'water');
    }
    return;
-  }
-  if(model==='cali-cayzedo-statuette'){
+  };
+  if(model==='cali-cayzedo-statuette')return ()=>{
    const granite=0xb9b6ab,light=0xe0d6c7,facing=0xc7bba6,statue=0x4a5b50;
    box(granite,0,.15,0,3.47,.30,3.47);
    box(facing,0,.43,0,2.72,.26,2.72);
@@ -919,8 +926,8 @@ function render(plan,group,b){
    add('cape','metal',statue,-.16,5.43,.32,.50,1.44,.095,cloth);
    limb([-.38,4.97,.38],[.09,6.14,.42],.036,statue);
    return;
-  }
-  if(model==='buenos-aires-casa-rosada'){
+  };
+  if(model==='buenos-aires-casa-rosada')return ()=>{
    const wall=0xd58f86,trim=0xe8afa1,shadow=0x8c5851,glass=0x495254,roof=0x8d746b;
    add('casa-rosada-footprint','stone',wall,0,0,0,1,1,1);
    box(wall,-17.3,9.1,33.7,47,18.2,11.4);
@@ -948,8 +955,8 @@ function render(plan,group,b){
    for(let column=0;column<9;column++)box(shadow,-30.6+column*1.95,8.95,42.19,.18,1.05,.22);
    box(trim,-22.8,9.52,42.19,17.3,.22,.36);
    return;
-  }
-  if(model==='bogota-catedral-primada'){
+  };
+  if(model==='bogota-catedral-primada')return ()=>{
    const wall=0xcec4b3,trim=0xe6dbc5,shade=0x9a8b75,recess=0x4e423c,roof=0x8d6754;
    box(wall,-15.8,8.25,-.4,39.5,16.5,105.7);
    box(wall,10.4,7.25,17.4,13.3,14.5,68.0);
@@ -985,8 +992,8 @@ function render(plan,group,b){
     box(recess,x,tall/2+.26,53.31,wide,tall,.25);
    }
    return;
-  }
-  if(model==='rio-praca-xv-osorio'){
+  };
+  if(model==='rio-praca-xv-osorio')return ()=>{
    const granite=0xb0a59a,trim=0xc5b8a6,relief=0x526255;
    box(granite,0,.18,0,6.7,.36,6.7);
    box(trim,0,.49,0,5.55,.28,5.82);
@@ -1007,16 +1014,16 @@ function render(plan,group,b){
    horse(3.61,'pointing');
    limb([.65,7.30,1.24],[.70,7.43,2.44],.028,bronze);
    return;
-  }
-  if(model==='rio-praca-xv-dom-joao'){
+  };
+  if(model==='rio-praca-xv-dom-joao')return ()=>{
    const stoneBase=0xbfb8aa;
    box(0xd0c8b9,0,.13,0,3.5,.26,5.1);
    box(stoneBase,0,1.18,0,2.18,1.84,4.28);
    box(0xd8d0c0,0,2.20,0,2.46,.20,4.49);
    horse(2.30);
    return;
-  }
-  if(model==='rio-praca-xv-chafariz'){
+  };
+  if(model==='rio-praca-xv-chafariz')return ()=>{
    const granite=0x9f9688,lioz=0xdaceb8,dark=0x645a4c,metal=0x676053;
    box(granite,0,.15,0,6.8,.30,6.8);
    box(granite,0,.40,0,6.20,.20,6.20);
@@ -1037,8 +1044,8 @@ function render(plan,group,b){
     box(dark,0,3.20,z,.59,.46,.045);
    }
    return;
-  }
-  if(model==='freedom-plaza-west-fountain'){
+  };
+  if(model==='freedom-plaza-west-fountain')return ()=>{
    const basin=plan.profile.surfaces.find(surface=>surface.source===owner.feature.source)?.rings[0];
    if(!basin)return;
    const granite=0x8d8983,trim=0xb0a9a0,water=0xc4e1e1;
@@ -1059,8 +1066,8 @@ function render(plan,group,b){
     }
    }
    return;
-  }
-  if(model==='freedom-plaza-pulaski'){
+  };
+  if(model==='freedom-plaza-pulaski')return ()=>{
    const granite=0xb3a69c,trim=0xd1c7bb,bronzeTone=0x46574f;
    box(granite,0,.27,0,4.88,.54,6.10);
    box(trim,0,.635,0,4.54,.19,5.78);
@@ -1092,8 +1099,8 @@ function render(plan,group,b){
    add('cape','metal',bronzeTone,0,base+1.92,-.58,.66,.82,.36);
    sphere(bronzeTone,-.038,base+2.55,-.31,.151,.193,.14);
    return;
-  }
-  if(model==='recife-republica-fountain'){
+  };
+  if(model==='recife-republica-fountain')return ()=>{
    const stream=0xe7f1ee,nozzle=0x565f56;
    cylinder(nozzle,0,.045,0,.22,.09,'metal');
    cylinder(stream,0,1.42,0,.13,2.78,'water');
@@ -1109,8 +1116,8 @@ function render(plan,group,b){
     }
    }
    return;
-  }
-  if(model==='curitiba-republica-monument'){
+  };
+  if(model==='curitiba-republica-monument')return ()=>{
    const granite=0xaba298,trim=0xc8bbad,metal=0x576859;
    box(granite,0,.24,0,4.2,.48,4.9);
    box(trim,0,.58,-.40,3.37,.20,3.52);
@@ -1127,8 +1134,8 @@ function render(plan,group,b){
     }
    }
    return;
-  }
-  if(model==='santa-cruz-ignacio-warnes'){
+  };
+  if(model==='santa-cruz-ignacio-warnes')return ()=>{
    const metal=0x4b6555,granite=0x494749,trim=0x575356,relief=0x786b54;
    box(trim,0,.16,0,4.05,.32,4.05);
    box(granite,0,.46,0,3.36,.28,3.36);
@@ -1146,8 +1153,8 @@ function render(plan,group,b){
    limb(at(-.66,3.35,.28),at(-.71,3.62,.35),.034,metal);
    for(const x of [-.32,.32])box(metal,x,y+2.04,.05,.33,.12,.34,'metal');
    return;
-  }
-  if(model==='curitiba-tiradentes-monument'){
+  };
+  if(model==='curitiba-tiradentes-monument')return ()=>{
    const granite=0x988d81,trim=0xb5a79a,metal=0x535f55;
    box(trim,0,.17,0,3.2,.34,3.0);
    box(granite,0,1.62,0,1.90,2.58,1.84);
@@ -1156,8 +1163,8 @@ function render(plan,group,b){
    human(0,3.17,0,1.04,'civil',metal);
    box(metal,-.39,4.23,.37,.28,.44,.10,'metal');
    return;
-  }
-  if(model==='curitiba-floriano-monument'){
+  };
+  if(model==='curitiba-floriano-monument')return ()=>{
    const granite=0x8e8276,trim=0xb1a293,metal=0x475b53;
    box(trim,0,.19,0,3.45,.38,3.30);
    box(granite,0,.50,0,2.88,.24,2.73);
@@ -1169,8 +1176,8 @@ function render(plan,group,b){
    human(0,3.68,0,.97,'civil',metal);
    for(const side of [-1,1])box(metal,side*.32,5.56,.05,.31,.11,.26,'metal');
    return;
-  }
-  if(model==='porto-alegre-osorio'){
+  };
+  if(model==='porto-alegre-osorio')return ()=>{
    const granite=0xafa89c,cap=0xc4b6a5,shadow=0x807568;
    box(cap,0,.18,0,6.8,.36,7.8);
    box(granite,0,.56,0,5.82,.42,6.70);
@@ -1181,8 +1188,8 @@ function render(plan,group,b){
    plaque(3.44,2.3,2.34);
    horse(5.68,'reins');
    return;
-  }
-  if(model==='porto-alegre-samaritana'){
+  };
+  if(model==='porto-alegre-samaritana')return ()=>{
    const stone=0xa9a39a,metal=0x5b665a,urn=0x616a5a;
    box(stone,0,.145,0,2.1,.29,2.2);
    box(0xc4bbae,0,.48,0,1.04,.38,1.11);
@@ -1193,8 +1200,8 @@ function render(plan,group,b){
    add('vertical-torus','metal',urn,.69,y+1.49,.34,.125,.17,.08);
    cylinder(urn,.51,y+1.68,.34,.126,.105,'metal');
    return;
-  }
-  if(model==='fortaleza-coreto-cupido'){
+  };
+  if(model==='fortaleza-coreto-cupido')return ()=>{
    const ochre=0xd9a455,paint=0xf3c777,white=0xe7dbc0,statue=0xb46d48;
    cylinder(white,0,.12,0,2.09,.24);
    cylinder(ochre,0,.30,0,1.98,.16);
@@ -1212,8 +1219,8 @@ function render(plan,group,b){
    human(0,1.47,0,.49,'classical',statue);
    for(const side of [-1,1])sphere(statue,side*.23,2.21,-.19,.16,.33,.10,'stone');
    return;
-  }
-  if(model==='fortaleza-ilha-do-amor-bridge'){
+  };
+  if(model==='fortaleza-ilha-do-amor-bridge')return ()=>{
    const stone=0xc2b5a3,rail=0xe2d2bb;
    const rise=z=>.46+.36*(1-z*z/(5.44*5.44));
    for(let i=0;i<9;i++){
@@ -1227,16 +1234,16 @@ function render(plan,group,b){
    }
    for(const side of [-1,1])box(rail,side*1.13,rise(5.44)+.42,5.44,.17,.82,.19);
    return;
-  }
-  if(model==='tunis-bourguiba-equestrian'){
+  };
+  if(model==='tunis-bourguiba-equestrian')return ()=>{
    const plinth=0xd1c0ad;
    box(plinth,0,.19,0,4.8,.38,5.4);
    box(plinth,0,2.05,0,3.55,3.40,4.36);
    box(0xe1d3bf,0,3.92,0,3.75,.38,4.55);
    horse(4.10,'salute');
    return;
-  }
-  if(model==='algiers-emir-abdelkader'){
+  };
+  if(model==='algiers-emir-abdelkader')return ()=>{
    const figure=0x48504a,relief=0x585146,pedestal=0xafaa9f,trim=0xc9c1b1,fountain=0x74a5ad;
    box(trim,0,.18,0,5.55,.36,6.65);
    box(pedestal,0,2.66,0,3.85,4.66,4.68);
@@ -1285,8 +1292,8 @@ function render(plan,group,b){
     }
    }
    return;
-  }
-  if(model==='manaus-amazonas-theatre'){
+  };
+  if(model==='manaus-amazonas-theatre')return ()=>{
    const plaster=0xce8e81,trim=0xe8d1b5,steps=0xc0ae99,roof=0x8e685b,shadow=0x57463b,glass=0x63706c;
    // The projecting entrance faces east into the Largo.
    box(plaster,0,10.5,-3,30.6,21,57.3);
@@ -1327,8 +1334,8 @@ function render(plan,group,b){
    cylinder(0xa99a61,0,31.57,7.2,.33,.74,'metal');
    sphere(0xc9b570,0,32.0,7.2,.22,.22,.22);
    return;
-  }
-  if(model==='manaus-port-opening'){
+  };
+  if(model==='manaus-port-opening')return ()=>{
    const granite=0x9b9183,marble=0xe6dfcf,bronze=0x61746b;
    for(const [radius,base,height] of [[6.04,0,.34],[5.43,.34,.42],[4.91,.76,.46],[4.21,1.22,.46]]){
     add('octagonal-stone','stone',granite,0,base+height/2,0,radius,height,radius);
@@ -1349,8 +1356,8 @@ function render(plan,group,b){
    cylinder(granite,0,9.76,0,.86,.25);
    human(0,9.89,0,.71,'freedom',bronze);
    return;
-  }
-  if(model==='casablanca-mohammed-v-fountain'){
+  };
+  if(model==='casablanca-mohammed-v-fountain')return ()=>{
    const rim=0xd5cbbb,cascade=0x447f89,whiteJet=0xc9e6e6;
    ring(rim,0,.10,0,12.78,.15,'stone');
    cylinder(rim,0,.19,0,8.70,.38);
@@ -1367,8 +1374,8 @@ function render(plan,group,b){
    }
    limb([0,.87,0],[0,5.87,0],.15,whiteJet,'water');
    return;
-  }
-  if(model==='casablanca-palais-justice'){
+  };
+  if(model==='casablanca-palais-justice')return ()=>{
    const stucco=0xe4d4b6,trim=0xd2bb93,dark=0x615746,tile=0x516e53,glass=0x5f6862;
    box(trim,0,.31,0,85,.62,22);
    for(const side of [-1,1]){
@@ -1389,8 +1396,8 @@ function render(plan,group,b){
    add('hip-roof','stone',tile,0,14.92,.25,18.1,3.66,23.1);
    box(trim,0,18.66,.25,4.25,.36,.22);
    return;
-  }
-  if(model==='rabat-bab-el-had-fountain'){
+  };
+  if(model==='rabat-bab-el-had-fountain')return ()=>{
    const rim=0xd5c4ac,riffle=0xc9e5e1;
    ring(rim,0,.17,0,5.05,.14,'stone');
    ring(0x729f92,0,.09,0,4.72,.06,'stone');
@@ -1400,8 +1407,8 @@ function render(plan,group,b){
    }
    limb([0,.065,0],[0,2.13,0],.055,riffle,'water');
    return;
-  }
-  if(model==='rabat-bab-el-had-gate'){
+  };
+  if(model==='rabat-bab-el-had-gate')return ()=>{
    const ochre=0xb8794e,stonework=0xca9564,shadow=0xa56b47,bevel=0xe0b681;
    add('rabat-ogive-gate','stone',ochre,0,0,0,1,1,23);
    for(const side of [-1,1]){
@@ -1428,8 +1435,8 @@ function render(plan,group,b){
    }
    box(shadow,0,5.05,11.64,2.41,.58,.13);
    return;
-  }
-  if(model==='amman-roman-theatre'||model==='amman-odeon'){
+  };
+  if(model==='amman-roman-theatre'||model==='amman-odeon')return ()=>{
    const roman=model==='amman-roman-theatre',scale=roman?1:.44;
    const walls=0xb6a088,pavers=0xd5baa0,seats=0xc4a98b,stage=0xbc9e7f;
    add('amman-cavea','stone',seats,0,0,0,scale,roman?1:.329,roman?1:.60);
@@ -1444,8 +1451,8 @@ function render(plan,group,b){
     }
    }
    return;
-  }
-  if(model==='andohalo-ortana-kiosk'){
+  };
+  if(model==='andohalo-ortana-kiosk')return ()=>{
    const plaster=0xd4b47b,trim=0xead2a3,wood=0x765741,roof=0xa95d43;
    box(trim,0,.18,0,16.5,.36,6.8);
    box(plaster,0,2.08,-.15,15.75,3.57,5.8);
@@ -1458,8 +1465,8 @@ function render(plan,group,b){
    }
    box(wood,0,3.28,2.84,4.85,.49,.22);
    return;
-  }
-  if(model==='andohalo-saint-laurent-cathedral'){
+  };
+  if(model==='andohalo-saint-laurent-cathedral')return ()=>{
    const granite=0xa79888,trim=0xc3b49f,tile=0x8e4733,glass=0x585e59;
    box(trim,0,.32,0,16.75,.64,38.5);
    box(granite,0,5.56,0,15.56,9.84,36.75);
@@ -1481,8 +1488,8 @@ function render(plan,group,b){
     box(trim,side*7.94,4.38,z,.24,.22,1.68);
    }
    return;
-  }
-  if(model==='floral-calendar'){
+  };
+  if(model==='floral-calendar')return ()=>{
    box(stone,0,.12,0,8,.24,4);box(0x426d38,0,.29,0,7.65,.14,3.65);
    const digits=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
    const segments=[[0,.6,.34,.075],[.22,.44,.075,.27],[.22,.15,.075,.27],[0,0,.34,.075],[-.22,.15,.075,.27],[-.22,.44,.075,.27],[0,.30,.34,.075]],codes=[63,6,91,79,102,109,125,7,127,111];
@@ -1494,7 +1501,8 @@ function render(plan,group,b){
     }
    }
    for(let i=0;i<42;i++){const a=i*Math.PI*2/42;sphere(i%2?0xe8c572:0xd694b1,Math.cos(a)*3.45,.47,Math.sin(a)*1.45,.12,.10,.12,'stone');}
-  }else if(model==='karachi-mazar-e-quaid'){
+  };
+  if(model==='karachi-mazar-e-quaid')return ()=>{
    const marble=0xebebe2,trim=0xd6d5ca,bronzeGate=0x66564a;
    box(trim,0,1.1,0,75,2.2,75);
    box(marble,0,2.8,0,72,1.2,72);
@@ -1522,7 +1530,8 @@ function render(plan,group,b){
    cylinder(trim,0,19.55,0,10.45,1);
    cylinder(marble,0,21.4,0,9.7,3.1);
    add('karachi-mausoleum-dome','stone',0xe3e1d7,0,22.65,0,9.7,13.35,9.7);
-  }else if(model==='vientiane-patuxay-gate'){
+  };
+  if(model==='vientiane-patuxay-gate')return ()=>{
    const main=0xb8b2a5,cap=0xd2c2a5,relief=0x9d917e;
    for(const side of [-1,1]){
     add('triumphal-arch','stone',main,0,0,side*9.38,23.2,21.2,4.42);
@@ -1546,7 +1555,8 @@ function render(plan,group,b){
    };
    tower(0,0,7.4,15);
    for(const x of [-6.6,6.6])for(const z of [-6.6,6.6])tower(x,z,3.5,8.3);
-  }else if(model==='orange-robertson-rotunda'){
+  };
+  if(model==='orange-robertson-rotunda')return ()=>{
    const wall=0xa6957f,roof=0x444d50;
    add('bandstand-deck','stone',wall,0,.40,0,4.26,.80,4.26);
    add('bandstand-deck','stone',stone,0,.85,0,4.37,.16,4.37);
@@ -1558,7 +1568,8 @@ function render(plan,group,b){
    add('bandstand-deck','stone',wall,0,3.73,0,4.46,.29,4.46);
    add('bandstand-roof','stone',roof,0,4.28,0,4.48,2.35,4.48);
    sphere(roof,0,5.53,0,.13,.19,.13,'stone');
-  }else if(model==='orange-whitney-fountain'){
+  };
+  if(model==='orange-whitney-fountain')return ()=>{
    const edge=0xd4c7b2;
    cylinder(edge,0,.16,0,3,.32);
    cylinder(water,0,.34,0,2.8,.035,'water');
@@ -1566,7 +1577,8 @@ function render(plan,group,b){
    for(const [y,r,h] of [[.56,.57,.40],[1.11,.28,.78],[1.51,1.28,.23],[1.98,.23,.76],[2.40,.64,.20],[2.69,.17,.48]])
     cylinder(marble,0,y,0,r,h);
    jet(0,2.92,0,.45,.20);
-  }else if(model==='orange-boer-lamp'){
+  };
+  if(model==='orange-boer-lamp')return ()=>{
    const rock=0xbba587,iron=0x393e43;
    for(const [y,w,h] of [[.15,3.3,.30],[.39,2.74,.19],[.91,1.86,.88],[1.49,1.98,.28]])
     box(rock,0,y,0,w,h,w);
@@ -1582,7 +1594,8 @@ function render(plan,group,b){
     sphere(marble,x,4.20,z,.20,.24,.20,'glass');
    }
    sphere(marble,0,4.64,0,.21,.26,.21,'glass');
-  }else if(model==='harbin-saint-sophia'){
+  };
+  if(model==='harbin-saint-sophia')return ()=>{
    const brick=0x994b42, trim=0xc07c65, slate=0x456956, window=0x423732, finial=0xb7a260;
    box(trim,0,.42,0,19,.84,27);
    box(brick,0,9,0,19,18,17);
@@ -1619,7 +1632,8 @@ function render(plan,group,b){
     const angle=i*Math.PI/6;
     add('box','stone',trim,6.02*Math.sin(angle),22,-1+6.02*Math.cos(angle),.52,5.6,.40,new T.Quaternion().setFromAxisAngle(UP,angle));
    }
-  }else if(model==='xian-dayan-pagoda'){
+  };
+  if(model==='xian-dayan-pagoda')return ()=>{
    const brick=0xae8058, cornice=0x886044, closedDoor=0x513c2f;
    // Widths and height bands derive from the mapped building parts.
    const stories=[
@@ -1640,7 +1654,8 @@ function render(plan,group,b){
    }
    box(cornice,0,60.45,0,2.4,2.9,2.4);
    box(brick,0,63.2,0,1.48,2.6,1.48);
-  }else if(model==='shenzhen-civic-center'){
+  };
+  if(model==='shenzhen-civic-center')return ()=>{
    const roof=0x638fb4,trim=0xaab2b1,glass=0x6e8790;
    const columns=[[-56,0xf1d748],[50,0xe72e21]];
    for(const [x,color] of columns){
@@ -1661,7 +1676,8 @@ function render(plan,group,b){
    }
    box(trim,0,2.9,0,103,5.8,109);
    add('shenzhen-civic-roof','metal',roof,0,0,0,1,1,1);
-  }else if(model==='shenzhen-civic-light-tower'){
+  };
+  if(model==='shenzhen-civic-light-tower')return ()=>{
    const frame=0x5d7d8e, glass=0x8bc3ce;
    box(0xb6b5ad,0,.28,0,13.22,.56,6.06);
    box(glass,0,10.25,0,12.74,19.40,5.58,'glass');
@@ -1676,7 +1692,8 @@ function render(plan,group,b){
     for(const z of [-2.83,2.83]) box(frame,0,y,z,12.86,.14,.15,'metal');
     for(const x of [-6.42,6.42]) box(frame,x,y,0,.15,.14,5.66,'metal');
    }
-  }else if(model==='osaka-central-public-hall'){
+  };
+  if(model==='osaka-central-public-hall')return ()=>{
    const brick=0xa05238, trim=0xe1cbb0, copper=0x587b70, pane=0x385159;
    box(trim,0,.52,0,51,1.04,57.6);
    box(brick,0,9.52,-2.4,42.6,17,54);
@@ -1712,7 +1729,8 @@ function render(plan,group,b){
     }
     box(trim,side*21.40,5.72,-2.4,.36,.67,53.9);
    }
-  }else if(model==='bangkok-royal-pavilion'){
+  };
+  if(model==='bangkok-royal-pavilion')return ()=>{
    const marble=0xe4dbca, roof=0xaf492c, lowerTile=0x8d3126, gilding=0xcd9c38;
    box(marble,0,.19,0,15.50,.38,8);
    box(marble,0,.19,0,8,.38,15.50);
@@ -1749,7 +1767,8 @@ function render(plan,group,b){
      }
     }
    }
-  }else if(model==='bangkok-rama-iii'){
+  };
+  if(model==='bangkok-rama-iii')return ()=>{
    const marble=0xdad0be,wood=0x937e64,casting=0x535244;
    box(marble,0,.26,0,8.4,.52,6.4);
    box(marble,0,.77,.22,5.75,.50,4.72);
@@ -1770,7 +1789,8 @@ function render(plan,group,b){
     limb([side*.70,3.77,.76],[side*.47,3.52,1.22],.14,casting);
     box(casting,side*.44,2.53,1.66,.36,.22,.49,'metal');
    }
-  }else if(model==='miami-pepper-fountain'){
+  };
+  if(model==='miami-pepper-fountain')return ()=>{
    const stream=0xc3e8ec, rim=0xb6b0a5;
    ring(rim,0,.21,0,23.0,.21,'stone');
    for(const [count,rad,height,inset] of [[20,20,3.7,4.7],[14,13,7.4,5.9],[9,5.4,9.8,2.8]]){
@@ -1789,7 +1809,8 @@ function render(plan,group,b){
    for(const [x,z] of [[1.28,0],[-1.28,0],[0,1.28],[0,-1.28]]){
     cylinder(stream,x,4.35,z,.20,8.70,'water');
    }
-  }else if(model==='miami-slide-mantra'){
+  };
+  if(model==='miami-slide-mantra')return ()=>{
    const marble=0xe3ddd2, shade=0xc8c1b6;
    cylinder(marble,0,.18,0,1.77,.36);
    cylinder(marble,0,1.03,0,1.18,1.86);
@@ -1814,7 +1835,8 @@ function render(plan,group,b){
    for(let step=0;step<8;step++){
     box(shade,-.45,.18+.11*step,-1.85+.17*step,.76,.23+.22*step,.25);
    }
-  }else if(model==='new-orleans-jackson-equestrian'){
+  };
+  if(model==='new-orleans-jackson-equestrian')return ()=>{
    const iron=0x53594b,granite=0xbdb2a0,cut=0xa49a89;
    box(granite,0,.22,0,4.6,.44,5.1);
    box(cut,0,.54,0,3.85,.22,4.38);
@@ -1846,7 +1868,8 @@ function render(plan,group,b){
    limb([.59,5.20,-.22],[.91,5.65,-.15],.086,iron);
    box(iron,.96,5.73,-.14,.53,.10,.26,'metal');
    box(iron,.96,5.90,-.14,.35,.28,.18,'metal');
-  }else if(model==='new-orleans-st-louis-cathedral'){
+  };
+  if(model==='new-orleans-st-louis-cathedral')return ()=>{
    const cream=0xe3d9c1,trim=0xf3ebd7,slate=0x4b5457,glass=0x4d5c65;
    box(cream,0,.70,0,28.4,1.40,57.2);
    box(cream,0,9.3,-1.35,24.7,16.7,53.7);
@@ -1884,7 +1907,8 @@ function render(plan,group,b){
     box(glass,side*12.39,10.30,z,.16,5.2,2.41,'glass');
     box(trim,side*12.55,7.56,z,.34,.40,2.7);
    }
-  }else if(model==='jeju-sanjicheon-gallery'){
+  };
+  if(model==='jeju-sanjicheon-gallery')return ()=>{
    const white=0xdbded6,rust=0x8c4f39, dark=0x394042,glass=0x668183;
    box(0xa29f95,0,.16,0,30.40,.32,15.1);
    box(white,-8.22,5.20,-.52,12.95,9.84,13.85);
@@ -1907,7 +1931,8 @@ function render(plan,group,b){
    }
    box(dark,-5.1,11.95,-3.52,1.06,3.65,.97);
    box(dark,-5.1,14.10,-3.52,.69,.85,.69,'metal');
-  }else if(model==='nishinomiya-earthquake-memorial'){
+  };
+  if(model==='nishinomiya-earthquake-memorial')return ()=>{
    const granite=0xc6bca7,stone=0xa69b8a,plaque=0x444243,ceramic=0x758689;
    box(granite,0,.12,.16,10.15,.24,3.12);
    box(granite,0,1.58,0,4.42,2.84,.60);
@@ -1926,7 +1951,8 @@ function render(plan,group,b){
     add('box','stone',ceramic,x-Math.sin(angle)*.34,.87,z-Math.cos(angle)*.34,.38,.46,.065,rotation);
     cylinder(stone,x,1.47,z,.35,.095);
    }
-  }else if(model==='dhaka-tower-of-light'){
+  };
+  if(model==='dhaka-tower-of-light')return ()=>{
    const finish=[0x9ac0bc,0xa9cecb,0x83aaa9];
    box(0x949a91,0,.48,0,12.02,.96,10.51);
    box(0x7c9d9c,0,23.2,0,10.75,44.48,9.25,'metal');
@@ -1936,7 +1962,8 @@ function render(plan,group,b){
     box(finish[level%finish.length],0,y,0,12.00,.84,10.49,'metal');
    }
    box(0xb8d7d2,0,45.38,0,12.02,.68,10.51,'metal');
-  }else if(model==='hongshan-dong-biwu'){
+  };
+  if(model==='hongshan-dong-biwu')return ()=>{
    const bronze=0x4f4c3b,granite=0x76716a,cap=0xa9a39a;
    box(cap,0,.13,0,4.1,.26,3.5);
    box(granite,0,.36,0,3.64,.20,2.85);
@@ -1959,7 +1986,8 @@ function render(plan,group,b){
    limb([.66,4.08,.02],[.55,3.69,.21],.14,bronze,'patina');
    sphere(bronze,-.64,3.50,.06,.13,.18,.11,'patina');
    sphere(bronze,.55,3.64,.23,.13,.16,.12,'patina');
-  }else if(model==='kindi-mosque-ensemble'){
+  };
+  if(model==='kindi-mosque-ensemble')return ()=>{
    const wall=0xbc9266,cap=0xd5ae7d,shade=0x795e43,floor=0xcebaa1;
    box(floor,0,.37,0,78,.74,64);
    box(wall,0,4.6,-17,74,7.8,29);
@@ -1980,7 +2008,8 @@ function render(plan,group,b){
     box(cap,i*5.35,9.1,-1.81,2.2,1.05,1.25);
    }
    for(const x of [-11,0,11])box(shade,x,2.75,-2.28,2.6,4.0,.19);
-  }else if(model==='nelson-anzac-cenotaph'){
+  };
+  if(model==='nelson-anzac-cenotaph')return ()=>{
    const pale=0xc6bfae,granite=0x8a877f,panel=0x4b4a46;
    for(const [y,w,h] of [[.11,2.8,.22],[.29,2.45,.16],[.45,2.16,.16],[1.04,1.65,1.08],[1.64,1.77,.18]])
     box(pale,0,y,0,w,h,w);
@@ -1991,7 +2020,8 @@ function render(plan,group,b){
     box(panel,0,1.07,side*.835,1.13,.68,.035,'stone');
     box(panel,side*.835,1.07,0,.035,.68,1.13,'stone');
    }
-  }else if(model==='chicago-picasso'){
+  };
+  if(model==='chicago-picasso')return ()=>{
    const steel=0x69422e,lightSteel=0x825039,darkSteel=0x52382d;
    box(0x928c83,0,.36,0,10.6,.72,6.7);
    add('picasso-front-plane','metal',steel,0,.72,1.5,8.8,15.24,.37);
@@ -2004,12 +2034,14 @@ function render(plan,group,b){
     const tip=[3.32+i*.15,9.25-i*.53,-1.56+i*.09];
     limb(start,tip,.10,steel);
    }
-  }else if(model==='chicago-daley-jets'){
+  };
+  if(model==='chicago-daley-jets')return ()=>{
    for(const x of [-4.4,-2.2,0,2.2,4.4])for(const z of [-3.5,0,3.5]){
     const height=x===0&&z===0?1.83:1.06;
     jet(x,.22,z,height,.38);
    }
-  }else if(model==='blitar-pecut-fountain'){
+  };
+  if(model==='blitar-pecut-fountain')return ()=>{
    const rim=0xbaac97,sculpture=0x5a3927;
    cylinder(rim,0,.37,0,14,.74);
    cylinder(water,0,.765,0,13.3,.05,'water');
@@ -2028,7 +2060,8 @@ function render(plan,group,b){
     const angle=i*Math.PI/6;
     jet(Math.sin(angle)*9.55,.80,Math.cos(angle)*9.55,1.38,1.35);
    }
-  }else if(model==='vientiane-patuxay-fountain'){
+  };
+  if(model==='vientiane-patuxay-fountain')return ()=>{
    cylinder(stone,0,.32,0,17,.64);
    cylinder(water,0,.665,0,16.15,.04,'water');
    ring(marble,0,.66,0,16.35,.18,'stone');
@@ -2037,7 +2070,8 @@ function render(plan,group,b){
     jet(Math.sin(angle)*11.5,.69,Math.cos(angle)*11.5,1.55,1.1);
    }
    jet(0,.69,0,2.5,1.3);
-  }else if(model==='washington-arch'){
+  };
+  if(model==='washington-arch')return ()=>{
    const light=0xe5dfd3,shade=0xbcb8ac;
    add('triumphal-arch','stone',light,0,0,0,7.1,8.76,2.18);
    for(const side of [-1,1]){
@@ -2055,14 +2089,16 @@ function render(plan,group,b){
     add('box','stone',shade,Math.cos(a)*1.65,4.39+Math.sin(a)*1.66,face*1.1,.18,.29,.10,
      new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),a-Math.PI/2));
    }
-  }else if(model==='washington-garibaldi'){
+  };
+  if(model==='washington-garibaldi')return ()=>{
    steps(0,3.05);
    box(0x9d8e85,0,2.04,0,1.66,2.82,1.53);
    box(0xb6a49a,0,3.47,0,1.92,.22,1.78);
    box(bronze,0,3.64,0,1.43,.14,1.24,'metal');
    human(0,3.71,0,.99,'civil',bronze);
    limb([.55,4.94,.14],[.69,3.85,.26],.035,bronze);
-  }else if(model==='holley-monument'){
+  };
+  if(model==='holley-monument')return ()=>{
    box(stone,0,.14,0,3.12,.28,1.15);
    box(stone,0,1.49,0,1.12,2.46,.80);
    for(const side of [-1,1]){
@@ -2073,14 +2109,16 @@ function render(plan,group,b){
    sphere(bronze,0,3.04,0,.44,.25,.27);
    sphere(bronze,0,3.49,.03,.25,.31,.24);
    sphere(bronze,0,3.47,.25,.08,.09,.08);
-  }else if(model==='toronto-archer'){
+  };
+  if(model==='toronto-archer')return ()=>{
    cylinder(0x8a8b85,0,.14,0,1.28,.28);
    bronzeCurve([[-1.25,.61,.27,.29],[-.73,1.08,-.20,.47],[-.26,1.77,-.24,.49],
     [.44,2.62,-.12,.39],[1.22,2.95,.14,.17]]);
    bronzeCurve([[-.56,.61,-.57,.32],[.15,1.04,-.25,.48],[.92,1.56,.34,.42],
     [1.20,2.04,.61,.19]]);
    bronzeCurve([[-.08,1.61,.02,.46],[-.59,1.96,.40,.42],[-1.22,2.37,.64,.16]]);
-  }else if(model==='boston-embrace'){
+  };
+  if(model==='boston-embrace')return ()=>{
    bronzeCurve([[-3.52,.54,-1.75,.51],[-3.17,2.49,-1.73,.68],[-1.94,4.63,-1.29,.66],
     [.19,5.37,-.43,.62],[2.38,4.47,.39,.42]]);
    bronzeCurve([[3.53,.54,1.15,.53],[3.18,2.56,1.05,.72],[1.70,4.58,.76,.65],
@@ -2089,7 +2127,8 @@ function render(plan,group,b){
     [1.25,4.34,1.58,.39],[2.51,4.12,1.02,.28]]);
    bronzeCurve([[3.27,2.61,1.03,.55],[2.38,3.23,-.24,.54],[.94,3.92,-1.31,.49],
     [-1.05,4.38,-1.65,.37],[-2.40,4.03,-1.42,.27]]);
-  }else if(model==='washington-fountain'||model==='franklin-fountain'){
+  };
+  if(model==='washington-fountain'||model==='franklin-fountain')return ()=>{
    const washington=model==='washington-fountain',radius=washington?3.48:3.12;
    cylinder(stone,0,.14,0,radius+.15,.28);
    cylinder(water,0,.285,0,radius*.94,.025,'water');
@@ -2100,12 +2139,14 @@ function render(plan,group,b){
     const a=j*Math.PI/4;
     jet(Math.sin(a)*radius*.55,.30,Math.cos(a)*radius*.55,washington?.43:.70,radius*.13);
    }
-  }else if(model==='toronto-sign'){
+  };
+  if(model==='toronto-sign')return ()=>{
    const letterSpacing=3.17;
    for(const [index,letter] of [...'TORONTO'].entries()){
     add('toronto-sign-'+letter,'stone',0xf5f2ed,(index-3)*letterSpacing,0,0,1,1,.56);
    }
-  }else if(model==='freedom-arches'){
+  };
+  if(model==='freedom-arches')return ()=>{
    for(const z of [-8,0,8]){
     for(const side of [-1,1])box(marble,side*15.48,.31,z,1.20,.64,1.14);
     let previous=[-15.48,.47,z];
@@ -2114,7 +2155,8 @@ function render(plan,group,b){
      limb(previous,next,.31,marble,'stone');previous=next;
     }
    }
-  }else if(model==='liberty-carousel'){
+  };
+  if(model==='liberty-carousel')return ()=>{
    cylinder(stone,0,.21,0,3.85,.42);
    cylinder(0xa23742,0,.61,0,3.51,.31,'stone');
    cylinder(marble,0,.84,0,3.48,.16,'stone');
@@ -2126,7 +2168,8 @@ function render(plan,group,b){
    }
    add('cone','stone',0xb85956,0,4.55,0,3.62,1.32,3.62);
    ring(0xf0e2b9,0,3.92,0,3.62,.15,'stone');
-  }else if(model==='dam-memorial'){
+  };
+  if(model==='dam-memorial')return ()=>{
    const travertine=0xe6dfd2;
    for(let i=0;i<4;i++)cylinder(0xd2c9b7,0,.10+i*.20,0,3.33-i*.28,.21);
    box(travertine,0,1.30,0,3.25,1.11,3.25);
@@ -2136,14 +2179,16 @@ function render(plan,group,b){
     sphere(marble,x,y,1.01,.15,.075,.055,'stone');
     limb([x-.28,y-.10,1.015],[x+.10,y+.13,1.06],.047,marble,'stone');
    }
-  }else if(model==='senate-monument'){
+  };
+  if(model==='senate-monument')return ()=>{
    const granite=0xa77d70;
    steps(0,6.75);box(granite,0,1.28,0,4.40,1.28,4.40);
    for(const [y,w,h] of [[2.01,3.20,.24],[3.59,2.31,3.00],[5.24,2.83,.26],[5.48,2.27,.22]])box(granite,0,y,0,w,h,w);
    human(0,5.59,0,1.22,'civil');
    for(const [x,z] of [[0,1.91],[0,-1.91],[1.91,0],[-1.91,0]])human(x,1.92,z,.62,'classical');
    plaque(3.66,1.28,1.18);
-  }else if(model==='preseren-monument'){
+  };
+  if(model==='preseren-monument')return ()=>{
    const granite=0xaaa29a;
    steps(0,5.14);box(granite,0,1.30,0,3.41,1.34,3.82);
    box(granite,0,2.36,0,2.27,.88,2.76);box(granite,0,2.90,.07,2.56,.22,2.94);
@@ -2151,7 +2196,8 @@ function render(plan,group,b){
    box(granite,0,3.55,-.86,1.30,1.08,1.05);
    human(0,4.10,-.83,.86,'laurel',bronze);
    plaque(1.46,2.20,1.93);
-  }else if(model==='marianne-republique'){
+  };
+  if(model==='marianne-republique')return ()=>{
    steps(0,7.36);cylinder(stone,0,1.07,0,3.28,.75);
    cylinder(marble,0,1.70,0,2.94,.56);cylinder(stone,0,4.69,0,1.47,5.43);
    for(const [y,r,h] of [[2.53,1.82,.22],[3.01,1.63,.18],[7.46,1.70,.26],[7.69,1.52,.20]])cylinder(marble,0,y,0,r,h);
@@ -2191,7 +2237,8 @@ function render(plan,group,b){
    const tail=[[.71,1.96,3.24],[.94,1.70,3.22],[1.09,1.56,3.32],[.95,1.54,3.44],[.74,1.55,3.45]];
    for(let segment=1;segment<tail.length;segment++)limb(tail[segment-1],tail[segment],.045,lion);
    sphere(mane,...tail.at(-1),.095,.061,.06);
-  }else if(model==='bundesplatz-jets'){
+  };
+  if(model==='bundesplatz-jets')return ()=>{
    let index=0;
    for(let row=0;row<5;row++){
     const columns=row===2?6:5;
@@ -2202,17 +2249,20 @@ function render(plan,group,b){
      cylinder(0x96d5ee,x,.040+height/2,z,.085,height,'water');
     }
    }
-  }else if(model==='flagpole'){
+  };
+  if(model==='flagpole')return ()=>{
    cylinder(stone,0,.14,0,.28,.28);cylinder(0xa4b5bf,0,4.08,0,.052,7.65,'metal');
    sphere(0xc4b680,0,7.94,0,.095,.095,.095);
-  }else if(model==='palmanova-stendardo'){
+  };
+  if(model==='palmanova-stendardo')return ()=>{
    add('hex','stone',0xc0b7a3,0,.16,0,4.2,.32,4.2);
    add('hex','stone',0xd3c9b5,0,.49,0,3.93,.34,3.93);
    add('hex','stone',0xdcd4c3,0,.74,0,3.76,.16,3.76);
    cylinder(0xb3ab9a,0,1.06,0,.64,.48);
    cylinder(0x564d44,0,6.33,0,.105,10.06,'metal');
    sphere(0xa09164,0,11.40,0,.15,.15,.15);
-  }else if(model==='rajiv-chowk-flagpole'||model==='nagpur-kasturchand-tiranga'){
+  };
+  if(model==='rajiv-chowk-flagpole'||model==='nagpur-kasturchand-tiranga')return ()=>{
    const nagpur=model==='nagpur-kasturchand-tiranga';
    const top=nagpur?60.96:63.09;
    cylinder(0x777975,0,.17,0,1.20,.34);
@@ -2234,7 +2284,8 @@ function render(plan,group,b){
       side*.035,length,.082,.020,rotation);
     }
    }
-  }else if(model==='tiananmen-flagpole'){
+  };
+  if(model==='tiananmen-flagpole')return ()=>{
    const granite=0xbfbcbc,steel=0xc3ccd0;
    box(granite,0,.13,0,3.62,.26,3.32);
    box(granite,0,.27,0,3.26,.12,2.98);
@@ -2245,7 +2296,8 @@ function render(plan,group,b){
    for(const [x,y,radius] of [[.30,7.14,.094],[.46,7.27,.032],[.54,7.19,.032],[.54,7.09,.032],[.46,7.01,.032]]){
     for(const side of [-1,1])add('flag-star','stone',0xf0c638,x,y,side*.013,radius,radius,.004);
    }
-  }else if(model==='taksim-mosque'){
+  };
+  if(model==='taksim-mosque')return ()=>{
    const limestone=0xe0d6c9,trim=0xc7beae,zinc=0x757c82,glass=0x647471;
    add('taksim-mosque-footprint','stone',limestone,0,2.75,0,1,5.50,1);
    add('taksim-mosque-footprint','stone',trim,0,5.72,0,1,.44,1);
@@ -2278,7 +2330,8 @@ function render(plan,group,b){
     }
     add('cone','metal',zinc,x,61.35,z,1.39,6.9,1.39);
    }
-  }else if(model==='taksim-republic-monument'){
+  };
+  if(model==='taksim-republic-monument')return ()=>{
    const rose=0xbe9183,cream=0xd7bfb0,green=0x62716b,cast=0x44514b;
    cylinder(0xa8aaa4,0,.13,0,8.50,.26);
    cylinder(0xb5b1a7,0,.39,0,5.95,.26);
@@ -2314,7 +2367,8 @@ function render(plan,group,b){
    box(cream,0,9.77,0,5.83,.36,5.82);
    box(rose,0,10.29,0,4.99,.68,4.82);
    box(cream,0,10.80,0,4.76,.40,4.60);
-  }else if(model==='haizhu-liberation-monument'){
+  };
+  if(model==='haizhu-liberation-monument')return ()=>{
    const granite=0xb8b2a8,trim=0xcbc4b8,shade=0xa19b92;
    for(const [width,y,height] of [[10.2,.18,.36],[9.58,.54,.36],[8.94,.90,.36]]){
     box(shade,0,y,0,width,height,width);
@@ -2347,7 +2401,8 @@ function render(plan,group,b){
     sphere(trim,x,y,z,.18,.20,.17,'stone');
    }
    sphere(shade,-.56,8.02,-.69,.81,1.22,.56,'stone');
-  }else if(model==='pohang-homigot-lighthouse'){
+  };
+  if(model==='pohang-homigot-lighthouse')return ()=>{
    const plaster=0xe9e5db,trim=0xf2eee2,glass=0x3c4a4a,iron=0x313738;
    const octagon=(kind,color,y,radius,height,material='stone')=>add(kind,material,color,0,y,0,radius,height,radius);
    octagon('homigot-octagon',0xbdbbb3,.12,4.20,.24);
@@ -2375,7 +2430,8 @@ function render(plan,group,b){
    for(const [x,y,z] of [[0,8.1,-3.02],[2.93,12.5,0],[-2.74,16.2,0],[0,18.7,2.63]]){
     box(glass,x,y,z,x===0?.58:.14,1.0,z===0?.58:.14,'metal');
    }
-  }else if(model==='tianjin-century-clock'){
+  };
+  if(model==='tianjin-century-clock')return ()=>{
    const brass=0xc3a15e,copper=0x775f40,steel=0x636d72,ivory=0xe7dfcb,ink=0x33312b;
    const flat=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2);
    const disk=(color,x,y,z,r,depth,material='stone')=>add('tianjin-clock-disc',material,color,x,y,z,r,depth,r,flat);
@@ -2431,7 +2487,8 @@ function render(plan,group,b){
    }
    sphere(0xa9b4b9,5.9,7.4,0,1.04,1.04,1.04,'stone');
    rim(brass,5.9,7.4,0,1.29);
-  }else if(model==='copenhagen-dragon-fountain'){
+  };
+  if(model==='copenhagen-dragon-fountain')return ()=>{
    const granite=0xa99e8f,metal=0x53655d,patina=0x62786e,shadow=0x394f47;
    add('dragon-granite-basin','stone',granite,0,0,0,1,1,1);
    cylinder(water,0,.15,0,6.53,.046,'water');
@@ -2481,7 +2538,8 @@ function render(plan,group,b){
     const spread=new T.Quaternion().setFromAxisAngle(UP,side*.68);
     add('dragon-wing','patina',patina,1.63,3.04,.40+side*.30,1.40,1.30,.14,spread);
    }
-  }else if(model==='gdansk-neptune-fountain'){
+  };
+  if(model==='gdansk-neptune-fountain')return ()=>{
    const stone=0xa69d92,trim=0xb8afa4,bronze=0x60736a,dark=0x3f534b,iron=0x3a3d37;
    add('gdansk-lower-basin','stone',stone,0,0,0,1,1,1);
    cylinder(water,0,.19,0,2.44,.05,'water');
@@ -2523,7 +2581,8 @@ function render(plan,group,b){
    shaft([.81,3.28,.38],[.58,5.98,.25]);
    for(const dx of [-.15,0,.15])shaft([.59+dx,5.65,.26],[.57+dx,6.08,.25]);
    shaft([.44,5.67,.26],[.74,5.67,.26]);
-  }else if(model==='toluca-miguel-hidalgo'){
+  };
+  if(model==='toluca-miguel-hidalgo')return ()=>{
    const pale=0xc6bdb0,trim=0xd6ccbd,bronze=0x57685d,relief=0x425049;
    for(const [width,y,height] of [[4.35,.17,.34],[3.90,.46,.24],[3.48,.70,.24]]){
     box(pale,0,y,0,width,height,width);
@@ -2542,7 +2601,8 @@ function render(plan,group,b){
    box(relief,0,2.17,1.26,1.80,.52,.05,'patina');
    human(0,3.86,0,1.20,'standing',bronze);
    box(bronze,0,5.12,-.35,.74,1.59,.20,'patina');
-  }else if(model==='peoples-heroes-memorial'){
+  };
+  if(model==='peoples-heroes-memorial')return ()=>{
    const granite=0xa5a4a0,limestone=0xe6e3d9,inset=0xb8b1a4;
    box(granite,0,.12,0,8.4,.24,10.3);
    box(limestone,0,.33,0,7.6,.18,9.3);
@@ -2576,7 +2636,8 @@ function render(plan,group,b){
    for(const [y,width,depth,thickness] of [[7.02,1.42,1.17,.14],[7.155,1.62,1.33,.17],[7.31,1.72,1.37,.18],[7.45,1.46,1.20,.14]]){
     box(limestone,0,y,0,width,thickness,depth);
    }
-  }else if(model==='chairman-mao-memorial-hall'){
+  };
+  if(model==='chairman-mao-memorial-hall')return ()=>{
    const granite=0xb6afa3,columns=0xe0d3b9,roof=0x8f754d;
    box(granite,0,.13,0,9.85,.26,9.85);
    box(granite,0,.35,0,9.40,.19,9.40);
@@ -2601,7 +2662,8 @@ function render(plan,group,b){
    box(columns,0,3.58,0,7.45,.44,7.45);
    box(roof,0,3.87,0,7.79,.14,7.79);
    box(0x9c865b,0,4.01,0,7.18,.14,7.18);
-  }else if(model==='hvar-pjaca-well'){
+  };
+  if(model==='hvar-pjaca-well')return ()=>{
    const limestone=0xd9cbb3, iron=0x55514a;
    cylinder(limestone,0,.09,0,1.30,.18);
    cylinder(limestone,0,.47,0,1.13,.60);
@@ -2616,11 +2678,13 @@ function render(plan,group,b){
     box(limestone,0,.09,z,.62,.18,.60);
     box(limestone,0,.29,z,.48,.24,.46);
    }
-  }else if(model==='san-gimignano-cistern'){
+  };
+  if(model==='san-gimignano-cistern')return ()=>{
    const travertine=0xb6a78f;
    add('cistern-stonework','stone',travertine,0,0,0,1,1,1);
    cylinder(0x4d463c,0,.59,0,.97,.10);
-  }else if(model==='budapest-millennium-column'){
+  };
+  if(model==='budapest-millennium-column')return ()=>{
    const limestone=0xc7c0af,trim=0xa99e85,darkBronze=0x485346;
    for(let step=0;step<4;step++){
     const width=12.8-step*.7;
@@ -2654,7 +2718,8 @@ function render(plan,group,b){
     }
     human(x,4.39,z,.59,'civil',darkBronze);
    }
-  }else if(model==='budapest-millennium-colonnade-north'||model==='budapest-millennium-colonnade-east'){
+  };
+  if(model==='budapest-millennium-colonnade-north'||model==='budapest-millennium-colonnade-east')return ()=>{
    const limestone=0xc7c0af,trim=0xa99e85,darkBronze=0x485346;
    const north=model==='budapest-millennium-colonnade-north';
    const axes=north
@@ -2680,11 +2745,13 @@ function render(plan,group,b){
     const [x,z]=axes[index];
     human(x,7.08,z,.44,'classical',darkBronze);
    }
-  }else if(model==='budapest-heroes-memorial-stone'){
+  };
+  if(model==='budapest-heroes-memorial-stone')return ()=>{
    box(0xb5ad9b,0,.11,0,10,.22,6.0);
    box(0xaaa18f,0,.50,0,8.3,.56,4.0);
    box(0xc5bca7,0,.80,0,8.55,.11,4.18);
-  }else if(model==='luanda-agostinho-neto-memorial'){
+  };
+  if(model==='luanda-agostinho-neto-memorial')return ()=>{
    const concrete=0xaeb0ad,light=0xc2c3bd,shadow=0x777d7d;
    for(let i=0;i<4;i++){
     box(concrete,0,1.15+i*1.75,0,44-i*3.4,2.3,42-i*3.3);
@@ -2700,7 +2767,8 @@ function render(plan,group,b){
    }
    box(shadow,0,40.6,7.92,1.1,32.2,.50);
    box(shadow,0,27.6,10.18,1.0,6.3,.38);
-  }else if(model==='brooklyn-gaynor-memorial'){
+  };
+  if(model==='brooklyn-gaynor-memorial')return ()=>{
    const granite=0xc2ada6,bronze=0x434943;
    box(granite,0,.11,0,5.13,.22,1.85);
    box(granite,0,.28,0,4.89,.22,1.58);
@@ -2710,7 +2778,8 @@ function render(plan,group,b){
    box(granite,0,.96,.31,.64,1.22,.56);
    add('box','stone',bronze,0,1.67,.31,.61,.27,.40);
    add('sphere','stone',bronze,0,2.10,.37,.51,.69,.47);
-  }else if(model==='brooklyn-war-memorial'){
+  };
+  if(model==='brooklyn-war-memorial')return ()=>{
    const limestone=0xd7cfc0,trim=0xe7ddcc,entrance=0x67635c;
    box(limestone,0,2.67,0,15.44,5.34,8.20);
    box(trim,0,5.47,0,15.55,.26,8.30);
@@ -2721,7 +2790,8 @@ function render(plan,group,b){
    }
    box(entrance,0,1.46,-4.14,2.35,2.92,.08);
    box(trim,0,3.70,-4.15,3.06,.63,.14);
-  }else if(model==='corona-subway-stairs'){
+  };
+  if(model==='corona-subway-stairs')return ()=>{
    const green=0x496254,rail=0x637a69,step=0x9b9b8e;
    for(let i=0;i<15;i++){
     const y=.18+i*.174,z=-2.8+i*.358;
@@ -2739,21 +2809,24 @@ function render(plan,group,b){
    for(const x of [-.94,.94])box(green,x,1.29,2.61,.18,2.58,.20,'metal');
    box(0x343a3c,-.77,1.15,-2.76,.65,.43,.09,'metal');
    sphere(0xae5798,-.96,1.15,-2.82,.12,.12,.03);
-  }else if(model==='corona-information-board'){
+  };
+  if(model==='corona-information-board')return ()=>{
    const steel=0x454b4f,paper=0xe2dfca;
    for(const x of [-.49,.49])box(steel,x,1.08,0,.065,2.16,.065,'metal');
    box(steel,0,1.64,0,1.24,.84,.12,'metal');
    box(paper,0,1.63,.067,1.13,.70,.018);
    box(0x434f60,0,1.89,.078,1.10,.13,.02);
    for(const y of [1.46,1.58,1.70])box(0x86928c,0,y,.08,.73,.025,.02);
-  }else if(model==='corona-wayfinding-map'){
+  };
+  if(model==='corona-wayfinding-map')return ()=>{
    const dark=0x343d4b;
    box(dark,0,1.175,0,.79,2.35,.20,'metal');
    box(0xedc366,0,2.12,.105,.69,.25,.02);
    box(0xe1dbc8,0,1.40,.106,.69,1.04,.02);
    box(0x779a77,.15,1.31,.119,.27,.38,.018);
    for(const y of [1.04,1.24,1.51,1.72])box(0xf9f4dd,0,y,.12,.64,.027,.018);
-  }else if(model==='corona-cycle-stands'){
+  };
+  if(model==='corona-cycle-stands')return ()=>{
    const steel=0x485354;
    for(const x of [-.63,.63]){
     let previous=[x,0,-.34];
@@ -2762,13 +2835,15 @@ function render(plan,group,b){
      previous=point;
     }
    }
-  }else if(model==='corona-water-fountain'){
+  };
+  if(model==='corona-water-fountain')return ()=>{
    const steel=0x949fa1;
    cylinder(0x686e6d,0,.44,0,.12,.88,'metal');
    box(steel,0,.883,.05,.54,.10,.48,'metal');
    box(0x535b59,0,.939,.05,.43,.028,.36,'metal');
    cylinder(steel,.15,.99,-.04,.052,.12,'metal');
-  }else if(model==='roberto-clemente-para-roberto'){
+  };
+  if(model==='roberto-clemente-para-roberto')return ()=>{
    const darkBronze=0x586049,chair=0x8e683b,trim=0xc4a95e;
    cylinder(0xc3b5a1,0,.06,0,1.78,.12);
    for(let i=0;i<12;i++){
@@ -2788,7 +2863,8 @@ function render(plan,group,b){
    box(chair,0,.79,0,.77,.12,.75,'metal');
    box(chair,0,1.31,-.39,.73,.52,.092,'metal');
    for(const x of [-.26,-.13,0,.13,.26])box(trim,x,1.31,-.34,.035,.36,.020,'metal');
-  }else if(model==='times-square-tkts'){
+  };
+  if(model==='times-square-tkts')return ()=>{
    const red=0xc51d37,edge=0xef4052,glass=0x617477,white=0xdcd3ce;
    box(white,0,.24,-3.20,4.65,.48,2.18);
    box(glass,0,1.15,-4.25,5.95,2.30,.15,'metal');
@@ -2801,7 +2877,8 @@ function render(plan,group,b){
     box(red,0,y/2,z,7.26,y,.326);
     box(edge,0,y-.022,z+.135,7.35,.048,.055);
    }
-  }else if(model==='times-square-duffy'){
+  };
+  if(model==='times-square-duffy')return ()=>{
    const greenGranite=0x718276,patina=0x454739;
    box(greenGranite,0,.18,0,2.50,.36,2.55);
    box(greenGranite,0,.91,-.05,1.93,1.12,1.75);
@@ -2813,14 +2890,16 @@ function render(plan,group,b){
    }
    human(0,1.47,.18,.90,'civil',patina);
    box(0x55594a,-.29,2.70,.46,.34,.24,.10,'patina');
-  }else if(model==='times-square-cohan'){
+  };
+  if(model==='times-square-cohan')return ()=>{
    const granite=0xa5a39a,patina=0x494b3a;
    box(granite,0,.17,0,2.0,.34,1.8);
    box(granite,0,1.08,0,1.48,1.48,1.3);
    box(0x747774,0,1.22,.664,.87,.66,.023);
    human(0,1.82,0,.92,'civil',patina);
    limb([.36,1.83,.22],[.46,2.80,.32],.035,patina,'patina');
-  }else if(model==='times-square-new-year-tower'){
+  };
+  if(model==='times-square-new-year-tower')return ()=>{
    const frame=0x4c5358,glass=0x607681,trim=0xa49a89;
    box(trim,0,.75,0,9.55,1.50,21.30);
    box(frame,0,7.60,.20,8.35,12.2,16.30);
@@ -2834,7 +2913,8 @@ function render(plan,group,b){
    }
    cylinder(0xa7acad,.36,65.7,4.0,.24,21.2,'metal');
    sphere(0xf4e1bc,.36,76.38,4.0,.95,.95,.95,'metal');
-  }else if(model==='stapleton-village-hall'){
+  };
+  if(model==='stapleton-village-hall')return ()=>{
    const brick=0x9c503d,cornice=0xad6b51,slate=0x494c4b,stoneTrim=0xbca787,glass=0x4d6158,door=0x5a3929;
    const front=6.06,windowRotation=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2);
    function window(x,y,z,width,height,fill=glass){
@@ -2859,7 +2939,8 @@ function render(plan,group,b){
    box(cornice,-3.89,3.69,front+.057,20.34,.14,.16);
    for(const x of [-10.60,-3.90,2.65])window(x,4.46,-6.06,2.65,3.2);
    window(9.71,5.90,7.36,2.83,3.64);
-  }else if(model==='los-angeles-plaza-kiosko'){
+  };
+  if(model==='los-angeles-plaza-kiosko')return ()=>{
    const base=0xbd906c,deck=0xe6c9a5,iron=0x283d35,copper=0x648578,tile=0x3a605e;
    add('bandstand-deck','stone',base,0,.56,0,5.38,1.12,5.38);
    add('bandstand-deck','stone',deck,0,1.16,0,5.48,.21,5.48);
@@ -2897,7 +2978,8 @@ function render(plan,group,b){
     const center=5.53-step*.42;
     add('box','stone',deck,Math.sin(Math.PI/8)*center,.145+step*.14,Math.cos(Math.PI/8)*center,2.16,.29+step*.28,.55,stairTurn);
    }
-  }else if(model==='los-angeles-felipe-de-neve'){
+  };
+  if(model==='los-angeles-felipe-de-neve')return ()=>{
    const patina=0x405948,rock=0x86796b;
    const segment=(a,b,r)=>limb(a,b,r,patina,'patina');
    sphere(rock,0,.24,0,.84,.25,.63,'stone');
@@ -2919,7 +3001,8 @@ function render(plan,group,b){
    cylinder(patina,0,2.17,.02,.088,.20,'patina');
    sphere(patina,.025,2.36,.036,.125,.20,.135,'patina');
    sphere(patina,-.06,2.43,-.045,.15,.17,.12,'patina');
-  }else if(model==='stapleton-marciante-gazebo'){
+  };
+  if(model==='stapleton-marciante-gazebo')return ()=>{
    const metal=0x465953,roof=0x43505c,base=0x8f7765;
    cylinder(base,0,.18,0,3.22,.36);
    for(let i=0;i<8;i++){
@@ -2929,7 +3012,8 @@ function render(plan,group,b){
    }
    add('bandstand-roof','metal',roof,0,3.49,0,3.58,1.09,3.58);
    sphere(metal,0,4.60,0,.11,.10,.11);
-  }else if(model==='stapleton-comfort-station'){
+  };
+  if(model==='stapleton-comfort-station')return ()=>{
    const brick=0x995743,tile=0x784b42,trim=0xc5a88c,shade=0x4c574f;
    box(brick,0,1.80,0,11.23,3.60,10.8);
    box(trim,0,3.64,0,11.38,.21,10.90);
@@ -2939,7 +3023,8 @@ function render(plan,group,b){
     add('masonry-arch','stone',trim,x,1.88,5.46,1.96,2.36,.10);
    }
    cylinder(shade,0,6.01,0,.22,.58,'metal');
-  }else if(model==='brooklyn-borough-hall'){
+  };
+  if(model==='brooklyn-borough-hall')return ()=>{
    const marble=0xdad3c5,trim=0xeee6d7,shadow=0x666e6d,roof=0x8c8c7e,copper=0x718478;
    const face=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2);
    box(marble,0,.43,0,25.06,.86,15.30);
@@ -2972,7 +3057,8 @@ function render(plan,group,b){
    add('bandstand-roof','metal',copper,0,15.43,3.20,1.82,2.72,1.82);
    cylinder(trim,0,18.27,3.20,.34,.40);
    human(0,18.47,3.20,.81,'classical',0x657267);
-  }else if(model==='brooklyn-beecher'){
+  };
+  if(model==='brooklyn-beecher')return ()=>{
    const granite=0x8c8b83,bronze=0x4f5b50;
    box(granite,0,.16,0,3.34,.32,3.12);
    box(granite,0,.42,0,2.97,.22,2.69);
@@ -2981,13 +3067,15 @@ function render(plan,group,b){
    human(-1.21,.53,.31,.57,'classical',bronze);
    human(1.06,.53,.72,.39,'civil',bronze);
    human(1.29,.53,-.27,.34,'civil',bronze);
-  }else if(model==='brooklyn-columbus'){
+  };
+  if(model==='brooklyn-columbus')return ()=>{
    const stone=0xa69c8b,marble=0xe9e5d8;
    cylinder(stone,0,.17,0,1.22,.34);
    cylinder(stone,0,1.30,0,.92,1.93);
    cylinder(stone,0,2.29,0,1.04,.15);
    human(0,2.37,0,.89,'classical',marble);
-  }else if(model==='jamaica-king-manor'){
+  };
+  if(model==='jamaica-king-manor')return ()=>{
    const clapboard=0xe2c38c,trim=0xeee3cc,shutter=0x424d48,slate=0x444644,brick=0x995d49,glass=0x596e71;
    box(0xae9f83,-2.45,.32,5.95,21.50,.64,12.70);
    box(clapboard,-2.45,3.60,5.95,21.50,6.75,12.70);
@@ -3015,7 +3103,8 @@ function render(plan,group,b){
    add('pediment','stone',trim,-3.39,4.37,14.75,7.13,1.21,.064);
    box(shutter,-3.40,2.06,12.36,1.69,2.90,.095);
    for(let i=0;i<3;i++)box(trim,-3.40,.09+i*.076,15.05-i*.25,3.43,.16*(i+1),.38);
-  }else if(model==='jamaica-king-bandstand'){
+  };
+  if(model==='jamaica-king-bandstand')return ()=>{
    const brick=0x925749,slate=0x495450,iron=0x343c3a,floor=0xb9a58d;
    cylinder(brick,0,.60,0,5.08,1.20);
    cylinder(floor,0,1.22,0,5.20,.15);
@@ -3027,7 +3116,8 @@ function render(plan,group,b){
    }
    add('bandstand-roof','metal',slate,0,4.17,0,5.90,2.42,5.90);
    sphere(iron,0,6.58,0,.10,.12,.10);
-  }else if(model==='lagos-tinubu-wings'){
+  };
+  if(model==='lagos-tinubu-wings')return ()=>{
    const stoneBase=0xb6a879,wingFront=0x85734a,wingBack=0x9d855a,blue=0x86d6e5;
    cylinder(stoneBase,0,.29,0,1.55,.58);
    cylinder(0x9e8d65,0,.83,0,1.25,.50);
@@ -3048,7 +3138,8 @@ function render(plan,group,b){
      previous=point;
     }
    }
-  }else if(model==='chengdu-tianfu-west-dragon'||model==='chengdu-tianfu-east-spiral'){
+  };
+  if(model==='chengdu-tianfu-west-dragon'||model==='chengdu-tianfu-east-spiral')return ()=>{
    const west=model==='chengdu-tianfu-west-dragon';
    const gold=0xc9a04a,bronze=0x997838,stone=0xb1a795,blue=0x6db2b0;
    cylinder(stone,0,.22,0,west?2.0:3.35,.44);
@@ -3082,7 +3173,8 @@ function render(plan,group,b){
     const [x,y,z]=previous;
     sphere(gold,x,y+.25,z,.37,.46,.32);
    }
-  }else if(model==='chengdu-tianfu-sunbird'){
+  };
+  if(model==='chengdu-tianfu-sunbird')return ()=>{
    const brass=0xcb9838,inset=0x393b3e;
    cylinder(inset,0,.065,0,7.46,.13);
    ring(brass,0,.127,0,7.10,.068);
@@ -3100,7 +3192,8 @@ function render(plan,group,b){
     limb(position(6.47,a),position(6.88,a+.22),.09,brass);
     sphere(brass,...position(6.68,a+.24),.19,.038,.19);
    }
-  }else if(model==='chengdu-tianfu-mao'){
+  };
+  if(model==='chengdu-tianfu-mao')return ()=>{
    const granite=0xa66b5a,light=0xc08f76,marble=0xe6dfd3;
    box(granite,0,.41,0,9.20,.82,9.08);
    box(light,0,1.14,0,8.72,.62,8.59);
@@ -3109,7 +3202,8 @@ function render(plan,group,b){
    box(granite,0,11.62,0,6.31,6.88,6.21);
    box(light,0,15.19,0,6.54,.39,6.47);
    human(0,15.39,0,4.12,'proclaiming',marble);
-  }else if(model==='dakar-independence-obelisk'){
+  };
+  if(model==='dakar-independence-obelisk')return ()=>{
    const granite=0xe3ded0,trim=0xc3baaa,inscription=0x7f7356;
    for(let i=0;i<3;i++){
     const width=9.2-i*.76;
@@ -3138,7 +3232,8 @@ function render(plan,group,b){
     });
     x+=(letters[letter][0].length+1)*unit;
    }
-  }else if(model==='porto-novo-toffa'){
+  };
+  if(model==='porto-novo-toffa')return ()=>{
    const plinth=0x486b59,edge=0x294638,robe=0x8e5b42,blue=0x435b78,bronze=0x79563b,brass=0xc19c62;
    box(0xbcb1a3,0,.27,0,3.8,.54,3.8);
    box(edge,0,.62,0,2.95,.28,2.95);
@@ -3163,7 +3258,8 @@ function render(plan,group,b){
    limb([1.08,2.52,.58],[1.08,4.81,.58],.068,brass,'metal');
    limb([-.30,5.12,.34],[0,4.59,.49],.055,brass,'metal');
    limb([0,4.59,.49],[.30,5.12,.34],.055,brass,'metal');
-  }else if(model==='maputo-city-hall'){
+  };
+  if(model==='maputo-city-hall')return ()=>{
    const masonry=0xb1a99a,trim=0xcfc8b8,shadow=0x585855,roof=0x77766f;
    box(masonry,0,.55,0,66,1.10,36.2);
    box(masonry,0,9.65,-2.4,65.2,17.10,31.2);
@@ -3196,7 +3292,8 @@ function render(plan,group,b){
    box(masonry,0,18.94,15.4,21.1,2.32,4.01);
    box(trim,0,20.27,15.4,22.2,.57,4.20);
    cylinder(0x807361,0,21.28,15.4,.11,1.31,'metal');
-  }else if(model==='maputo-samora-machel'){
+  };
+  if(model==='maputo-samora-machel')return ()=>{
    const marble=0xe3ded0,darkBronze=0x584b3b;
    for(let i=0;i<4;i++){
     const width=8.9-i*.93;
@@ -3206,7 +3303,8 @@ function render(plan,group,b){
    box(marble,0,3.76,0,4.37,.41,3.9);
    plaque(2.42,2.48,1.87);
    human(0,3.97,0,3.10,'proclaiming',darkBronze);
-  }else if(model==='accra-independence-arch'){
+  };
+  if(model==='accra-independence-arch')return ()=>{
    const concrete=0xe0d0b3,trim=0xf0e5d3,shadow=0x9e9585;
    for(const side of [-1,1]){
     box(concrete,side*21.5,4.50,0,6.2,9,16.6);
@@ -3233,7 +3331,8 @@ function render(plan,group,b){
     }
    }
    box(trim,0,28.81,0,2.02,1.15,14.0);
-  }else if(model==='accra-black-star-gate'){
+  };
+  if(model==='accra-black-star-gate')return ()=>{
    const concrete=0xdfdcd1,trim=0xf1ead9,dark=0x282b2a;
    for(const side of [-1,1]){
     box(concrete,side*9.15,7.98,0,5.8,15.96,9.75);
@@ -3247,7 +3346,8 @@ function render(plan,group,b){
    box(trim,0,19.72,0,25,1.34,10);
    box(concrete,0,20.66,0,6.16,.82,4.55);
    add('flag-star','metal',dark,0,21.82,0,1.28,1.28,.52);
-  }else if(model==='shanghai-huangpu-light-fountain'){
+  };
+  if(model==='shanghai-huangpu-light-fountain')return ()=>{
    const rim=0xbababa,granite=0x8f9193,nozzle=0x686e73,water=0x78c5d9;
    add('fountain-deck','stone',rim,0,.15,0,15.25,.30,15.25);
    add('fountain-deck','stone',granite,0,.33,0,14.5,.08,14.5);
@@ -3261,7 +3361,8 @@ function render(plan,group,b){
     }
    }
    add('cone','water',water,0,2.9,0,.25,4.8,.25);
-  }else if(model==='hong-kong-thomas-jackson'){
+  };
+  if(model==='hong-kong-thomas-jackson')return ()=>{
    const limestone=0xb8ad9b,bronzePatina=0x47584d;
    box(limestone,0,.20,0,3.65,.40,3.8);
    box(limestone,0,.56,0,3.25,.34,3.4);
@@ -3269,7 +3370,8 @@ function render(plan,group,b){
    box(limestone,0,3.23,0,2.75,.24,2.95);
    plaque(2.06,1.30,1.20);
    human(0,3.36,0,1.10,'civil',bronzePatina);
-  }else if(model==='pimpri-ambedkar-pavilion'){
+  };
+  if(model==='pimpri-ambedkar-pavilion')return ()=>{
    const plaster=0xeee9de,trim=0xd7d3c9,plinth=0x3f4145,figure=0xb18a48,blue=0x2d5b9f;
    add('octagonal-column','stone',trim,0,.14,0,2.60,.28,2.60);
    add('octagonal-column','stone',plaster,0,.33,0,2.49,.12,2.49);
@@ -3303,7 +3405,8 @@ function render(plan,group,b){
     const angle=i*Math.PI/12;
     limb([0,6.94,0],[.39*Math.cos(angle),6.94+.39*Math.sin(angle),0],.008,blue);
    }
-  }else if(model==='mumbai-flora-fountain'){
+  };
+  if(model==='mumbai-flora-fountain')return ()=>{
    const portland=0xe7ddc8,trim=0xccc0a8,bowl=0xc0b59a;
    cylinder(trim,0,.10,0,6.05,.20);
    add('mumbai-flora-basin','stone',portland,0,0,0,1,1,1);
@@ -3344,7 +3447,8 @@ function render(plan,group,b){
     const jet=[[dx*2.56,5.06,dz*2.56],[dx*2.81,4.80,dz*2.81],[dx*3.10,4.09,dz*3.10],[dx*3.36,2.80,dz*3.36],[dx*3.55,.27,dz*3.55]];
     for(let segment=1;segment<jet.length;segment++)limb(jet[segment-1],jet[segment],.026,water,'water');
    }
-  }else if(model==='mumbai-martyrs-memorial'){
+  };
+  if(model==='mumbai-martyrs-memorial')return ()=>{
    const pale=0xe0d8c9,lower=0x76736b,bronzeFigures=0x485848;
    box(lower,0,.15,0,4.24,.30,3.54);
    box(pale,0,.47,0,3.84,.34,3.12);
@@ -3364,7 +3468,8 @@ function render(plan,group,b){
    sphere(bronzeFigures,0,4.61,-.43,.39,.55,.235,'patina');
    sphere(bronzeFigures,0,5.26,-.47,.224,.284,.211,'patina');
    sphere(bronzeFigures,0,5.25,-.66,.08,.097,.091,'patina');
-  }else if(model==='patna-gandhi-memorial'){
+  };
+  if(model==='patna-gandhi-memorial')return ()=>{
    const sandstone=0xb28866,trim=0xd0ab8f,panel=0x8f654a,bronzeGroup=0x81705a,fold=0x90795e;
    const stepRise=2.4384/14;
    for(let i=0;i<14;i++)box(i===13?trim:sandstone,0,(i+.5)*stepRise,0,17.1-i*.475,stepRise,14.4-i*.42);
@@ -3421,7 +3526,8 @@ function render(plan,group,b){
     join(child(.66,4.97,0),child(.92,3.73,.14),.24*height);
     stat(...child(.92,3.70,.14),.17*height,.23*height,.17*height);
    }
-  }else if(model==='bengaluru-freedom-park-watchtower'){
+  };
+  if(model==='bengaluru-freedom-park-watchtower')return ()=>{
    const plaster=0xc49b59,trim=0xe1bd79,roof=0x7c433a,slit=0x644b37;
    cylinder(0xb29c7d,0,.12,0,3.30,.24);
    cylinder(trim,0,.43,0,2.41,.38);
@@ -3437,7 +3543,8 @@ function render(plan,group,b){
    cylinder(trim,0,7.73,0,2.49,.17);
    add('bengaluru-watchtower-roof','stone',roof,0,8.96,0,2.77,2.40,2.77);
    sphere(roof,0,10.39,0,.10,.31,.10,'stone');
-  }else if(model==='bengaluru-freedom-park-block-east'||model==='bengaluru-freedom-park-block-southeast'){
+  };
+  if(model==='bengaluru-freedom-park-block-east'||model==='bengaluru-freedom-park-block-southeast')return ()=>{
    const {width,depth}=MODEL_SPECS[model],plaster=0xbca678,roof=0x79534a,shade=0x655c4e;
    box(plaster,0,1.72,0,width,3.44,depth);
    add('hip-roof','stone',roof,0,3.35,0,width,2.05,depth);
@@ -3446,7 +3553,8 @@ function render(plan,group,b){
     add('barcelona-arched-door','stone',shade,side*width*.5002,1.23,0,1.43,2.44,.043,
      new T.Quaternion().setFromAxisAngle(UP,side*Math.PI/2));
    }
-  }else if(model==='pune-dilli-darwaza'){
+  };
+  if(model==='pune-dilli-darwaza')return ()=>{
    const basalt=0x57534e,cap=0x72665d,jointColor=0x625c55,timber=0x694739,tile=0x493931;
    const woodRecess=0x3d2e26,facade=1.10;
    for(const side of [-1,1]){
@@ -3473,7 +3581,8 @@ function render(plan,group,b){
    }
    box(timber,0,10.77,3.96,10.10,.115,.20);
    add('hip-roof','stone',tile,0,12.02,-1.40,12.06,1.48,11.35);
-  }else if(model==='nagpur-kasturchand-pavilion'){
+  };
+  if(model==='nagpur-kasturchand-pavilion')return ()=>{
    const plinth=0x9d6454,sandstone=0xcaa570,trim=0xe3c282,roof=0xb88d61,trimShade=0x946a4f;
    add(model,'stone',plinth,0,.49,0,1,.98,1);
    add(model,'stone',trim,0,1.00,0,.968,.22,.968);
@@ -3506,13 +3615,15 @@ function render(plan,group,b){
    };
    for(const x of [-4.60,4.60])for(const z of [-4.60,4.60])canopy(x,z,1.03,.71);
    canopy(0,0,2.13,1.31);
-  }else if(model==='pune-shaniwarwada-stage'){
+  };
+  if(model==='pune-shaniwarwada-stage')return ()=>{
    const ballast=0x504a46,top=0x8d6859;
    add('pune-maidan-stage-plan','stone',ballast,0,.48,0,1,.96,1);
    add('pune-maidan-stage-plan','stone',top,0,1.07,0,.988,.26,.988);
    box(ballast,0,.21,5.66,12.2,.42,.33);
    box(top,0,.47,5.51,11.82,.16,.22);
-  }else if(model==='pune-bajirao-equestrian'){
+  };
+  if(model==='pune-bajirao-equestrian')return ()=>{
    const pavement=0x716258,base=0x55504c,cap=0xa69a8d,fig=0x776353,relief=0x493f36;
    box(pavement,-.283,.11,0,9.63,.22,10.19);
    box(base,0,.37,0,6.80,.30,7.73);
@@ -3558,7 +3669,8 @@ function render(plan,group,b){
    figPart(.77,3.49,.57,.104,.115,.105);
    joint([.79,2.36,-.75],[.75,4.13,1.40],.027);
    joint([.75,4.13,1.40],[.745,4.25,1.54],.046);
-  }else if(model==='kolkata-lebutala-pool'){
+  };
+  if(model==='kolkata-lebutala-pool')return ()=>{
    const pool=plan.profile.surfaces?.find(surface=>surface.kind==='water'&&surface.source===owner.feature.source);
    if(!pool?.rings?.[0]?.length)return;
    const boundary=pool.rings[0].slice(0,-1).map(({x,z})=>[x-owner.feature.x,z-owner.feature.z]);
@@ -3593,7 +3705,8 @@ function render(plan,group,b){
      limb(at(start,1.54),at(end,.31),.021,meshGreen);
     }
    }
-  }else if(model==='kingston-manley-statue'||model==='kingston-bustamante-statue'){
+  };
+  if(model==='kingston-manley-statue'||model==='kingston-bustamante-statue')return ()=>{
    const limestone=0xd7d3c5,darkBronze=0x494c3d,manley=model==='kingston-manley-statue';
    cylinder(limestone,0,.12,0,1.5,.24);
    box(limestone,0,.33,0,2.34,.24,2.34);
@@ -3601,7 +3714,8 @@ function render(plan,group,b){
    box(limestone,0,2.59,0,1.77,.18,1.77);
    plaque(1.69,1.10,.78);
    human(0,2.69,0,.88,manley?'civil':'orator',darkBronze);
-  }else if(model==='girona-defenders-monument'){
+  };
+  if(model==='girona-defenders-monument')return ()=>{
    const limestone=0xc3b59c,trim=0xd7c9ad,patina=0x4f5749;
    box(limestone,0,.085,0,5.55,.17,8.45);
    box(trim,0,.23,0,4.16,.13,6.53);
@@ -3627,7 +3741,8 @@ function render(plan,group,b){
    limb([.91,3.45,.99],[1.15,3.32,.78],.085,patina,'patina');
    limb([.64,3.40,.43],[.35,3.30,-.37],.115,patina,'patina');
    limb([.85,3.39,.42],[1.02,3.30,-.37],.105,patina,'patina');
-  }else if(model==='girona-turtle-fountain'){
+  };
+  if(model==='girona-turtle-fountain')return ()=>{
    const granite=0xb3b0a0,relief=0x96958a,pale=0xc5bfb0;
    box(granite,0,.08,-.12,1.05,.16,.90);
    box(granite,0,.52,-.14,.78,.73,.70);
@@ -3647,7 +3762,8 @@ function render(plan,group,b){
    sphere(pale,0,1.53,-.02,.166,.231,.17,'stone');
    sphere(pale,0,1.77,.071,.135,.139,.131,'stone');
    limb([0,1.045,.55],[0,.59,.59],.013,water,'water');
-  }else if(model==='girona-independencia-newsstand'){
+  };
+  if(model==='girona-independencia-newsstand')return ()=>{
    const steel=0x6a6e64,trim=0x999c92,glass=0x435756,red=0x972b2c;
    box(steel,0,1.26,0,3.88,2.52,2.92);
    box(trim,0,2.74,.09,4.30,.27,3.11);
@@ -3660,7 +3776,8 @@ function render(plan,group,b){
     box(trim,side*1.98,.98,.19,.08,.10,1.92);
    }
    for(let i=0;i<7;i++)box([0xd0b748,0xd6cbc1,0x793e4b][i%3],-1.33+i*.44,1.22,1.55,.26,.37,.05,'stone');
-  }else if(model==='reus-casa-navas-facade'){
+  };
+  if(model==='reus-casa-navas-facade')return ()=>{
    const sandstone=0xc6b193,trim=0xe0c9a6,newStone=0xd9c29e,shade=0x5e5045,glass=0x435854,iron=0x4a4c43;
    const front=2.26,towerX=-4.94,towerZ=2.02;
    box(sandstone,0,5.65,-.45,12.15,11.30,5.42);
@@ -3708,7 +3825,8 @@ function render(plan,group,b){
    limb([towerX,18.44,towerZ],[towerX,19.91,towerZ],.053,iron);
    box(iron,towerX,19.30,towerZ,.69,.094,.115,'metal');
    add('pediment','metal',iron,towerX+.02,19.51,towerZ,.40,.31,.07);
-  }else if(model==='vic-merma'){
+  };
+  if(model==='vic-merma')return ()=>{
    const bronzeSkin=0x5c5144,bronzeCoat=0x4a453c,bronzeDetail=0x6c5b48,stoneSeat=0xc7bca7;
    cylinder(0xb9ae9d,0,.065,0,1.155,.13);
    cylinder(stoneSeat,0,.244,0,.92,.25);
@@ -3735,7 +3853,8 @@ function render(plan,group,b){
    sphere(bronzeDetail,-.046,1.497,.227,.082,.068,.100,'patina');
    sphere(bronzeDetail,-.046,1.391,.212,.161,.062,.067,'patina');
    sphere(0x2b2925,-.046,1.393,.264,.139,.027,.022,'patina');
-  }else if(model==='segovia-music-bandstand'){
+  };
+  if(model==='segovia-music-bandstand')return ()=>{
    const masonry=0xb8ada0,stoneEdge=0xcfc2ac,post=0x454846,roof=0x48545d,tracery=0x555652;
    add('bandstand-deck','stone',masonry,0,.51,0,3.43,1.02,3.43);
    add('bandstand-deck','stone',stoneEdge,0,1.09,0,3.49,.15,3.49);
@@ -3772,7 +3891,8 @@ function render(plan,group,b){
    add('bandstand-roof','metal',roof,0,4.43,0,4.06,1.50,4.06);
    cylinder(tracery,0,6.007,0,.09,.16,'metal');
    sphere(post,0,6.13,0,.10,.17,.10);
-  }else if(model==='segovia-machado'){
+  };
+  if(model==='segovia-machado')return ()=>{
    const cast=0x575043,coat=0x514b40,high=0x696050,dark=0x39382f;
    box(cast,0,.041,0,.68,.082,.52,'patina');
    for(const side of [-1,1]){
@@ -3794,7 +3914,8 @@ function render(plan,group,b){
    limb([.296,1.162,.019],[.266,1.014,.143],.056,coat,'patina');
    sphere(cast,.260,1.016,.173,.051,.047,.055,'patina');
    box(high,.267,.947,.174,.047,.354,.230,'patina');
-  }else if(model==='segovia-press-kiosk'){
+  };
+  if(model==='segovia-press-kiosk')return ()=>{
    const shell=0x657173,closed=0x455356,roof=0x6d787a,trim=0x899291;
    box(0x939085,0,.09,0,4.03,.18,4.03);
    box(shell,0,1.14,0,3.78,1.92,3.78,'metal');
@@ -3813,7 +3934,8 @@ function render(plan,group,b){
     add('box','metal',roof,0,roofPitch(z),z,4.03,.10,.50,turn);
     box(shell,0,(2.10+roofPitch(z))/2,z,3.92,roofPitch(z)-2.10,.45,'metal');
    }
-  }else if(model==='malaga-torrijos-obelisk'){
+  };
+  if(model==='malaga-torrijos-obelisk')return ()=>{
    const limestone=0xd4c7b3,trim=0xe5d9c5,shade=0xb7a793,iron=0x454643,patina=0x63665e;
    box(shade,0,.12,0,10.11,.24,10.11);
    box(limestone,0,.35,0,7.52,.26,7.52);
@@ -3865,7 +3987,8 @@ function render(plan,group,b){
      add('cone','metal',iron,...point(x,1.27,4.87),.046,.14,.046);
     }
    }
-  }else if(model==='malaga-seated-picasso'){
+  };
+  if(model==='malaga-seated-picasso')return ()=>{
    const marbleSeat=0xc4c0b3,seatEdge=0xd1cbbd,bronzeBody=0x67705c,patina=0x586453,highlight=0x747d67;
    for(const x of [-.66,.67])box(marbleSeat,x,.21,0,.19,.42,.52);
    box(seatEdge,0,.445,0,1.95,.105,.64);
@@ -3897,7 +4020,8 @@ function render(plan,group,b){
    box(highlight,-.48,.747,.30,.257,.011,.218,'patina');
    limb([-.48,.754,.197],[-.48,.755,.401],.006,patina,'patina');
    limb([-.49,.747,.35],[-.38,.774,.43],.012,0x817a63,'patina');
-  }else if(model==='cordoba-tendillas-captain-fountain'){
+  };
+  if(model==='cordoba-tendillas-captain-fountain')return ()=>{
    const granite=0x9c6d5b,trim=0xc09782,foot=0xcec1b2,bronzePlaque=0x62514b,waterTint=0x6ab6c9;
    box(foot,0,.21,0,4.17,.42,5.59);
    box(granite,0,.64,0,3.94,.45,5.14);
@@ -3924,7 +4048,8 @@ function render(plan,group,b){
      limb(previous,point,.030,waterTint,'water');previous=point;
     }
    }
-  }else if(model==='cordoba-tendillas-floor-jets'){
+  };
+  if(model==='cordoba-tendillas-floor-jets')return ()=>{
    const bronzeNozzle=0x7e827a,waterTint=0x77bacd;
    for(let row=-1;row<=1;row++)for(let col=-1;col<=1;col++){
     const x=col*2.24,z=row*2.24,height=row===0&&col===0?1.63:1.02;
@@ -3932,7 +4057,8 @@ function render(plan,group,b){
     cylinder(waterTint,x,.08+height/2,z,.049,height,'water');
     sphere(waterTint,x,.074+height,z,.045,.016,.045,'water');
    }
-  }else if(model==='valencia-city-hall-fountain'){
+  };
+  if(model==='valencia-city-hall-fountain')return ()=>{
    const lip=0xc1b8a8,basinBody=0x9f998e,bowl=0x7c9693,waterTint=0x61abc0;
    add('fountain-deck','stone',basinBody,0,.19,0,10,.38,10);
    add('fountain-deck','stone',lip,0,.43,0,9.96,.18,9.96);
@@ -3953,7 +4079,8 @@ function render(plan,group,b){
     cylinder(waterTint,Math.sin(a)*1.55,1.98,Math.cos(a)*1.55,.055,2.53,'water');
    }
    cylinder(waterTint,0,2.55,0,.094,3.67,'water');
-  }else if(model==='valencia-vinatea'){
+  };
+  if(model==='valencia-vinatea')return ()=>{
    const pedestal=0xc9ba9f,lightStone=0xd9ccaf,patina=0x4b5548,ornament=0x606557;
    box(pedestal,0,.30,0,2.47,.60,2.47);
    box(lightStone,0,.70,0,2.18,.22,2.18);
@@ -3984,7 +4111,8 @@ function render(plan,group,b){
    limb([.404,7.33,.046],[.261,7.21,.264],.073,patina,'patina');
    box(ornament,.289,7.22,.243,.21,.61,.27,'patina');
    sphere(patina,.292,7.23,.386,.11,.070,.083,'patina');
-  }else if(model==='alicante-luceros-fountain'){
+  };
+  if(model==='alicante-luceros-fountain')return ()=>{
    const concrete=0xcfbda4,edge=0xe4d6bc,relief=0xad9272,shade=0xbda78b;
    const waterTint=0x6badbd,gildedCeramic=0xb58b4b,starRed=0xa95a48;
    const disc=(color,y,radius,height,material='stone')=>add('fountain-deck',material,color,0,y,0,radius,height,radius);
@@ -4075,7 +4203,8 @@ function render(plan,group,b){
      limb(previous,point,.034,waterTint,'water');previous=point;
     }
    }
-  }else if(model==='oviedo-escandalera-fountain'){
+  };
+  if(model==='oviedo-escandalera-fountain')return ()=>{
    const granite=0xadaba2,lip=0xcac6b8,bowl=0x938e82,waterTint=0x66b3c5;
    const disc=(color,y,radius,height,material='stone')=>add('fountain-deck',material,color,0,y,0,radius,height,radius);
    disc(granite,.16,5.65,.32);
@@ -4102,7 +4231,8 @@ function render(plan,group,b){
     cylinder(waterTint,Math.sin(a)*1.13,2.35,Math.cos(a)*1.13,.034,.85,'water');
    }
    cylinder(waterTint,0,2.58,0,.057,1.30,'water');
-  }else if(model==='oviedo-botero-maternity'){
+  };
+  if(model==='oviedo-botero-maternity')return ()=>{
    const baseStone=0x797370,face=0x48534b,body=0x566257,detail=0x616b5f;
    const form=(color,x,y,z,rx,ry,rz)=>sphere(color,x,y,z,rx,ry,rz,'patina');
    box(baseStone,0,.30,0,2.32,.60,2.13);
@@ -4128,7 +4258,8 @@ function render(plan,group,b){
    form(detail,-.25,1.63,.65,.124,.202,.121);
    form(detail,-.61,1.85,.50,.119,.17,.108);
    form(detail,-.171,1.86,.51,.159,.09,.107);
-  }else if(model==='oviedo-valdes-asturcones'){
+  };
+  if(model==='oviedo-valdes-asturcones')return ()=>{
    const patina=0x414d49,shoulder=0x52615b,seam=0x65746c;
    for(const [cx,cz,a,forward] of [[-1.53,.78,.12,1],[.27,1.37,-.20,.94],[1.68,-1.56,2.46,1]]){
     const ca=Math.cos(a),sa=Math.sin(a);
@@ -4156,7 +4287,8 @@ function render(plan,group,b){
     }
     block(patina,0,.71,-.81,.19,.66,.195,-.16);
    }
-  }else if(model==='pamplona-castillo-bandstand'){
+  };
+  if(model==='pamplona-castillo-bandstand')return ()=>{
    const sandstone=0xc2af8e,trim=0xdbcbac,roof=0xa7977e,ceiling=0x446a88,alabaster=0xe4d6b9;
    const disc=(color,y,radius,height,material='stone')=>add('fountain-deck',material,color,0,y,0,radius,height,radius);
    disc(sandstone,.18,5.40,.36);
@@ -4214,7 +4346,8 @@ function render(plan,group,b){
     const turn=new T.Quaternion().setFromAxisAngle(UP,a);
     add('pediment','stone',trim,Math.sin(a)*6.18,7.37,Math.cos(a)*6.18,.50,.29,.21,turn);
    }
-  }else if(model==='vitoria-battle-memorial'){
+  };
+  if(model==='vitoria-battle-memorial')return ()=>{
    const masonry=0xc4b297,trim=0xd2c5ad,shade=0xad9980,cast=0x4e6558;
    for(let step=0;step<3;step++)box(step===2?trim:masonry,0,.15+step*.30,0,7.8-step*.69,.30,7.8-step*.69);
    add('vitoria-shaft','stone',masonry,0,3.43,0,5.71,5.06,5.71);
@@ -4262,7 +4395,8 @@ function render(plan,group,b){
      limb(wingBase,[side*(.96+spread*.59),victoryY+1.38+spread*1.12,-.30-spread*.16],.105-spread*.042,cast,'patina');
     }
    }
-  }else if(model==='vitoria-green-topiary'){
+  };
+  if(model==='vitoria-green-topiary')return ()=>{
    const glyphs={
     V:[[0,1,.5,0],[.5,0,1,1]],I:[[.5,0,.5,1]],
     T:[[0,1,1,1],[.5,0,.5,1]],O:[[0,.13,0,.87],[0,.87,.15,1],[.15,1,.85,1],[.85,1,1,.87],[1,.87,1,.13],[1,.13,.85,0],[.85,0,.15,0],[.15,0,0,.13]],
@@ -4290,7 +4424,8 @@ function render(plan,group,b){
      }
     }
    }
-  }else if(model==='valladolid-conde-ansurez'){
+  };
+  if(model==='valladolid-conde-ansurez')return ()=>{
    const limestone=0xbeb296,pale=0xd0c4ab,granite=0x8b8175,relief=0x435c51;
    for(const [w,y,h,c] of [[4.0,.16,.32,granite],[3.65,.44,.24,limestone],[3.33,.67,.22,pale],[3.04,1.17,.78,limestone],[2.62,2.74,2.36,limestone],[2.84,4.05,.26,pale],[2.30,4.63,.92,limestone],[2.52,5.22,.24,pale],[1.88,5.55,.42,limestone],[1.11,5.88,.24,granite]]){
     box(c,0,y,0,w,h,w);
@@ -4309,7 +4444,8 @@ function render(plan,group,b){
    }
    for(let row=0;row<4;row++)box(0x698077,0,3.17-row*.25,1.374,1.16-row*.06,.046,.020,'patina');
    human(0,6,0,1,'ansurez-banner',0x465e54);
-  }else if(model==='valladolid-casa-consistorial'){
+  };
+  if(model==='valladolid-casa-consistorial')return ()=>{
    const brick=0xa17361,light=0xd5c7ac,shadow=0x504c44,iron=0x494942,roof=0x706c60;
    box(brick,0,7.0,-.68,40.79,14.0,4.39);
    for(const [h,w,d,c] of [[.27,40.79,.92,light],[5.10,40.77,.65,light],[9.63,40.77,.36,light],[13.22,40.79,1.01,light],[14.20,40.74,.98,light]])box(c,0,h,1.61,w,.44,d);
@@ -4358,7 +4494,8 @@ function render(plan,group,b){
    add('pediment','stone',roof,0,23.78,-.50,3.66,1.21,2.64);
    limb([0,24.19,-.50],[0,26,-.50],.085,iron);
    limb([-.45,25.62,-.50],[.45,25.62,-.50],.055,iron);
-  }else if(model==='trafalgar-nelson-column'){
+  };
+  if(model==='trafalgar-nelson-column')return ()=>{
    const granite=0xa7a198,tread=0x8e877f,capital=0x536457,highlight=0x6b7768;
    for(const [width,height,bottom] of [[15.1,.48,0],[14.3,.46,.48],[13.5,.45,.94],[12.5,.41,1.39]]){
     box(tread,0,bottom+height/2,0,width,height,width);
@@ -4392,7 +4529,8 @@ function render(plan,group,b){
    human(0,46.40,.05,1.78,'classical',marble);
    box(marble,0,50.90,.03,1.53,.45,.84);
    sphere(marble,0,51.28,.01,.62,.38,.46,'stone');
-  }else if(model==='trafalgar-landseer-lion'){
+  };
+  if(model==='trafalgar-landseer-lion')return ()=>{
    const granite=0x949189,tread=0xa9a197,bronzeDark=0x354841,mane=0x46594e;
    box(tread,0,.23,0,4.20,.46,6.40);
    box(granite,0,.88,0,3.74,.85,5.95);
@@ -4411,7 +4549,8 @@ function render(plan,group,b){
    sphere(bronzeDark,0,3.31,2.31,.40,.31,.44,'patina');
    limb([-.67,2.11,-1.81],[-1.22,1.75,-2.29],.14,bronzeDark,'patina');
    limb([-1.22,1.75,-2.29],[-.38,1.69,-2.70],.12,bronzeDark,'patina');
-  }else if(model==='trafalgar-lutyens-bowl'){
+  };
+  if(model==='trafalgar-lutyens-bowl')return ()=>{
    const granite=0xa5978d,marbled=0xb5a093,waterTint=0x77b6c5;
    cylinder(granite,0,.19,0,3.1,.38);
    cylinder(marbled,0,.92,0,.86,1.42);
@@ -4431,7 +4570,8 @@ function render(plan,group,b){
      limb(previous,position,.035,waterTint,'water');previous=position;
     }
    }
-  }else if(model==='trafalgar-fountain-bronzes'){
+  };
+  if(model==='trafalgar-fountain-bronzes')return ()=>{
    const patina=0x536459,waterTint=0x79b9c9;
    sphere(patina,-.34,.57,0,.79,.57,.97,'patina');
    sphere(patina,-.33,1.27,-.06,.42,.66,.33,'patina');
@@ -4446,14 +4586,16 @@ function render(plan,group,b){
     const t=part/5,position=[1.21-.18*t,1.13-1.07*t+2.2*t*(1-t),1.21+1.35*t];
     limb(previous,position,.052,waterTint,'water');previous=position;
    }
-  }else if(model==='trafalgar-napier'||model==='trafalgar-havelock'){
+  };
+  if(model==='trafalgar-napier'||model==='trafalgar-havelock')return ()=>{
    const napier=model==='trafalgar-napier',granite=0x9b9187,tread=0xb1a498,bronzeDark=0x4b5b50;
    box(tread,0,.20,0,3.05,.40,2.83);
    box(granite,0,1.63,0,2.48,2.46,2.33);
    box(tread,0,3.00,0,2.79,.28,2.58);
    box(0x726e66,0,1.56,1.18,1.73,.66,.04);
    human(0,3.14,-.01,napier?1.35:1.20,napier?'classical':'sword',bronzeDark);
-  }else if(model==='venezia-san-marco-campanile'){
+  };
+  if(model==='venezia-san-marco-campanile')return ()=>{
    const brick=0xa56e56,brickShade=0x94614d,stone=0xd5c8b1,archShade=0x5d5144;
    const copper=0x567265,trim=0xbab09c,gilded=0xd0af5f;
    box(stone,0,.42,0,12,.84,12);
@@ -4487,7 +4629,8 @@ function render(plan,group,b){
     const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),sign*-.46);
     add('sphere','metal',gilded,sign*.41,97.33,-.08,.19,.71,.14,tilt);
    }
-  }else if(model==='venezia-san-marco-lion'||model==='venezia-san-marco-theodore'){
+  };
+  if(model==='venezia-san-marco-lion'||model==='venezia-san-marco-theodore')return ()=>{
    const lion=model==='venezia-san-marco-lion',granite=lion?0xa18379:0xa7a5a0;
    const marble=0xd1c8b0,patina=0x43594b;
    for(const [width,y,h] of [[5.4,.20,.40],[4.83,.56,.35],[4.32,.89,.33],[3.84,1.18,.28]])box(marble,0,y,0,width,h,width);
@@ -4511,7 +4654,8 @@ function render(plan,group,b){
     limb([.51,12.7,.36],[.51,15.27,.36],.060,marble,'stone');
     sphere(marble,-.42,13.76,.23,.36,.47,.15,'stone');
    }
-  }else if(model==='venezia-san-marco-basilica'){
+  };
+  if(model==='venezia-san-marco-basilica')return ()=>{
    const stone=0xd8c9ad,marble=0xe1d4bd,shade=0x856e55,porphyry=0x9f7e72;
    const lead=0x657578,leadSeam=0x758489,gold=0xb09458,door=0x5d5041;
    box(stone,0,.34,0,48.8,.68,48.5);
@@ -4547,7 +4691,8 @@ function render(plan,group,b){
     add('cone','stone',lead,x,24.2+rise+2.15,z,radius*.21,1.92,radius*.21);
     limb([x,24.2+rise+2.87,z],[x,24.2+rise+4.12,z],.08,gold,'metal');
    }
-  }else if(model==='madrid-plaza-mayor-felipe-iii'){
+  };
+  if(model==='madrid-plaza-mayor-felipe-iii')return ()=>{
    const granite=0xb2aaa0,marble=0xc7beb1,detail=0xa19588,iron=0x54564c;
    for(const [y,w,h,d] of [[.16,4.68,.32,7.22],[.42,4.34,.20,6.85],[.63,4.01,.22,6.42],[.92,3.72,.38,5.94]])box(granite,0,y,0,w,h,d);
    box(marble,0,2.40,0,3.24,2.66,5.23);
@@ -4562,7 +4707,8 @@ function render(plan,group,b){
    box(detail,0,2.58,-2.645,2.13,1.38,.061);
    for(let line=0;line<5;line++)box(iron,0,2.98-line*.20,-2.682,1.80-line*.067,.061,.019,'metal');
    horse(4.15,'command-baton');
-  }else if(model==='madrid-casa-de-la-panaderia'||model==='madrid-casa-de-la-carniceria'){
+  };
+  if(model==='madrid-casa-de-la-panaderia'||model==='madrid-casa-de-la-carniceria')return ()=>{
    const painted=model==='madrid-casa-de-la-panaderia';
    const width=painted?43.28:41.92,spacing=width/11;
    const plaster=painted?0xb59175:0xa56854,stone=0xb8aa97,trim=0xddc4a5;
@@ -4611,7 +4757,8 @@ function render(plan,group,b){
     sphere(trim,0,13.32,4.28,.71,1.01,.12,'stone');
     box(trim,0,14.35,4.28,1.07,.49,.22);
    }
-  }else if(model==='gijon-plaza-mayor-lantern'){
+  };
+  if(model==='gijon-plaza-mayor-lantern')return ()=>{
    const iron=0x363b36,trim=0x56605a,granite=0x9c938a,glass=0xd4cbb1;
    cylinder(granite,0,.17,0,1.13,.34);
    cylinder(granite,0,.41,0,.87,.14);
@@ -4636,7 +4783,8 @@ function render(plan,group,b){
     for(let i=1;i<arm.length;i++)limb(arm[i-1],arm[i],.044,iron);
     lantern(...at(1.04,5.58));
    }
-  }else if(model==='gijon-casa-consistorial'){
+  };
+  if(model==='gijon-casa-consistorial')return ()=>{
    const sand=0xc4af92,trim=0xddccaf,shadow=0x524c43,slate=0x605952,glass=0x6b7d80;
    box(sand,0,5.94,-.56,20.51,11.88,4.44);
    box(slate,0,12.10,-.44,20.48,.43,4.66);
@@ -4683,7 +4831,8 @@ function render(plan,group,b){
     cylinder(trim,x,y+.65,1.90,.174,.11);
     sphere(trim,x,y+.77,1.90,.125,.125,.124,'stone');
    }
-  }else if(model==='murcia-belluga-cathedral'){
+  };
+  if(model==='murcia-belluga-cathedral')return ()=>{
    const limestone=0xd0bd9f,trim=0xe3d2af,shadow=0x746b5a,door=0x494239,roof=0xa49171;
    box(limestone,0,11.25,-1.0,41.7,22.5,6.3);
    box(limestone,0,26.7,-.65,30.5,12.4,5.52);
@@ -4726,7 +4875,8 @@ function render(plan,group,b){
    add('barcelona-arched-door','stone',shadow,0,27.4,2.23,5.42,8.13,.24);
    human(0,23.01,2.52,2.64,'classical',marble);
    add('pediment','stone',trim,0,33.82,2.14,9.13,3.15,1.67);
-  }else if(model==='murcia-belluga-moneo'){
+  };
+  if(model==='murcia-belluga-moneo')return ()=>{
    const limestone=0xc5ad84,trim=0xd5bc93,shadow=0x584f42,glass=0x687d7b;
    box(limestone,0,7.80,-.65,15.71,15.60,4.69);
    box(shadow,0,7.37,1.72,14.36,13.43,.14);
@@ -4750,7 +4900,8 @@ function render(plan,group,b){
    box(limestone,0,.37,2.52,15.71,.74,.97);
    box(shadow,4.74,6.88,2.02,4.10,2.08,.09);
    box(glass,4.74,6.91,2.11,3.91,1.87,.12,'glass');
-  }else if(model==='murcia-belluga-palace'){
+  };
+  if(model==='murcia-belluga-palace')return ()=>{
    const stucco=0xaa5146,shade=0x904941,trim=0xd8c0a5,roof=0x925b4f,shutter=0x536769,iron=0x413e38;
    box(stucco,0,7.10,-.56,49.46,14.2,5.2);
    for(const h of [.26,1.60,4.16,8.66,13.52,14.12])box(trim,0,h,2.12,49.46,h>13?.34:.14,.41);
@@ -4781,7 +4932,8 @@ function render(plan,group,b){
    add('pediment','stone',trim,0,10.23,2.46,3.03,2.01,.64);
    sphere(roof,0,10.16,2.86,.72,.82,.10,'stone');
    for(const side of [-1,1])limb([side*.51,9.59,2.92],[side*.85,10.72,2.95],.14,trim,'stone');
-  }else if(model==='barcelona-generalitat-facade'||model==='barcelona-city-hall-facade'){
+  };
+  if(model==='barcelona-generalitat-facade'||model==='barcelona-city-hall-facade')return ()=>{
    const hall=model==='barcelona-city-hall-facade';
    const masonry=hall?0xc4b6a0:0xbcb09d,trim=hall?0xd4c5ab:0xcbbaa1,shadow=0x5b5247,wood=0x514635,iron=0x4b4c47;
    const width=hall?46.7:36.55,height=hall?15.2:17.25,front=2.15;
@@ -4849,7 +5001,8 @@ function render(plan,group,b){
     for(let i=-14;i<=14;i++)box(trim,i*1.18,17.96,2.30,.31,.53,.33);
     box(trim,0,18.32,2.29,width,.16,.47);
    }
-  }else if(model==='solsona-ca-aguilar-porch'){
+  };
+  if(model==='solsona-ca-aguilar-porch')return ()=>{
    const masonry=0xb3a494,trim=0xd0bfa7,shade=0x6c6258,wood=0x665446,iron=0x454442;
    // The public front faces the square from the north side of this façade.
    box(masonry,0,1.65,1.15,8.7,3.3,1.8);
@@ -4873,7 +5026,8 @@ function render(plan,group,b){
     }
    }
    box(wood,0,9.38,0,8.85,.29,4.4);
-  }else if(model==='ordino-comunidor'){
+  };
+  if(model==='ordino-comunidor')return ()=>{
    const masonry=0xa8947b,archStone=0xb3a089,slate=0x535659,iron=0x393b3a;
    const eastPier=1.66,southPier=1.88;
    box(archStone,0,.09,0,4.12,.18,4.53);
@@ -4890,7 +5044,8 @@ function render(plan,group,b){
    add('ordino-slate-roof','stone',slate,0,2.94,0,4.35,1.33,4.80);
    box(iron,0,4.55,0,.065,.58,.065,'metal');
    box(iron,0,4.63,0,.44,.062,.065,'metal');
-  }else if(model==='andorra-casa-de-la-vall'){
+  };
+  if(model==='andorra-casa-de-la-vall')return ()=>{
    const granite=0x827a6d,trim=0xa79982,slate=0x454c52,shutter=0x514435;
    box(granite,0,4.90,0,19.4,9.8,15.9);
    box(trim,0,9.82,0,19.6,.25,16.1);
@@ -4910,7 +5065,8 @@ function render(plan,group,b){
    cylinder(granite,8.83,7.92,7.42,1.06,4.3);
    cylinder(trim,8.83,10.11,7.42,1.14,.20);
    add('cone','stone',slate,8.83,11.22,7.42,1.18,2.19,1.18);
-  }else if(model==='cuenca-calderon-monument'){
+  };
+  if(model==='cuenca-calderon-monument')return ()=>{
    const limestone=0xb2a696,darkBronze=0x4c5245;
    box(limestone,0,.20,0,3.90,.40,3.90);
    box(limestone,0,.53,0,3.45,.26,3.45);
@@ -4919,7 +5075,8 @@ function render(plan,group,b){
    box(limestone,0,3.22,0,2.42,.23,2.42);
    plaque(2.05,1.16,.975);
    human(0,3.34,0,1.20,'civil',darkBronze);
-  }else if(model==='cuenca-calderon-glorieta'){
+  };
+  if(model==='cuenca-calderon-glorieta')return ()=>{
    const iron=0x294737,trim=0xa8945f,deck=0xb6ab96;
    add('bandstand-deck','stone',deck,0,.18,0,3.55,.36,3.55);
    add('bandstand-roof','metal',iron,0,3.32,0,3.60,1.2,3.60);
@@ -4934,7 +5091,8 @@ function render(plan,group,b){
      limb([x,2.78,z],[Math.cos(a)*3.15,3.25,Math.sin(a)*3.15],.045,iron);
     }
    }
-  }else if(model==='tabaco-plaza-gazebo'){
+  };
+  if(model==='tabaco-plaza-gazebo')return ()=>{
    const pale=0xe2d0b9,greenRoof=0x2f6858,redTrim=0x963e34;
    cylinder(pale,0,.13,0,2.93,.26);
    cylinder(redTrim,0,3.13,0,3.20,.27);
@@ -4946,7 +5104,8 @@ function render(plan,group,b){
     cylinder(pale,x,.39,z,.27,.24);
     cylinder(pale,x,2.92,z,.23,.17);
    }
-  }else if(model==='nankinmachi-azumaya'){
+  };
+  if(model==='nankinmachi-azumaya')return ()=>{
    const vermilion=0x9c3630,darkRed=0x702f29,brass=0xc49a4a,granite=0x9d9290;
    add('hex','stone',granite,0,.13,0,1.82,.26,1.82);
    add('hex','stone',0xc5b4a5,0,.27,0,1.70,.09,1.70);
@@ -4972,7 +5131,8 @@ function render(plan,group,b){
    }
    cylinder(darkRed,0,6.27,0,.14,.23,'patina');
    sphere(brass,0,6.45,0,.13,.15,.13);
-  }else if(model==='tijuana-millennium-arch'){
+  };
+  if(model==='tijuana-millennium-arch')return ()=>{
    const stainless=0xcecfcd, cable=0x858c8a, baseStone=0xa29684;
    add('tijuana-arch-tube','metal',stainless,0,0,0,1,1,1);
    for(const side of [-1,1]){
@@ -4983,7 +5143,8 @@ function render(plan,group,b){
    }
    box(0x858782,0,27.58,0,8.28,4.62,.65,'metal');
    for(const side of [-1,1])box(0x34434a,0,27.58,side*.34,8.0,4.37,.03,'patina');
-  }else if(model==='liberty-paifang'){
+  };
+  if(model==='liberty-paifang')return ()=>{
    const limestone=0xe4e1d6,trim=0xc3bfb4,blue=0x284977,ridge=0x3b5980;
    const columns=[-7.44,-4.93,-2.33,2.33,4.93,7.44];
    const capitals=[2.11,2.76,3.46,3.46,2.76,2.11];
@@ -5014,7 +5175,8 @@ function render(plan,group,b){
      for(const edge of [-1,1])box(limestone,x+edge*width*.37,top-.40,face,.21,.40,.078);
     }
    }
-  }else if(model==='delhi-baradari'){
+  };
+  if(model==='delhi-baradari')return ()=>{
    const white=0xf0ece3,plinth=0xd3c8b8,red=0xa65f4b;
    box(plinth,0,.16,0,8.3,.32,8.3);
    box(white,0,.37,0,7.7,.13,7.7);
@@ -5032,7 +5194,8 @@ function render(plan,group,b){
     box(white,axis*3.46,4.57,0,.20,.34,7.02);
     box(white,0,4.57,axis*3.46,7.02,.34,.20);
    }
-  }else if(model==='condamine-market-hall'){
+  };
+  if(model==='condamine-market-hall')return ()=>{
    const plaster=0xdfb5ac, stonework=0xecd1bc, tile=0x9e6554;
    box(plaster,1.6,3.75,0,16.7,7.5,59);
    box(stonework,-1.2,5.15,0,18.9,.40,59.5);
@@ -5044,14 +5207,16 @@ function render(plan,group,b){
     box(stonework,-6.98,6.45,z,.23,1.32,2.35);
     box(0x5a5554,-7.12,6.45,z,.13,1.04,1.98);
    }
-  }else if(model==='delhi-entry-arcade'){
+  };
+  if(model==='delhi-entry-arcade')return ()=>{
    const sandstone=0xaa5c47,trim=0xdbaf92;
    for(const x of [-4.96,-2.48,0,2.48,4.96]){
     add('park-arch','stone',sandstone,x,0,0,2.48,3.3,.7);
    }
    box(trim,0,3.36,0,12.4,.12,.88);
    box(sandstone,0,3.51,0,12.35,.18,.9);
-  }else if(model==='delhi-open-air-theatre'){
+  };
+  if(model==='delhi-open-air-theatre')return ()=>{
    const sandstone=0xaa6a54,tread=0xd7baa0;
    box(sandstone,0,.30,-3.8,13,.6,3.3);
    box(tread,0,.64,-3.8,12.7,.08,3.1);
@@ -5062,7 +5227,8 @@ function render(plan,group,b){
      box(tread,side*4.1,height+.07,z,6.7,.14,1.52);
     }
    }
-  }else if(model==='san-francisco-lenticular-cloud'){
+  };
+  if(model==='san-francisco-lenticular-cloud')return ()=>{
    const steel=0xa2a7aa,blue=0x3674a7,deck=0xc39667;
    const pole=(angle,y,rx=6.55,rz=4.30)=>[Math.cos(angle)*rx,y,Math.sin(angle)*rz];
    const deckY=angle=>2.48+.92*Math.sin(angle);
@@ -5092,7 +5258,8 @@ function render(plan,group,b){
    }
    const ramp=[[5.16,2.10,-2.59],[4.02,1.58,-3.5],[2.70,1.08,-4.03],[1.03,.55,-4.48],[-.51,.07,-4.51]];
    for(let index=1;index<ramp.length;index++)limb(ramp[index-1],ramp[index],.30,deck,'stone');
-  }else if(model==='tartini-monument'){
+  };
+  if(model==='tartini-monument')return ()=>{
    const pale=0xe3d9ca,shade=0xbfb2a1,patina=0x536c60;
    box(shade,0,.16,0,2.75,.32,2.75);
    box(pale,0,.45,0,2.44,.28,2.44);
@@ -5104,7 +5271,8 @@ function render(plan,group,b){
    box(pale,0,3.34,0,1.83,.17,1.83);
    box(0xada18f,0,2.22,.769,1.13,.59,.029);
    human(0,3.425,0,1.02,'violinist',patina);
-  }else if(model==='goiania-tres-racas'){
+  };
+  if(model==='goiania-tres-racas')return ()=>{
    const granite=0x9e8b79,trim=0xb3a18b,figure=0x526456;
    box(granite,0,.11,0,3.10,.22,4.70);
    box(trim,0,.30,0,2.94,.16,4.48);
@@ -5138,7 +5306,8 @@ function render(plan,group,b){
      joint(...hand,.08,.10,.07);
     }
    }
-  }else if(model==='fontvieille-saint-nicolas'){
+  };
+  if(model==='fontvieille-saint-nicolas')return ()=>{
    const wall=0xecb39c,wing=0xd49d88,cream=0xf0d7af,roof=0xb87056,recess=0x745f57;
    add('campanin-church-outline','stone',wall,0,3.70,0,1,7.4,1);
    add('campanin-church-outline','stone',cream,0,7.58,0,1,.37,1);
@@ -5180,7 +5349,8 @@ function render(plan,group,b){
    }
    box(0x6d6453,tx,21.73,tz,.13,.70,.13,'metal');
    box(0x6d6453,tx,21.82,tz,.61,.11,.11,'metal');
-  }else if(model==='campidoglio-nilo'||model==='campidoglio-tevere'){
+  };
+  if(model==='campidoglio-nilo'||model==='campidoglio-tevere')return ()=>{
    const nile=model==='campidoglio-nilo',side=nile?1:-1;
    const pale=nile?0xded8cd:0xd9cfbc,shade=nile?0xc8bfb0:0xc6baa4;
    const width=MODEL_SPECS[model].width;
@@ -5238,7 +5408,8 @@ function render(plan,group,b){
      form(x,1.45,.47,.10,.103,.10);
     }
    }
-  }else if(model==='delft-hugo-de-groot'){
+  };
+  if(model==='delft-hugo-de-groot')return ()=>{
    const granite=0x8c6c60,trim=0xaa8875,figure=0x675247;
    box(trim,0,.065,0,2.65,.13,2.65);
    box(trim,0,.19,0,2.48,.12,2.48);
@@ -5266,7 +5437,8 @@ function render(plan,group,b){
    add('box','patina',0x775e50,.04,4.59,.51,.66,.33,.15,new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),.32));
    metal(-.22,4.48,.53,.11,.13,.09);
    metal(.27,4.72,.51,.10,.13,.08);
-  }else if(model==='birmingham-queen-victoria'){
+  };
+  if(model==='birmingham-queen-victoria')return ()=>{
    const granite=0x716865, face=0x93827a, bronze=0x4f6857;
    box(granite,0,.16,0,3.75,.32,3.62);
    box(face,0,.43,0,3.26,.23,3.14);
@@ -5294,7 +5466,8 @@ function render(plan,group,b){
    link([-.56,5.24,.29],[-.68,5.36,.54],.10);
    link([-.78,4.61,.56],[-.54,6.27,.51],.045);
    metal(-.54,6.28,.51,.081,.096,.081);
-  }else if(model==='birmingham-guardian'){
+  };
+  if(model==='birmingham-guardian')return ()=>{
    const sandstone=0xc6a473,shaded=0xb08b5e,highlight=0xd2b17f;
    const east=owner.feature.id==='node:2109265232',side=east?1:-1;
    const carved=(x,y,z,w,h,d,c=sandstone)=>sphere(c,x*side,y,z,w,h,d,'stone');
@@ -5320,7 +5493,8 @@ function render(plan,group,b){
    join([-.27,2.24,1.42],[.35,2.22,1.40],.063,shaded);
    join([-.44,2.78,1.02],[.45,2.81,1.02],.11,highlight);
    join([.69,.78,-1.77],[.79,.35,-.99],.12,shaded);
-  }else if(model==='birmingham-the-river'){
+  };
+  if(model==='birmingham-the-river')return ()=>{
    const bronze=0x4a6557;
    const body=(x,y,z,w,h,d)=>sphere(bronze,x,y,z,w,h,d,'patina');
    const link=(a,b,r)=>limb(a,b,r,bronze,'patina');
@@ -5346,9 +5520,11 @@ function render(plan,group,b){
    body(.52,.66,.83,.24,.37,.22);
    cylinder(bronze,.52,1.02,.83,.15,.10,'patina');
    cylinder(0x424947,0,.10,0,1.9,.20);
-  }else if(model==='birmingham-iron-man'){
+  };
+  if(model==='birmingham-iron-man')return ()=>{
    add('iron-man','patina',0x774b36,0,0,0,1,1,1);
-  }else if(model==='waharoa'){
+  };
+  if(model==='waharoa')return ()=>{
    const timber=0x68472f,carving=0xaa8057,copper=0x518981,rose=0x965656;
    const across=new T.Vector3(1,0,0);
    const beam=(a,b,thickness,depth,color)=>{
@@ -5403,7 +5579,8 @@ function render(plan,group,b){
     const angle=ray*Math.PI/4,point=r=>[3.64+Math.cos(angle)*r,5.34+Math.sin(angle)*r,0];
     beam(point(.27),point(.52),.092,.26,copper);
    }
-  }else if(model==='seoul-admiral-yi-sun-sin'){
+  };
+  if(model==='seoul-admiral-yi-sun-sin')return ()=>{
    const granite=0xb3b2ac,shadow=0x92918b,bronze=0x3c504a,detail=0x53665d,inscription=0x414440;
    box(shadow,0,.16,0,7.6,.32,6.6);
    box(granite,0,.52,0,6.8,.40,5.80);
@@ -5437,7 +5614,8 @@ function render(plan,group,b){
    sphere(bronze,0,16.46,.02,.48,.40,.43,'patina');
    cylinder(detail,0,16.20,.03,.55,.115,'patina');
    sphere(bronze,0,16.87,.02,.10,.13,.10,'patina');
-  }else if(model==='king-sejong-seated'){
+  };
+  if(model==='king-sejong-seated')return ()=>{
    const gilt=0x947232,fold=0xa9883d,granite=0xc5b7aa;
    steps(0,5.3);box(granite,0,1.43,0,4.65,1.52,4.65);box(marble,0,2.27,0,4.80,.20,4.80);
    box(gilt,0,2.64,-.20,3.42,.54,3.35,'metal');box(gilt,0,3.72,-1.07,3.44,2.54,.46,'metal');
@@ -5451,7 +5629,8 @@ function render(plan,group,b){
    box(gilt,0,6.13,-.01,.99,.33,.66,'metal');box(gilt,0,6.30,-.28,.71,.29,.50,'metal');
    limb([0,5.65,.45],[0,5.23,.48],.11,gilt);
    for(const side of [-1,1])box(0xc2a062,side*.34,3.83,1.13,.67,.10,.63,'metal');
-  }else if(model==='joseon-armillary'){
+  };
+  if(model==='joseon-armillary')return ()=>{
    const brass=0x9b783b;
    box(stone,0,.09,0,.78,.18,.78);
    cylinder(stone,0,.42,0,.23,.48);
@@ -5461,21 +5640,24 @@ function render(plan,group,b){
     add('torus','metal',brass,0,1.06,0,.38,.030/.045,.38,rotation);
    }
    limb([-.29,.77,0],[.29,1.35,0],.026,brass);
-  }else if(model==='joseon-rain-gauge'){
+  };
+  if(model==='joseon-rain-gauge')return ()=>{
    box(stone,0,.09,0,.62,.18,.62);
    box(stone,0,.44,0,.44,.52,.44);
    box(marble,0,.73,0,.53,.09,.53);
    cylinder(bronze,0,1.02,0,.14,.49,'metal');
    cylinder(0x283536,0,1.266,0,.12,.010,'metal');
    ring(bronze,0,1.278,0,.139,.026);
-  }else if(model==='joseon-sundial'){
+  };
+  if(model==='joseon-sundial')return ()=>{
    box(stone,0,.09,0,.79,.18,.79);
    cylinder(stone,0,.39,0,.21,.42);
    cylinder(bronze,0,.62,0,.15,.06,'metal');
    add('sundial-bowl','metal',bronze,0,.64,0,1,1,1);
    for(const [height,radius] of [[.75,.24],[.83,.33],[.92,.38]])ring(gold,0,height,0,radius,.014);
    limb([0,.67,0],[.28,1.06,0],.023,gold);
-  }else if(model==='santo-domingo-corregidora'){
+  };
+  if(model==='santo-domingo-corregidora')return ()=>{
    const stoneBase=0x625b53, coping=0x7d7165, stoneBand=0x94806b, cast=0x393e37;
    add('corregidora-basin-wall','stone',stoneBase,0,.25,0,1,.50,1);
    add('corregidora-basin-wall','stone',coping,0,.54,0,1,.10,1);
@@ -5501,7 +5683,8 @@ function render(plan,group,b){
    sphere(cast,0,4.62,.055,.178,.23,.167,'patina');
    sphere(0x33362f,0,4.68,-.067,.159,.13,.105,'patina');
    sphere(cast,0,4.57,.204,.05,.05,.046,'patina');
-  }else if(model==='three-rivers-fountain'){
+  };
+  if(model==='three-rivers-fountain')return ()=>{
    const silver=0xc7ccca,granite=0x817d75;
    add('triangular-base','stone',granite,0,.33,0,3.30,.66,3.30);
    cylinder(silver,0,2.27,0,.63,3.92,'metal');
@@ -5534,7 +5717,8 @@ function render(plan,group,b){
     limb(at(0,billY,billZ),at(0,.62,4.55),.033,water,'water');
     limb(at(0,4.50,.76),at(0,.62,4.36),.035,water,'water');
    }
-  }else if(model==='teror-pilar-fountain'){
+  };
+  if(model==='teror-pilar-fountain')return ()=>{
    const sandstone=0xb39867,agedStone=0xc0a77a;
    cylinder(sandstone,0,.09,0,1.9,.18);
    cylinder(agedStone,0,.25,0,1.74,.14);
@@ -5546,7 +5730,8 @@ function render(plan,group,b){
    for(const y of [.82,1.67,1.89])ring(agedStone,0,y,0,.36,.055);
    cylinder(agedStone,0,1.92,0,.40,.14);
    sphere(sandstone,0,2.12,0,.22,.24,.22,'stone');
-  }else if(model==='teror-wall-fountain'){
+  };
+  if(model==='teror-wall-fountain')return ()=>{
    const frame=0x60594a,panel=0xa78e60;
    box(frame,0,1.16,-.63,1.82,2.32,.29);
    box(panel,0,1.39,-.47,1.49,1.73,.10);
@@ -5563,7 +5748,8 @@ function render(plan,group,b){
    box(panel,0,1.24,-.38,.093,.63,.07);
    sphere(frame,0,1.57,-.36,.26,.19,.09,'stone');
    cylinder(frame,0,.89,-.39,.052,.11);
-  }else if(model==='arucas-sureda-monument'){
+  };
+  if(model==='arucas-sureda-monument')return ()=>{
    const volcanicStone=0xa29c91,lightStone=0xbbb1a1,iron=0x55594f;
    for(const [y,radius,height] of [[.10,2.05,.20],[.28,1.92,.16],[.43,1.80,.14]]){
     cylinder(volcanicStone,0,y,0,radius,height);
@@ -5584,13 +5770,15 @@ function render(plan,group,b){
    }
    for(const [y,radius] of [[3.65,1.72],[4.03,1.54],[4.38,1.10],[4.59,.53]])ring(iron,0,y,0,radius,.023);
    sphere(iron,0,4.73,0,.08,.14,.08,'metal');
-  }else if(model==='kamppi-chapel'){
+  };
+  if(model==='kamppi-chapel')return ()=>{
    const spruce=0xbd7840;
    add('kamppi-chapel-shell','stone',spruce,0,0,0,9.8,11.5,6.7);
    for(const [y,ratio] of [[.58,.61],[2.30,.70],[4.83,.83],[7.82,.94],[10.24,1],[11.49,.99]]){
     add('kamppi-chapel-seam','stone',0x9e6036,0,y,0,9.8*ratio,1,6.7*ratio);
    }
-  }else if(model==='kamppi-entrepreneurs-monument'){
+  };
+  if(model==='kamppi-entrepreneurs-monument')return ()=>{
    const aluminium=0xb8b392;
    box(0x474844,0,.66,0,.70,1.30,.70);
    const frames=[[-.92,.87,0,1.46,.22],[.40,.78,.87,1.38,-.4],[.72,1.57,-.62,1.55,.43],
@@ -5606,7 +5794,8 @@ function render(plan,group,b){
      limb(corner(a,c,-1),corner(a,c,1),.027,aluminium,'metal');
     }
    }
-  }else if(model==='kasarmitori-winter-war-memorial'){
+  };
+  if(model==='kasarmitori-winter-war-memorial')return ()=>{
    const steel=0xc7d1d5,glass=0x6c7a7b;
    sphere(steel,0,1.8,0,1.8,1.8,1.8,'metal');
    for(const latitude of [-.55,-.24,.09,.42])for(let window=0;window<12;window++){
@@ -5617,10 +5806,12 @@ function render(plan,group,b){
     add('sphere','metal',glass,1.8*direction.x,1.8+1.8*direction.y,1.8*direction.z,.072,.072,.023,face);
    }
    add('kasarmitori-perforated-figure','metal',steel,0,3.54,0,1,7.06/7,1);
-  }else if(model==='kasarmitori-the-eye'){
+  };
+  if(model==='kasarmitori-the-eye')return ()=>{
    cylinder(0x737c7e,0,.019,0,.90,.038,'metal');
    cylinder(0xa9b0b1,0,.037,0,.59,.036,'metal');
-  }else if(model==='karhupuisto-bear'){
+  };
+  if(model==='karhupuisto-bear')return ()=>{
    const granite=0x90665d,pedestal=0x806f68;
    box(pedestal,0,.14,0,2.31,.28,2.81);
    box(pedestal,0,.50,0,2.11,.46,2.64);
@@ -5639,7 +5830,8 @@ function render(plan,group,b){
     limb([x*.48,1.64,.41],[x*.43,1.11,forward],.18,granite,'stone');
     sphere(granite,x*.43,1.00,forward+.07,.21,.14,.29,'stone');
    }
-  }else if(model==='tartu-countrywomen'){
+  };
+  if(model==='tartu-countrywomen')return ()=>{
    const patina=0x5c6557;
    box(0x9a9284,0,.075,0,1.76,.15,.92);
    box(patina,.38,.47,-.19,.52,.66,.48,'patina');
@@ -5661,7 +5853,8 @@ function render(plan,group,b){
    limb([-.21,1.62,-.07],[.06,1.43,-.18],.057,patina,'patina');
    limb([.06,1.43,-.18],[.30,1.24,-.10],.049,patina,'patina');
    limb([-.58,1.61,-.10],[-.63,1.14,-.02],.056,patina,'patina');
-  }else if(model==='tartu-town-hall'){
+  };
+  if(model==='tartu-town-hall')return ()=>{
    const pale=0xe2a7a1,cream=0xf0ded2,roof=0x986057,spire=0x54645c,glass=0x5c5550;
    box(0xb0a098,0,.53,0,36.1,1.06,19.7);
    box(pale,0,7.36,0,35.5,13.6,19.1);
@@ -5691,7 +5884,8 @@ function render(plan,group,b){
    box(0xddc88d,.15,22.26,1.79,.31,.075,.065,'metal');
    add('bandstand-roof','metal',spire,0,23.25,0,1.97,2.65,1.97);
    limb([0,25.90,0],[0,26.97,0],.047,spire);
-  }else if(model==='tartu-kissing-students'){
+  };
+  if(model==='tartu-kissing-students')return ()=>{
    const granite=0xaca393,patina=0x576b60;
    cylinder(granite,0,.21,0,5.07,.42);
    cylinder(0x7e9ca2,0,.452,0,4.85,.065,'metal');
@@ -5709,7 +5903,8 @@ function render(plan,group,b){
    limb([-.27,3.30,-.03],[-.58,3.52,-.07],.072,patina,'patina');
    limb([-.54,3.08,-.09],[-.54,4.03,-.14],.035,patina,'patina');
    add('bandstand-roof','patina',patina,-.54,3.98,-.14,1.02,.38,1.02);
-  }else if(model==='vilnius-gediminas'){
+  };
+  if(model==='vilnius-gediminas')return ()=>{
    const granite=0x7f716b,patina=0x576658;
    box(granite,0,.30,0,7.4,.60,6.8);
    box(granite,0,.79,0,6.35,.39,5.72);
@@ -5725,7 +5920,8 @@ function render(plan,group,b){
     part.z=-.51+part.z*.72;
     part.sx*=.72;part.sy*=.72;part.sz*=.72;
    }
-  }else if(model==='chennai-trevelyan-memorial'){
+  };
+  if(model==='chennai-trevelyan-memorial')return ()=>{
    const granite=0x69656a,trim=0x908789,marble=0xe5d9cc,redMarble=0x9c5c51,relief=0xa2654d;
    box(granite,0,.14,0,2.43,.28,2.43);
    box(trim,0,.34,0,2.15,.14,2.15);
@@ -5750,7 +5946,8 @@ function render(plan,group,b){
    box(trim,0,1.37,.695,.87,.28,.06);
    box(relief,0,1.89,-.696,.50,.58,.056);
    box(trim,0,2.25,-.704,.59,.112,.062);
-  }else if(model==='chennai-victoria-public-hall'){
+  };
+  if(model==='chennai-victoria-public-hall')return ()=>{
    const brick=0xb75c43,trim=0xc87652,stoneBand=0xd4ad87,roof=0x874e3a,shadow=0x493b36;
    const plinthHeight=.64,wallHeight=12.4-plinthHeight;
    add('chennai-public-hall-footprint','stone',stoneBand,0,plinthHeight/2,0,1,plinthHeight,1);
@@ -5796,7 +5993,8 @@ function render(plan,group,b){
     new T.Quaternion().setFromAxisAngle(UP,Math.PI/4));
    cylinder(0x674237,towerX,33.29,towerZ,.17,1.14);
    sphere(stoneBand,towerX,33.91,towerZ,.09,.09,.09,'stone');
-  }else if(model==='liverpool-playhouse'){
+  };
+  if(model==='liverpool-playhouse')return ()=>{
    const stucco=0xc6baa9,trim=0xdcd2c3,slate=0x51535b,glass=0x547084,shadow=0x4b433e;
    add('liverpool-playhouse-mass','stone',stucco,0,10.8,0,1,21.6,1);
    box(slate,0,21.75,-.21,20.05,.65,30.7);
@@ -5841,7 +6039,8 @@ function render(plan,group,b){
     add('pimpri-pavilion-dome','stone',slate,towerX,22.68,15.2,1.39,1.27,1.39);
    }
    box(0x8c8075,0,.36,17.03,10.31,.66,2.34);
-  }else if(model==='kanpur-gandhi-pavilion'){
+  };
+  if(model==='kanpur-gandhi-pavilion')return ()=>{
    const cream=0xe9e2cd,pale=0xdad5cb,sand=0xb79f86,letter=0x4a4640,metal=0x585547;
    for(let i=0;i<6;i++)box(pale,0,.13+.232*i,.91-.20*i,11.2-.56*i,.255,10.12-.49*i);
    box(cream,0,1.48,0,7.97,.19,7.67);
@@ -5869,7 +6068,8 @@ function render(plan,group,b){
     box(sand,side*4.32,.54,4.18,1.47,.91,1.06);
     box(letter,side*4.32,.77,4.73,1.33,.40,.12);
    }
-  }else if(model==='tokyo-marunouchi-station'){
+  };
+  if(model==='tokyo-marunouchi-station')return ()=>{
    const brick=0x9b4739,base=0xc0b5a3,trim=0xe4d8c2,roof=0x495155,glass=0x443c3a;
    const feature=owner.feature,{cos,sin}={cos:Math.cos(feature.bearing),sin:Math.sin(feature.bearing)};
    const local=({x,z})=>[(x-feature.x)*cos+(z-feature.z)*sin,(z-feature.z)*cos-(x-feature.x)*sin];
@@ -5922,7 +6122,8 @@ function render(plan,group,b){
     box(glass,centreX+dx,2.93,centreZ+.85,2.38,5.21,.30);
    }
    box(trim,centreX,7.01,centreZ+.43,14.2,.55,1.18);
-  }else if(model==='singapore-former-city-hall'){
+  };
+  if(model==='singapore-former-city-hall')return ()=>{
    const granite=0xbdb8ae,plaster=0xd1cec6,trim=0xe8e4d9,glass=0x565e60;
    add('singapore-city-hall-footprint','stone',granite,0,1.45,0,1,2.9,1);
    box(plaster,0,11.18,-4.7,129.6,18.3,53.6);
@@ -5959,7 +6160,8 @@ function render(plan,group,b){
    box(trim,0,17.2,29.20,100.7,.70,3.45);
    box(plaster,0,18.12,29.20,101.9,1.12,3.74);
    box(trim,0,18.86,29.20,103.0,.35,4.02);
-  }else if(model==='kanpur-king-edward-hall'){
+  };
+  if(model==='kanpur-king-edward-hall')return ()=>{
    const plaster=0xe5dfcd,trim=0xf3eadd,base=0xb9ad98,dark=0x55514b,roof=0xa68d7e;
    add('kanpur-king-edward-footprint','stone',base,0,.43,0,1,.86,1);
    add('kanpur-king-edward-footprint','stone',plaster,0,5.54,0,1,9.5,1);
@@ -6006,7 +6208,8 @@ function render(plan,group,b){
     new T.Quaternion().setFromAxisAngle(UP,Math.PI/4));
    cylinder(trim,0,21.58,towerZ,.12,.57);
    sphere(trim,0,21.77,towerZ,.25,.23,.25,'stone');
-  }else if(model==='mactan-lapulapu'){
+  };
+  if(model==='mactan-lapulapu')return ()=>{
    const stonework=0xc0b4a0,moulding=0xd5c7ab,bronze=0x8d663a,darkBronze=0x684a31,detail=0xa88553;
    box(stonework,0,.28,0,5.25,.56,5.25);
    box(moulding,0,.71,0,4.80,.36,4.80);
@@ -6042,7 +6245,8 @@ function render(plan,group,b){
    const blade=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-.27);
    add('box','patina',detail,-.87,5.72,.57,.23,2.12,.095,blade);
    box(darkBronze,-.70,6.55,.57,.56,.13,.14,'patina');
-  }else if(model==='mactan-magellan-obelisk'){
+  };
+  if(model==='mactan-magellan-obelisk')return ()=>{
    const stonework=0xc3b7a5,trim=0xe1d4be,shade=0xa9937b,plaque=0x6b5b4d;
    box(stonework,0,.20,0,5.6,.40,5.60);
    box(trim,0,.49,0,5.09,.21,5.09);
@@ -6058,7 +6262,8 @@ function render(plan,group,b){
    box(stonework,0,4.55,0,2.44,.46,2.44);
    add('mactan-obelisk-shaft','stone',stonework,0,6.79,0,1.66,4.04,1.66);
    add('pyramid','stone',trim,0,8.95,0,.92,.50,.92);
-  }else if(model==='lucknow-hussainabad-clock'){
+  };
+  if(model==='lucknow-hussainabad-clock')return ()=>{
    const brick=0x995943,rose=0xb97154,pale=0xd5b99d,dark=0x56443c,clock=0xf2e4c8,copper=0xb2a083;
    box(pale,0,.39,0,8.12,.78,8.12);
    box(rose,0,1.70,0,7.16,1.90,7.16);
@@ -6103,13 +6308,15 @@ function render(plan,group,b){
    cylinder(copper,0,63.17,0,.47,1.36);
    cylinder(copper,0,65.13,0,.16,3.72);
    sphere(copper,0,67.0404,0,.24,.3204,.24,'stone');
-  }else if(model==='lucknow-hussainabad-tank'){
+  };
+  if(model==='lucknow-hussainabad-tank')return ()=>{
    const walls=[0xb27859,0xbf876a,0xbe8665,0xc49070];
    for(const [i] of owner.feature.terraceRims.entries()){
     const height=.83*(i+1);
     add('lucknow-tank-terrace-'+i,'stone',walls[i],0,height/2,0,1,height,1);
    }
-  }else if(model==='chongqing-great-hall'){
+  };
+  if(model==='chongqing-great-hall')return ()=>{
    const marbleTrim=0xdbd2be,wall=0xb89f83,red=0x952e2f,shadow=0x413632;
    const green=0x326a68,teal=0x4a8180,burnished=0xbe9a55;
    add('chongqing-hall-footprint','stone',wall,0,3.8,0,1,7.6,1);
@@ -6171,7 +6378,8 @@ function render(plan,group,b){
     add('chongqing-eaves','stone',green,tower,25.45,49.5,11.0,4.8,9.6);
     box(burnished,tower,30.15,49.5,1.4,.82,1.3);
    }
-  }else if(model==='milano-duomo'){
+  };
+  if(model==='milano-duomo')return ()=>{
    const pale=0xe4ded4,marble=0xece5db,trim=0xd2ccc3,glazing=0x626060;
    add('milano-duomo-footprint','stone',pale,0,10,0,1,20,1);
    const pinnacle=(x,z,y,height,radius)=>{
@@ -6211,7 +6419,8 @@ function render(plan,group,b){
    add('cone','stone',pale,spireX,92.17,spireZ,3.9,24.34,3.9);
    cylinder(trim,spireX,104.14,spireZ,.48,1.15);
    sphere(gold,spireX,106.42,spireZ,.96,2.08,.96,'metal');
-  }else if(model==='milano-vittorio-emanuele'){
+  };
+  if(model==='milano-vittorio-emanuele')return ()=>{
    const granite=0x9b7466,carrara=0xe6dfd1,cast=0x655650;
    box(granite,0,.36,0,10.8,.72,15.2);
    box(granite,0,.97,0,10.1,.50,14.5);
@@ -6236,7 +6445,8 @@ function render(plan,group,b){
     part.x*=scale;part.y=9.11+part.y*scale;part.z*=scale;
     part.sx*=scale;part.sy*=scale;part.sz*=scale;
    }
-  }else if(model==='vilnius-cathedral-belfry'){
+  };
+  if(model==='vilnius-cathedral-belfry')return ()=>{
    const stone=0xe0ddd1,trim=0xbdb9aa,copper=0x52685d,shadow=0x5a5a54;
    cylinder(trim,0,.40,0,7.19,.80);
    cylinder(stone,0,8.7,0,6.82,16.6);
@@ -6255,7 +6465,8 @@ function render(plan,group,b){
    sphere(copper,0,51.9,0,.66,.44,.66,'metal');
    limb([0,52,0],[0,57,0],.076,copper);
    limb([-1.36,55,0],[1.36,55,0],.06,copper);
-  }else if(model==='vilnius-cathedral-basilica'){
+  };
+  if(model==='vilnius-cathedral-basilica')return ()=>{
    const plaster=0xe7e4d8,trim=0xf3efe3,roof=0x626761,glass=0x555957;
    box(0xbdb9ab,0,.45,0,43.4,.90,68.2);
    box(plaster,0,7.03,-3.2,39.2,12.8,61.9);
@@ -6275,19 +6486,22 @@ function render(plan,group,b){
    for(let step=0;step<3;step++)box(trim,0,.12+step*.20,33.84-step*.56,31.3-step*.45,.24,3.38);
    box(plaster,14.3,8.64,-28.8,10.4,16.36,10.7);
    add('bandstand-roof','metal',roof,14.3,16.9,-28.8,5.20,4.25,5.20);
-  }else if(model==='vilnius-miracle-tile'){
+  };
+  if(model==='vilnius-miracle-tile')return ()=>{
    box(0xab726e,0,.037,0,.78,.022,.78);
    for(let ray=0;ray<8;ray++){
     const angle=ray*Math.PI/4;
     limb([0,.051,0],[.21*Math.sin(angle),.051,.21*Math.cos(angle)],.010,0xac8660);
    }
-  }else if(model==='vilnius-baltic-way-tile'){
+  };
+  if(model==='vilnius-baltic-way-tile')return ()=>{
    box(0x8d8880,0,.037,0,.78,.022,.78);
    for(const side of [-1,1]){
     sphere(0x725945,side*.135,.052,side*.047,.065,.004,.136,'metal');
     sphere(0x725945,side*.141,.052,side*.047+.123,.060,.004,.050,'metal');
    }
-  }else if(model==='kuopio-veljmies'){
+  };
+  if(model==='kuopio-veljmies')return ()=>{
    const patina=0x536957,granite=0x9c978a;
    box(granite,0,.56,0,1.45,1.12,1.15);
    sphere(patina,0,2.42,.02,.25,.46,.15,'patina');
@@ -6300,7 +6514,8 @@ function render(plan,group,b){
     sphere(patina,side*.71,2.25,.14,.11,.27,.07,'patina');
     add('cone','patina',patina,side*.71,2.51,.14,.095,.12,.04);
    }
-  }else if(model==='kuopio-siskotytto'){
+  };
+  if(model==='kuopio-siskotytto')return ()=>{
    const patina=0x536756;
    box(0x999388,0,.20,0,1.22,.40,1.07);
    add('robe','patina',patina,0,1.08,0,.45,1.26,.28);
@@ -6318,7 +6533,8 @@ function render(plan,group,b){
     limb([x,1.61,.29],[x,1.39,.33],.013,patina,'patina');
     cylinder(patina,x,1.37,.33,.092,.035,'patina');
    }
-  }else if(model==='kuopio-market-hall'){
+  };
+  if(model==='kuopio-market-hall')return ()=>{
    const butter=0xe1b877,trim=0xf0d7a4,roof=0x43554e,glass=0x597e87;
    const hallZ=5.3;
    box(0x7c6f5d,0,.59,hallZ,52.5,1.18,17.6);
@@ -6346,7 +6562,8 @@ function render(plan,group,b){
     const angle=panel*Math.PI/6;
     cylinder(trim,-1.5+9.73*Math.cos(angle),2.14,pavilionZ+9.73*Math.sin(angle),.074,4.3,'metal');
    }
-  }else if(model==='stortorget-stone-well'){
+  };
+  if(model==='stortorget-stone-well')return ()=>{
    const sandstone=0xb9a987,trim=0xc7b79a,iron=0x383631;
    box(sandstone,0,.16,0,3.16,.32,3.16);
    box(trim,0,.42,0,2.96,.24,2.96);
@@ -6364,7 +6581,8 @@ function render(plan,group,b){
     limb([side*1.12,1.65,.42],[side*1.16,2.25,.42],.038,iron);
     limb([.42,1.65,side*1.12],[.42,2.25,side*1.16],.038,iron);
    }
-  }else if(model==='stortorget-stock-exchange'){
+  };
+  if(model==='stortorget-stock-exchange')return ()=>{
    const plaster=0xcfba9c,trim=0xe7d9c4,roof=0x485250,glass=0x3a423f;
    box(0xab9f90,0,.55,0,44.2,1.1,28.4);
    box(plaster,0,9.0,0,44.2,16.9,28.4);
@@ -6391,7 +6609,8 @@ function render(plan,group,b){
     box(trim,x,3.2,14.94,2.82,4.87,.38);
     box(0x50473e,x,2.94,15.16,2.1,4.15,.08,'metal');
    }
-  }else if(model==='kansalaistori-song-trees'){
+  };
+  if(model==='kansalaistori-song-trees')return ()=>{
    const steel=0x505c60;
    add('kansalaistori-pike','metal',steel,0,0,0,1,1,1);
    sphere(0x343f43,.31,11.37,.49,.15,.15,.10,'metal');
@@ -6405,7 +6624,8 @@ function render(plan,group,b){
       new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),direction*.18));
     }
    }
-  }else if(model==='kansalaistori-oodi-library'){
+  };
+  if(model==='kansalaistori-oodi-library')return ()=>{
    const glass=0x536f7b,spruce=0xba8453,roof=0xebe9de;
    box(glass,0,3.65,0,37.5,7.3,142.6);
    add('oodi-spruce-wave','stone',spruce,0,0,0,46.4,16.9,150.5);
@@ -6413,7 +6633,8 @@ function render(plan,group,b){
    box(glass,2.2,19.2,0,38.9,6.3,143.8);
    box(roof,1.0,23,0,44.9,2,151);
    for(let panel=-6;panel<=6;panel++)box(0xd2d5cd,-17.3,19.2,panel*10.6,.18,6.3,.16);
-  }else if(model==='verrazzano-memorial'){
+  };
+  if(model==='verrazzano-memorial')return ()=>{
    const travertine=0xb9ae96;
    steps(0,4.3);
    box(travertine,0,1.11,0,3.16,.94,3.16);
@@ -6421,7 +6642,8 @@ function render(plan,group,b){
    box(marble,0,3.21,0,2.54,.24,2.45);
    plaque(2.15,1.38,1.1);
    human(0,3.33,0,1.45,'civil',0x38534a);
-  }else if(model==='alcazar-cervantes-riders'){
+  };
+  if(model==='alcazar-cervantes-riders')return ()=>{
    const limestone=0xb7a991;
    box(limestone,-1.64,.27,.30,2.38,.54,4.24);
    box(limestone,1.57,.27,-.30,2.12,.54,3.63);
@@ -6440,7 +6662,8 @@ function render(plan,group,b){
      part.sx*=size;part.sy*=size;part.sz*=size;
     }
    }
-  }else if(model==='fray-bentos-bandstand'||model==='paraitinga-bandstand'){
+  };
+  if(model==='fray-bentos-bandstand'||model==='paraitinga-bandstand')return ()=>{
    const paraitinga=model==='paraitinga-bandstand';
    const post=paraitinga?0x3c608e:0xe5debd,accent=paraitinga?0xd78339:0xc5b68f;
    const platform=paraitinga?0x8f8781:0xb4a791,roof=paraitinga?0x9e573b:0xd2bd91;
@@ -6456,7 +6679,8 @@ function render(plan,group,b){
    }
    add('bandstand-roof','stone',roof,0,3.87,0,3.38,paraitinga?1.25:1.92,3.38);
    sphere(accent,0,paraitinga?5.24:5.94,0,.14,.20,.14,'metal');
-  }else if(model==='gravina-benedict-statue'){
+  };
+  if(model==='gravina-benedict-statue')return ()=>{
    const limestone=0xc1ae93,patina=0x50544a;
    box(limestone,0,.22,0,3.34,.44,3.34);
    box(limestone,0,1.19,0,2.31,1.50,2.26);
@@ -6464,7 +6688,8 @@ function render(plan,group,b){
    plaque(1.35,1.44,1.15);
    human(0,2.15,0,1.50,'classical',patina);
    sphere(patina,0,5.92,0,.31,.37,.31,'metal');
-  }else if(model==='trogir-clock-tower'){
+  };
+  if(model==='trogir-clock-tower')return ()=>{
    const limestone=0xdccdb5,moulding=0xede0c9,tile=0xa55a43,dial=0x779caa,brass=0xd3b06e;
    box(limestone,0,4.64,0,4.70,9.28,3.35);
    box(moulding,0,9.24,0,5.1,.45,3.69);
@@ -6484,7 +6709,8 @@ function render(plan,group,b){
    box(0x625148,0,1.35,-1.69,1.31,2.7,.070,'metal');
    box(moulding,0,3.06,-1.71,1.77,.22,.18);
    add('cylinder','stone',0x8d8071,0,4.76,-1.69,.31,.08,.31,vertical);
-  }else if(model==='trujillo-liberty-monument'){
+  };
+  if(model==='trujillo-liberty-monument')return ()=>{
    const granite=0xb3a392,cloudedMarble=0xe7dcc6,patina=0x42584b;
    cylinder(granite,0,.23,0,5.75,.46);
    cylinder(granite,0,.66,0,5.19,.42);
@@ -6502,7 +6728,8 @@ function render(plan,group,b){
    human(0,11.52,0,1.03,'freedom',patina);
    limb([-.91,14.14,.10],[-1.00,14.65,.11],.079,patina);
    add('cone','metal',patina,-1.00,14.72,.11,.14,.25,.14);
-  }else if(model==='ceglie-clock-tower'){
+  };
+  if(model==='ceglie-clock-tower')return ()=>{
    const limestone=0xd9cbb2,trim=0xeee0c5,face=0xf4e8ce,iron=0x383632;
    box(trim,0,.20,0,5,.40,4.7);
    box(limestone,0,2.81,0,4.15,4.84,3.77);
@@ -6518,7 +6745,8 @@ function render(plan,group,b){
    box(limestone,0,9.56,0,1.95,.95,1.91);
    add('pyramid','stone',trim,0,10.61,0,2.22,1.20,2.20);
    cylinder(iron,0,11.62,0,.055,.56,'metal');
-  }else if(model==='bratislava-napoleonic-soldier'){
+  };
+  if(model==='bratislava-napoleonic-soldier')return ()=>{
    const cast=0x4c594b, highlighted=0x67735e, iron=0x424641, wood=0x665842;
    for(let slat=0;slat<4;slat++)box(wood,0,.452,.53+slat*.101,1.69,.043,.089);
    for(let slat=0;slat<3;slat++)box(wood,0,.721+slat*.143,.474-slat*.009,1.69,.088,.045);
@@ -6556,7 +6784,8 @@ function render(plan,group,b){
    sphere(highlighted,0,1.308,.390,.029,.041,.025,'patina');
    const hatTilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.13);
    add('bratislava-bicorne','patina',cast,0,1.405,.318,.46,.228,.223,hatTilt);
-  }else if(model==='bratislava-city-guard'){
+  };
+  if(model==='bratislava-city-guard')return ()=>{
    const sandstone=0xd2c6a9, trim=0xded1b5, polished=0x353834, cast=0x496352, relief=0x62745f;
    // The mapped point is the figure at the front of the two-sided stone booth.
    box(trim,0,.06,-.16,.91,.12,.90);
@@ -6600,7 +6829,8 @@ function render(plan,group,b){
     const angle=petal*Math.PI*2/5;
     sphere(gold,Math.sin(angle)*.028,.887,-.745+Math.cos(angle)*.028,.022,.013,.022);
    }
-  }else if(model==='tarrega-creu-del-pati'){
+  };
+  if(model==='tarrega-creu-del-pati')return ()=>{
    const limestone=0xcfb89a,cutStone=0xe0c8a7,relief=0xb39b80;
    const octagon=(color,height,radius,thickness)=>add('octagonal-stone','stone',color,0,height,0,radius,thickness,radius);
    octagon(limestone,.11,1.945,.22);
@@ -6635,12 +6865,14 @@ function render(plan,group,b){
     sphere(relief,0,5.37,side*.109,.068,.157,.031,'stone');
    }
    limb([-.21,5.488,.10],[.21,5.488,.10],.033,relief,'stone');
-  }else if(model==='puigcerda-breto-cerda'){
+  };
+  if(model==='puigcerda-breto-cerda')return ()=>{
    const weatheredSteel=0x74513c,baseSteel=0x5d4537;
    box(baseSteel,0,.065,0,1.05,.13,.63,'patina');
    box(baseSteel,0,.45,0,.62,.64,.38,'patina');
    add('puigcerda-cutout','patina',weatheredSteel,0,1.54,0,1.83,1.54,.074);
-  }else if(model==='tremp-cross-fountain'){
+  };
+  if(model==='tremp-cross-fountain')return ()=>{
    const limestone=0xb7a48b,trim=0xc6b59b,relief=0xa08d72,spout=0x625b48;
    // The 1922 stone base carries a pair of drinking taps below the Gothic shaft.
    cylinder(limestone,0,.075,0,1.42,.15);
@@ -6672,7 +6904,8 @@ function render(plan,group,b){
    sphere(relief,0,4.25,-.087,.05,.063,.027,'stone');
    sphere(relief,0,4.095,-.089,.075,.128,.032,'stone');
    sphere(limestone,.062,4.166,-.116,.053,.070,.025,'stone');
-  }else if(model==='jicin-amphitrite-fountain'){
+  };
+  if(model==='jicin-amphitrite-fountain')return ()=>{
    const sandstone=0xb69e80, trim=0xc4b096, shadedStone=0xa18e76, figure=0xcab49a, waterTint=0x659da3;
    // A near-square basin has clipped corners, two surrounding steps and a profiled coping.
    add('jicin-fountain-slab','stone',shadedStone,0,.08,0,6.35,.16,6.10);
@@ -6723,7 +6956,8 @@ function render(plan,group,b){
    for(const offset of [-.12,.07,.19]){
     limb([offset,2.38,.155],[offset*.6-.06,3.03,.200],.029,trim,'stone');
    }
-  }else if(model==='jicin-marian-column'){
+  };
+  if(model==='jicin-marian-column')return ()=>{
    const sandstone=0xb7aa92, trim=0xd0c2aa, darkStone=0x948870, iron=0x474640;
    const gilded=0xccac69, halo=0xd4b469;
    // The restoration account gives three steps, an octagonal base and a six-metre column.
@@ -6798,7 +7032,8 @@ function render(plan,group,b){
      limb([railX,.42,railZ],[railX,1.10,railZ],.022,iron,'metal');
     }
    }
-  }else if(model==='jicin-coronation-well'){
+  };
+  if(model==='jicin-coronation-well')return ()=>{
    const sandstone=0xbba47f, moulding=0xd2bc98, shadowedStone=0x9a8260, roof=0x535c55, iron=0x3c423d;
    const westWing=new T.Quaternion().setFromAxisAngle(UP,Math.PI);
    box(sandstone,0,.14,0,4.22,.28,3.82);
@@ -6852,7 +7087,8 @@ function render(plan,group,b){
      }
     }
    }
-  }else if(model==='bratislava-maximilian-fountain'){
+  };
+  if(model==='bratislava-maximilian-fountain')return ()=>{
    const sandstone=0xb7a88c, trim=0xd2c5a8, shadedStone=0x96896f, waterTint=0x61a5af;
    add('bratislava-basin','stone',sandstone,0,0,0,1,1,1);
    // The mapped ring is the stone footprint. The water sits inside the modeled wall.
@@ -6908,7 +7144,8 @@ function render(plan,group,b){
    limb([.48,9.13,.18],[.49,9.01,.26],.09,figure,'stone');
    limb([.50,9.03,.30],[.47,8.24,.33],.038,figure,'stone');
    box(trim,.50,9.035,.30,.24,.055,.09);
-  }else if(model==='assisi-three-lions-fountain'){
+  };
+  if(model==='assisi-three-lions-fountain')return ()=>{
    const limestone=0xcebd9f;
    add('assisi-fountain-basin','stone',limestone,0,0,0,1,1,1);
    cylinder(water,0,.55,0,2.94,.06,'water');
@@ -6928,7 +7165,8 @@ function render(plan,group,b){
     sphere(limestone,side*3.35,1.14,front*3.35,.27,.28,.26,'stone');
     sphere(limestone,side*3.56,1.10,front*3.56,.14,.12,.16,'stone');
    }
-  }else if(model==='herterichsbrunnen'){
+  };
+  if(model==='herterichsbrunnen')return ()=>{
    const sandstone=0xbdac8b;
    add('herterich-basin','stone',sandstone,0,0,0,1,1,1);
    cylinder(water,0,.67,0,3.22,.09,'water');
@@ -6936,7 +7174,8 @@ function render(plan,group,b){
    cylinder(sandstone,0,2.27,0,.36,2.25);
    cylinder(sandstone,0,3.38,0,.63,.27);
    human(0,3.51,0,.60,'sword',sandstone);
-  }else if(model==='iquique-naval-monument'){
+  };
+  if(model==='iquique-naval-monument')return ()=>{
    const granite=0xada59d,trim=0xc1b8a9,patina=0x48675d;
    steps(0,8.2);
    box(granite,0,.93,0,6.75,.70,6.75);
@@ -6953,7 +7192,8 @@ function render(plan,group,b){
     human(x,3.75,z,.84,'civil',patina);
    }
    plaque(4.71,1.66,1.70);
-  }else if(model==='rizal-monument'){
+  };
+  if(model==='rizal-monument')return ()=>{
    const granite=0xa79f91;
    steps(0,7.25);box(granite,0,1.32,0,5.85,1.34,5.48);
    box(granite,0,2.65,-.65,3.62,1.45,3.72);box(marble,0,3.43,-.65,3.71,.20,3.82);
@@ -6961,7 +7201,8 @@ function render(plan,group,b){
    add('pyramid','stone',granite,0,8.95,-.97,1.00,1.00,1.00);
    box(granite,0,2.85,1.48,1.84,1.75,1.43);human(0,3.73,1.40,.89,'civil');
    plaque(1.53,1.89,2.754);
-  }else if(model==='quezon-memorial-shrine'){
+  };
+  if(model==='quezon-memorial-shrine')return ()=>{
    const concrete=0xd8d7ce, limestone=0xe5e3d9, trim=0xa6a396, gilt=0xc3a269;
    // The mapped mausoleum base and the three 66 m crowns set the model proportions.
    add('triangular-base','stone',trim,0,.24,0,30.35,.48,30.35);
@@ -6990,7 +7231,8 @@ function render(plan,group,b){
     }
     add('torus','metal',gilt,...at(0,61.7,9.79),.55,1.64,.55,rotation);
    }
-  }else if(model==='cebu-legazpi-obelisk'){
+  };
+  if(model==='cebu-legazpi-obelisk')return ()=>{
    const footing=0xaca99d, limestone=0xe5e0d2, trim=0xc8bcac;
    for(const [width,y,height] of [[3.95,.12,.24],[3.50,.35,.22],[3.06,.59,.26],[2.70,.83,.22]]){
     box(footing,0,y,0,width,height,width);
@@ -7006,9 +7248,11 @@ function render(plan,group,b){
    }
    box(limestone,0,7.77,0,.91,.17,.91);
    add('obelisk-cap','stone',limestone,0,8.06,0,.90,.48,.90);
-  }else if(model==='cebu-fort-san-pedro-walls'){
+  };
+  if(model==='cebu-fort-san-pedro-walls')return ()=>{
    add('cebu-fort-walls','stone',0x83786a,0,3.05,0,1,6.10,1);
-  }else if(model==='monas'){
+  };
+  if(model==='monas')return ()=>{
    const shell=0xe0dbcc;
    steps(0,7.05);box(shell,0,1.09,0,5.15,.92,5.15);
    add('monas-base','stone',shell,0,2.00,0,3.32,.94,3.32);
@@ -7019,14 +7263,16 @@ function render(plan,group,b){
    for(const [x,y,w,h] of [[-.25,17.88,.37,1.11],[.29,18.02,.43,1.37],[0,18.42,.34,1.14]]){
     add('cone','metal',0xc9962d,x,y,0,w,h,w,new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-.28));
    }
-  }else if(model==='sydney-cenotaph'){
+  };
+  if(model==='sydney-cenotaph')return ()=>{
    const granite=0x9d9b91;
    steps(0,7.65,3.6);box(granite,0,1.23,0,4.21,1.23,2.12);box(marble,0,1.92,0,4.42,.23,2.26);
    for(const x of [-2.8,2.8]){
     box(granite,x,.89,0,1.03,.58,1.21);human(x,1.18,0,.85,'sword');
    }
    plaque(1.51,2.01,1.079);
-  }else if(model==='telc-marian-column'){
+  };
+  if(model==='telc-marian-column')return ()=>{
    const granite=0xaaa49a,stone=0xd2c9b7,shadow=0xb9ad9a,iron=0x53544e,gilded=0xb49a59;
    box(granite,0,.11,0,8.62,.22,8.62);
    box(stone,0,.25,0,8.22,.09,8.22);
@@ -7087,7 +7333,8 @@ function render(plan,group,b){
     const a=i*Math.PI*2/9;
     sphere(gilded,.06+Math.sin(a)*.44,11.10+Math.cos(a)*.45,.04,.052,.062,.044,'metal');
    }
-  }else if(model==='telc-silenus'||model==='telc-margaret'){
+  };
+  if(model==='telc-silenus'||model==='telc-margaret')return ()=>{
    const rim=0xa9a59a,trim=0xbdb8aa,pedestal=0xcac3b0,figure=0xddd7c8;
    add('hex','stone',rim,0,.14,0,3.36,.28,3.36);
    add('hex','water',0x579b9e,0,.31,0,3.06,.044,3.06);
@@ -7148,7 +7395,8 @@ function render(plan,group,b){
     form(.32,3.12,.22,.115,.125,.10);
     join([.01,2.80,.22],[-.13,2.68,.28],.055);
    }
-  }else if(model==='se-voo'){
+  };
+  if(model==='se-voo')return ()=>{
    box(0x9d9687,0,.60,0,1,1.20,.99);
    box(0x63696c,0,2.06,0,.92,1.77,.57,'metal');
    const facets=10,step=Math.PI/facets;
@@ -7162,15 +7410,18 @@ function render(plan,group,b){
      add('box','metal',[0xaeb4b4,0x92999b,0xbec2bd][(n+side+4)%3],side*span*.43,y,z,span,.085,radius*step*1.04,rotation);
     }
    }
-  }else if(model==='se-abertura'){
+  };
+  if(model==='se-abertura')return ()=>{
    const rusty=0x755041;
    add('se-abertura-panel','metal',rusty,0,0,0,1,1,1);
    const turned=new T.Quaternion().setFromAxisAngle(UP,-1.08);
    add('se-abertura-wing','metal',0x8a604b,.72,0,-.49,1,1,1,turned);
-  }else if(model==='se-dialogo'){
+  };
+  if(model==='se-dialogo')return ()=>{
    box(0xa09d92,0,.115,0,5.30,.23,2.05);
    add('se-dialogo-steel','metal',0xb52527,0,.23,0,1,1,1);
-  }else if(model==='kinshasa-limete-tower'){
+  };
+  if(model==='kinshasa-limete-tower')return ()=>{
    const concrete=0xc8bca4,podium=0xb0a694,baseTrim=0xe0d6c2,recess=0x515854,bronzeTint=0xad9260;
    cylinder(podium,0,1.62,0,37.7,3.24);
    cylinder(concrete,0,4.22,0,35.3,2.00);
@@ -7211,12 +7462,14 @@ function render(plan,group,b){
    cylinder(podium,0,193.7,0,7.8,12.9);
    cylinder(baseTrim,0,201.15,0,6.13,2.5);
    cylinder(recess,0,206.20,0,.56,7.60,'metal');
-  }else if(model==='addis-meskel-terraces'){
+  };
+  if(model==='addis-meskel-terraces')return ()=>{
    add('meskel-treads','stone',0xa5a093,0,0,0,1,1,1);
    add('meskel-risers','stone',0x8c8270,0,0,0,1,1,1);
    add('meskel-aisles','stone',0xa09c92,0,0,0,1,1,1);
    add('meskel-grass','stone',0x708951,0,0,0,1,1,1);
-  }else if(model==='windhoek-elephant-column'){
+  };
+  if(model==='windhoek-elephant-column')return ()=>{
    const sand=0xac9271,rock=0x8c7659,glyph=0x827052,bone=0xc5b08c;
    cylinder(rock,0,.085,0,.48,.17);
    cylinder(sand,0,.235,0,.37,.13);
@@ -7237,7 +7490,8 @@ function render(plan,group,b){
    }
    sphere(bone,0,1.665,.159,.095,.116,.099,'stone');
    sphere(0x604d37,0,1.632,.254,.042,.052,.013,'stone');
-  }else if(model==='windhoek-zoo-war-memorial'){
+  };
+  if(model==='windhoek-zoo-war-memorial')return ()=>{
    const plinth=0xb5a693,ornament=0x35403b,iron=0x262d29,eagle=0xb79653;
    box(plinth,0,.107,0,1.31,.215,1.31);
    box(plinth,0,.269,0,1.11,.11,1.11);
@@ -7266,14 +7520,16 @@ function render(plan,group,b){
      cylinder(iron,x+(right-x)*t,.275,z+(back-z)*t,.020,.49,'metal');
     }
    }
-  }else if(model==='harare-unity-fountain'){
+  };
+  if(model==='harare-unity-fountain')return ()=>{
    const paving=0xc2b39f,rim=0xbeb6aa,basinBlue=0x5ca4b9;
    add('harare-basin','stone',paving,0,.15,0,10.45,.30,10.45);
    add('harare-basin','water',basinBlue,0,.333,0,9.92,.032,9.92);
    ring(rim,0,.42,0,9.98,.19,'stone');
    cylinder(0x657d82,0,.48,0,.55,.27,'metal');
    jet(0,.52,0,3.80,3.8);
-  }else if(model==='lusaka-mwanawasa-mausoleum'){
+  };
+  if(model==='lusaka-mwanawasa-mausoleum')return ()=>{
    const concrete=0xd5d1c5,trim=0xe2ddd0,glazing=0x52676a;
    add('lusaka-podium','stone',concrete,0,.15,0,7.715,.30,7.96);
    add('lusaka-podium','stone',trim,0,.48,0,7.35,.36,7.62);
@@ -7291,7 +7547,8 @@ function render(plan,group,b){
     limb([5.61*dx,.66,5.83*dz],[6.14*dx,5.09,6.36*dz],.33,concrete,'stone');
    }
    add('lusaka-stool-roof','stone',trim,0,4.94,0,7.43,1.46,7.66);
-  }else if(model==='lusaka-sata-mausoleum'){
+  };
+  if(model==='lusaka-sata-mausoleum')return ()=>{
    const surface=0xc7beb2,trim=0xe3dad0,foundation=0x9e9588,glazing=0x465d62;
    box(foundation,0,.16,0,17.16,.32,14.88);
    box(surface,0,4.34,-2.08,16.61,8.04,10.23);
@@ -7317,7 +7574,8 @@ function render(plan,group,b){
    box(glazing,0,2.05,3.085,2.85,3.10,.18,'metal');
    box(glazing,0,6.03,3.085,4.15,3.38,.18,'metal');
    for(const x of [-2.08,0,2.08])box(trim,x,6.02,3.20,.12,3.44,.15);
-  }else if(model==='lusaka-chiluba-mausoleum'){
+  };
+  if(model==='lusaka-chiluba-mausoleum')return ()=>{
    const plaster=0xd9d3c7,trim=0xefebe0,roof=0xc4bfb3,glazing=0x53646c;
    add('lusaka-podium','stone',plaster,0,.18,0,7.945,.36,10.535);
    add('lusaka-podium','stone',trim,0,.43,-.88,6.87,.16,7.54);
@@ -7336,7 +7594,8 @@ function render(plan,group,b){
    add('lusaka-chapel-roof','stone',roof,0,4.05,-.88,6.77,2.39,7.68);
    box(trim,0,7.09,-.88,.21,1.62,.21);
    box(trim,0,7.35,-.88,1.09,.21,.24);
-  }else if(model==='gaborone-three-dikgosi'){
+  };
+  if(model==='gaborone-three-dikgosi')return ()=>{
    const base=0xd1c9b9,granite=0xb8ad98,trim=0xe0d9ca,casting=0x605143,patina=0x796651;
    box(base,0,.14,0,13.6,.28,4.35);
    box(trim,0,.39,0,13.35,.22,4.10);
@@ -7373,7 +7632,8 @@ function render(plan,group,b){
     }
     if(gesture===2)cast(.92,2.15,.24,.37,.15,.33);
    }
-  }else if(model.startsWith('gaborone-shelter-')){
+  };
+  if(model.startsWith('gaborone-shelter-'))return ()=>{
    const {width,depth,height}=MODEL_SPECS[model],large=model==='gaborone-shelter-north-west';
    const posts=large?6:4,eave=large?2.45:2.07,thatch=0x957743,wood=0x654a33;
    for(let i=0;i<posts;i++){
@@ -7390,7 +7650,8 @@ function render(plan,group,b){
     }
     for(const z of [-.69,.69])box(0x8c6743,0,.47,z,2.10,.09,.26);
    }
-  }else if(['registan-ulugh-beg','registan-sher-dor','registan-tilla-kari'].includes(model)){
+  };
+  if(['registan-ulugh-beg','registan-sher-dor','registan-tilla-kari'].includes(model))return ()=>{
    const {width,depth}=MODEL_SPECS[model],front=depth/2,back=-front;
    const west=model==='registan-ulugh-beg',north=model==='registan-tilla-kari';
    const shape=west?{court:[-17.16,17.18,-13.04,18.95],wall:13,portal:[28,34.7,7.8]}:
@@ -7453,7 +7714,8 @@ function render(plan,group,b){
     tower(-28.9,-35.04,11.4,1.41);tower(29.39,-34.55,11.4,1.41);
     dome(-20.97,28.00,6.14,6.0,7.3);dome(22.58,28.34,6.14,6.0,7.3);
    }
-  }else if(model==='islamabad-monument-petals'){
+  };
+  if(model==='islamabad-monument-petals')return ()=>{
    const limestone=0xd7c2ad, granite=0xbfa089, waterStone=0x839b9e;
    const centerX=12.42,centerZ=1.99;
    const platformHeight=.33;
@@ -7477,7 +7739,8 @@ function render(plan,group,b){
     const rotation=new T.Quaternion().setFromAxisAngle(UP,Math.PI/2-angle);
     add('islamabad-petal','stone',granite,x,platformHeight,z,width,height,depth,rotation);
    }
-  }else if(model==='islamabad-unity-pillars'){
+  };
+  if(model==='islamabad-unity-pillars')return ()=>{
    const granite=0xb4a18d, cap=0xcbb7a0;
    for(const [x,z,bearing] of [[-6.96,.50,-.322],[-.50,-6.96,-.322],[7.45,-.99,.322],[.75,6.71,0]]){
     const rotation=new T.Quaternion().setFromAxisAngle(UP,bearing);
@@ -7485,7 +7748,8 @@ function render(plan,group,b){
     add('box','stone',granite,x,2.445,z,1.69,4.41,1.69,rotation);
     add('box','stone',cap,x,4.655,z,1.74,.09,1.74,rotation);
    }
-  }else if(model==='tashkent-amir-temur'){
+  };
+  if(model==='tashkent-amir-temur')return ()=>{
    const granite=0x775149, darkBronze=0x625344, relief=0x735e48;
    box(granite,0,.14,0,4.85,.28,7.15);
    box(0x865d50,0,1.08,0,4.40,1.60,6.60);
@@ -7507,7 +7771,8 @@ function render(plan,group,b){
     part.color=part.color===relief||part.color===gold?relief:darkBronze;
     part.material='patina';
    }
-  }else if(model==='hanoi-octagonal-bandstand'){
+  };
+  if(model==='hanoi-octagonal-bandstand')return ()=>{
    const concrete=0xa49881, plinth=0xc2b59f, wood=0x704d38, timberTrim=0x9e7250, tiles=0x97503a;
    add('octagonal-stone','stone',concrete,0,.16,0,5.06,.32,5.22);
    add('octagonal-stone','stone',plinth,0,.65,0,4.89,.66,5.06);
@@ -7526,7 +7791,8 @@ function render(plan,group,b){
    add('octagonal-stone','stone',wood,0,4.315,0,6.13,.14,6.40);
    add('hanoi-bandstand-roof','stone',tiles,0,4.38,0,6.41,1,6.69);
    cylinder(tiles,0,6.76,0,.19,.28);
-  }else if(model==='lahore-hazuri-baradari'){
+  };
+  if(model==='lahore-hazuri-baradari')return ()=>{
    const cream=0xe5dfd4, marble=0xcbbfb1, grey=0xbcb0a2;
    box(grey,0,.11,0,19.81,.22,19.81);
    box(marble,0,.53,0,19.62,.62,19.62);
@@ -7550,7 +7816,8 @@ function render(plan,group,b){
     add('box','stone',cream,...at(0,4.95,6.68),13.49,.46,.25,yaw);
     add('box','stone',marble,...at(0,5.195,6.68),13.55,.07,.33,yaw);
    }
-  }else if(model==='hanoi-ly-thai-to'){
+  };
+  if(model==='hanoi-ly-thai-to')return ()=>{
    const granite=0x55514b, polished=0x493e36, cast=0x554433, relief=0x655142;
    box(granite,0,.10,0,5.66,.20,5.56);
    for(const [y,radius,height] of [[.33,2.66,.26],[.57,2.43,.22],[.81,2.25,.26],[2.02,2.05,2.16],[3.20,2.12,.20]]){
@@ -7573,7 +7840,8 @@ function render(plan,group,b){
    sphere(cast,0,8.95,.225,.16,.22,.125,'patina');
    box(cast,0,9.67,.009,.66,.31,.65,'patina');
    box(relief,0,9.96,.012,1.09,.28,.88,'patina');
-  }else if(model==='nguyen-hue-ho-chi-minh'){
+  };
+  if(model==='nguyen-hue-ho-chi-minh')return ()=>{
    const granite=0x333331, polished=0x45443f, cast=0x5e4e3b, edge=0x6a5944;
    box(granite,0,.22,0,3.40,.44,3.10);
    box(polished,0,.51,0,3.12,.14,2.82);
@@ -7610,7 +7878,8 @@ function render(plan,group,b){
    limb([.43,5.78,.018],[.58,5.14,.037],.151,cast,'patina');
    limb([.58,5.14,.037],[.55,4.57,.13],.117,cast,'patina');
    sphere(cast,.55,4.42,.14,.091,.166,.083,'patina');
-  }else if(model==='santiago-cardenal-caro'){
+  };
+  if(model==='santiago-cardenal-caro')return ()=>{
    const granite=0x9e9b91,trim=0xb7b1a3,bronze=0x56554a,dark=0x46473c;
    box(granite,0,.13,0,2.28,.26,2.09);
    box(trim,0,.32,0,2.08,.16,1.92);
@@ -7636,13 +7905,15 @@ function render(plan,group,b){
    join([.47,3.82,.10],[.40,3.57,.34],.093);
    form(.38,3.57,.39,.12,.10,.08);
    form(.40,3.49,.41,.17,.065,.14,dark);
-  }else if(model==='se-emblema'){
+  };
+  if(model==='se-emblema')return ()=>{
    const concrete=0xaaa8a0;
    box(concrete,0,.11,0,2.6,.22,.60);
    for(const angle of [0,Math.PI]){
     add('se-emblema-half','stone',concrete,0,0,0,1,1,.60,new T.Quaternion().setFromAxisAngle(UP,angle));
    }
-  }else if(model==='se-totem'){
+  };
+  if(model==='se-totem')return ()=>{
    const granite=0x9a9891,light=0xa7a59e,shade=0x85837d;
    box(0x87867d,0,.20,0,1.10,.40,1.05);
    // The granite courses widen and narrow around a vertical core.
@@ -7662,7 +7933,8 @@ function render(plan,group,b){
    box(granite,-.79,4.80,.35,.49,.80,1.30);
    box(shade,.77,4.82,.31,.53,.84,1.38);
    box(light,-.03,5.40,0,2.2,.40,2.00);
-  }else if(model==='se-anchieta'){
+  };
+  if(model==='se-anchieta')return ()=>{
    const granite=0x96958f,trim=0xaaa7a0,metal=0x505954,dark=0x424c46;
    box(trim,0,.17,0,1.96,.34,2.05);
    box(granite,0,2.28,0,1.80,3.88,1.89);
@@ -7701,7 +7973,8 @@ function render(plan,group,b){
    join([.65,6.74,.18],[.51,7.16,.46],.144);
    add('box','patina',dark,.49,7.20,.47,.37,.51,.18,new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-.83));
    fig(.61,7.18,.53,.12,.14,.11);
-  }else if(model==='marco-zero'){
+  };
+  if(model==='marco-zero')return ()=>{
    cylinder(stone,0,.061,0,2.72,.122);
    ring(0x8b897f,0,.13,0,2.42,.052,'stone');
    for(let ray=0;ray<8;ray++){
@@ -7710,26 +7983,33 @@ function render(plan,group,b){
    }
    add('hex','stone',marble,0,.63,0,.51,1.02,.51);
    add('hex','metal',0x978759,0,1.16,0,.52,.08,.52);
-  }else if(model==='arenales-ensemble'){
+  };
+  if(model==='arenales-ensemble')return ()=>{
    steps(0,9.4);cylinder(stone,0,1.05,0,4.1,.75);cylinder(stone,0,1.55,0,3.65,.32);
    box(stone,0,3.85,0,3.5,4.3,3.9);box(marble,0,6.14,0,4.1,.32,4.5);plaque(4.3,1.9,2.02);horse(6.32,'pointing');
    for(let i=0;i<15;i++){const angle=i*Math.PI*2/15,x=Math.sin(angle)*3.15,z=Math.cos(angle)*3.15;cylinder(stone,x,1.80,z,.38,.26);human(x,1.93,z,.53,'classical',marble);}
-  }else if(model==='freedom-chains'){
+  };
+  if(model==='freedom-chains')return ()=>{
    steps(0,4.6);box(marble,0,1.45,0,2.8,1.6,2.8);box(marble,0,2.365,0,3.15,.24,3.15);
    human(0,2.485,0,1.38,'freedom',marble);plaque(1.5,1.6,1.41);
-  }else if(model==='pyramid'){
+  };
+  if(model==='pyramid')return ()=>{
    steps(0,6.8);box(marble,0,1.16,0,4.7,1.05,4.7);box(marble,0,2.10,0,3.9,.85,3.9);box(marble,0,2.70,0,4.15,.30,4.15);
    add('pyramid','stone',marble,0,6.50,0,1.75,7.3,1.75);box(marble,0,10.30,0,.75,.33,.75);human(0,10.47,0,.70,'liberty',marble);
    for(const side of [-1,1])for(const end of [-1,1]){box(marble,side*2.35,1.0,end*2.35,.90,.60,.90);human(side*2.35,1.3,end*2.35,.55,'classical',marble);}
    plaque(1.5,2.2,2.39);
-  }else if(['equestrian','equestrian-fountain'].includes(model)){
+  };
+  if(['equestrian','equestrian-fountain'].includes(model))return ()=>{
    if(model==='equestrian-fountain')basin(4.2);steps(model==='equestrian-fountain'?.45:0,5.3,6.1);box(stone,0,2.05,0,3.9,2.85,4.7);box(0xe4d8c3,0,3.61,0,4.2,.31,5.0);plaque(2.1,2.2,2.39);horse(3.78,owner.feature.riderPose||'reins');
    if(model==='equestrian-fountain')for(const side of [-1,1])jet(side*2.7,.52,0,.85,.60);
-  }else if(model==='standing-civil'){
+  };
+  if(model==='standing-civil')return ()=>{
    sanMartin();
-  }else if(model==='standing-sword'){
+  };
+  if(model==='standing-sword')return ()=>{
    steps(0,4.0);box(stone,0,1.8,0,2.7,2.15,2.7);box(marble,0,3.0,0,3.0,.27,3.0);plaque(1.9,1.6,1.39);human(0,3.135,0,1.45,'sword');
-  }else if(model==='warsaw-old-town-mermaid'){
+  };
+  if(model==='warsaw-old-town-mermaid')return ()=>{
    const sandstone=0xc8b799,trim=0xaa987b,dark=0x594b36,patina=0x65533d;
    for(const [height,radius,thickness] of [[.10,1.08,.20],[.54,.89,.68],[.94,.99,.12]]){
     add('hex','stone',height===.54?sandstone:trim,0,height,0,radius,thickness,radius);
@@ -7762,7 +8042,8 @@ function render(plan,group,b){
    sphere(dark,.60,2.16,.38,.39,.46,.081,'patina');
    add('torus','patina',patina,.60,2.16,.435,.375,.442,.48);
    sphere(patina,.60,2.16,.47,.105,.10,.045,'patina');
-  }else if(model==='pirulito-obelisk'){
+  };
+  if(model==='pirulito-obelisk')return ()=>{
    // Belotur records the dimensions of the granite courses and pyramid.
    const granite=0xa39d93,polished=0x807d77,molding=0xb7afa3;
    box(granite,0,.35,0,7.60,.70,7.60);
@@ -7776,7 +8057,8 @@ function render(plan,group,b){
     box(0x69523d,0,3.95,side*.939,1.05,.65,.028,'patina');
     box(0x69523d,side*.939,3.95,0,.028,.65,1.05,'patina');
    }
-  }else if(model==='ubon-great-candle'){
+  };
+  if(model==='ubon-great-candle')return ()=>{
    const candle=0xc8983d,accent=0xebbb5e,shade=0x956424;
    cylinder(stone,0,.23,0,9,.46);
    box(shade,0,.69,0,6.3,.62,11.0);
@@ -7794,7 +8076,8 @@ function render(plan,group,b){
    cylinder(candle,0,11.72,0,.70,14.60);
    for(const y of [4.15,5.75,8.37,11.03,13.69,16.36,18.88])cylinder(accent,0,y,0,.78,.21);
    add('cone','stone',accent,0,20.50,0,.73,3.0,.73);
-  }else if(model==='phayao-ngam-mueang'){
+  };
+  if(model==='phayao-ngam-mueang')return ()=>{
    const marbleBase=0xd4cbb5,fig=0x645b48,ceremonial=0x847655;
    box(marbleBase,0,.23,0,4.4,.46,4.4);
    box(marbleBase,0,.60,0,3.94,.28,3.94);
@@ -7806,7 +8089,8 @@ function render(plan,group,b){
    cylinder(ceremonial,0,4.80,0,.245,.13,'patina');
    add('cone','patina',fig,0,5.04,0,.22,.42,.22);
    limb([.49,2.64,.34],[.49,3.60,.33],.035,fig,'patina');
-  }else if(model==='virac-rizal-monument'){
+  };
+  if(model==='virac-rizal-monument')return ()=>{
    const concrete=0xbbb3a4,trim=0xd9cec0,figure=0x69584a;
    box(concrete,0,.32,0,6.40,.64,5.28);
    for(let i=0;i<3;i++)box(trim,0,.10+i*.18,2.55-i*.30,3.25,.20,.60);
@@ -7816,7 +8100,8 @@ function render(plan,group,b){
    box(trim,0,2.88,-.38,1.82,.21,1.68);
    box(0x5d5750,0,1.99,.37,.79,.73,.045,'metal');
    human(0,2.98,-.35,1.07,'standing',figure);
-  }else if(model==='morong-claudio-statue'){
+  };
+  if(model==='morong-claudio-statue')return ()=>{
    const plinth=0x9e9687,uniform=0x777357;
    box(plinth,0,.18,0,2.75,.36,2.75);
    box(stone,0,.48,0,2.43,.24,2.43);
@@ -7827,7 +8112,8 @@ function render(plan,group,b){
    cylinder(uniform,0,4.07,.02,.255,.07,'patina');
    sphere(uniform,0,4.11,-.03,.21,.15,.21,'patina');
    limb([.32,2.28,.31],[.46,3.36,.32],.047,uniform,'patina');
-  }else if(model==='daet-rizal-pylon'){
+  };
+  if(model==='daet-rizal-pylon')return ()=>{
    const white=0xece5d9,shade=0xc8c3b7,emblem=0xc29b45;
    box(shade,0,.19,0,3.8,.38,3.8);
    box(white,0,1.10,0,2.60,1.44,2.60);
@@ -7839,7 +8125,8 @@ function render(plan,group,b){
     add('flag-star','stone',emblem,Math.sin(angle)*.62,2.87,Math.cos(angle)*.62,.38,.38,.05,
      new T.Quaternion().setFromAxisAngle(UP,angle));
    }
-  }else if(model==='dapitan-rizal-statue'){
+  };
+  if(model==='dapitan-rizal-statue')return ()=>{
    const white=0xe6e1d3,grey=0xc5bead,stone=0xd6d0c2;
    box(grey,0,.12,0,3.55,.24,3.55);
    box(white,0,.31,0,3.23,.14,3.23);
@@ -7871,7 +8158,8 @@ function render(plan,group,b){
    join([.46,4.18,.02],[.49,3.88,.16],.077);
    box(grey,.46,3.96,.20,.37,.40,.10);
    fig(.48,3.89,.25,.085,.079,.068);
-  }else if(model==='dapitan-mindanao-relief'){
+  };
+  if(model==='dapitan-mindanao-relief')return ()=>{
    const redWall=0xa74a40,whiteCap=0xe8ddce,reliefGround=0x5c8a50,blueSea=0x63a1af;
    box(stone,0,.15,0,32,.30,28);
    box(blueSea,0,.32,0,31,.08,27,'water');
@@ -7885,7 +8173,8 @@ function render(plan,group,b){
     for(let i=-6;i<=6;i++)box(whiteCap,i*2.42,1.03,side*13.56,.94,.27,.65);
     for(let i=-5;i<=5;i++)box(whiteCap,side*15.70,1.03,i*2.42,.65,.27,.94);
    }
-  }else if(model==='laoag-tobacco-obelisk'){
+  };
+  if(model==='laoag-tobacco-obelisk')return ()=>{
    const brick=0x995d46,darkBrick=0x734a3d,cap=0xb17b63;
    box(brick,0,.29,0,3.5,.58,3.5);
    box(darkBrick,0,.71,0,2.85,.28,2.85);
@@ -7900,7 +8189,8 @@ function render(plan,group,b){
     box(darkBrick,0,1.56,side*1.244,.83,.68,.03);
     box(darkBrick,side*1.244,1.56,0,.03,.68,.83);
    }
-  }else if(model==='naga-fifteen-martyrs'){
+  };
+  if(model==='naga-fifteen-martyrs')return ()=>{
    const pale=0xf2e9d9,paintedGold=0xc69a3b,pedestalRed=0x90382d;
    cylinder(0xb37b62,0,.11,0,3.20,.22);
    cylinder(pale,0,.40,0,2.34,.36);
@@ -7918,7 +8208,8 @@ function render(plan,group,b){
    }
    for(const x of [-1.12,1.12])human(x,1.53,1.25,.66,'classical',paintedGold);
    human(0,4.85,0,.80,'freedom',paintedGold);
-  }else if(model==='boa-vista-garimpeiro'){
+  };
+  if(model==='boa-vista-garimpeiro')return ()=>{
    const figure=0xc6a064,shade=0x9d7644,plinth=0xb5a48e;
    // A shallow reflecting pool surrounds the masonry support.
    box(plinth,0,.12,0,15.7,.24,7.5);
@@ -7952,7 +8243,8 @@ function render(plan,group,b){
    cylinder(shade,0,6.85,1.18,.85,.12);
    cylinder(figure,0,7.06,1.18,.48,.36);
    add('bateia','stone',shade,0,3.78,2.41,1,1,1,new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.22));
-  }else if(model==='monaco-malizia'){
+  };
+  if(model==='monaco-malizia')return ()=>{
    const cloak=0x573e30,dark=0x382a22,fold=0x6e5340;
    cylinder(0xaaa091,0,.36,0,1.10,.72);
    cylinder(0xbfb5a5,0,.78,0,1.04,.12);
@@ -7969,7 +8261,8 @@ function render(plan,group,b){
    for(const x of [-.16,.34])sphere(fold,x,2.40,.49,.12,.13,.10,'patina');
    limb([.67,2.65,.38],[.21,2.34,.48],.045,dark,'metal');
    for(const x of [-.60,-.32,.22,.57])limb([x,1.00,.36],[x*.56,2.41,.28],.040,fold,'patina');
-  }else if(model==='tahrir-obelisk'){
+  };
+  if(model==='tahrir-obelisk')return ()=>{
    // Pink granite shaft and pyramidion, with the relief indicated schematically.
    const granite=0xb98370,engraving=0x955f51,shaftWidth=2.4,shaftDepth=2.1,topRatio=.62;
    box(0x96908a,0,.20,0,4.7,.40,4.3);
@@ -7986,7 +8279,8 @@ function render(plan,group,b){
      box(engraving,dx,y,0,.035,.11,w);
     }
    }
-  }else if(model==='hallstatt-trinity-column'){
+  };
+  if(model==='hallstatt-trinity-column')return ()=>{
    const limestone=0xcebca5, paleStone=0xe0d3bd;
    add('triangular-base','stone',limestone,0,.14,0,1.85,.28,1.85);
    add('triangular-base','stone',paleStone,0,.43,0,1.62,.30,1.62);
@@ -7998,11 +8292,13 @@ function render(plan,group,b){
    sphere(paleStone,0,5.47,.16,.37,.25,.27,'stone');
    human(-.17,5.53,.26,.20,'classical',paleStone);
    human(.17,5.53,.26,.20,'classical',paleStone);
-  }else if(model==='liberty-column'||model==='column'||model==='obelisk'){
+  };
+  if(model==='liberty-column'||model==='column'||model==='obelisk')return ()=>{
    steps(0,5.3);box(stone,0,1.5,0,3.5,1.65,3.5);plaque(1.5,1.7,1.79);
    if(model==='obelisk')add('pyramid','stone',marble,0,6.15,0,1.1,7.6,1.1);
    else{cylinder(marble,0,5.8,0,.74,7.0);for(const y of [2.35,2.65,8.90,9.20])cylinder(stone,0,y,0,1.0,.24);if(model==='liberty-column'){human(0,9.32,0,.9,'liberty');for(const side of [-1,1]){sphere(bronze,side*1.85,1.0,1.8,.45,.45,.85);sphere(bronze,side*1.85,1.40,2.22,.35,.37,.34);}}}
-  }else if(model==='arequipa-tuturutu'){
+  };
+  if(model==='arequipa-tuturutu')return ()=>{
    basin(5);
    cylinder(bronze,0,2.32,0,.43,4.0,'metal');
    for(const [y,r] of [[1.72,2.40],[2.92,1.60],[4.24,1.02]]){
@@ -8010,7 +8306,8 @@ function render(plan,group,b){
     cylinder(water,0,y+.10,0,r-.10,.025,'water');
    }
    human(0,4.28,0,.47,'trumpeter');
-  }else if(['ornate-fountain','liberty-fountain','fountain'].includes(model)){
+  };
+  if(['ornate-fountain','liberty-fountain','fountain'].includes(model))return ()=>{
    basin(model==='fountain'?2.65:3.8);
    if(model==='fountain'){cylinder(stone,0,.82,0,.44,.75);jet(0,1.23,0,1.25,1.55);}
    else if(model==='liberty-fountain'){
@@ -8023,12 +8320,19 @@ function render(plan,group,b){
     cylinder(bronze,0,3.64,0,.38,1.5,'metal');cylinder(bronze,0,4.42,0,1.16,.14,'metal');ring(gold,0,4.52,0,1.16,.08);cylinder(water,0,4.54,0,1.04,.03,'water');cylinder(bronze,0,4.62,0,.24,.18,'metal');human(0,4.70,0,.72,'fame');
     for(let angle=0;angle<4;angle++){const a=angle*Math.PI/2;jet(Math.sin(a)*2.48,.48,Math.cos(a)*2.48,1.4,.73);sphere(bronze,Math.sin(a)*.84,1.57,Math.cos(a)*.84,.35,.49,.26);}
    }
-  }else if(model==='bust'){steps(0,2.7);box(stone,0,1.45,0,1.8,1.7,1.8);cylinder(bronze,0,2.36,0,.38,.14,'metal');sphere(bronze,0,2.95,0,.65,.55,.35);sphere(bronze,0,3.65,0,.30,.36,.30);plaque(1.6,1.1,.94);}
-  else if(model==='plaque'){box(stone,0,.63,0,1.8,1.1,.8);plaque(.75,1.5,.44);}
-  else if(model==='classical-figure')human(0,0,0,1,'classical',marble);
+  };
+  if(model==='bust')return ()=>{steps(0,2.7);box(stone,0,1.45,0,1.8,1.7,1.8);cylinder(bronze,0,2.36,0,.38,.14,'metal');sphere(bronze,0,2.95,0,.65,.55,.35);sphere(bronze,0,3.65,0,.30,.36,.30);plaque(1.6,1.1,.94);};
+  if(model==='plaque')return ()=>{box(stone,0,.63,0,1.8,1.1,.8);plaque(.75,1.5,.44);};
+  if(model==='classical-figure')return ()=>human(0,0,0,1,'classical',marble);
  }
  const localModels=[];
- for(const item of plan.items){owner=item;const first=parts.length;build(item.feature.model);localModels.push({item,first,end:parts.length});}
+ for(const item of plan.items){
+  owner=item;
+  const first=parts.length;
+  builderFor(item.feature.model)?.();
+  localModels.push({item,first,end:parts.length});
+  yield;
+ }
  const geos={box:new T.BoxGeometry(1,1,1),sphere:new T.SphereGeometry(1,12,8),cylinder:new T.CylinderGeometry(1,1,1,12),cone:new T.ConeGeometry(1,1,12),torus:new T.TorusGeometry(1,.045,6,20),pyramid:new T.CylinderGeometry(.12,1,1,4),robe:new T.CylinderGeometry(.55,1,1,10),cape:new T.PlaneGeometry(1,1,10,12)};
  if(parts.some(part=>part.kind==='harbin-onion')){
   const dome=[[.77,0],[.90,.10],[.99,.22],[1,.32],[.92,.45],[.72,.58],[.47,.70],[.26,.82],[.14,.93],[.03,1],[0,1]];
@@ -8887,6 +9191,7 @@ function render(plan,group,b){
   const indexed=new T.BufferGeometry();indexed.setAttribute('position',new T.Float32BufferAttribute(vertices,3));indexed.setIndex(indices);
   geos.cliff=indexed.toNonIndexed();indexed.dispose();geos.cliff.computeVertexNormals();
  }
+ yield;
  const batches=new Map(),dummy=new T.Object3D(),yaw=new T.Quaternion();
  for(const part of parts){const key=part.kind+':'+part.material;if(!batches.has(key))batches.set(key,{kind:part.kind,material:part.material,parts:[]});batches.get(key).parts.push(part);}
  const usedGeometries=new Set([...batches.values()].map(batch=>batch.kind));for(const [kind,geometry]of Object.entries(geos))if(!usedGeometries.has(kind))geometry.dispose();
@@ -8895,6 +9200,7 @@ function render(plan,group,b){
  for(const surface of surfaces)surface.updateWorldMatrix(true,false);
  const down=new T.Vector3(0,-1,0),origin=new T.Vector3(),probe=new T.Raycaster(),partBounds=new T.Box3(),itemBase=new Map();
  for(const {item,first,end} of localModels){
+  yield;
   let lowest=Infinity;
   for(let i=first;i<end;i++){
    const part=parts[i],geometry=geos[part.kind];
@@ -8924,6 +9230,7 @@ function render(plan,group,b){
   itemBase.set(item,ground-lowest*item.scale);
  }
  for(const batch of batches.values()){
+  yield;
   const waterMaterial=batch.material==='water',patina=batch.material==='patina';
   const material=new T.MeshStandardMaterial({side:batch.kind==='cape'?T.DoubleSide:T.FrontSide,vertexColors:batch.kind==='gaborone-thatch'||batch.kind==='manaus-dome',color:0xffffff,roughness:waterMaterial?.18:patina?.58:batch.material==='metal'?.43:.83,metalness:waterMaterial?.18:patina?.24:batch.material==='metal'?.58:.02});
   const mesh=new T.InstancedMesh(geos[batch.kind],material,batch.parts.length),tint=new T.Color();
@@ -8931,5 +9238,5 @@ function render(plan,group,b){
   mesh.computeBoundingSphere();mesh.castShadow=!waterMaterial;mesh.receiveShadow=true;mesh.userData.squareLandmark=true;mesh.userData.sculpturePart=batch.kind;mesh.userData.squareModels=[...new Set(batch.parts.map(p=>p.owner.feature.model))];mesh.userData.squareFeatureIDs=batch.parts.map(p=>p.owner.feature.id);group.add(mesh);
  }
 }
-window.SquareDetails={enrich,prepare,render,classify,modelSpecs:MODEL_SPECS};
+window.SquareDetails={enrich,prepare,render,renderStages,classify,modelSpecs:MODEL_SPECS};
 })();

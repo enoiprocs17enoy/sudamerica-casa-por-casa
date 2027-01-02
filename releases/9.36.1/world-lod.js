@@ -55,7 +55,7 @@
  }
  // This file is also its own worker. Reuse the page's full revision
  // so both paths read the same schema after a release or a rollback.
- const workerScript=document.currentScript?.src||'releases/9.36.1/world-lod.js?v=c21.0';
+ const workerScript=document.currentScript?.src||'releases/9.36.1/world-lod.js?v=c28.19';
  const constrained=navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4;
  const speculative=()=>!document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData&&!/2g|3g/.test(navigator.connection?.effectiveType);
  // Public, versioned static resources only. Never put resident or gallery
@@ -393,7 +393,40 @@
   return new THREE.Uint8BufferAttribute(shade,1,true);
  }
  // Build just the requested prefix once per template and active level.
- function geometry(pack,model,slots,lawn,end,glass){
+ const wallFaces=[0,2,1,0,3,2,4,5,6,4,6,7,0,4,7,0,7,3,1,2,6,1,6,5,3,7,6,3,6,2];
+ // The wall and roof colours have distinct owner channels. Split only
+ // the four top vertices, reusing the actual face and its exact bounds.
+ // Some source boxes omit that face where the final roof sits.
+ function coverWall(pos,ix,base,inks,color,channel,model,s,k){
+  const x=model.b[0]+s[k]/100,z=model.b[2]+s[k+2]/100,y=(s[k+1]+s[k+4])/100;
+  const X=x+s[k+3]/100,Z=z+s[k+5]/100;
+  const corners=[-1,-1,-1,-1],start=pos.length/3,cornerOf=new Uint8Array(start);
+  // The catalogue rounds the corner and span separately to centimetres.
+  for(let i=0;i<pos.length;i+=3){
+   if(Math.abs(pos[i+1]-y)>.011)continue;
+   const col=Math.abs(pos[i]-x)<.011?0:Math.abs(pos[i]-X)<.011?1:-1;
+   const row=Math.abs(pos[i+2]-z)<.011?0:Math.abs(pos[i+2]-Z)<.011?2:-1;
+   if(col>=0&&row>=0){
+    // Neighbouring wings can share corners, with separate vertex indices.
+    corners[col+row]=i/3;cornerOf[i/3]=1+col+row;
+   }
+  }
+  if(corners.includes(-1))return;
+  for(const v of corners){
+   pos.push(pos[v*3],pos[v*3+1],pos[v*3+2]);
+   base.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
+   inks.push(channel);
+  }
+  let present=false;
+  for(let i=0;i<ix.length;i+=3){
+   const a=cornerOf[ix[i]];if(!a)continue;
+   const b=cornerOf[ix[i+1]],c=cornerOf[ix[i+2]];if(!b||!c)continue;
+   ix[i]=start+a-1;ix[i+1]=start+b-1;ix[i+2]=start+c-1;
+   present=true;
+  }
+  if(!present)ix.push(start,start+2,start+3,start,start+3,start+1);
+ }
+ function geometry(pack,model,slots,lawn,end,glass,key){
   const pos=[],inks=[],base=[],ix=[],color=new THREE.Color(),r=pack.rows;
   for(let n=0;n<end;n++){
    const k=model.r[n]*14,g=pack.geom[r[k]],p=g.p,hex=r[k+1],start=pos.length/3;
@@ -408,6 +441,35 @@
     inks.push(channel);
    }
    for(const i of g.ix)ix.push(start+i);
+  }
+  // Keep the measured wings in the same batch until their own native
+  // primitive is present. A roof or window is not a substitute for a wall.
+  // Templates are built once per active tier, never per visible resident.
+  const walls=window.CityLodWings?.[pack.id]?.[key];
+  const caps=window.CityLodCaps?.[pack.id]?.[key]||0;
+  const unresolved=pack.basic||end===model.first?(caps>>>4)&15:end<model.r.length?(caps>>>8)&15:0;
+  const silhouette=(walls||unresolved)&&window.CitySilhouettes?.[pack.id]?.[key];
+  let l=Infinity,rgt=-Infinity,t=Infinity,b=-Infinity,top=0;
+  if(silhouette&&walls)for(const code of walls){
+   const k=2+(code&3)*7,s=silhouette;
+   const x=model.b[0]+s[k]/100,y=s[k+1]/100,z=model.b[2]+s[k+2]/100;
+   const X=x+s[k+3]/100,Y=y+s[k+4]/100,Z=z+s[k+5]/100;
+   // The footprint for shadows must also stay the same at every tier.
+   l=Math.min(l,x);rgt=Math.max(rgt,X);t=Math.min(t,z);b=Math.max(b,Z);top=Math.max(top,Y);
+   if(end>(code>>>2))continue;
+   const start=pos.length/3,hex=s[k+6],channel=slots.get(hex)||0;
+   color.setHex(hex);
+   pos.push(x,y,z,X,y,z,X,Y,z,x,Y,z,x,y,Z,X,y,Z,X,Y,Z,x,Y,Z);
+   for(let j=0;j<8;j++){
+    base.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
+    inks.push(channel);
+   }
+   for(const i of wallFaces)ix.push(start+i);
+  }
+  if(silhouette&&unresolved){
+   const roof=Math.floor(caps/4096),channel=slots.get(roof)||0;
+   color.setHex(roof);
+   for(let j=0;j<4;j++)if(unresolved&(1<<j))coverWall(pos,ix,base,inks,color,channel,model,silhouette,2+j*7);
   }
   // A pair of triangles per original pane. Glass shares the facade
   // material, owner palette, placement and draw call.
@@ -429,7 +491,6 @@
   const geo=new THREE.BufferGeometry();
   // Use only the structural prefix shared by all tiers. The plot bounds
   // include paths and lawns and are much wider than the building itself.
-  let l=Infinity,rgt=-Infinity,t=Infinity,b=-Infinity,top=0;
   const baseCount=model.first||model.n;
   let components=0;
   for(let i=0;i<baseCount;i++)components+=pack.geom[r[model.r[i]*14]].p.length;
@@ -623,7 +684,7 @@
   }
   function residentPoints(page,i){
    const id=page*5000+i+1,cityId=place.id;
-   const source=place===currentCity&&page===districtPage?homes[i]:null;
+   const source=place===currentCity&&page===districtPage?localHome(id):null;
    return source?.points??scoreOverrides.get(scoreOverrideKey(cityId,id))??
      window.HouseShowcase?.styleFor({cityId,id})?.points??demoResidentPoints(id-1,cityId);
   }
@@ -685,7 +746,7 @@
       b.items=fresh;
       const slots=paint(b);b.items=items;
       if(!b.geo)b.geo=geometry(pack,b.model,slots,b.key.startsWith('h/garden/'),b.end,b.tier===3?b.model.glass:
-       b.model.glass?.slice(0,b.tier===1?12:36));
+       b.model.glass?.slice(0,b.tier===1?12:36),b.key);
       if(!adjacent)for(const item of fresh)if(item.cached&&!item.ink)item.ink=texels.slice(item.row*4,item.row*4+64);
      }
      yield;

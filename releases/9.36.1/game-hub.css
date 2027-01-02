@@ -61,3 +61,39 @@ body.game-hub.country-focus:not(.city-view) .hub-city-strip{display:none!importa
  width:1.33em;height:1em;border-radius:2px;box-shadow:0 0 0 1px #32105823;
 }
 .hub-results .mc-country-flag {display:block;width:24px;height:18px;border-radius:3px}
+
+/* C22. Existing palette, no animated elements or full-screen filters. */
+body.game-hub .hub-dialog:has(.first-home){width:min(410px,calc(100vw - 24px));padding:22px 18px 17px}
+body.game-hub .hub-dialog:has(.first-home) h2{font-size:clamp(20px,5vw,25px);line-height:1.13;margin-inline:0 40px;letter-spacing:-.4px}
+body.game-hub .first-home{display:grid;gap:12px;margin-top:16px;min-width:0}
+body.game-hub .first-home p{font-size:15px;margin:0;line-height:1.38;color:var(--ink)}
+body.game-hub .first-home small{font-size:12px;line-height:1.35}
+.first-home :empty:is(small,.first-matches){display:none}
+body.game-hub .first-home :is(button,input,a),body.game-hub button.first-home-get,body.game-hub .first-notice button{
+ display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;border:1px solid var(--rule);border-radius:16px;min-height:46px;min-width:0;
+ font:850 15px/1.2 Nunito,sans-serif;cursor:pointer;padding:9px 13px;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;white-space:normal;overflow-wrap:anywhere}
+body.game-hub .first-home input{font-size:16px;text-align:start;width:100%;border:2px solid var(--purple);background:white;color:var(--ink)}
+body.game-hub .first-home .mc-art{width:100%;height:62px;display:grid;align-content:end;border-radius:16px;overflow:hidden}
+.first-home .mc-art svg{width:100%;height:100%;max-height:62px}
+body.game-hub .first-copy{display:flex;align-items:center;justify-content:space-between;padding:5px 5px 5px 12px;border:2px solid var(--purple);border-radius:18px;background:white;gap:6px}
+.first-copy span{font-size:16px;font-weight:900;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+body.game-hub .first-home .first-copy button{padding:7px;min-height:44px;font-size:13px}
+body.game-hub .first-home a,body.game-hub button.first-home-get{box-shadow:0 3px 0 #de8b14;font-weight:900}
+body.game-hub button.first-home-get{width:100%;margin-block:10px 12px}
+body.game-hub .hub-results button.first-home-get{width:calc(100% - 24px);margin:0 12px 10px;font-size:14px}
+.first-links{display:flex;gap:8px}.first-links button{flex:1}
+.first-matches{display:grid;gap:6px;max-height:min(32dvh,230px);overflow:auto;overscroll-behavior:contain}
+.first-matches button span{display:grid;gap:2px;min-width:0}
+body.game-hub .first-matches button{justify-content:flex-start;gap:10px;text-align:start}
+.first-matches .mc-country-flag{flex:none}
+body.game-hub .hub-dialog:has(.first-home) .hub-close{right:auto;inset-inline-end:15px;top:14px}
+body.game-hub .hub-dialog:has(.first-home)::backdrop{backdrop-filter:none;background:#1a0b4666}
+@media(max-width:410px){
+ body.game-hub .xp-live #card.mc-house #details .mj-home:has(button:nth-child(3)) :is(.mj-grow,.mj-postcard)::before{display:none}
+}
+body.game-hub .first-notice button:not(.hub-close,.showcase-primary){background:var(--lav);color:var(--ink)}
+.first-notice{position:fixed;inset-inline:0;margin-inline:auto;bottom:calc(112px + env(safe-area-inset-bottom));width:min(356px,calc(100% - 28px));box-sizing:border-box;z-index:100005;padding:14px 16px;display:grid;gap:8px;
+ border:2px solid var(--purple);border-radius:20px;box-shadow:var(--lift);background:var(--cream);color:var(--ink);font:800 15px/1.35 Nunito,sans-serif}
+.first-notice strong{padding-inline-end:40px;align-self:center;min-height:30px}
+body.game-hub .first-notice .hub-close{position:absolute;inset-block-start:5px;inset-inline-end:5px;min-width:44px;min-height:44px}
+@media(max-height:500px){.first-notice{bottom:12px}.first-home .mc-art{display:none!important}}

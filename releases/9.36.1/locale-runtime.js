@@ -81,11 +81,11 @@ function matchLocale(preference,available){
  const country=(code,fallback='')=>{if(!code)return fallback;try{return displayNames?.of(code)||fallback||code;}catch{return fallback||code;}};
  // Labels are a view of the catalogue. Never rename an atlas entry: search,
  // saved lots, building profiles and procedural generation depend on that data.
- const placeCache=new Map();
+ const placeCache=new Map(),placeListeners=new Set();
  let places=null;
- async function placeCatalogue(code){
+ async function placeCatalogue(code,timeout=3500){
   if(placeCache.has(code))return placeCache.get(code);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
   try{
    const url=new URL('locales/places-v1/'+encodeURIComponent(code)+'.json',catalogueBase);
    const response=await fetch(url,{signal:controller.signal});
@@ -124,7 +124,7 @@ function matchLocale(preference,available){
   }
   return regionNames.get(areas).get(name)||name;
  }
- const api={get locale(){return translator.locale;},get dir(){return translator.dir;},t:value=>translator.translate(value),number:(value,options)=>new Intl.NumberFormat(translator.locale,options).format(value),country,city,region,onChange:listener=>{listeners.add(listener);return()=>listeners.delete(listener);},registerAudit:listener=>{if(review)auditors.add(listener);},setLocale,diagnostics:()=>({locale:translator.locale,untranslated:[...missing].sort(),scene:review?[...auditors].map(audit=>audit()):[]})};
+ const api={onPlaces:fn=>{placeListeners.add(fn);return()=>placeListeners.delete(fn)},get locale(){return translator.locale;},get dir(){return translator.dir;},t:value=>translator.translate(value),number:(value,options)=>new Intl.NumberFormat(translator.locale,options).format(value),country,city,region,onChange:listener=>{listeners.add(listener);return()=>listeners.delete(listener);},registerAudit:listener=>{if(review)auditors.add(listener);},setLocale,diagnostics:()=>({locale:translator.locale,untranslated:[...missing].sort(),scene:review?[...auditors].map(audit=>audit()):[]})};
  window.GameI18n=Object.freeze(api);
  function notify(text){let node=document.getElementById('languageNotice');if(!node){node=document.createElement('p');node.id='languageNotice';node.setAttribute('role','status');document.body.append(node);}node.textContent=text;clearTimeout(notify.timer);notify.timer=setTimeout(()=>{node.remove();},6000);}
  async function readCatalogue(file){
@@ -144,11 +144,28 @@ function matchLocale(preference,available){
   cache.set(code,data);
   return data;
  }
+ // The first set of controls should be readable even on a connection
+ // where the much larger place dictionary is still in flight. Late
+ // labels must not re-open a sheet or restart a language change.
+ async function initialCatalogues(code){
+  const messages=catalogue(code),pending=placeCatalogue(code,15000);
+  const data=await messages;
+  const labels=placeCache.get(code);
+  return [data,labels||null,labels?null:pending];
+ }
+ function finishPlaces(pending,code,sequence){
+  pending.then(data=>{
+   if(!data||sequence!==generation||translator.locale!==code)return;
+   places=data;
+   void Promise.allSettled([...placeListeners].map(fn=>Promise.resolve().then(()=>fn(code))));
+  });
+ }
  async function setLocale(code,{remember=true}={}){if(!manifest?.languages.some(language=>language.code===code&&(language.complete||review)))throw Error('Language is not ready');const sequence=++generation,previous=translator,previousDisplayNames=displayNames,previousPlaces=places;let applied=false;
   // The initial language is an enhancement to the already usable globe.
   const background=!remember&&document.documentElement.hasAttribute('data-continuous');
   const ticket=!background&&window.CityLoading?.begin({phase:'language',priority:20,title:'Prepariamo la tua lingua.',detail:'Aggiorniamo testi e cartelli della città.'});if(select)select.disabled=true;
-  try{const [data,labels]=await Promise.all([catalogue(code),placeCatalogue(code)]);if(sequence!==generation)return false;places=labels;translator=createTranslator(code,data);displayNames=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([code],{type:'region'}):null;document.documentElement.lang=code;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);applied=true;for(const node of document.querySelectorAll('#username,#currentCityName'))node.dir='auto';missing.clear();if(select){select.value=code;select.setAttribute('aria-label',translator.translate('Lingua'));}const jobs=[...listeners].map(listener=>Promise.resolve().then(()=>listener(code))),results=await Promise.allSettled(jobs),failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;if(sequence!==generation)return false;binding?.refresh();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(sequence!==generation)return false;if(remember){try{localStorage.setItem(preferenceKey,code);}catch{}const url=new URL(location.href);url.searchParams.set('lang',code);history.replaceState(history.state,'',url);}return true;
+  try{const [data,labels,pending]=await (background?initialCatalogues(code):Promise.all([catalogue(code),placeCatalogue(code)]));
+   if(sequence!==generation)return false;places=labels;translator=createTranslator(code,data);displayNames=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([code],{type:'region'}):null;document.documentElement.lang=code;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);applied=true;for(const node of document.querySelectorAll('#username,#currentCityName'))node.dir='auto';missing.clear();if(select){select.value=code;select.setAttribute('aria-label',translator.translate('Lingua'));}const jobs=[...listeners].map(listener=>Promise.resolve().then(()=>listener(code))),results=await Promise.allSettled(jobs),failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;if(sequence!==generation)return false;binding?.refresh();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(sequence!==generation)return false;if(pending)finishPlaces(pending,code,sequence);if(remember){try{localStorage.setItem(preferenceKey,code);}catch{}const url=new URL(location.href);url.searchParams.set('lang',code);history.replaceState(history.state,'',url);}return true;
   }catch(error){if(sequence===generation){if(applied){translator=previous;displayNames=previousDisplayNames;places=previousPlaces;document.documentElement.lang=translator.locale;document.documentElement.dir=translator.dir;if(originalTitle)document.title=translator.translate(originalTitle);await Promise.allSettled([...listeners].map(listener=>Promise.resolve().then(()=>listener(translator.locale))));binding?.refresh();}if(select){select.value=translator.locale;select.setAttribute('aria-label',translator.translate('Lingua'));}notify('Lingua non disponibile. Controlla la connessione e riprova.');}console.warn('Language catalogue unavailable',code);return false;
   }finally{if(sequence===generation&&select)select.disabled=false;if(ticket)await window.CityLoading.end(ticket);}
  }

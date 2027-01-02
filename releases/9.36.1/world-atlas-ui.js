@@ -42,5 +42,13 @@ all.onclick=()=>{if(active)back();manualCityNavigation=true;map.setView([15,0],2
 const veneto=make('button','📍 Conegliano e dintorni · Veneto');veneto.type='button';veneto.onclick=async()=>{region.value='EU';fillCountries();country.value='IT';input.value='';await load(false);manualCityNavigation=true;map.setView([45.91,12.26],10);manualCityNavigation=false;};root.append(veneto);
 window.WorldDirectory={selectCountry:async code=>{if(!atlas.countries.has(code))throw Error('Paese non disponibile');region.value='';fillCountries();country.value=code;input.value='';await load(false);}};
 fillCountries();country.value=currentCity.countryCode||'AR';void load(false);
+window.GameI18n?.onPlaces?.(()=>{
+ // No new search here. A pending Enter must still select its result.
+ for(const option of document.getElementById('citySelect').options){
+  const c=atlas.byId.get(option.value);if(!c)continue;
+  const area=GameI18n.region(c.countryCode,c.regionName,c.adminCode);
+  option.textContent=GameI18n.city(c)+(area?' · '+area:'');
+ }
+});
 window.GameI18n?.onChange(()=>{const code=country.value;fillCountries();country.value=code;render();});
 })();

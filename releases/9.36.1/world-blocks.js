@@ -16,11 +16,13 @@
   const next=api.lotSequence(),cityId=city.id,bytes=new Uint8Array(256*64*4);
   // A city block is the smallest indivisible update. Yield between blocks.
   let previous=-1,occupied=0;
+  const ledger=D.plots(city);
   for(let i=0;i<n;i++){
+   const id=page*D.SIZE+i+1;
+   if(ledger&&!ledger.has(id))continue;
    const {block,slot}=ensurePlots('house',i);
    if(previous!==block){previous=block;yield;}
-   const id=page*D.SIZE+i+1;
-   const source=city===currentCity&&page===districtPage?homes[i]:null;
+   const source=city===currentCity&&page===districtPage?localHome(id):null;
    const points=source?.points??scoreOverrides.get(scoreOverrideKey(cityId,id))??
       window.HouseShowcase?.styleFor({cityId,id})?.points??demoResidentPoints(id-1,cityId);
    const house={id,cityId,points,slot,blockIndex:block};
@@ -35,7 +37,7 @@
     const weight=area*(1+Math.min(1,top/1200))*(r[j+4]<Math.min(r[j+3],r[j+5])*.32?1.9:1);
     if(weight>largest){largest=weight;rgb=r[j+6];}
    }
-   rgb=spec.paint?.roof??rgb;
+   rgb=spec.paint?.roof??(rgb&0xffffff);
    const at=((block%32)*8+slot%8+256*((block>>5)*2+(slot>>3)))*4;
    bytes[at]=rgb>>16;bytes[at+1]=rgb>>8;bytes[at+2]=rgb;
    bytes[at+3]=Math.min(255,1+Math.round(height/24));occupied++;
@@ -99,18 +101,37 @@
    shader.uniforms.mcPaving=pavement;
    shader.uniforms.mcHour=WorldCamera.light;
    const varying='varying vec4 mcWidth; varying vec2 mcPoint;\n';
-   shader.vertexShader=varying+'attribute vec4 mcEdges;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   shader.vertexShader=varying+'attribute vec4 mcEdges;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',
+    `#include <beginnormal_vertex>
+     // Collapse only the top ring of the existing box onto the ridge in
+     // the source mesh. Its old side faces become the sloping roof planes.
+     bool mcHip=mcEdges.x==0. && mcEdges.w>0.;
+     if(mcHip)objectNormal.y+=.5*dot(abs(normal.xz),1.-mcEdges.yz);`)
+    .replace('#include <begin_vertex>',
     `#include <begin_vertex>
+     if(mcHip && position.y>0.)transformed.xz*=mcEdges.yz;
      mcPoint=position.xz*vec2(184.,92.);mcWidth=mcEdges;
+     // Keep the blue skylight of the next LOD on each pitched plane.
+     // The face belongs to the lot, independent of the viewing angle.
+     if(mcHip)mcWidth.w=.58+dot(normal.xz,vec2(.31,-.23));
      // Negative width denotes a wall instead of a street. Reuse its
      // otherwise empty crossing attribute. Never stamp roofs or ground.
      if(mcEdges.x<0.){
+      vec3 grid=abs(mcEdges.xyz);
+      if(mcEdges.y<0.){
+       // Only the existing upper face takes the measured roof colour.
+       #ifdef USE_INSTANCING_COLOR
+        if(normal.y>.5)vColor.rgb=fract(grid)*(256./255.);
+       #endif
+       grid=floor(grid);
+      }
       if(abs(normal.y)>.5)mcWidth=vec4(0.);
-      else mcPoint=vec2(abs(normal.x)>.5?(position.z+.5)*mcEdges.z:(position.x+.5)*(-mcEdges.x),
-                         (position.y+.5)*mcEdges.y);
+      else mcPoint=vec2(abs(normal.x)>.5?(position.z+.5)*grid.z:(position.x+.5)*grid.x,
+                         (position.y+.5)*grid.y);
      }`);
    shader.fragmentShader=varying+'uniform vec3 mcHour; uniform vec3 mcPaving;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
+    float mcGlow=0.;
     if(mcWidth.x<0.){
      // Suggest floor breaks on the first volumes. Fade the pattern before
      // a bay becomes subpixel to avoid shimmer on high-density screens.
@@ -121,10 +142,15 @@
      float seam=smoothstep(.43-aa.y,.47+aa.y,cell.y);
      float lightwell=smoothstep(0.,2.8,mcPoint.y);
      diffuseColor.rgb*=mix(vec3(.62,.67,.76),vec3(1.055,1.039,1.),lightwell);
-     // The first boxes retain the same darker sill and evening warmth.
-     vec3 glass=mix(vec3(.025,.077,.154),vec3(.97,.343,.111),mcHour.x*.47+mcHour.y*.82);
+     // Anchor lit rooms to the address and floor in model space. Keep the
+     // light separate from Lambert shading, as in the detailed facade.
+     float room=fract(mcWidth.w+dot(floor(mcPoint),vec2(.382,.137)));
+     float lit=step(.24,room);
+     vec3 glass=mix(vec3(.025,.077,.154),vec3(.97,.343,.111),lit*(mcHour.x*.47+mcHour.y*.82));
      glass*=1.+(.5-fract(mcPoint.y))*.62*contrast;
-     diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.29*seam*contrast),glass,.79*pane.x*pane.y*contrast);
+     float windowArea=pane.x*pane.y*contrast;
+     mcGlow=mix(.025,(.42+.32*room)*lit,windowArea)*(mcHour.y+.27*mcHour.x);
+     diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.29*seam*contrast),glass,.79*windowArea);
     }else if(mcWidth.x>0.){
      vec2 halfRoad=mix(mcWidth.xz,mcWidth.yw,step(vec2(0.),mcPoint));
      vec2 corner=vec2(92.,46.)-abs(mcPoint);
@@ -141,7 +167,9 @@
      float zebra=bar*(1.-smoothstep(.52,.67+aa,abs(along-1.08)))*step(curb,-.55);
      float clear=1.-smoothstep(.32,1.35,aa);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.80,.72),clear*(.36*dash+.75*zebra));
-    }`);
+    }`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     float mcSky=mcWidth.x==0.?mcWidth.w:(mcWidth.x<0.?.48:0.);
+     totalEmissiveRadiance+=vec3(.014,.023,.052)*mcSky*mcHour.y+vec3(1.,.51,.18)*mcGlow;`);
   };
  }
  function init(){
@@ -156,14 +184,21 @@
   boxes.frustumCulled=false;matrix=new THREE.Matrix4();mat=new THREE.Color();
   ray=new THREE.Raycaster();view.add(boxes);
  }
- // Only the three recurring materials, never a traversal of the whole city.
+ // r152 compiles against its first argument. Limit traversal to the lights
+ // and these meshes, inheriting fog and environment from the live world.
+ // No add/remove here: neither the lights nor the meshes change parents.
+ function warm(r,...meshes){
+  const scene=WorldCamera.world().scene;
+  const scope=Object.create(scene);
+  scope.children=scene.children.filter(child=>child.isLight).concat(meshes);
+  r.compile(scope,eye);
+ }
  function prime(r){
   if(view||!r?.compile||document.hidden)return;
   init();
   boxes.setColorAt(0,mat);
   const sample=new THREE.InstancedMesh(boxes.geometry,WorldLod.prime(),1);
-  view.add(sample);
-  try{r.compile(view,eye,WorldCamera.world().scene);}finally{view.remove(sample);sample.dispose();}
+  try{warm(r,boxes,sample);}finally{sample.dispose();}
  }
  let layer,street,timer,plaza,plazaCity,layerCity,task;
  let viewport=0,lastX=0,lastZ=0,pressure=0,cartography=false,parcelPixels=Infinity;
@@ -172,6 +207,7 @@
  // Small fit table from the same resident model, available without
  // downloading textures or compiling another material.
  function firstVolumes(lots,profile,box,room){
+  const ledger=D.plots(place);
   const models=window.CitySilhouettes?.[profile.id],api=window.CityModels?.lod;
   if(!models||!api)return;
   let left=Math.min(room,WorldLod.constrained?640:1090);
@@ -182,33 +218,39 @@
     seedPages.set(p,page={layout:api.lotSequence(),lots:[]});
    }
    for(let i=block.first;i<Math.min(n,block.end);i++){
-    if(left--<=0)return;
     const id=p*D.SIZE+i+1;
+    if(ledger&&!ledger.has(id))continue;
+    if(left--<=0)return;
     let entry=page.lots[i];
     if(!entry){
      const slot=ensurePlots('house',i).slot,cityId=place.id;
-     const points=(place===currentCity&&p===districtPage?homes[i]?.points:null)??
+     const points=(place===currentCity&&p===districtPage?localHome(id)?.points:null)??
        scoreOverrides.get(scoreOverrideKey(cityId,id))??window.HouseShowcase?.styleFor({cityId,id})?.points??
        demoResidentPoints(id-1,cityId);
      const ref={id,cityId,points,blockIndex:block.k,slot,...boundsForSlot(block.x/184,block.z/92,slot)};
      const spec=api.houseSpec(ref,page.layout(ref));
-     const data=models[api.variant(models,spec.key,ref)];
+     const key=api.variant(models,spec.key,ref),data=models[key];
      if(!data)continue;
-     entry=page.lots[i]={data,ref,sign:facadeAngle(ref)?-1:1,paint:spec.paint};
+     const caps=window.CityLodCaps?.[profile.id]?.[key];
+     entry=page.lots[i]={data,ref,sign:facadeAngle(ref)?-1:1,paint:spec.paint,caps};
     }
     drawVolume(entry,u-block.x,v-block.z,id,box);
    }
   }
  }
  function drawVolume(entry,dx,dz,id,box){
-    const {ref,sign,data:r,paint}=entry;
+    const {ref,sign,data:r,paint,caps}=entry;
     const sx=(ref.right-ref.left)/r[0],sz=(ref.bottom-ref.top)/r[1],sy=Math.min(sx,sz);
     const x=ref.x+dx,z=ref.z+dz;
-    for(let k=2;k<r.length;k+=7){
+    for(let k=2,bit=1;k<r.length;k+=7,bit<<=1){
      const w=r[k+3],h=r[k+4],d=r[k+5];
-     const color=paint?(h<Math.min(w,d)*.32?paint.roof:paint.wall):null;
+     // The upper byte is reserved for measured roof ridges. Flat roofs
+     // and components without an exact fit retain their original bounds.
+     const ridge=r[k+6]>>>24;
+     const cap=caps&bit?(paint?.roof??Math.floor(caps/4096)):null;
+     const color=paint?(cap==null&&(ridge||h<Math.min(w,d)*.32)?paint.roof:paint.wall):null;
      box(x+sign*sx*(r[k]+(w-r[0])*.5),z+sign*sz*(r[k+2]+(d-r[1])*.5),
-      w*sx,d*sz,h*sy,color??r[k+6],.08+r[k+1]*sy,id,x,z,h>=250&&Math.min(w,d)>180?Math.round(h/312):0);
+      w*sx,d*sz,h*sy,color??(r[k+6]&0xffffff),.08+r[k+1]*sy,id,x,z,h>=250&&Math.min(w,d)>180?Math.round(h/312):0,ridge,cap);
     }
  }
  const budgets=[1,1.22,1.50];
@@ -230,6 +272,7 @@
   return false;
  }
  function* fill(lots,cap,panorama){
+  const ledger=D.plots(place);
   // First show the closest street. During motion keep the previous
   // neighbourhood in view while the new border is being assembled.
   const cold=!layer.drawn;
@@ -239,6 +282,7 @@
   for(const {p,n,u,v,block,weight} of lots){
    if(layer.count>=cap||(panorama&&(examined>=cap*2||layer.count+panorama.count>=cap)))break;
    for(let i=block.first;i<Math.min(n,block.end)&&layer.count<cap;i++){
+    if(ledger&&!ledger.has(p*D.SIZE+i+1))continue;
     // Stable subset of real addresses across the frustum, rather than a
     // fully populated rectangle surrounded by a totally flat city.
     if(panorama){
@@ -428,14 +472,25 @@
   ids.length=0;
   let j=0;
   const scale=1/range;
-  function box(x,z,w,d,h,tone,y=0,id=0,localX=x,localZ=z,rows=0){
+  function box(x,z,w,d,h,tone,y=0,id=0,localX=x,localZ=z,rows=0,ridge=0,cap=null){
    if(j===limit)return;
    if(tone===0x69717c&&w===184&&d===92){
     const c=Math.round(localX/184),r=Math.round(localZ/92);
     widths.setXYZW(j,baseStreetWidth('x',c-1)*.5,baseStreetWidth('x',c)*.5,
      baseStreetWidth('z',r-1)*.5,baseStreetWidth('z',r)*.5);
+   }else if(ridge){
+    widths.setXYZW(j,0,ridge<128?ridge/127:0,ridge>128?(ridge-128)/127:0,1);
    }else if(rows){
-    widths.setXYZW(j,-Math.max(1,Math.round(w/3.2)),rows,Math.max(1,Math.round(d/3.2)),0);
+    const across=Math.max(1,Math.round(w/3.2)),along=Math.max(1,Math.round(d/3.2));
+    const seed=(Math.imul(id,40503)&65535)/65536;
+    if(cap==null)widths.setXYZW(j,-across,rows,along,seed);
+    else{
+     // Store a linear RGB byte in each integer count's fractional bits.
+     // Negative Y marks a cap, leaving the room-light seed untouched.
+     mat.setHex(cap);
+     widths.setXYZW(j,-across-Math.round(mat.r*255)/256,-rows-Math.round(mat.g*255)/256,
+      along+Math.round(mat.b*255)/256,seed);
+    }
    }else widths.setXYZW(j,0,0,0,0);
    matrix.makeScale(w*scale,h*scale,d*scale).setPosition((x-cx)*scale,(y+h*.5)*scale,(z-cz)*scale);
    mat.setHex(tone);
@@ -458,10 +513,10 @@
   const lowX=Math.max(offset.x-D.HALF,Math.round((cx-reachX)/W)),highX=Math.min(offset.x+D.HALF,Math.round((cx+reachX)/W));
   const lowZ=Math.max(offset.z-D.HALF,Math.round((cz-reachZ)/H)),highZ=Math.min(offset.z+D.HALF,Math.round((cz+reachZ)/H));
   const districts=[];
-  const one=count<=D.SIZE;
+  const one=count<=D.SIZE,ledger=D.plots(place);
   for(let a=one?0:lowX;a<=(one?0:highX);a++)for(let b=one?0:lowZ;b<=(one?0:highZ);b++){
    const p=D.index(a,b,place);
-   if(p<0||p===nativePage||p*D.SIZE>=count)continue;
+   if(p<0||p===nativePage||!D.pageSize(place,count,p))continue;
    const {x,z}=curve?D.origin(p,place):{x:a*W,z:b*H};
    if(curve&&(Math.abs(x-cx)>span+forward+W||Math.abs(z-cz)>span+forward+H))continue;
    districts.push({p,x,z,gap:(x-cx)**2+(z-cz)**2});
@@ -489,7 +544,7 @@
     if(Math.abs(dx*cos-dz*sin)>range*eye.aspect*.66+Math.abs(dx*sin+dz*cos)*eye.aspect*.55+(curve?820:560)+range*.22)continue;
     for(const block of tile.blocks){
      const u=x+block.x,v=z+block.z,k=block.k;
-     if(block.first>=n)continue;
+     if(block.first>=n||ledger&&!D.occupiedBlock(ledger,p,k))continue;
      const dz0=v-cz,dx0=u-cx;
      const shift=forward?Math.min(forward,Math.max(0,-dx0*sin-dz0*cos)):0;
      const a=Math.abs(dx0+shift*sin),b=Math.abs(dz0+shift*cos);
@@ -530,7 +585,7 @@
     works=[];
     for(let i=0;i<PUBLIC_STEPS.length;i++){
      const step=PUBLIC_STEPS[i];
-     if(count<step.at)continue;
+     if(D.residents(place,count)<step.at)continue;
      const block=facilityBlock(i),cell=WorldTerritory.block(place,block,legacyCell,retainedBlocks);
      let kind=step.kind;
      if(step.at===320)kind=['JP','VE','DO','CU','PR','NI','PA'].includes(place.countryCode)?'baseball':'football';
@@ -602,7 +657,8 @@
     // volume buffer is full. Avoid falling back to heavier meshes.
     if(j+(data.length-2)/7>limit)return item.width*viewport<5*range;
     const {ref,paint,dx,dz,id}=item;
-    drawVolume({ref,paint,data,sign:facadeAngle(ref)?-1:1},dx,dz,id,box);
+    const caps=window.CityLodCaps?.[profile.id]?.[item.key];
+    drawVolume({ref,paint,data,sign:facadeAngle(ref)?-1:1,caps},dx,dz,id,box);
     panorama.count++;
     return true;
    };
@@ -679,7 +735,7 @@
   }
  }
  // Once whole blocks are subpixel, one lookup replaces the parcel shader.
- let parcelSurface,overviewSurface,overviewMap;
+ let parcelSurface,overviewSurface,overviewMap,partial=[];
  function overviewMaterial(u){
   if(!overviewMap){
    overviewMap=new THREE.DataTexture(new Uint8Array(pixelsAcross*pixelsAcross*4),pixelsAcross,pixelsAcross);
@@ -744,6 +800,12 @@
     let src=data[i*4+1]*36+(data[i*4+3]>>5)*216;
     for(let y=0;y<6;y++,at+=pixelsAcross)for(let x=0;x<6;x++)dst[at+x]=shapes[src++];
    }
+   for(const {at,p,size} of partial){
+    const i=at/4,weight=size/D.length(count,p);
+    let dest=(i%D.SIDE+(i/D.SIDE|0)*pixelsAcross)*6;
+    for(let y=0;y<6;y++,dest+=pixelsAcross)for(let x=0;x<6;x++)
+     dst[dest+x]=Math.round((dst[dest+x]&255)*weight)*0x01010101;
+   }
  }
  function initSurface(){
   if(!skyline){
@@ -766,8 +828,10 @@
    baked.needsUpdate=true;
    const occupancy=new THREE.DataTexture(new Uint8Array(D.SIDE*D.SIDE*4),D.SIDE,D.SIDE);
    const texture=new THREE.ShaderMaterial({
+    defines:founded?{MC_OCCUPIED:1}:{},
     extensions:{derivatives:true},
     uniforms:{mcSun:WorldLod.sun,baked:{value:baked},tileOrigin:{value:new THREE.Vector2(-1,-1)},mcLight:WorldCamera.light,occupied:{value:new THREE.Vector2(-1,-1)},occupancy:{value:occupancy},gates:{value:maskTexture()},ends:{value:maskTexture()},
+     vacancies:{value:null},maskSize:{value:new THREE.Vector2()},
      soil:{value:new THREE.Color()},tail:{value:-1},parcels:{value:parcels},streets:{value:streets},detail:{value:0},ink:{value:new THREE.Color()}},
     vertexShader:`varying vec2 tile,lotSun; uniform vec3 mcSun;
      void main(){
@@ -780,6 +844,22 @@
     fragmentShader:`varying vec2 tile,lotSun;
      ${WorldCamera.shadeGLSL}
      uniform sampler2D occupancy,streets,parcels,baked;
+     #ifdef MC_OCCUPIED
+     uniform sampler2D vacancies;
+     uniform vec2 maskSize;
+     bool vacant(vec4 data,float address){
+      if(maskSize.x<1.)return false;
+      float page=dot(mod(floor(data.rb*255.+.5),128.),vec2(1.,128.))-1.;
+      if(page<0.)return false;
+      float cols=maskSize.x/16.;
+      vec2 pos=vec2(mod(page,cols)*16.+mod(floor(address/32.),16.),
+                    floor(page/cols)*17.+floor(address/512.));
+      vec4 bits=texture2D(vacancies,(pos+.5)/maskSize);
+      float index=mod(floor(address/8.),4.);
+      float channel=index<.5?bits.r:index<1.5?bits.g:index<2.5?bits.b:bits.a;
+      return mod(floor(floor(channel*255.+.5)/exp2(mod(address,8.))),2.)<.5;
+     }
+     #endif
      uniform vec2 tileOrigin;
      uniform sampler2D gates,ends;
      uniform float detail,tail;
@@ -855,6 +935,9 @@
        // No house on an unallocated slot of the last block.
        float address=dot(floor(block.ba*255.+.5),vec2(16.,512.))+dot(floor(lot),vec2(1.,8.));
        bool emptyLot=block.r<.75||(data.b>.5&&useType.r>.5&&address>tail);
+       #ifdef MC_OCCUPIED
+       if(!emptyLot&&useType.r>.5)emptyLot=vacant(data,address);
+       #endif
        if(emptyLot)blockColor=lawn;
        else lamps=detail*street*useType.r*(1.-max(edge.x,edge.y))*(.04+.18*useType.a);
        blockColor=mix(blockColor,vec3(.78,.74,.62),useType.b);
@@ -916,7 +999,7 @@
   if(!view)init();
   initSurface();
   maskLookup();
-  r.compile(skyline,eye,WorldCamera.world().scene);
+  warm(r,skyline);
  }
  // Split only at a change in street offset. The UVs remain in address
  // space for both mipmapped roofs and the parcel shader. One draw call.
@@ -967,7 +1050,16 @@
    const final=ensurePlots('house',(count-1)%D.SIZE);
    u.tail.value=final.block*16+final.slot;
    // Encode masks and neighbourhood colours in one pass, even at 34M.
-   D.occupancy(place,count,bytes,representatives);
+   partial=D.occupancy(place,count,bytes,representatives);
+   if(founded){
+    u.vacancies.value?.dispose();
+    u.vacancies.value=null;u.maskSize.value.set(0,0);
+    const bits=D.parcelBits(place,partial);
+    if(bits){
+     const t=new THREE.DataTexture(bits.bytes,bits.width,bits.height);
+     t.needsUpdate=true;u.vacancies.value=t;u.maskSize.value.set(bits.width,bits.height);
+    }
+   }
    encodedCount=count;
    const plan=u.streets.value,mask=plan.image.data;
    mask.fill(0);
@@ -1084,6 +1176,19 @@
   updateDepth();
   alignBoxes();
  }
+ // Same published addresses as picking. Links after count may belong to
+ // clipped instances or to an unfinished replacement for this window.
+ function hasHome(id,accept){
+  if(!view?.visible||!boxes.visible||!Number.isSafeInteger(id)||id<1)return false;
+  for(let i=links.indexOf(id);i>=0&&i<boxes.count;i=links.indexOf(id,i+1))
+   if(accept(boxes,i))return true;
+  if(street.visible)for(const mesh of street.children){
+   if(!mesh.visible||!mesh.count||!mesh.userData.lodIds)continue;
+   const i=mesh.userData.lodIds.indexOf(id);
+   if(i>=0&&i<mesh.count&&accept(mesh,i))return true;
+  }
+  return false;
+ }
  function pick(e){
   if(!view?.visible)return;
   const rect=renderer.domElement.getBoundingClientRect();
@@ -1104,11 +1209,20 @@
    if(!hit)return;
    const offset=D.shift(place);
    const page=D.index(Math.floor(hit.uv.x*D.SIDE)-D.HALF+offset.x,Math.floor((1-hit.uv.y)*D.SIDE)-D.HALF+offset.z,place);
-   if(page<0||page===nativePage||page*D.SIZE>=count)return;
+   if(page<0||page===nativePage||!D.pageSize(place,count,page))return;
    return {id:-page-1,...point(hit)};
   }
  }
- return {prime,primeSurface,update,resetPlaza,pick,advance,
+ return {prime,primeSurface,update,resetPlaza,pick,advance,hasHome,
+  forget(changed){
+   // A transfer can change the gaps without changing the highest address
+   // or the population. Invalidate the occupancy texture even in that case.
+   if(encodedCity&&changed.has(encodedCity.id))encodedCity=null;
+   if(!place||!changed.has(place.id))return;
+   this.reset();
+   seedPages.clear();complete=false;starterCount=0;shops=works=null;
+   if(boxes)boxes.count=0;
+  },
   refine(profile){
    if(profile&&(!place||WorldArchitecture.forCity(place).id!==profile))return;
    if(task)revisit=true;else stamp='';
@@ -1164,7 +1278,12 @@
  const each=method=>arg=>{for(const item of pool)item[method](arg);};
  const sum=prop=>{let n=0;for(const item of drawn.values())n+=item[prop];return n;};
  window.WorldBlocks={prime:r=>(pool[0]||allocate()).prime(r),primeSurface:r=>(pool[0]||allocate()).primeSurface(r),
+  forget(changed){
+   for(const key of summaries.keys())if(changed.has(key.slice(0,key.indexOf('/'))))summaries.delete(key);
+   each('forget')(changed);
+  },
   update,resetPlaza:each('resetPlaza'),refine:each('refine'),
+  hasHome:(city,id,accept)=>drawn.get(city)?.hasHome(id,accept)??false,
   get roofPages(){return summaries.size},get roofLots(){let n=0;for(const entry of summaries.values())n+=entry.count;return n},
   pressure(value){framePressure=value;for(const item of pool)item.pressure(value);},
   get levels(){return Array.from(drawn.values()).flatMap(item=>item.levels)},

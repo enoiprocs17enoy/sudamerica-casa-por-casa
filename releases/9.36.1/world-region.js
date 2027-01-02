@@ -138,7 +138,9 @@
   paintBanks(c,atlas.bank||atlas.patch?.geometry,x,z,extent,color,water);
  }
  function paint(canvas,origin,atlas,lens){
-  const c=canvas.getContext('2d');
+  // The worker immediately reads these pixels back for the terrain texture.
+  // Keep the staging surface off the WebGL queue when the browser supports it.
+  const c=typeof document==='undefined'?canvas.getContext('2d',{willReadFrequently:true}):canvas.getContext('2d');
   const x=lens?.x||0,z=lens?.z||0,extent=lens?.half||radius,mid=lens?128:512;
   c.setTransform(mid/extent,0,0,mid/extent,mid,mid);
   c.fillStyle='#57aecd';c.fillRect(-extent,-extent,2*extent,2*extent);
@@ -188,7 +190,7 @@
  }
  // This file is also its own worker. Reuse the page's full revision
  // so both paths read the same schema after a release or a rollback.
- const workerScript=document.currentScript?.src||'releases/9.36.1/world-region.js?v=c17.1';
+ const workerScript=document.currentScript?.src||'releases/9.36.1/world-region.js?v=c28.16';
  let lens,refining=false;
  function bankDetail(u,v,east,range,refresh,fields){
   const grid=fields.mcBankGrid.value;
@@ -198,7 +200,10 @@
    const k=.5/b.half;
    fields.mcBayGrid.value.set(.5+(u-b.x)*k,.5-(v-b.z)*k,k*center.sx/east,-k);
   }
-  if(range>6800)return;
+  // From a coastal approach a main-map texel can already span several
+  // pixels of port detail. Reuse the same 256px lens over the harbour.
+  const harbour=b&&Math.max(Math.abs(u-b.x),Math.abs(v-b.z))<2600;
+  if(range>(harbour?26000:6800))return;
   // Anchor the grid to the atlas, with hysteresis for a reversing pinch.
   const half=lens?.half,dx=u-lens?.x,dz=v-lens?.z;
   const offset=Math.max(Math.abs(dx),Math.abs(dz));
@@ -212,7 +217,10 @@
   const close=b&&range<160&&Math.max(Math.abs(u-b.x),Math.abs(v-b.z))<b.half;
   // Reuse the same 256px tile. At street scale keep the beach in the
   // sharper central part of the footprint even on a reversing pinch.
-  const span=range*(close ? .64 : .91);
+  // Never widen the footprint while approaching. The close-up rule
+  // takes over continuously once the normal span fits in one kilometre.
+  const normal=range*(close ? .64 : .91);
+  const span=harbour?Math.min(normal,Math.max(1024,Math.min(4096,range*.32))):normal;
   if(offset<half*.35&&span<half*1.16&&span>half*.37)return;
   const size=Math.min(8192,2**Math.ceil(Math.log2(Math.max(close?1:4,span))));
   const snap=size/(close?4:2);
@@ -366,30 +374,210 @@
  // The same mesh carries the relief from the horizon to the street.
  // Concentrate samples near the ground target, independently of zoom.
  // Each point keeps its atlas UV. Reuse buffers on an origin change.
- // Assign one immutable grade per reserved rectangle, including its future
- // sectors. The aprons are in geographic metres, never in screen pixels.
- // The camera only chooses which samples are needed and the floating datum.
+ // The city owns the full reservation forever, but on a slope only the
+ // occupied extent needs grading. The height is always the original one.
  function foundations(origin,atlas,u,v){
   const sx=deg*WorldCamera.cosLat(origin.lat),pads=[];
   if(!window.WorldStream||!window.WorldTerritory?.ready)return pads;
-  for(const city of WorldSurface.candidates||[]){
+  // Query around the survey, not the zoom-dependent top 380 map labels.
+  const lat=origin.lat-v/deg,lng=origin.lng+u/sx;
+  const places=window.WorldAtlas?.visible?.({getSouth:()=>lat-9000/deg,getNorth:()=>lat+9000/deg,
+   getWest:()=>lng-9000/sx,getEast:()=>lng+9000/sx},380)??WorldSurface.candidates??[];
+  for(const city of places){
    const f=WorldStream.ref(city),dx=delta(f.lng-origin.lng)*sx,dz=(origin.lat-f.lat)*deg;
    if(Math.abs(dx-u)>3600||Math.abs(dz-v)>3600)continue;
    const shift=WorldDistricts.shift(city),unit=WorldCamera.parcelMetres(f);
    const aspect=sx/(deg*WorldCamera.cosLat(f.lat)),c=f.c??1,s=f.s||0;
    const w=unit*WorldDistricts.WIDTH*aspect,h=unit*WorldDistricts.DEPTH;
    const x=dx+c*w*shift.x-s*aspect*h*shift.z,z=dz+s/aspect*w*shift.x+c*h*shift.z;
-   const y=atlas.altitude(dx,dz),a=w*WorldDistricts.SIDE/2,b=h*WorldDistricts.SIDE/2;
+   const y=atlas.altitude(dx,dz),fullW=w*WorldDistricts.SIDE/2,fullH=h*WorldDistricts.SIDE/2;
+   let a=fullW,b=fullH;
    // Ease the edge of a hillside terrace over a fixed geographic distance.
    // The former 72 m apron could turn a 90 m elevation change into a wall.
-   const rise=Math.max(...[-1,1].flatMap(i=>[-1,1].map(j=>
-    Math.abs(atlas.altitude(x+c*i*a-s*aspect*j*b,z+s/aspect*i*a+c*j*b)-y))));
-   pads.push({id:city.id,curve:WorldDistricts.curve(city),x,z,w:a,h:b,y,c,sx:s*aspect,sz:s/aspect,apron:Math.max(96,Math.min(560,24+rise*3.5))});
+   function relief(){
+    let rise=0;
+    for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2){
+     rise=Math.max(rise,Math.abs(atlas.altitude(x+c*i*a-s*aspect*j*b,z+s/aspect*i*a+c*j*b)-y));
+    }
+    return rise;
+   }
+   let rise=relief();
+   // Preserve the full protected footprint at a coast, rotation or river.
+   // Inland radii are prefix maxima, so holes do not strand the last lot.
+   const hillside=rise>=18&&!WorldDistricts.front(city)&&!s&&!window.WorldRelief?.foundation?.(city);
+   if(hillside){
+    const last=WorldDistricts.span(city,WorldDistricts.population(city));
+    if(!last)continue;
+    const pages=Math.ceil(last/WorldDistricts.SIZE);
+    if(pages===1||window.WorldGrowth){
+     const r=WorldDistricts.radius(city,pages)+.5;
+     a=Math.min(fullW,w*r);b=Math.min(fullH,h*r);
+     if(a<fullW)rise=relief();
+    }
+   }
+   pads.push({id:city.id,curve:WorldDistricts.curve(city),x,z,w:a,h:b,fullW,fullH,hillside,y,c,sx:s*aspect,sz:s/aspect,apron:Math.max(96,Math.min(560,24+rise*3.5))});
   }
   return pads;
  }
+ // Force the four corners of every DEM cell intersecting a built sector
+ // to support its grade. The nonuniform grid is coarser after a pan.
+ // Keep the reservation and the priority of adjacent cities unchanged.
+ function interval(axis,x){
+  let low=0,high=axis.length-1;
+  while(high-low>1){
+   const mid=(low+high)>>1;
+   if(axis[mid]<=x)low=mid;else high=mid;
+  }
+  return low;
+ }
+ function padCells(pads,axis,u,v){
+  return pads.map(p=>{
+   if(!p.hillside)return p;
+   const x=p.x-u,z=p.z-v;
+   const left=axis[interval(axis,x-p.w)]-x-.001,right=axis[interval(axis,x+p.w)+1]-x+.001;
+   const top=axis[interval(axis,z-p.h)]-z-.001,bottom=axis[interval(axis,z+p.h)+1]-z+.001;
+   return {...p,left,right,top,bottom,apron:Math.max(p.apron,1-left-p.w,1+right-p.w,1-top-p.h,1+bottom-p.h)};
+  });
+ }
+ // Two separate streets can otherwise ask the same coarse grid vertex
+ // to support two elevations. Move existing sample lines into the gap,
+ // leaving the origin, symmetry, cell count and the original index intact.
+ function surveyPads(pads,axis,u,v){
+  let cells=padCells(pads,axis,u,v);
+  const half=(axis.length-1)/2;
+  let pinned;
+  function pin(x){
+   x=Math.fround(Math.abs(x));
+   if(x<.002||x>=radius||pinned.has(x))return;
+   let best=Infinity,index=0;
+   for(let i=half+1;i<axis.length-1;i++){
+    const distance=Math.abs(axis[i]-x);
+    if(distance<.001){pinned.add(axis[i]);return;}
+    if(distance<best&&!pinned.has(axis[i])){best=distance;index=i;}
+   }
+   if(!index)return;
+   for(;index>half+1&&axis[index-1]>x;index--)axis[index]=axis[index-1];
+   for(;index<axis.length-2&&axis[index+1]<x;index++)axis[index]=axis[index+1];
+   axis[index]=x;pinned.add(x);
+  }
+  // Only a new survey or a change in occupied extent can reach this loop.
+  // Recheck nearby pairs after moving a line, with bounded work on mobile.
+  for(let pass=0;pads.length>1&&pass<3;pass++){
+   const hills=cells.filter(p=>p.hillside).sort((a,b)=>(a.x+a.left)-(b.x+b.left)||a.z-b.z);
+   const gaps=[];
+   for(let i=0;i<hills.length;i++){
+    const a=hills[i];
+    for(let j=i+1;j<hills.length;j++){
+     const b=hills[j];
+     if(b.x+b.left>a.x+a.right)break;
+     if(a.y===b.y||b.z+b.top>a.z+a.bottom||a.z+a.top>b.z+b.bottom)continue;
+     const dx=Math.abs(b.x-a.x)-a.w-b.w,dz=Math.abs(b.z-a.z)-a.h-b.h;
+     const width=Math.max(dx,dz);
+     if(width<.02)continue;
+     const start=dx>=dz?Math.min(a.x+a.w,b.x+b.w)-u:Math.min(a.z+a.h,b.z+b.h)-v;
+     const left=start+width/2<0?-start-width:start;
+     gaps.push({left,right:left+width});
+    }
+   }
+   if(!gaps.length)break;
+   pinned??=new Set();
+   const before=pinned.size;
+   // A whole row of neighbours can share one pair of lines. Use the
+   // common interval, rather than crowding the grid with almost equal cuts.
+   gaps.sort((a,b)=>a.left-b.left||a.right-b.right);
+   for(let i=0;i<gaps.length;){
+    if(pinned.size>=half/2)break;
+    let {left,right}=gaps[i++];
+    while(i<gaps.length&&gaps[i].left<right-.01){
+     left=gaps[i].left;
+     right=Math.min(right,gaps[i++].right);
+    }
+    const inset=.15*(right-left);
+    pin(left+inset);pin(right-inset);
+   }
+   if(before===pinned.size)break;
+   for(let i=0;i<half;i++)axis[i]=-axis[2*half-i];
+   cells=padCells(pads,axis,u,v);
+  }
+  // Never compete with a pair of neighbouring terraces for grid lines.
+  // A small isolated town can be narrower than even the innermost cell.
+  // Follow at most one such town, fixed to this survey, never to zoom.
+  if(pinned)return cells;
+  let focus,nearest=Infinity;
+  for(const p of pads){
+   if(!p.hillside||p.curve||p.w>=p.fullW||Math.max(p.w,p.h)>=24)continue;
+   const distance=Math.max(Math.abs(p.x-u),Math.abs(p.z-v));
+   // Maximum origin drift before resampling, plus half a 128 m step.
+   if(distance<=664&&(distance<nearest||distance===nearest&&p.id<focus.id)){
+    focus=p;nearest=distance;
+   }
+  }
+  if(!focus)return cells;
+  const edge=Math.max(focus.w,focus.h);
+  for(const p of pads){
+   if(p===focus)continue;
+   // Include the other footprint even when rotated or bent at the coast.
+   const reach=Math.hypot(p.w,p.h)*(p.curve?3:1);
+   if(Math.max(Math.abs(p.x-focus.x),Math.abs(p.z-focus.z))<=reach+edge+focus.apron)return cells;
+  }
+  // The four supporting corners remain flat. Start easing back into the
+  // original DEM just outside them, keeping the full outer blend distance.
+  const rim=Math.max(.75,edge*.25),outer=edge+rim;
+  const x=Math.abs(focus.x-u),z=Math.abs(focus.z-v);
+  const original=axis;
+  axis=axis.slice();
+  pinned=new Set();
+  // Share cuts on both axes at the origin and near a diagonal. Otherwise
+  // borrow at most four lines per semiaxis, using the existing grid.
+  if(nearest<=rim)pin(nearest+outer);
+  else if(Math.abs(x-z)<=rim){pin(Math.min(x,z)-outer);pin(nearest+outer);}
+  else{pin(x-outer);pin(x+outer);pin(z-outer);pin(z+outer);}
+  for(let i=0;i<half;i++)axis[i]=-axis[2*half-i];
+  const adjusted=padCells(pads,axis,u,v);
+  // The same axis covers unrelated valleys. Reject a wider support on
+  // any other hillside, without changing its height or the prior mesh.
+  for(let i=0;i<cells.length;i++){
+   const a=cells[i],b=adjusted[i];
+   if(pads[i]===focus){b.rim=rim;continue;}
+   if(a.hillside&&(b.left<a.left||b.right>a.right||b.top<a.top||b.bottom>a.bottom))return cells;
+  }
+  focus.rim=rim;
+  original.set(axis);
+  return adjusted;
+ }
+ function revised(data){
+  const catalogue=window.WorldAtlas?.byId?.size,revision=window.WorldDistricts?.revision;
+  const ready=!!(window.WorldTerritory?.ready&&window.WorldStream),growth=!!window.WorldGrowth;
+  if(data.catalogue===catalogue&&data.revision===revision&&data.ready===ready&&data.growth===growth)return false;
+  Object.assign(data,{catalogue,revision,ready,growth});
+  return true;
+ }
+ function refreshPads(geo,origin){
+  const data=geo.userData;
+  if(!revised(data))return;
+  const pads=foundations(origin,origin.atlas,data.u,data.v);
+  if(pads.length===data.pads.length&&pads.every((p,i)=>{
+   const q=data.pads[i];
+   return p.id===q.id&&p.x===q.x&&p.z===q.z&&p.w===q.w&&p.h===q.h&&p.hillside===q.hillside&&
+    p.y===q.y&&p.c===q.c&&p.sx===q.sx&&p.sz===q.sz&&p.apron===q.apron&&p.curve===q.curve;
+  }))return;
+  sample(geo,origin,origin.atlas,data.u,data.v,pads);
+ }
+ // At street scale even a small difference between a smooth DEM and its
+ // triangles can hide the camera on a newly exposed hillside. Interpolate
+ // the triangle under the target using PlaneGeometry's original diagonal.
+ function targetHeight(geo,u,v,alt){
+  const data=geo.userData,axis=data.hillAxis;
+  if(!axis)return groundAt(u,v,alt,data.pads);
+  const x=u-data.u,z=v-data.v,i=interval(axis,x),j=interval(axis,z);
+  const a=(x-axis[i])/(axis[i+1]-axis[i]),b=(z-axis[j])/(axis[j+1]-axis[j]);
+  const row=axis.length,k=j*row+i,h=geo.attributes.position;
+  const left=h.getY(k+row),right=h.getY(k+1);
+  if(a+b<=1)return h.getY(k)*(1-a-b)+right*a+left*b;
+  return h.getY(k+row+1)*(a+b-1)+right*(1-b)+left*(1-a);
+ }
  function groundAt(x,z,alt,pads){
-  let best=Infinity,level=0,apron=0;
+  let best=Infinity,level=0,apron=0,rim=24,supported=false;
   for(const p of pads){
    const u=x-p.x,v=z-p.z;
    let east=p.sx?p.c*u+p.sx*v:u,south=p.sz?p.c*v-p.sz*u:v;
@@ -404,11 +592,18 @@
    const dz=Math.abs(south)-p.h;
    if(dz>p.apron)continue;
    const d=Math.max(0,dx,dz);
-   if(d<best){best=d;level=p.y;apron=p.apron;if(!d)break;}
+   const support=p.left!==undefined&&u>=p.left&&u<=p.right&&v>=p.top&&v<=p.bottom;
+   // A diagonal cell can extend further along the other axis than the gap.
+   // Its four supports take priority over a neighbour's blending margin.
+   if(!d||(support&&!supported)||(support===supported&&d<best)){
+    best=d;level=p.y;apron=p.apron;rim=p.rim??24;
+    if(!d)break;
+    supported=support;
+   }
   }
-  if(best<=24)return level;
+  if(best<=rim||supported)return level;
   const h=alt(x,z);
-  return best>=apron?h:level+(h-level)*THREE.MathUtils.smoothstep(best,24,apron);
+  return best>=apron?h:level+(h-level)*THREE.MathUtils.smoothstep(best,rim,apron);
  }
  let reference=0;
  function elevationAt(anchor){
@@ -424,25 +619,82 @@
   const p=terrain.geometry.userData.pads?.find(a=>a.id===city.id);
   return p?(p.y-reference)/WorldCamera.world().metres:0;
  }
- function sample(geo,origin,atlas,u,v){
+ function indexTerrain(geo,n){
+  // Keep the original PlaneGeometry first. Pack just the four near
+  // squares after it, in the same scan order, including a one-cell guard.
+  // 13,536 extra Uint16 entries, allocated once before the first upload.
+  const bands=Array.from({length:n/8},(_,b)=>({half:(b+1)*4}));
+  const source=geo.index.array;
+  let length=source.length;
+  for(const band of bands){
+   if(band.half>16)break;
+   band.start=length;
+   length+=24*(band.half+1)**2;
+  }
+  const packed=new Uint16Array(length);
+  packed.set(source);
+  for(const band of bands){
+   if(band.start===undefined)break;
+   const half=band.half+1,first=n/2-half;
+   for(let j=0;j<2*half;j++){
+    const offset=((first+j)*n+first)*6;
+    packed.set(source.subarray(offset,offset+12*half),band.start+12*half*j);
+   }
+  }
+  geo.setIndex(new THREE.BufferAttribute(packed,1));
+  return bands;
+ }
+ function raycastTerrain(ray,hits){
+  // Picking uses the original row interval and face IDs, even when the
+  // renderer reads a tighter square. Raycasting is synchronous in Three.
+  const g=this.geometry,n=g.parameters.widthSegments,{start,count}=g.drawRange;
+  if(start<n*n*6)return THREE.Mesh.prototype.raycast.call(this,ray,hits);
+  const half=Math.sqrt(count/24);
+  g.setDrawRange((n/2-half)*n*6,12*half*n);
+  try{return THREE.Mesh.prototype.raycast.call(this,ray,hits);}
+  finally{g.setDrawRange(start,count);}
+ }
+ function sample(geo,origin,atlas,u,v,sites=foundations(origin,atlas,u,v)){
   const n=geo.parameters.widthSegments;
   const a=geo.attributes.position,uv=geo.attributes.uv;
-  const pads=geo.userData.pads=foundations(origin,atlas,u,v);
-  const axis=new Float64Array(n+1);
+  revised(geo.userData);
+  geo.userData.pads=sites;
+  const hills=sites.some(p=>p.hillside);
+  const axis=hills?(geo.userData.hillAxis??new Float32Array(n+1)):new Float64Array(n+1);
   for(let i=0;i<=n;i++){
    const t=i*2/n-1;
    // Concentrate existing vertices near the street and first ridgelines.
    const k=Math.abs(t);
    axis[i]=radius*t*(.011+.084*k+.905*k**7);
   }
+  geo.userData.hillAxis=hills?axis:null;
+  const pads=hills?surveyPads(sites,axis,u,v):sites;
+  // Nested squares on the existing grid. Keep the actual sampled height
+  // envelope of each square, including buildings' foundations at its edge.
+  const bands=geo.userData.bands??=indexTerrain(geo,n);
+  geo.setDrawRange(0,n*n*6);
+  for(const band of bands){
+   band.span=axis[n/2+band.half];band.low=Infinity;band.high=-Infinity;
+  }
   for(let j=0,k=0;j<=n;j++)for(let i=0;i<=n;i++,k++){
    const x=axis[i],z=axis[j];
    const height=Math.abs(x)<5400&&Math.abs(z)<5400?groundAt(u+x,v+z,atlas.altitude,pads):atlas.altitude(u+x,v+z);
    a.setXYZ(k,x,height,z);
    uv.setXY(k,.5+x/(2*radius),.5-z/(2*radius));
+   const band=bands[Math.max(0,Math.ceil(Math.max(Math.abs(j-n/2),Math.abs(i-n/2))/4)-1)];
+   band.low=Math.min(band.low,height);band.high=Math.max(band.high,height);
+  }
+  for(let i=1;i<bands.length;i++){
+   bands[i].low=Math.min(bands[i].low,bands[i-1].low);
+   bands[i].high=Math.max(bands[i].high,bands[i-1].high);
   }
   a.needsUpdate=true;uv.needsUpdate=true;
-  geo.computeVertexNormals();
+  // computeVertexNormals reads index.count, ignoring drawRange. Do not
+  // weight the centre more than once when a pan resamples the survey.
+  const index=geo.index,total=index.count;
+  index.count=n*n*6;
+  try{geo.computeVertexNormals();}
+  finally{index.count=total;}
   geo.userData.u=u;geo.userData.v=v;
   // Static colour weights travel with the mesh. Neither DEM samples nor
   // slope calculations run per pixel or during a gesture.
@@ -467,6 +719,53 @@
    biomes[3*i+2]=Math.max(woods,slopes*(1-ridge)*.76*(1-Math.max(0,-rock)));
   }
   geo.attributes.mcBiome.needsUpdate=light.needsUpdate=true;
+ }
+ // Omit the globe only if every view ray starts above the terrain, ends
+ // below it and stays inside its fully opaque footprint throughout. Use
+ // the terrain shader's units (metres), not compressed street coordinates.
+ // No readback, duplicate meshes, per-frame allocations or LOD swaps.
+ let covered=false;
+ function crop(view,range,bend,base){
+  const g=terrain.geometry,n=g.parameters.widthSegments;
+  g.setDrawRange(0,n*n*6);
+  const sx=terrain.scale.x,ox=Math.abs(terrain.position.x),oz=Math.abs(terrain.position.z);
+  const t=WorldCamera.screen*.5,s=Math.sin(view.elevation),c=Math.cos(view.elevation);
+  const drop=s-c*t;
+  if(!(drop>.02&&c>=0&&terrain.material.opacity===1&&range>0&&range<10000&&
+       sx>.94&&sx<1.06&&ox<1000&&oz<1000&&eye.zoom===1&&eye.fov===53&&eye.filmOffset===0&&!eye.view?.enabled))return false;
+  const spread=Math.hypot(c+s*t,eye.aspect*t);
+  const eyeHeight=range*(s+.00085)+base;
+  // Bound the vertex shader's east/north bend even for a rejected row
+  // spanning the full width of the survey. Allow for float rounding.
+  const maxX=radius*sx+ox,maxZ=radius+oz;
+  const driftX=Math.abs(bend)*maxZ;
+  // The grid has a column at x=0. Before the offset, the three x values
+  // of a triangle have the same sign. Any change of sign after recentering
+  // can therefore contribute at most ox per vertex on the other side.
+  // For a pixel inside reach, bound interpolated x² by maxX times the
+  // interpolated |x| instead of charging the entire survey's curvature.
+  const zBend=.5*Math.abs(bend)*maxX/(1-driftX);
+  const clip=Math.max(range*9,26000)/2.4;
+  for(const band of g.userData.bands){
+   const edge=band.span;
+   // UV fade starts at 0.34 from centre, or 0.68 of the survey radius.
+   if(edge+Math.max(Math.abs(g.userData.u),Math.abs(g.userData.v))>=radius*.67)break;
+   if(eyeHeight-range*.012*(s+c*t)<=band.high+.01)break;
+   const curvature=((edge*sx+ox)**2+(edge+oz)**2)/(2*R);
+   const depth=(eyeHeight-band.low+curvature+.01)/drop;
+   if(depth>=clip)break;
+   const reach=range*c+depth*spread+4;
+   const driftZ=zBend*(reach+2*(1+driftX)*ox);
+   if(reach<(edge*sx-ox)*(1-driftX)&&reach<edge-oz-driftZ){
+    // Both axes passed the same coverage proof. Wider bands still use
+    // full contiguous rows to keep the extra index storage bounded.
+    const half=Math.min(n/2,band.half+1);
+    if(band.start!==undefined)g.setDrawRange(band.start,24*half*half);
+    else g.setDrawRange((n/2-half)*n*6,12*half*n);
+    return true;
+   }
+  }
+  return false;
  }
  function build(origin,atlas,map){
   if(!scene)init();
@@ -494,10 +793,15 @@
    fields.mcAlpine={value:null};fields.mcAlpineGrid={value:new THREE.Vector4()};
    fields.mcBanks={value:null};fields.mcBankGrid={value:new THREE.Vector4()};
    fields.mcPixel={value:0};
+   fields.mcWide={value:0};
    fields.mcHorizon={value:WorldCamera.world().scene.fog?.color||new THREE.Color(0xc9dced)};
    fields.mcMetres={value:1};fields.mcEyeHeight={value:1};
    Object.assign(fields,WorldBeach.uniforms());
    const haze=detail.userData.haze={value:1};
+   // The full coast path returns the original pixel when mcSeaCount
+   // is zero. Defer that shader until the first visible frontage.
+   // Keep it thereafter so a pan across the same boundary is free.
+   detail.customProgramCacheKey=()=>detail.userData.shore?'mc-region-shore':'mc-region-land';
    detail.onBeforeCompile=shader=>{
     shader.uniforms.mcFar=detail.userData.far;
     shader.uniforms.mcHaze=haze;
@@ -511,7 +815,7 @@
      float x=mcField.x,z=mcField.y;
      transformed.xz+=vec2(x*z/mcOffset.z,-.5*x*x)*mcCurve;
      transformed.y=position.y-mcDatum-dot(mcField,mcField)/12756274.;`);
-    shader.fragmentShader='uniform vec3 mcSky,mcHorizon; varying float mcSunward; varying float mcAltitude; varying vec3 mcCover; varying vec2 mcField; uniform float mcFar,mcHaze,mcPixel,mcMetres,mcEyeHeight,mcDatum; uniform vec4 mcBankGrid,mcBayGrid; uniform sampler2D mcBanks,mcAlpine,mcBay; uniform vec4 mcAlpineGrid;\n'+fieldShader+(fields.mcSeaRows?WorldBeach.shader:'')+
+    shader.fragmentShader='uniform vec3 mcSky,mcHorizon; varying float mcSunward; varying float mcAltitude; varying vec3 mcCover; varying vec2 mcField; uniform float mcFar,mcHaze,mcPixel,mcWide,mcMetres,mcEyeHeight,mcDatum; uniform vec4 mcBankGrid,mcBayGrid; uniform sampler2D mcBanks,mcAlpine,mcBay; uniform vec4 mcAlpineGrid;\n'+fieldShader+(detail.userData.shore?WorldBeach.shader:'')+
      shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      vec2 edge=abs(vMapUv-.5);
@@ -533,7 +837,8 @@
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(mcBanks,uv).rgb,w);
      }
      // Filter subpixel crops, retaining the underlying terrain and slopes.
-     float detail=1.-smoothstep(14.,156.,mcPixel/gl_FragCoord.w);
+     float footprint=mcPixel/gl_FragCoord.w;
+     float detail=1.-smoothstep(6.,45.,footprint);
      vec4 tint=vec4(mix(vec3(.153,.336,.091),vec3(.57,.388,.152),mcDry),0.);
      vec2 rockUV=mcUV(mcGrid[0],mcField);
      vec3 gullies=texture2D(mcGrain,rockUV).rgb-.5;
@@ -546,7 +851,16 @@
      // components are fixed to the shore. No time uniform or new pass.
      float glint=tint.a;
      float shelf=smoothstep(.416,.795,diffuseColor.g+glint*.11);
-     vec3 coast=mix(vec3(.006,.102,.267),vec3(.029,.62,.585),shelf);
+     // At regional distances read a wider footprint of the same water
+     // mask. Only the tint changes. The sharp sample still sets the edge.
+     float shallows=0.;
+     if(mcWide>0.){
+      vec3 shelfInk=texture2D(map,vMapUv,3.).rgb;
+      float offshore=clamp((shelfInk.b-shelfInk.g+.332)/.519,0.,1.);
+      shallows=mcWide*(1.-smoothstep(.42,.998,offshore));
+     }
+     vec3 deepSea=vec3(.006,.102,.267),tidal=vec3(.029,.62,.585);
+     vec3 coast=mix(deepSea,tidal,max(.48*shallows,shelf));
      float foam=smoothstep(.26,.65,diffuseColor.r+glint*.27);
      coast=mix(coast,vec3(.81,.985,1.),foam)*(1.+glint*(.38+shelf*.62));
      float beachInk=diffuseColor.r-diffuseColor.g;
@@ -569,7 +883,9 @@
      vec3 stone=texture2D(mcGrain,seam+.046*gullies.xy).rgb-.5;
      float scree=dot(stone,vec3(.50,.32,.18));
      float relief=dot(gullies,vec3(.51,.28,.21))+.71*scree;
-     float forest=clamp(canopy*(1.+relief*.87),0.,1.);
+     // Narrow triangles next to the viewing axis should not stretch a
+     // single canopy sample across kilometres of distant land.
+     float forest=clamp(canopy*(1.+relief*.87)*(1.-.72*mcWide),0.,1.);
      float ridge=max(mcCover.x,canopy);
      float sunlit=smoothstep(.49,1.44,sunward+relief*.86);
      vec3 pine=mix(vec3(.007,.036,.042),vec3(.071,.221,.091),sunlit);
@@ -578,7 +894,7 @@
      float vein=smoothstep(-.16,.22,stone.x+gullies.z*.33);
      cliff*=.67+.55*vein+scree*.42;
      // Keep the tree cover in the crags, especially below the snow line.
-     float outcrop=max(0.,mcCover.x-.42*forest)+relief*.49*ridge;
+     float outcrop=(max(0.,mcCover.x-.42*forest)+relief*.49*ridge)*(1.-.62*mcWide);
      base=mix(base,cliff,smoothstep(.084,.85,outcrop));
      float snow=smoothstep(.025,.84,mcCover.y*(1.16+relief*1.6));
      base=mix(base,mix(vec3(.52,.67,.87),vec3(1.,.992,.954),smoothstep(.52,1.32,sunward)),snow);
@@ -587,20 +903,27 @@
      float wood=smoothstep(.52,.635,beachInk);
      vec3 timber=mix(vec3(.205,.083,.045),vec3(.81,.5,.28),smoothstep(.085,.295,diffuseColor.g));
      base=mix(base,timber*(1.+tint.a*.49),wood);
-     base*=sunward;
+     base*=mix(sunward,1.,.51*mcWide);
      base*=1.+ridge*(relief*.74+scree*.52);
      // View depth is scaled back into metres even in compressed parcels.
      // Distance haze separates receding ridges without a camera-centred
      // halo floating across the valley floor.
      float rangeM=mcMetres/gl_FragCoord.w;
      float haze=mcHaze*smoothstep(850.,21600.,rangeM);
+     haze*=1.-.94*smoothstep(.14,.55,abs(mcEyeHeight)*gl_FragCoord.w);
      float shade=smoothstep(.0,.48,1.-sunward);
      base=mix(base,vec3(.026,.078,.152),.29*shade*ridge);
      base=mix(base,vec3(.271,.454,.654),.48*mcHaze*ridge*smoothstep(125.,5500.,rangeM));
      base=mix(base,vec3(.445,.632,.805),.76*haze);
      coast=mix(coast,vec3(.29,.531,.719),.77*haze);
      diffuseColor.rgb=mix(base,coast,water);
-     ${fields.mcSeaRows?'diffuseColor.rgb=mcShore(diffuseColor.rgb,mcField,tint.a);':''}
+     ${detail.userData.shore?`
+     // Sample the identical water ink (#57aecd, linear green 0.4233)
+     // even where the fine sea mask replaces a coarse land texel.
+     vec3 offshoreInk=mix(deepSea,tidal,smoothstep(.416,.795,.4233+glint*.11));
+     offshoreInk*=1.+glint*.38;
+     offshoreInk=mix(offshoreInk,vec3(.29,.531,.719),.77*haze);
+     diffuseColor.rgb=mcShore(diffuseColor.rgb,mcField,tint.a,offshoreInk);`:''}
      // Compressed city units can put the horizon in a few metres.
      // Use the surface viewing angle there to soften the farthest strip.
      // A low camera can still see a steep face directly ahead. Only
@@ -616,6 +939,7 @@
      `);
    };
    terrain=new THREE.Mesh(geo,detail);
+   terrain.raycast=raycastTerrain;
    if(fields.mcTide)terrain.onBeforeRender=()=>{
     // Only advance on existing renders. A resting map stays asleep.
     fields.mcTide.value=v4.motion&&!reduceCityMotion.matches?performance.now()*.001:0;
@@ -625,7 +949,11 @@
    terrain.renderOrder=-10;
    scene.add(terrain);
   }
-  if(!center||Math.abs(delta(origin.lng-center.lng)*center.sx)>radius||Math.abs(origin.lat-center.lat)*deg>radius)received=performance.now();
+  if(!center||Math.abs(delta(origin.lng-center.lng)*center.sx)>radius||Math.abs(origin.lat-center.lat)*deg>radius){
+   // With reduced motion, show the complete survey on its first draw.
+   // The ordinary geometric coverage proof still controls globe culling.
+   received=performance.now()-(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?320:0);
+  }
   const fields=terrain.material.userData.fields,inset=atlas.patch?.inset;
   fields.mcBay.value?.dispose();
   fields.mcBay.value=atlas.bay||null;
@@ -659,12 +987,16 @@
   const {lat,lng}=view;
   pending={lat,lng};
   WorldLandscape.load(pending).then(async()=>{
+   const delay=window.WorldStream?.cardInputDelay?.();
+   if(delay)await new Promise(resolve=>setTimeout(resolve,Math.ceil(delay)));
    const atlas=WorldLandscape.project(pending,1,{routes:false,geographic:true});
    if(!atlas){retry=performance.now()+1500;return;}
    // Do not upload a duplicate atlas after another interrupted transfer.
    if(center&&Math.abs(delta(center.lng-lng)*center.sx)<12500&&Math.abs((center.lat-lat)*deg)<12500&&
       center.atlas.key===atlas.key&&!atlas.patch?.inset&&window.WorldRelief?.missing(pending,atlas.patch))return;
    const map=await texture(pending,atlas);
+   const wait=window.WorldStream?.cardInputDelay?.();
+   if(wait)await new Promise(resolve=>setTimeout(resolve,Math.ceil(wait)));
    build(pending,atlas,map);
   }).catch(()=>{retry=performance.now()+1500;}).finally(()=>{
    pending=null;refresh();
@@ -681,10 +1013,12 @@
   return palette.get(profile.id);
  }
  function runs(city,pages){
-  const old=plans.get(city);
-  if(old?.pages===pages)return old.rows;
-  const rows=[],lines=new Map(),curve=WorldDistricts.curve(city);
+  const ledger=WorldDistricts.plots(city),key=ledger||city,old=plans.get(key);
+  const front=WorldDistricts.front(city),curve=WorldDistricts.curve(city);
+  if(old?.pages===pages&&old.front===front)return old.rows;
+  const rows=[],lines=new Map();
   for(let i=0;i<pages;i++){
+   if(ledger?.size(i)===0)continue;
    const {x,z}=WorldDistricts.sector(i,city);
    const transpose=curve&&!curve.xAxis,row=transpose?x:z;
    if(!lines.has(row))lines.set(row,[]);
@@ -698,9 +1032,10 @@
     rows.push({z,from,to:list[i-1]});
    }
   }
-  plans.set(city,{pages,rows});return rows;
+  plans.set(key,{pages,front,rows});return rows;
  }
  function update(view,r,source,refresh,batch){
+  covered=false;
   if(view.h>=.036||!window.WorldTerritory?.ready){
    if(scene)scene.visible=false;
    active=false;return null;
@@ -732,7 +1067,13 @@
     const m=terrain.material;
     const fields=m.userData.fields;
 
-    if(fields.mcSeaRows)WorldBeach.update(fields,view,source,r.domElement.height);
+    if(fields.mcSeaRows){
+     WorldBeach.update(fields,view,source,r.domElement.height);
+     if(!m.userData.shore&&fields.mcSeaCount.value>0){
+      m.userData.shore=true;
+      m.needsUpdate=true;
+     }
+    }
     fields.mcCurve.value=bend;
     fieldFrame(view,fields.mcGrid.value);
     bankDetail(u,v,east,range,refresh,fields);
@@ -747,27 +1088,26 @@
     fields.mcMetres.value=world.metres;fields.mcEyeHeight.value=world.range*Math.sin(view.elevation);
     fields.mcPixel.value=world.metres*WorldCamera.screen/Math.max(1,r.domElement.height);
     m.userData.haze.value=1-smooth(Math.sin(view.elevation),.25,.97);
-    m.opacity=t*(1-smooth(range,64000,220000));
+    fields.mcWide.value=smooth(range,2100,23000);
+    m.opacity=t*(1-smooth(range,10000,92000));
+    m.visible=m.opacity>0;
     const g=terrain.geometry,origin=g.userData;
     // Keep vertices relative to a nearby origin on a long pan. The
     // geographic transform is identical before and after the rebase.
-    // Add pads on arrival of the address catalogue, independently of model loads.
-    const station=WorldCamera.world().scene.userData.weatherStation;
-    const missing=station&&range<1000&&origin.checked!==station&&!origin.pads.some(p=>p.id===station.id);
     // Zoom alone must never re-centre the DEM grid. Keep the fine
     // samples close to the target even when a pan starts high above it.
     const moved=origin.lastU!==u||origin.lastV!==v;
     origin.lastU=u;origin.lastV=v;
-    if(missing||(moved&&Math.max(Math.abs(origin.u-u),Math.abs(origin.v-v))>Math.max(180,Math.min(600,range*.22)))){
-     origin.checked=station;
+    if(moved&&Math.max(Math.abs(origin.u-u),Math.abs(origin.v-v))>Math.max(180,Math.min(600,range*.22))){
      sample(g,center,center.atlas,Math.round(u/128)*128,Math.round(v/128)*128);
-    }
-    reference=base=groundAt(u,v,alt,origin.pads);
+    }else refreshPads(g,center);
+    reference=base=targetHeight(g,u,v,alt);
     fields.mcDatum.value=base;
     m.map.offset.set(origin.u/(2*radius),-origin.v/(2*radius));
     terrain.scale.set(east/center.sx,1,1);
     terrain.position.set((origin.u-u)*terrain.scale.x,0,origin.v-v);
     fields.mcOffset.value.set(terrain.position.x,terrain.position.z,terrain.scale.x);
+    covered=crop(view,range,bend,base);
    }
   }
   if(terrain){
@@ -799,7 +1139,7 @@
    if(Math.abs(x)>range*Math.max(4,eye.aspect*4)+(f.turn?w+h:w)*WorldDistricts.SIDE||Math.abs(z)>range*4+(f.turn?w+h:h)*WorldDistricts.SIDE)continue;
    const y=(active?(groundAt(u+x*center.sx/east,v+z,alt,terrain.geometry.userData.pads)-base):0)+range*.0001;
    point.set(x+x*z*bend,y-(x*x+z*z)/(2*R),z-.5*x*x*bend).applyMatrix4(scene.matrixWorld).project(eye);
-   const count=WorldDistricts.population(city);
+   const count=WorldDistricts.span(city,WorldDistricts.population(city));
    const pages=window.WorldGrowth?Math.ceil(count/WorldDistricts.SIZE):1;
    const maxSide=Math.ceil(Math.sqrt(pages));
    const W=w,H=h;
@@ -836,14 +1176,18 @@
      const p=pages===1?(a||b?-1:0):WorldDistricts.index(a,b,city);if(p<0||p>=pages)continue;
      const o=curve&&WorldDistricts.origin(p,city);
      const xx=x+(o?o.x*m:a*W),zz=z+(o?o.z*m:b*H);
-     const extent=Math.sqrt(WorldDistricts.length(count,p)/5000);
+     const housesHere=WorldDistricts.pageSize(city,count,p);
+     if(!housesHere)continue;
+     const extent=Math.sqrt(housesHere/5000);
      const gate=p?WorldDistricts.block(p,0,city):{col:0,row:0};
      const side=W,deep=H;
      const size=side*extent,depth=deep*extent,cx=xx+gate.col*side/23*(1-extent),cz=zz+gate.row*deep/23*(1-extent);
      if(size*screenHeight>range*8&&side*screenHeight>range*25&&n<limit-1060){
       // Use the real C6 street blocks instead of a uniform rectangle.
       const last=ensurePlots('house',WorldDistricts.length(count,p)-1).block;
+      const ledger=WorldDistricts.plots(city);
       for(let k=0;k<=last;k++){
+       if(ledger&&!WorldDistricts.occupiedBlock(ledger,p,k))continue;
        const lot=p?WorldDistricts.block(p,k,city):WorldTerritory.block(city,k,legacyCell,retainedBlocks);
        const dx=side/23,dz=deep/23;
        const height=k===0?.02:.09;
@@ -892,5 +1236,5 @@
   if(!active||!center||pending||refining||needsSurvey(view)||performance.now()-received<320)return false;
   return Math.max(Math.abs(delta(view.lng-center.lng)*center.sx),Math.abs((center.lat-view.lat)*deg))<=12500;
  }
- window.WorldRegion={get grain(){return grain??=variation()},update,prime,readyAt,paintBanks,paintGeography,elevationAt,lift,fieldFrame,fieldUniforms,fieldShader,get active(){return active&&performance.now()-received>=320}};
+ window.WorldRegion={get grain(){return grain??=variation()},update,prime,readyAt,paintBanks,paintGeography,elevationAt,lift,fieldFrame,fieldUniforms,fieldShader,get covered(){return covered},get active(){return active&&performance.now()-received>=320}};
 })();

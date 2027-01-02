@@ -173,6 +173,7 @@
 
  // One optional outline in the current scene. No second renderer or render target.
  function dropFocus(){
+  cancelTowers?.();
   flight=null;feature=null;
   if(outline){
    scene.remove(outline);outline.geometry.dispose();outline.material.dispose();outline=null;
@@ -258,17 +259,56 @@
   updateCamera();
   if(f===1)flight=null;
  }
+ // Only draw the two elevations once their row approaches the visible
+ // portion of the sheet. No per-frame scroll reads or second WebGL view.
+ let cancelTowers;
+ function watchTowers(card,pair){
+  const selected=feature,{id,cityId,user}=selected.h;
+  let observer,frame,timer;
+  function cancel(){
+   observer?.disconnect();
+   if(frame!=null)cancelAnimationFrame(frame);
+   clearTimeout(timer);
+   if(cancelTowers===cancel)cancelTowers=null;
+  }
+  function draw(){
+   if(cancelTowers!==cancel)return;
+   cancel();
+   if(selected!==feature||!active||!pair.isConnected||card.style.display!=='block'||card.classList.contains('xp-small'))return;
+   // The live sector may have replaced the initial lightweight roster.
+   const h=localHome(id);
+   if(!h||h.cityId!==cityId||h.id!==id||h.user!==user)return;
+   const i=houseTier(h.points);
+   if(!HOUSE_TIERS[i+1])return;
+   pair.replaceChildren(CityJourney.miniature(h,i),el('b','','›'),CityJourney.miniature(h,i+1));
+  }
+  cancelTowers=cancel;
+  if(window.IntersectionObserver){
+   observer=new IntersectionObserver(entries=>{
+    if(entries.some(entry=>entry.isIntersecting||entry.intersectionRatio>0))draw();
+   },{root:$('details'),rootMargin:'96px 0px'});
+   observer.observe(pair);
+  }else{
+   // Older phones can present the buttons before drawing the illustrations.
+   frame=requestAnimationFrame(()=>{timer=setTimeout(draw,0)});
+  }
+ }
  function compact(value){
   const card=sheet(),handle=card.querySelector('.xp-toggle');
   if(!handle)return;
   const changed=card.classList.contains('xp-small')!==value;
   card.classList.toggle('xp-small',value);
-  if(!value&&feature?.kind==='casa'){
-   const pair=card.querySelector('.xp-towers');
-   if(pair&&window.CityJourney&&!pair.querySelector('canvas')){
-    const h=feature.h,i=houseTier(h.points);
-    pair.replaceChildren(CityJourney.miniature(h,i),el('b','','›'),CityJourney.miniature(h,i+1));
+  if(value){
+   cancelTowers?.();
+   // Arrow and swipe both hide the profile. Keep the next tap an open action.
+   const profile=feature?.kind==='casa'&&card.querySelector('.mc-profile');
+   if(profile&&!profile.hidden){
+    profile.hidden=true;
+    card.querySelector('.mc-actions').firstElementChild.setAttribute('aria-expanded','false');
    }
+  }else if(feature?.kind==='casa'&&!cancelTowers){
+   const pair=card.querySelector('.xp-towers');
+   if(pair&&window.CityJourney&&!pair.querySelector('canvas'))watchTowers(card,pair);
   }
   if(changed&&!value&&!reduced.matches&&card.animate){
    card.animate([{translate:'0 12px',opacity:.91},{translate:'0 0',opacity:1}],{duration:160,easing:'ease-out'});
@@ -288,10 +328,26 @@
    el('b','','+ '+points(next.min-h.points)));
   const pair=el('div','xp-towers');
   pair.setAttribute('aria-hidden','true');
+  // Reserve the same two square slots and chevron as the final canvases.
   for(const n of [HOUSE_TIERS[idx].levels,next.levels]){
-   const tower=el('i','');tower.style.height=Math.round(58*n/next.levels)+'px';pair.append(tower);
+   if(pair.firstChild)pair.append(el('b','','›'));
+   const slot=el('span','mj-mini'),tower=el('i','');
+   slot.style.cssText='aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:hidden';
+   tower.style.height=Math.round(58*n/next.levels)+'px';
+   slot.append(tower);pair.append(slot);
   }
   item.append(pair,text);return item;
+ }
+ function forgetProperty(){
+  const photoOfHome=photoOpen&&!!feature;
+  property(null,null);
+  if(photoOfHome)shootMode(false);
+  window.CityJourney?.forgetProperty?.();
+  if(dialogKind==='resident'||dialogKind==='photo'&&(album?.h||photoOfHome)){
+   window.CityJourney?.release();
+   releasePhoto();dialog.close();dialog.replaceChildren();dialogKind=null;
+   content=null;
+  }
  }
  function property(h,kind,selected){
   if(!stage)return;
@@ -326,7 +382,10 @@
    card.querySelector('.mc-profile').after(preview);
    window.CityJourney?.property(h,card);
    const more=actions.firstElementChild;
-   more.addEventListener('click',()=>{if(more.getAttribute('aria-expanded')==='true')compact(false)});
+   // Expand before CityUI reveals the profile and measures the final scroll position.
+   more.addEventListener('click',()=>{
+    if(more.getAttribute('aria-expanded')==='false'&&card.classList.contains('xp-small'))compact(false);
+   },{capture:true});
   }
   compact(mobile.matches);
   if(!window.WorldStream?.enabled)aim();
@@ -339,6 +398,7 @@
  function shootMode(enabled){
   if(!active)return;
   if(enabled){
+   cancelTowers?.();
    if(feature)aim(true);
    if(outline)outline.visible=false;
    sheet().style.display='none';panel().hidden=true;hub.searchOpen(false);hub.closeResults();
@@ -641,7 +701,7 @@
    if(dialog.open&&dialogKind==='trips')trips();
   });
  }
- window.MundoExplore={init,property,placeOutline,ranking,cityStar,update,entered,favorite,step,points,restore,pose,square,
+ window.MundoExplore={init,property,forgetProperty,placeOutline,ranking,cityStar,update,entered,favorite,step,points,restore,pose,square,
   get recent(){return places.recent},rankOf,linkFor,aim,trips,tripsLabel:()=>t('trips'),floors:()=>t('floors'),
   outline:visible=>{if(outline)outline.visible=visible},
   page:(name,kind='journey')=>{show(kind,name);return content},close:()=>dialog.close(),

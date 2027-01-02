@@ -1009,7 +1009,20 @@ function isPremiumHouse(h){return designOverrides.get(scoreOverrideKey(h.cityId,
 function scoreOverrideKey(city,id){return city+':'+id;}
 let manualCityNavigation=false,suppressMapEntry=false,previewCityId=null;
 map.on('movestart',()=>{if(!suppressMapEntry)previewCityId=null});
-const cityStates=new Map(CITY_CATALOG.map(c=>[c.id,{count:c.pop,shops:Math.max(1,Math.round(c.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(c.pop/380)))}]));
+// A private launch rehearsal receives aggregate, verified counts in the page.
+// Missing towns stay searchable. No visitor-controlled URL selects a data set.
+const foundingList=document.getElementById('mc-foundations');
+const founded=foundingList?WorldDistricts.foundations(JSON.parse(foundingList.textContent)):null;
+function initialTown(city){
+ if(founded)return {count:founded.get(city.id)??0,shops:0,balloons:0};
+ return {count:city.pop,shops:Math.max(1,Math.round(city.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(city.pop/380)))};
+}
+const cityStates=new Map(CITY_CATALOG.map(c=>[c.id,initialTown(c)]));
+if(founded)for(const [id,n] of founded)cityStates.set(id,{count:n,shops:0,balloons:0});
+if(founded)for(const row of JSON.parse(document.getElementById('mc-stores')?.textContent||'[]')){
+ const state=cityStates.get(row.city);
+ if(state?.count)state.shops=(state.leases??=[]).push(row);
+}
 const cities=L.layerGroup().addTo(map);
 const cityPinIcon=L.divIcon({className:'south-city-pin',html:'<span></span>',iconSize:[22,22],iconAnchor:[11,11]});
 const cityMarkers=new Map();
@@ -1108,16 +1121,15 @@ function updateCitySelection(){
 }
 // Update the gameplay data attached to the local detail buffer. This
 // routine never navigates the map or changes the camera.
-function districtData(next){
- districtPage=0;
+function districtData(next,page=0){
+ districtPage=page;
  currentCity=next;updateLocalWorks();window.SceneAssets?.warm?.();
- if(!cityStates.has(next.id))cityStates.set(next.id,{count:next.pop,shops:Math.max(1,Math.round(next.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(next.pop/380)))});
+ if(!cityStates.has(next.id))cityStates.set(next.id,initialTown(next));
  const state=cityStates.get(next.id);
  count=state.count;
  shopPurchases.length=0;
- for(let i=0;i<state.shops;i++)shopPurchases.push(shopLot(i));
+ if(!page)for(let i=0;i<state.shops;i++)shopPurchases.push(shopLot(i));
  v4.balloons=state.balloons;
- count=state.count;
  homes=createHomes(count);
  window.WorldSearch?.rememberResidents(currentCity,homes);
  $('counter').textContent=count.toLocaleString(window.GameI18n?.locale||'it-IT');
@@ -1156,7 +1168,7 @@ function cityAtMapCenter(){
 }
 let cityEntryPromise=null,pendingRebuildPromise=null,regionalLoad=null;
 let localizedOwnerCard=null,localizedPanelRoute=null;
-let count=500,homes=[],threeReady=false,scene,camera,renderer,group,raycaster,houseMeshes=[],shown=0,active=false,target={x:-17,y:0,z:16},azimuth=.72,elevation=.29,distance=115,dragging=false,lastX=0,lastY=0,moved=false,panMode=true,pointers=new Map(),gesture=null;
+let count=founded?cityStates.get(currentCity.id).count:500,homes=[],threeReady=false,scene,camera,renderer,group,raycaster,houseMeshes=[],shown=0,active=false,target={x:-17,y:0,z:16},azimuth=.72,elevation=.29,distance=115,dragging=false,lastX=0,lastY=0,moved=false,panMode=true,pointers=new Map(),gesture=null;
 const rnd=n=>{let x=Math.sin(n*127.13+19.1)*43758.5453;return x-Math.floor(x)};
 // Urban layout v1.4: blocks, NOT one road per house.
 // A block contains 30 private gardens. Streets are only between city blocks.
@@ -1592,16 +1604,21 @@ function assertInsideParcel(label,x,z,w,d,b){
 let shopPurchases=[];
 const shopProgress=new Map();
 function shopProgressFor(shop){
+ if(shop.lease)return {points:0,premium:shop.lease.premium,pavingIndex:0};
  const defaults=simulatedShopProgress(shop),manual=shopProgress.get(scoreOverrideKey(shop.cityId||currentCity.id,shop.id));
  const value=manual?{...defaults,...manual}:defaults;
  return window.LaneLevels?.progress(shop,value)??value;
 }
 function facadeAngle(plot){return plot.lz===0?Math.PI:0}
+function shopModel(shop){return shop.lease?.model??(shop.id%24===14?14:shop.id%shopStyles.length)}
 function shopLot(id,place=currentCity,population=count){
-  const {block,slot}=ensurePlots('shop',id);
-  const {col,row}=place===currentCity?spiralCell(block):WorldTerritory.block(place,block,legacyCell,retainedBlocks);
+  const lease=founded&&cityStates.get(place.id)?.leases?.[id];
+  const {block,slot}=lease||ensurePlots('shop',id);
+  if(lease&&slotType(block,slot)!=='shop')throw Error('Lotto commerciale non disponibile');
+  const {col,row}=place===currentCity&&!(lease&&districtPage)?spiralCell(block):WorldTerritory.block(place,block,legacyCell,retainedBlocks);
   const pos={block,slot,col,row,...boundsForSlot(col,row,slot,block)};
   assertInsideParcel('Negozio '+id,pos.x,pos.z,17,18,pos);
+  if(lease)return {id,cityId:place.id,...pos,ownerId:null,owner:lease.username,business:lease.category,lease};
   return {id,cityId:place.id,...pos,
     ownerId:Math.max(1,Math.min(population,1+Math.floor(rnd(id*127+(place.catalogOrdinal??CITY_CATALOG.indexOf(place))*19)*Math.max(1,population)))),
     owner:'',
@@ -1618,13 +1635,18 @@ function loadWorldSquareCatalog(city){
  if(typeof DecompressionStream!=='function')return;
  const part=worldSquareCatalogPart(city.id);
  if(!worldSquareCatalogRequests.has(part)){
-  const pending=fetch('world-square-catalog-20261120-'+part+'.json.gz'+'?v=53',{signal:AbortSignal.timeout(15000)})
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  const pending=fetch('world-square-catalog-20261120-'+part+'.json.gz'+'?v=53',{signal:controller.signal})
    .then(response=>{
     if(!response.ok||!response.body)throw Error('Catalogo piazze non disponibile');
     return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
    })
-   .then(records=>Object.assign(worldImportedSquares,records))
-   .catch(()=>{worldSquareCatalogRequests.delete(part);});
+   .then(records=>{
+    if(controller.signal.aborted)throw Error('Tempo per il catalogo piazze scaduto');
+    return Object.assign(worldImportedSquares,records);
+   })
+   .catch(()=>{worldSquareCatalogRequests.delete(part);})
+   .finally(()=>clearTimeout(timer));
   worldSquareCatalogRequests.set(part,pending);
  }
  return worldSquareCatalogRequests.get(part);
@@ -1896,7 +1918,11 @@ function burjStone(material,geometry,b,outline,fit){
  material.map=map;material.color.setHex(0xffffff);material.userData.ornament='illustrative';
 }
 
-function drawSurveyedCitySquare(profile,b){
+// A surveyed square can be the most expensive part of the very first
+// address. Yield to the existing sector budget, keeping the partial group
+// private just like the other street meshes. Never publish a partial plaza.
+function* drawSurveyedCitySquare(profile,b){
+ let steps=0;
  const fit=fitSquareToParcel(profile,b),root=profile.outline,scale=fit.scale;
  const capitol=window.MundoWorldCampidoglio&&profile.source==='https://www.openstreetmap.org/way/23055100'&&
   profile.landmarks?.find(landmark=>landmark.id==='way:429078984');
@@ -1905,6 +1931,7 @@ function drawSurveyedCitySquare(profile,b){
  const raisedPavingMeters=Number(profile.raisedPavingMeters);
  const raisedPaving=Number.isFinite(raisedPavingMeters)?Math.max(0,raisedPavingMeters)*scale:0;
  const pavingTop=raisedPaving?plazaTop+raisedPaving:.42;
+ yield;
  const campidoglio=capitol?window.MundoWorldCampidoglio?.build(THREE,profile,fit,b,pavingTop):null;
  if(campidoglio){prepareCapitol(campidoglio,profile);group.add(campidoglio);}
  const clearDetail=(x,z,r=0)=>!detailPlan||detailPlan.clear(x,z,r);
@@ -1930,6 +1957,7 @@ function drawSurveyedCitySquare(profile,b){
   const key=kind+':'+color+':'+y;if(!surfaceBatches.has(key))surfaceBatches.set(key,{color,y,kind,geometries:[]});surfaceBatches.get(key).geometries.push(new THREE.ShapeGeometry(shapes));
   if(raised)for(const ring of rings)border(ring,0xd9cebb,.145,.12,y-.020);
  };
+ yield;
  // Use a distinct surrounding pavement so the mapped square does not read as the whole parcel.
  const burj=profile.reviewed&&profile.source==='https://www.openstreetmap.org/way/907184769';
  const promenadeColor=profile.reviewed&&profile.continuousPaving?0xb6afa3:profile.stone||0xc8bcaa;
@@ -1949,15 +1977,18 @@ function drawSurveyedCitySquare(profile,b){
  border(root,0xe2d6bf,.26,pavingBorderHeight,pavingBorderY);
  // Context surfaces preserve separately mapped ground outside the plaza outline.
  for(const surface of profile.contextSurfaces||[]){
+  if(++steps%4===0)yield;
   const lawn=surface.kind==='lawn',water=surface.kind==='water';
   polygon(surface.rings,lawn?(profile.green||0x63894c):water?0x319bb5:paving,pavingTop,false,true,lawn?'lawn':water?'water':'stone');
  }
  for(const surface of profile.surfaces||[]){
+  if(++steps%4===0)yield;
   const lawn=surface.kind==='lawn',water=surface.kind==='water';
   const recessedWater=water&&surface.recessed===true;
   const height=lawn?lawnTop:recessedWater?plazaTop+.015:water?.53:stoneInsetTop;
   polygon(surface.rings,lawn?(profile.green||0x63894c):water?0x319bb5:0xddd0b8,height,lawn||water&&!recessedWater,false,lawn?'lawn':water?'water':'stone');
  }
+ yield;
  // Distribute the flower budget around each bed rather than filling only the first edge.
  const lawns=(profile.surfaces||[]).filter(surface=>!profile.realGeometry&&surface.kind==='lawn'&&surface.rings?.[0]?.length>3);
  if(lawns.length)geometries.flower=new THREE.IcosahedronGeometry(1,0);
@@ -1980,6 +2011,7 @@ function drawSurveyedCitySquare(profile,b){
  // Network centerlines across a continuous paving surface are not visible stripes.
  const validRoutes=capitol||profile.continuousPaving?[]:routes.filter(route=>route.points?.length>1&&route.points.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)));
  if((capitol||validRoutes.length)&&typeof document!=='undefined'){
+  yield;
   const canvas=document.createElement('canvas');
   const inlayCentre=capitol?fit.point(capitol):{x:0,z:0};
   const paintWidth=capitol?30:b.width,paintDepth=capitol?30:b.depth;
@@ -2052,6 +2084,7 @@ function drawSurveyedCitySquare(profile,b){
   }
  }
 
+ yield;
  const benchRadius=1.12,placedBenches=[];
  const bench=(x,z,angle=0,size=1,ground=.28,reserve=1.45,feet)=>{
   const radius=benchRadius*size;
@@ -2132,6 +2165,7 @@ function drawSurveyedCitySquare(profile,b){
  if(compactMappedTrees)geometries.compactLeaf=new THREE.IcosahedronGeometry(1,0);
  const maxTrees=compactMappedTrees?treePositions.length:Math.min(72,treePositions.length),mappedTrees=[];
  for(let i=0;i<maxTrees;i++){
+  if(i%12===0)yield;
   const p=treePositions[Math.floor(i*treePositions.length/maxTrees)],x=p.x,z=p.z;
   // Map fitting changes distances, not the physical size of urban furniture.
   // Match the trees used by the rest of the city instead of shrinking crowns
@@ -2200,6 +2234,7 @@ function drawSurveyedCitySquare(profile,b){
    return points.slice(1).map((b,i)=>({a:points[i],b,radius}));
   });
   for(const seat of positions){
+   if(++steps%8===0)yield;
    const {x,z}=seat;
    let nearest=null,distance=Infinity;
    for(const p of positions){
@@ -2271,6 +2306,7 @@ function drawSurveyedCitySquare(profile,b){
  }
  // Merge equal-height surfaces so a detailed plan does not create dozens of draw calls.
  for(const surface of surfaceBatches.values()){
+  yield;
   const positions=[];
   for(const source of surface.geometries){const expanded=source.index?source.toNonIndexed():source;for(const value of expanded.attributes.position.array)positions.push(value);if(expanded!==source)expanded.dispose();source.dispose();}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
@@ -2286,6 +2322,7 @@ function drawSurveyedCitySquare(profile,b){
   mesh.userData.citySquare={name:profile.name,documented:Boolean(profile.documented),source:profile.source||null,realGeometry:Boolean(profile.realGeometry),localDesign:Boolean(profile.localDesign)};group.add(mesh);
  }
  for(const batch of batches.values()){
+  if(++steps%4===0)yield;
   const mesh=new THREE.InstancedMesh(geometries[batch.type],new THREE.MeshStandardMaterial({color:batch.color,roughness:.83}),batch.parts.length);
   if(!batch.casts&&batch.type==='box')mesh.material.onBeforeCompile=shader=>window.CityStreets?.surface?.(shader,'paving');
   batch.parts.forEach((p,i)=>{dummy.position.set(b.x+p.x,p.y,b.z+p.z);dummy.rotation.set(0,p.angle,0);dummy.scale.set(p.w,p.h,p.d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
@@ -2299,12 +2336,15 @@ function drawSurveyedCitySquare(profile,b){
   mesh.computeBoundingSphere();mesh.castShadow=batch.casts;mesh.receiveShadow=true;mesh.userData.citySquareDetail=profile.name;mesh.userData.squareBatch= batch.type;group.add(mesh);
  }
  if(detailPlan){
+  yield;
   const models=campidoglio?.userData.squareModels;
   const items=models?detailPlan.items.filter(item=>!models.includes(item.feature.model)):detailPlan.items;
-  window.SquareDetails.render({...detailPlan,items},group,b);
+  if(window.SquareDetails.renderStages)yield* window.SquareDetails.renderStages({...detailPlan,items},group,b);
+  else window.SquareDetails.render({...detailPlan,items},group,b);
   group.userData.squareLandmarkCount=detailPlan.items.length;
  }
  group.userData.squareFit={angle:fit.angle,width:fit.width,depth:fit.depth,scale:fit.scale};
+ yield;
  addCitySquareNameSign(profile,b);return true;
 }
 
@@ -2511,7 +2551,7 @@ function publicZones(){
    }
   }else{
    // One additional public work for every thousand homes after the core.
-   const local=WorldDistricts.length(count,districtPage);
+   const local=WorldDistricts.pageSize(currentCity,count,districtPage);
    for(let k=0;k<Math.floor(local/1000);k++){
     const i=PUBLIC_STEPS.length+5*(districtPage-1)+k;
     const step=PUBLIC_STEPS[(i*5+3)%PUBLIC_STEPS.length];
@@ -2528,6 +2568,7 @@ const simulatedComments=[
  {user:'dassell',cityId:'ar-felix-u-camet',residentId:1}
 ];
 function demoResidentPoints(i,cityId){
+ if(founded)return 0;
  if(simulatedComments.some(comment=>comment.cityId===cityId&&comment.residentId===i+1))return 0;
  const citySeed=(window.WorldAtlas?.byId.get(cityId)?.catalogOrdinal??CITY_CATALOG.findIndex(c=>c.id===cityId))+1;
  const r=rnd((i+1)*71+citySeed*107);
@@ -2539,19 +2580,30 @@ function demoResidentPoints(i,cityId){
  if(r<.995)return 25000+Math.floor(magnitude*35000);
  return 60000+Math.floor(magnitude*50000);
 }
-function localHome(id){return homes[id-1-districtPage*5000]}
+function localHome(id){
+ const ledger=founded&&WorldDistricts.plots(currentCity);
+ if(!ledger)return homes[id-1-districtPage*5000];
+ if(WorldDistricts.page(id)!==districtPage)return;
+ const h=homes[ledger.rank(id)-ledger.rank(districtPage*5000)-1];
+ if(h?.id===id)return h;
+}
 function createHomes(n,result=[],batch=5000){
-  const base=districtPage*5000,end=Math.min(n,base+5000,base+result.length+batch);
+  const ledger=founded&&WorldDistricts.plots(currentCity);
+  const base=districtPage*5000,start=ledger?ledger.rank(base):base;
+  const end=Math.min(ledger?ledger.rank(base+5000):Math.min(n,base+5000),start+result.length+batch);
   const ordinal=currentCity.catalogOrdinal??CITY_CATALOG.indexOf(currentCity);
-  for(let i=base+result.length;i<end;i++){
+  for(let k=start+result.length;k<end;k++){
+    const i=ledger?ledger.at(k+1)-1:k;
     const {block:blockIndex,slot}=ensurePlots('house',i-base);
     const pos=plotPosition(blockIndex,slot);
     assertInsideParcel('Casa '+(i+1),pos.x,pos.z,15,16,pos);
+    const resident=window.CommunityHomes?.at(currentCity.id,i+1);
     result.push({id:i+1,cityId:currentCity.id,blockIndex,slot,...pos,
-      user:window.CommunityHomes?.at(currentCity.id,i+1)?.username??simulatedComments.find(comment=>comment.cityId===currentCity.id&&comment.residentId===i+1)?.user??(i===0?(currentCity.id==='ar-mar-del-plata'?'Carlos75':'pionero_'+currentCity.id.replace(/[^a-z]/g,'')):i===1?'Lucia_'+currentCity.id.slice(0,2):i===2?'Mateo_'+currentCity.id.slice(0,2):'usuario_'+String(i+1).padStart(5,'0')),
+      user:resident?.username??(founded?'':null)??simulatedComments.find(comment=>comment.cityId===currentCity.id&&comment.residentId===i+1)?.user??(i===0?(currentCity.id==='ar-mar-del-plata'?'Carlos75':'pionero_'+currentCity.id.replace(/[^a-z]/g,'')):i===1?'Lucia_'+currentCity.id.slice(0,2):i===2?'Mateo_'+currentCity.id.slice(0,2):'usuario_'+String(i+1).padStart(5,'0')),
       points:scoreOverrides.get(scoreOverrideKey(currentCity.id,i+1))??window.HouseShowcase?.styleFor({cityId:currentCity.id,id:i+1})?.points??demoResidentPoints(i,currentCity.id),
       district:Math.max(Math.abs(pos.col),Math.abs(pos.row)),
       variant:(Math.floor(rnd(i+30)*9)+ordinal)%9,type:(Math.floor(rnd(i+40)*7)+ordinal)%7,garden:rnd(i+231+ordinal*31)>.24});
+    if(resident&&window.CommunityHomes.paired)result[result.length-1].verifiedHouseId=resident.id;
   }
   return result;
 }
@@ -2692,8 +2744,9 @@ function worldCityCells(selected=homes){
  for(const zone of publicZones())add(spiralCell(zone.block));
  // Extend the street network to both ends of each inhabited link.
  // Even a parent whose home plots end short of the border has a road.
- if(count>5000&&window.WorldDistricts){
-  for(const gate of WorldDistricts.gates(currentCity,districtPage,count))cells.set(gate.col+':'+gate.row,gate);
+ const extent=window.WorldDistricts?.span(currentCity,count);
+ if(extent>5000){
+  for(const gate of WorldDistricts.gates(currentCity,districtPage,extent))cells.set(gate.col+':'+gate.row,gate);
  }
  const roads=window.WorldTerritory?.connect(cells.values(),districtPage?undefined:WorldTerritory.square(currentCity))||[...cells.values()];
  return bay?WorldDistricts.streetCells(currentCity,districtPage,roads):roads;
@@ -3417,10 +3470,10 @@ function clipCameraOrbit(dx,dy,dz,near){
  }
  return available>=from?available:distance;
 }
-function updateCamera(){
+function updateCamera(instantPose=false){
  if(!camera)return;
  wakeCity();
- if(window.WorldStream?.camera())return;
+ if(window.WorldStream?.camera(instantPose===true))return;
  if(romanDistrictActive()){lastRomeCameraInput=performance.now();romeCameraChanged=true;}
  const factor=territoryFactor();
  distance=clamp(Number.isFinite(distance)?distance:180,12,24000*factor);
@@ -3479,7 +3532,7 @@ function flyToWorld(point,opts={}){
  // Immediate, deterministic camera move; no delayed update to be overwritten.
  target.x=to.x;target.y=to.y;target.z=to.z;
  distance=to.d;azimuth=to.a;elevation=to.e;
- updateCamera();
+ updateCamera(true);
  return {from,to};
 }
 // Static city: only the user's camera moves; no animated objects.
@@ -3638,7 +3691,7 @@ function animate(now=0){
   // The climate sheet previews the active scene. Other sheets can keep
   // the last frame while their own content is displayed.
   const preview=window.MundoExplore?.previewingClimate;
-  if(!preview&&window.MundoExplore?.reading&&!MundoExplore.flying&&!group.motionProbe){restCity(500);return}
+  if(!preview&&window.MundoExplore?.reading&&!MundoExplore.flying&&!group.motionProbe&&!window.WorldStream?.territoryPending){restCity(500);return}
   // enterNow draws the first frame while the loading overlay still covers the city.
   // Let the overlay finish its paint and fade without rendering that scene repeatedly.
   if(document.documentElement.dataset.loadingState==='visible'&&$('cityLoading')?.dataset.phase==='city')return;
@@ -3839,6 +3892,7 @@ function drawCityFrame(minInterval=1000/60){
   const drawStarted=measureFirst?performance.now():0;
   if(window.SudamericaRender8)SudamericaRender8.render(scene,camera,renderer,minInterval);
   else renderer.render(scene,camera);
+  if(window.WorldStream?.enabled)WorldStream.submittedCard?.();
   window.WorldFrameCheck?.sample();
   if(!window.WorldStream?.enabled)group.arrivalShot?.();
   romeCameraChanged=false;
@@ -3851,7 +3905,8 @@ function disposeGroup() {
   nearestWalkers.length=walkerPool.length=0;
   window.CityLight?.clear(group);
   if (!group) return;
-  const geometries=new Set(),materials=new Set();
+  // A shared finish may only have been bound during a fade or preview.
+  const geometries=new Set(),materials=new Set(group.cityModels?.materials);
   group.traverse(o=>{
     if(o.isInstancedMesh)o.dispose();
     if(o.geometry)geometries.add(o.geometry);
@@ -4715,12 +4770,12 @@ function addCivicEntranceSign(zone,b,labelColor=0x315d72){
  }
 }
 
-function drawSpecial(zone){
+function* drawSpecial(zone){
   const b=facilityBounds(zone.block),{x,z,width:w,depth:d}=b,kind=zone.kind;
   assertInsideParcel('Edificio pubblico '+kind,x,z,w,d,b);
   const pavingTop=.12,ground=REGIONAL_GROUND_Y;
   if(kind==='park')addBox(w,pavingTop-ground,d,x,(pavingTop+ground)/2,z,0x86b77d);
-  if(kind==='park'){drawCitySquare(zone,b);return;}
+  if(kind==='park'){yield* drawCitySquare(zone,b);return;}
   if(group.cityModels?.civic(zone,b))return;
   if(drawCivicBuilding(zone,b))return;
 
@@ -4925,7 +4980,7 @@ function drawShops(){
     }
     // These forecourts stay inside the fixed20.5m x45m parcel. Each trade
     // uses recognisable equipment rather than the same display rectangles.
-    const dining=shape===2,pizzeria=dining&&shop.id%24===14;
+    const dining=shape===2,pizzeria=dining&&shopModel(shop)===14;
     if(shape===0||dining){
       if(stage>=1){
         const rows=Math.min(dining?4:3,stage),pitch=2.7,patioFloor=.18;
@@ -5229,11 +5284,11 @@ function drawShops(){
   }
   for(const shop of shopPurchases){
     const progress=shopProgressFor(shop);
-    const originalStyle=shopStyles[shop.id%shopStyles.length];
+    const originalStyle=shopStyles[shopModel(shop)%shopStyles.length];
     const style=progress.paintIndex===undefined?originalStyle:{...originalStyle,walls:HOUSE_PAINTS[progress.paintIndex].wall};
     const seed=shop.id,district=districtStyle(shop.block);
-    const shape=shop.id%shopStyles.length;
-    const isPizzeria=shape===2&&shop.id%24===14;
+    const shape=shopModel(shop)%shopStyles.length;
+    const isPizzeria=shape===2&&shopModel(shop)===14;
     const stage=houseTier(progress.points);
     const growth=[0,.25,.52,.68,.79,.88,.95,1][stage];
     const width=[7.2,14.5,12.2,8.5,8.1,6.4,12.9,7.7,16.2,12.8,11.4,13.1][shape]*(.87+rnd(seed*31+8)*.16)*(isPizzeria?.88:1);
@@ -5771,7 +5826,7 @@ function drawShops(){
       put('cafeCupSign',0xffefcd,shop,x,signRoof+1.35,front+1.10,1.68,1.26,1.59);
       put('cafeHandleSign',0xffefcd,shop,x+.84,signRoof+1.36,front+1.10,1.17,1.22,1.16);
     }
-    if(shape===2&&shop.id%24===14){
+    if(shape===2&&shopModel(shop)===14){
       put('tradeMark',trim,shop,x,signRoof+.25,front+.30,.16,.10,.65);
       put('tradeMark',trim,shop,x,signRoof+.93,front+.55,.16,1.70,.10);
       put('pizzaDiscSign',0xc47b30,shop,x,signRoof+2.13,front+.60,2.85,2.85,.39);
@@ -5781,7 +5836,7 @@ function drawShops(){
         put('pizzaToppingSign',0xc24438,shop,x+Math.cos(angle)*.73,signRoof+2.13+Math.sin(angle)*.73,front+.90,.34,.34,.07);
       }
     }
-    const pizzeria=shape===2&&shop.id%24===14;
+    const pizzeria=shape===2&&shopModel(shop)===14;
     if(shape!==0&&!pizzeria){
       const baseScale=shape===6?2.00:shape===8||shape===10?1.70:1.42;
       const sculptureScale=baseScale*(1+stage*.025);
@@ -7711,14 +7766,16 @@ function* roadNetworkStages(selected,safe){
 
   for(const zone of publicZones()){
     if(++segment%8===0)yield;
-    const first=group.children.length;drawSpecial(zone);
+    const first=group.children.length;yield* drawSpecial(zone);
     for(const mesh of group.children.slice(first)){
      mesh.userData.publicZone=zone;
      if(mesh.name==='campidoglio-civic-architecture'||mesh.name==='burj-plaza-bronze'||mesh.name==='provisional-fountain')
       mesh.traverse(child=>{if(child.isMesh)child.userData.publicZone=zone});
     }
   }
+  yield;
   drawShops();
+  yield;
   drawServicePlan(service,kit);
 
 }
@@ -9801,6 +9858,7 @@ function pick(e){
  if(structure?.type==='home')showCard(structure.ref);
 }
 function ownerForShop(shop){
+ if(shop.lease)return {user:shop.owner,id:null,cityId:shop.cityId,points:0};
  return homes.find(h=>h.id===shop.ownerId)||homes[0]||null;
 }
 function ownedProperties(h){
@@ -9828,7 +9886,21 @@ function shopLevelDetails(shop){
  return {progress,tier,details};
 }
 function showOwnerCard(h,kind='casa',selected=null){
- if(!h)return;localizedOwnerCard={h,kind,selected};
+ if(!h)return;
+ if(kind==='casa'&&window.CommunityHomes?.paired){
+  // Even an explicit lookup can finish before the rendered sector catches
+  // up. Never pair a stale name or model with another UUID's actions.
+  const record=CommunityHomes.at(currentCity.id,h.id);
+  if(h.cityId!==currentCity.id||!record||record.id!==h.verifiedHouseId||record.username!==h.user){
+   $('card').style.display='none';localizedOwnerCard=null;
+   $('username').replaceChildren();$('username').removeAttribute('title');
+   $('details').replaceChildren();
+   window.MundoExplore?.forgetProperty?.();
+   clearResidentFocus();
+   return;
+  }
+ }
+ localizedOwnerCard={h,kind,selected};
  if(kind!=='persona')clearResidentFocus();
  const props=ownedProperties(h);
  const name=kind==='persona'?'🧑':kind==='negozio'?'🏪':kind==='mongolfiera'?'🎈':'🏠';
@@ -9837,7 +9909,7 @@ function showOwnerCard(h,kind='casa',selected=null){
  const info=document.createElement('div');
  const title=document.createElement('strong');
  title.textContent=kind==='negozio'?selected?.business||'Negozio':kind==='mongolfiera'?'Mongolfiera':kind==='persona'?'Personaggio':'Casa';
- const city=document.createElement('bdi');city.dataset.i18nSkip='true';city.textContent=GameI18n.city(currentCity);
+ const city=document.createElement('bdi');city.dataset.i18nSkip='true';city.dataset.placeName='';city.textContent=GameI18n.city(currentCity);
  info.append(title,' · ',city);
  const locale=window.GameI18n?.locale||'it-IT';
  const format=value=>value.toLocaleString(locale);
@@ -9984,7 +10056,10 @@ function showOwnerCard(h,kind='casa',selected=null){
  $('card').style.display='block';
  window.MundoExplore?.property(h,kind,selected);
 }
-function showShopCard(shop){showOwnerCard(ownerForShop(shop),'negozio',shop)}
+function showShopCard(shop){
+ if(shop.lease){window.TrialShops?.open(shop);return}
+ showOwnerCard(ownerForShop(shop),'negozio',shop);
+}
 function showBalloonCard(balloon){showOwnerCard(homes.find(h=>h.id===balloon.ownerId)||homes[0],'mongolfiera',balloon)}
 function clearResidentFocus(){
  const marker=window.v49Focus?.group;
@@ -10053,6 +10128,7 @@ function setCountNow(n,build=rebuildNow){
  n=validPopulation(n);
  if(districtPage*5000>=n){districtPage=0;window.WorldStream?.resetSector();}
  count=n;syncPopulationControls();cityStates.get(currentCity.id).count=n;
+ window.WorldDistricts?.populationChanged?.();
  homes=createHomes(n);
  $('counter').textContent=n.toLocaleString(window.GameI18n?.locale||'it-IT');
  $('v4Population').textContent=n.toLocaleString(window.GameI18n?.locale||'it-IT');
@@ -10168,7 +10244,13 @@ for(const option of $('demoScore').options){
 const citySelect=$('citySelect');
 if(citySelect)citySelect.onchange=()=>selectCity(citySelect.value,true);
 map.on('moveend',onZoom);
-setCount(currentCity.pop);
+// The first city in the catalogue can have zero residents or sparse
+// addresses. Avoid the demo slider's minimum and load its roster on demand.
+if(founded){
+ syncPopulationControls();
+ $('counter').textContent=$('v4Population').textContent=count.toLocaleString(window.GameI18n?.locale||'it-IT');
+ renderMilestones();
+}else setCount(currentCity.pop);
 updateCitySelection();
 const panButton=$('panMode'),orbitButton=$('orbitMode'),overviewButton=$('overview');
 function syncMode(){if(panButton)panButton.classList.toggle('selected',panMode);if(orbitButton)orbitButton.classList.toggle('selected',!panMode);}
@@ -11192,62 +11274,149 @@ function* createLifeStages(selected){
 // Only create name labels near the camera. Faraway residents remain visible
 // but do not spawn thousands of text textures or cover the whole city.
 let avatarLabels=new Map();
+// Keep one compiled sprite material per active street. Textures contain
+// public names and must be released as soon as the label is culled.
+const spareLabelMaterial=new WeakMap();
 let lastLabelUpdate=0;
+const nameLayout={width:0,height:0,controls:[],centres:[],count:0};
+let nameMatrix,nameFrustum,namePoint;
 function makeAvatarLabel(name){
- const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=192;
+ // On screen the label is 181 x 34 CSS pixels. 512 x 96 retains over
+ // 2.8 texels per pixel, at a quarter of the former texture area.
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;
  const ctx=canvas.getContext('2d');
+ ctx.scale(.5,.5);
  ctx.fillStyle='rgba(8,27,42,.96)';ctx.beginPath();ctx.roundRect(8,8,1008,176,30);ctx.fill();
  ctx.strokeStyle='#d3e8ec';ctx.lineWidth=5;ctx.stroke();
  const text='@'+name;let font=84;ctx.font='bold '+font+'px Arial';
  if(ctx.measureText(text).width>944){font=Math.floor(font*944/ctx.measureText(text).width);ctx.font='bold '+font+'px Arial';}
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.fillText(text,512,98);
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
- const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true,depthWrite:false,toneMapped:false});
- const sprite=new THREE.Sprite(material);sprite.userData.isAvatarLabel=true;group.add(sprite);return sprite;
+ const material=spareLabelMaterial.get(avatarLabels)||new THREE.SpriteMaterial({transparent:true,depthTest:true,depthWrite:false,toneMapped:false});
+ spareLabelMaterial.delete(avatarLabels);
+ material.map=texture;
+ // Draw the name after the ground selection outline (1500), still occluded by buildings.
+ const sprite=new THREE.Sprite(material);sprite.renderOrder=1501;sprite.userData.isAvatarLabel=true;group.add(sprite);return sprite;
 }
 function sizeAvatarLabel(label){
  const height=renderer.domElement.clientHeight||renderer.domElement.getBoundingClientRect().height||720;
- const cameraDepth=new THREE.Vector3().copy(label.position).applyMatrix4(streetView().matrixWorldInverse);
- const worldHeight=2*Math.max(.1,-cameraDepth.z)*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*34/height;
+ const p=label.position,m=streetView().matrixWorldInverse.elements;
+ const depth=-(m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]);
+ const worldHeight=2*Math.max(.1,depth)*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*34/height;
  label.scale.set(worldHeight*1024/192,worldHeight,1);
 }
+// Reject the whole name if part of its rectangle is behind a building.
+// The same parcel-space solids already keep the eye out of the walls.
+// Bound each solid against the four edges of the label in clip space.
+function labelOutside(b,x,y,z,w){
+ const u=x*b.c-z*b.s,v=x*b.s+z*b.c;
+ return x*b.x+y*b.y+z*b.z+w+
+  u*(u>0?b.maxX:b.minX)+y*(y>0?b.maxY:b.minY)+v*(v>0?b.maxZ:b.minZ)<0;
+}
+function labelBehindWall(index,eye,p,m,width,height){
+ if(!index?.size)return false;
+ const depth=m[3]*p.x+m[7]*p.y+m[11]*p.z+m[15];
+ if(!(depth>0))return true;
+ const x=(m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12])/depth;
+ const y=(m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13])/depth;
+ const l=x-188/width,r=x+188/width,b=y-42/height,t=y+42/height;
+ // The swept rectangle is contained in the box enclosing its far
+ // corners and the eye. Visit only the existing 24-unit cells in it.
+ const radius=depth*192/(height*Math.hypot(m[1],m[5],m[9]));
+ const x0=Math.floor(Math.min(eye.x,p.x-radius)/CAMERA_CELL_SIZE),x1=Math.floor(Math.max(eye.x,p.x+radius)/CAMERA_CELL_SIZE);
+ const z0=Math.floor(Math.min(eye.z,p.z-radius)/CAMERA_CELL_SIZE),z1=Math.floor(Math.max(eye.z,p.z+radius)/CAMERA_CELL_SIZE);
+ if(!Number.isFinite(radius+x0+x1+z0+z1)||x1-x0>18||z1-z0>18)return true;
+ for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+  const cell=index.get(i+','+j);
+  if(!cell)continue;
+  for(const s of cell){
+   if(labelOutside(s,-m[3],-m[7],-m[11],depth-m[15])||
+      labelOutside(s,m[3],m[7],m[11],m[15])||
+      labelOutside(s,m[0]-l*m[3],m[4]-l*m[7],m[8]-l*m[11],m[12]-l*m[15])||
+      labelOutside(s,r*m[3]-m[0],r*m[7]-m[4],r*m[11]-m[8],r*m[15]-m[12])||
+      labelOutside(s,m[1]-b*m[3],m[5]-b*m[7],m[9]-b*m[11],m[13]-b*m[15])||
+      labelOutside(s,t*m[3]-m[1],t*m[7]-m[5],t*m[11]-m[9],t*m[15]-m[13]))continue;
+   return true;
+  }
+ }
+ return false;
+}
+// Cache the controls on the slower selection tick. Between ticks test
+// only names already on screen, without measuring DOM or allocating.
+function measureNameLayout(){
+ const box=renderer.domElement.getBoundingClientRect(),layout=nameLayout;
+ layout.width=box.width;layout.height=box.height;layout.controls.length=0;
+ for(const el of document.querySelectorAll('.hub-brand,.hub-search-area,.hub-city-strip,.hub-launch,.hub-tools,.mc-panorama,#mcLighting,.v4Nav,#earthControls,#card,#v4Panel')){
+  const r=el.getBoundingClientRect();
+  if(r.width&&r.height)layout.controls.push({l:r.left-box.left-4,r:r.right-box.left+4,t:r.top-box.top-4,b:r.bottom-box.top+4});
+ }
+}
+function roomForName(pos,eye,matrix){
+ const layout=nameLayout,{width,height,centres}=layout;
+ const p=namePoint.copy(pos).applyMatrix4(matrix);
+ const x=(p.x+1)*width/2,y=(1-p.y)*height/2;
+ if(!(p.z>=-1&&p.z<=1&&x>=94&&x<=width-94&&y>=21&&y<=height-21))return false;
+ for(const r of layout.controls)if(x-94<r.r&&x+94>r.l&&y-21<r.b&&y+21>r.t)return false;
+ for(let i=0;i<layout.count;i+=2)if(Math.abs(x-centres[i])<188&&Math.abs(y-centres[i+1])<42)return false;
+ if(labelBehindWall(group.userData.cameraBuildings,eye,pos,matrix.elements,width,height))return false;
+ centres[layout.count++]=x;centres[layout.count++]=y;
+ return true;
+}
 function clearAvatarLabels(){
+ spareLabelMaterial.get(avatarLabels)?.dispose();
+ spareLabelMaterial.delete(avatarLabels);
  for(const sprite of avatarLabels.values()){
   sprite.parent?.remove(sprite);sprite.material.map.dispose();sprite.material.dispose();
  }
  avatarLabels.clear();
 }
+function retireAvatarLabel(id,sprite){
+ sprite.parent?.remove(sprite);
+ avatarLabels.delete(id);
+ const material=sprite.material,texture=material.map;
+ texture.dispose();texture.image=null;material.map=null;
+ if(spareLabelMaterial.has(avatarLabels))material.dispose();
+ else spareLabelMaterial.set(avatarLabels,material);
+}
 function updateAvatarLabels(t){
- if(!active||!camera||t-lastLabelUpdate<.25)return;
- lastLabelUpdate=t;
+ if(!active||!camera)return;
  // Labels appear only when sufficiently close to street level.
- if(distance>115){clearAvatarLabels();return;}
- const frustum=new THREE.Frustum();const matrix=new THREE.Matrix4().multiplyMatrices(streetView().projectionMatrix,streetView().matrixWorldInverse);
- frustum.setFromProjectionMatrix(matrix);
- const near=[];
+ if(distance>115){if(avatarLabels.size||spareLabelMaterial.has(avatarLabels))clearAvatarLabels();return;}
+ const select=t-lastLabelUpdate>=.25;
+ if(!select&&!avatarLabels.size)return;
+ const v=streetView(),eye=v.position;
+ const matrix=(nameMatrix??=new THREE.Matrix4()).multiplyMatrices(v.projectionMatrix,v.matrixWorldInverse);
+ namePoint??=new THREE.Vector3();
+ nameLayout.count=0;
+ if(!select){
+  for(const label of avatarLabels.values())if(label.visible)label.visible=roomForName(label.position,eye,matrix);
+  return;
+ }
+ lastLabelUpdate=t;
+ const frustum=(nameFrustum??=new THREE.Frustum()).setFromProjectionMatrix(matrix);
+ const near=[],point=new THREE.Vector3();
  for(const a of life.people){
   const pos=a.g.position;
-  const dist=pos.distanceTo(streetView().position);
-  if(dist<125&&frustum.containsPoint(new THREE.Vector3(pos.x,pos.y+3.8,pos.z)))near.push({a,dist});
+  const dist=pos.distanceToSquared(eye);
+  if(dist<125*125&&frustum.containsPoint(point.set(pos.x,pos.y+4,pos.z)))near.push({a,dist});
  }
  near.sort((a,b)=>a.dist-b.dist);
- const labelRects=[],chosen=[],view=renderer.domElement.getBoundingClientRect();
+ const chosen=[];
+ if(near.length)measureNameLayout();
  for(const item of near){
-  const p=new THREE.Vector3(item.a.g.position.x,item.a.g.position.y+4,item.a.g.position.z).project(streetView());
-  const x=(p.x+1)*view.width/2,y=(1-p.y)*view.height/2;
-  const rect={left:x-94,right:x+94,top:y-21,bottom:y+21};
-  if(rect.left<0||rect.right>view.width||rect.top<0||rect.bottom>view.height)continue;
-  if(labelRects.some(r=>rect.left<r.right&&rect.right>r.left&&rect.top<r.bottom&&rect.bottom>r.top))continue;
-  labelRects.push(rect);chosen.push(item);if(chosen.length>=28)break;
+  const pos=item.a.g.position;
+  if(!roomForName(point.set(pos.x,pos.y+4,pos.z),eye,matrix))continue;
+  chosen.push(item);if(chosen.length>=28)break;
  }
  const visible=new Set(chosen.map(v=>v.a.home.id));
  for(const [id,sprite] of avatarLabels)if(!visible.has(id)){
-  sprite.parent?.remove(sprite);sprite.material.map.dispose();sprite.material.dispose();avatarLabels.delete(id);
+  retireAvatarLabel(id,sprite);
  }
  for(const {a} of chosen){
   const id=a.home.id;
   let label=avatarLabels.get(id);
   if(!label){label=makeAvatarLabel(a.home.user);avatarLabels.set(id,label);}
+  label.visible=true;
   label.position.set(a.g.position.x,a.g.position.y+4,a.g.position.z);sizeAvatarLabel(label);
  }
 }
@@ -11356,6 +11525,7 @@ function openSquareDetailPanel(focusHeading=true){
  const meshes=active&&group?.name==='city-geometry'&&group.userData.cityId===currentCity.id?
   group.children.filter(mesh=>mesh.visible&&mesh.userData.publicZone?.block===0):[];
  const grounds=meshes.filter(({userData:{citySquare}})=>citySquare?.name===profile.name&&citySquare.source===(profile.source||null));
+ if(active&&!districtPage)window.WeeklyTrial?.square(body,currentCity);
  const renderedFeatures=new Set(meshes.flatMap(mesh=>mesh.userData.squareFeatureIDs||[]));
  const outlineOnly=grounds.length===1&&!renderedFeatures.size&&
   !meshes.some(mesh=>Number.isInteger(mesh.userData.squareWalkways))&&
@@ -12031,7 +12201,7 @@ window.OwnerBridge=Object.freeze({
   document.getElementById('ownerSimulationControls')?.remove();document.body.classList.remove('owner-test-mode');
   if(!ownerSimulationSnapshot)return;
   const maps=[cityStates,scoreOverrides,designOverrides,colorOverrides,gardenChoices,shopProgress];maps.forEach((map,i)=>{map.clear();for(const [key,value]of ownerSimulationSnapshot.maps[i])map.set(key,value);});Object.assign(v4,ownerSimulationSnapshot.v4);ownerSimulationSnapshot=null;
-  if(!cityStates.has(currentCity.id))cityStates.set(currentCity.id,{count:currentCity.pop,shops:Math.max(1,Math.round(currentCity.pop/28)),balloons:Math.min(8,Math.max(1,Math.floor(currentCity.pop/380)))});
+  if(!cityStates.has(currentCity.id))cityStates.set(currentCity.id,initialTown(currentCity));
   const state=cityStates.get(currentCity.id);count=state.count;v4.balloons=state.balloons;homes=createHomes(count);shopPurchases.length=0;for(let i=0;i<state.shops;i++)shopPurchases.push(shopLot(i));
   syncPopulationControls();updateCitySelection();renderMilestones();$('counter').textContent=count.toLocaleString(window.GameI18n?.locale||'it-IT');$('v4Population').textContent=count.toLocaleString(window.GameI18n?.locale||'it-IT');$('card').style.display='none';$('v4Panel').hidden=true;$('v4Body').replaceChildren();$('details').replaceChildren();
   if(active)await rebuild();
@@ -12048,6 +12218,15 @@ function refreshLocalizedSceneText(){
 }
 function captureLocalizedForm(root){return [...root.querySelectorAll('input,select')].map(node=>({tag:node.tagName,type:node.type,value:node.value,checked:node.checked}));}
 function restoreLocalizedForm(root,fields){const nodes=[...root.querySelectorAll('input,select')];fields.forEach((field,i)=>{const node=nodes[i];if(!node||node.tagName!==field.tag||node.type!==field.type)return;node.value=field.value;if(node.type==='checkbox')node.checked=field.checked;});for(const node of nodes)if(node.type==='search'&&node.oninput)node.oninput();}
+window.GameI18n?.onPlaces?.(()=>{
+ if(cityStatus?.node.isConnected&&cityStatus.id===currentCity.id)showCityStatus(cityStatus.detail);
+ const name=GameI18n.city(currentCity);
+ const label=$('cityLabel');
+ if(label)label.textContent=name+' · '+GameI18n.country(currentCity.countryCode,currentCity.country);
+ if($('currentCityName'))$('currentCityName').textContent=name;
+ const detail=$('details')?.querySelector('[data-place-name]');
+ if(detail)detail.textContent=name;
+});
 window.GameI18n?.onChange(async()=>{
  if(cityStatus?.node.isConnected&&cityStatus.id===currentCity.id)showCityStatus(cityStatus.detail);
  const cardOpen=$('card').style.display!=='none',panelOpen=!$('v4Panel').hidden,cardFields=cardOpen?captureLocalizedForm($('details')):[],panelFields=panelOpen?captureLocalizedForm($('v4Body')):[],draftPopulation=$('populationExact').value;

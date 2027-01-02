@@ -6,7 +6,11 @@
  function atlasCanvas(w){
   const c=document.createElement('canvas');
   c.width=w;c.height=w/2;
-  const ctx=c.getContext('2d');
+  // The detailed atlas is a one-off staging surface for a texture upload.
+  // Thousands of coastline strokes queued on the graphics device can
+  // otherwise block the first street frame. Leave the interactive canvas
+  // and the small opening atlas on the browser's default path.
+  const ctx=w>=2048?c.getContext('2d',{willReadFrequently:true}):c.getContext('2d');
   ctx.fillStyle='#267faa';ctx.fillRect(0,0,w,w/2);
   ctx.scale(w/360,-w/360);ctx.translate(180,-90);
   ctx.strokeStyle='#89dcd9';ctx.lineWidth=.28;ctx.fillStyle='#9ac77f';ctx.lineJoin='round';
@@ -61,6 +65,7 @@
    const ctx=atlasCanvas(2048),paths=[];
    function step(){
     if(document.hidden){document.addEventListener('visibilitychange',step,{once:true});return;}
+    if(window.WorldStream?.cardInputDelay?.()){requestAnimationFrame(step);return}
     const end=performance.now()+1.8;
     try{
      do{
@@ -71,7 +76,8 @@
        uniforms.earth.value.dispose();uniforms.earth.value=next;
        for(const entry of paths)coastPaths.push(entry);
        coastReady=true;coastReading=false;
-       if(patch)patch.span=0;
+       // Before coastReady, paintPatch can only commit an inset covered
+       // entirely by the local survey. It never used these global rings.
        updateView();return;
       }
       if(ring){
@@ -147,6 +153,52 @@
   // Match WorldLandscape.project's pixel centres, east and north.
   uniforms.insetGrid.value.set(tile.x,tile.y,dx,(tile.margin+1.5)*dx);
  }
+ // The two street bands span about 16 or 36 km on either side. Trace
+ // nearby features first. Keep whole records, including any segment
+ // crossing the view with both ends outside it. Rounded river bends
+ // interpolate their source points and remain inside the record bounds.
+ const streetReach=60000;
+ function tracePaths(tile,axes,local,done,current,reuse){
+  const rivers=[{type:5,path:new Path2D()},{type:8,path:new Path2D()}],land=[];
+  // Keep the first paths only until promotion. Land shares its existing
+  // objects. Bound the extra river segments independently of survey size.
+  const saved=local?new Map():null;
+  let i=0,partial=false,riverPoints=0;
+  function step(){
+   if(current&&current!==vectors)return;
+   if(window.WorldStream?.cardInputDelay?.()){requestAnimationFrame(step);return}
+   const until=performance.now()+1.6;
+   while(i<tile.records.length){
+    const record=tile.records[i++],type=record.type;
+    const river=type===5||type===8;
+    if(!river&&type>4)continue;
+    // Include a guard for antialiasing and the widest river stroke.
+    const edge=streetReach+512;
+    if(local&&((record.left-axes.lon)*axes.sx>edge||(record.right-axes.lon)*axes.sx< -edge||
+       (record.bottom-axes.lat)*axes.sy>edge||(record.top-axes.lat)*axes.sy< -edge)){
+     partial=true;
+    }else{
+     const group=river?rivers[type===8?1:0].path:null;
+     let path=reuse?.get(record);
+     if(!path){
+      const keep=saved&&saved.size<256&&(!river||(group.addPath&&riverPoints+record.n*8<=16384));
+      path=group&&!keep?group:new Path2D();
+      WorldLandscape.trace(tile,record,axes,path);
+      if(!river)path.closePath();
+      if(keep){
+       saved.set(record,path);
+       if(river)riverPoints+=record.path?.length/2||record.n;
+      }
+     }
+     if(!river)land.push({path,type});
+     else if(group!==path)group.addPath(path);
+    }
+    if(performance.now()>until){requestAnimationFrame(step);return;}
+   }
+   done({rivers,land,partial},saved);
+  }
+  requestAnimationFrame(step);
+ }
  function linework(view){
   const overview=view.h>.065;
   if(!window.WorldLandscape||!window.WorldRegion||view.h>.125||navigator.onLine===false||
@@ -180,24 +232,22 @@
    }
    const axes=WorldLandscape.frame(tile,origin),sx=axes.sx*1000;
    const bank=window.WorldRelief?.project(origin,sx,deg)?.geometry;
-   const rivers=[{type:5,path:new Path2D()},{type:8,path:new Path2D()}],land=[];
-   let i=0;
-   function step(){
-    const until=performance.now()+1.6;
-    while(i<tile.records.length){
-     const record=tile.records[i++],type=record.type;
-     const river=type===5||type===8;
-     if(!river&&type>4)continue;
-     const path=river?rivers[type===8?1:0].path:new Path2D();
-     WorldLandscape.trace(tile,record,axes,path);
-     if(!river){path.closePath();land.push({path,type});}
-     if(performance.now()>until){requestAnimationFrame(step);return;}
-    }
-    request='';vectors={key,rivers,land,bank,origin,sx,x:tile.x,y:tile.y,margin:tile.margin/12};
+   tracePaths(tile,axes,view.h<=.004,(paths,saved)=>{
+    request='';
+    const next={key,...paths,bank,origin,sx,x:tile.x,y:tile.y,margin:tile.margin/12};
+    // Promote at most once per survey. Keep the last complete texture
+    // until the original drawing order can be restored for the larger view.
+    if(paths.partial)next.expand=()=>{
+     next.expand=null;
+     tracePaths(tile,axes,false,all=>{
+      Object.assign(next,all);
+      updateView();
+     },next,saved);
+    };
+    vectors=next;
     if(patch)patch.span=0;
     updateView();
-   }
-   requestAnimationFrame(step);
+   });
   }).catch(()=>{retry=performance.now()+2400;request='';}).finally(()=>{if(retry>performance.now())request='';});
  }
  function refine(view){
@@ -217,9 +267,10 @@
    if(patch.span===span&&Math.abs(view.lat-patch.lat)<span*.4&&Math.abs(wrap(view.lng-patch.lng))<patch.width*.4)return;
   }
   if(patchFrame)return;
-  patchFrame=requestAnimationFrame(()=>{
+  patchFrame=requestAnimationFrame(function paintPatch(){
    patchFrame=0;
    if(view.h>.42||document.hidden)return;
+   if(window.WorldStream?.cardInputDelay?.()){patchFrame=requestAnimationFrame(paintPatch);return}
    const span=extent(view.h);
    const {lng,lat}=view,width=Math.min(180,span/WorldCamera.cosLat(lat));
    // An inset entirely inside one detailed cell needs no world paths.
@@ -227,6 +278,21 @@
    const covered=vectors&&lat-span>=vectors.y-.5&&lat+span<=vectors.y+5.5&&
      lng-width>=vectors.x-vectors.margin&&lng+width<=vectors.x+5+vectors.margin;
    if(!covered&&!coastReady)return;
+   // A jump can finish before the destination survey arrives. Don't
+   // promote the old river network when none of it will be drawn.
+   let west,shift,reach=0;
+   if(vectors&&span<3.5){
+    const {x,y,margin,origin,sx}=vectors;
+    west=origin.lng+wrap(x+2.5-origin.lng)-2.5-margin;
+    shift=lng+wrap(origin.lng-lng)-origin.lng;
+    if(lat+span>=y-.5&&lat-span<=y+5.5&&lng+width>=west+shift&&lng-width<=west+shift+5+2*margin){
+     reach=Math.max((width+Math.abs(wrap(lng-origin.lng)))*sx,(span+Math.abs(lat-origin.lat))*deg);
+    }
+   }
+   if(vectors?.partial&&reach>streetReach){
+    vectors.expand?.();
+    return;
+   }
    const size=u.coast.value?.image.width||(window.WorldLod?.constrained?768:1024);
    if(!patch){
     const c=document.createElement('canvas');
@@ -244,27 +310,22 @@
     }
     ctx.restore();
    }
-   if(vectors&&span<3.5){
+   if(reach){
     // No zoom switch between Natural Earth and a local survey. Draw
     // the most precise known boundaries everywhere they intersect.
-    const {x,y,margin,origin,sx}=vectors;
-    const west=origin.lng+wrap(x+2.5-origin.lng)-2.5-margin;
-    const shift=lng+wrap(origin.lng-lng)-origin.lng;
-    if(lat+span>=y-.5&&lat-span<=y+5.5&&lng+width>=west+shift&&lng-width<=west+shift+5+2*margin){
-     ctx.save();
-     ctx.translate(shift,0);
-     // Align the temporary clip, never the projected paths. Two
-     // partially covered fills otherwise leave a hairline across land.
-     const gridX=v=>Math.round((v+width-lng)*size/(2*width))*2*width/size-width+lng;
-     const gridY=v=>lat+span-Math.round((lat+span-v)*size/(2*span))*2*span/size;
-     const left=gridX(west),south=gridY(y-.5);
-     ctx.beginPath();ctx.rect(left,south,gridX(west+5+2*margin)-left,gridY(y+5.5)-south);ctx.clip();
-     ctx.fillStyle='#267faa';ctx.fillRect(west,y-.5,5+2*margin,6);
-     ctx.translate(origin.lng,origin.lat);ctx.scale(1/sx,-1/deg);
-     const extent=Math.max((width+Math.abs(wrap(lng-origin.lng)))*sx,(span+Math.abs(lat-origin.lat))*deg);
-     WorldRegion.paintGeography(ctx,vectors,0,0,extent,'#9ac77f','#267faa',span*2*deg/size);
-     ctx.restore();
-    }
+    const {y,margin,origin,sx}=vectors;
+    ctx.save();
+    ctx.translate(shift,0);
+    // Align the temporary clip, never the projected paths. Two
+    // partially covered fills otherwise leave a hairline across land.
+    const gridX=v=>Math.round((v+width-lng)*size/(2*width))*2*width/size-width+lng;
+    const gridY=v=>lat+span-Math.round((lat+span-v)*size/(2*span))*2*span/size;
+    const left=gridX(west),south=gridY(y-.5);
+    ctx.beginPath();ctx.rect(left,south,gridX(west+5+2*margin)-left,gridY(y+5.5)-south);ctx.clip();
+    ctx.fillStyle='#267faa';ctx.fillRect(west,y-.5,5+2*margin,6);
+    ctx.translate(origin.lng,origin.lat);ctx.scale(1/sx,-1/deg);
+    WorldRegion.paintGeography(ctx,vectors,0,0,reach,'#9ac77f','#267faa',span*2*deg/size);
+    ctx.restore();
    }
    patch={lng,lat,span,width};
    u.coast.value.needsUpdate=true;
@@ -340,11 +401,14 @@
   const value=row(y)*(1-b)+row(Math.min(255,y+1))*b;
   return value>0?value:null;
  }
- let mapped=0;
+ let mapped=-1,mappedRevision,mappedRoster,missingAt=null;
  function settlementLights(){
   const cities=WorldAtlas.overview;
-  if(!cities||mapped===cities.length)return;
-  mapped=cities.length;
+  const roster=typeof founded!=='undefined'&&founded;
+  const revision=window.WorldDistricts?.revision;
+  if(!cities||mapped===cities.length&&mappedRevision===revision&&mappedRoster===roster&&
+     (missingAt===null||missingAt===WorldAtlas.byId.size))return;
+  mapped=cities.length;mappedRevision=revision;mappedRoster=roster;missingAt=null;
   const pixels=bulbs.image.data;
   // The second channel shares the same geographic lookup and texture unit.
   // Decode the static mask once, after the interactive globe has opened.
@@ -357,8 +421,12 @@
    window.WorldCirrus=null;
   }
   for(let i=0;i<pixels.length;i+=4)pixels[i]=0;
-  for(const city of cities){
-   const count=window.WorldDistricts?.population(city)??city.pop;
+  // The regional catalogue can resolve a new foundation outside the
+  // original globe overview. Retry missing positions only when it grows.
+  for(const key of roster?roster.keys():cities){
+   const city=roster?WorldAtlas.byId.get(key):key;
+   if(!city){missingAt=WorldAtlas.byId.size;continue}
+   const count=roster?roster.get(key):window.WorldDistricts?.population(city)??city.pop;
    if(!count)continue;
    const i=Math.min(255,Math.max(0,Math.floor((90+city.lat)*256/180)))*512+
     (Math.floor((180+city.lng)*512/360)&511);
@@ -381,6 +449,7 @@
  function init(invalidate,visit){
   updateView=invalidate;focus=visit;
   GameI18n.onChange(invalidate);
+  GameI18n.onPlaces?.(invalidate);
   host=$('threeLayer');host.append(labels);
   if(!earth)globe();
   coast();window.addEventListener('online',coast);
@@ -507,6 +576,21 @@
      // The half vector is constant across the planet for one draw.
      float reflection=max(0.,dot(n,halfSun));
      water+=vec3(.59,.53,.42)*pow(reflection,51.)*(.76+variation*2.);
+     // Bring the globe's daylight palette towards the same linear-RGB
+     // coast used by the local relief, before its fine grid is visible.
+     float regional=1.-smoothstep(.004,.045,alt);
+     water=mix(water,vec3(.071,.353,.553)+vec3(.02,.17,.14)*shoal,.87*regional);
+     vec3 meadow=mix(vec3(.42,.62,.33),vec3(.793,.655,.428),smoothstep(.45,.82,dry));
+     soil=mix(soil,meadow*(1.+variation+clamp(relief,-.16,.19)),regional*.63*(1.-max(bare,snow)));
+     if(regional>0.){
+      // Reuse the periodic detail of the light atlas to break up large
+      // areas of flat colour at the scale of hills and open water.
+      float hill=texture2D(lights,uv*173.+vec2(.01*grain2,.01*fine)).a-.5;
+      float fleck=texture2D(lights,uv*811.+vec2(.036*hill,.008)).a-.5;
+      float tone=regional*(hill*.29+fleck*.13);
+      soil*=1.+tone;
+      water*=1.+tone*.47;
+     }
      vec3 color=mix(water,soil,land);
      if(orbit>0.){
       // Resolve dense centres inside the existing light footprint and
@@ -626,6 +710,11 @@
   // The relief and settlements are children of this globe. Keep the parent
   // surface resident while refining geography, including under street meshes.
   WorldRegion.update(view,r,visible,updateView,batch);
+  // r152 binds the program and uploads textures before checking drawRange.
+  // Skip the material while opaque relief covers the whole viewport. Keep
+  // the same mesh and its textures ready for the next tilt or zoom.
+  mesh.material.visible=!WorldRegion.covered;
+  mesh.geometry.setDrawRange(0,mesh.material.visible?Infinity:0);
   const c=uniforms.ll.value.y,s=uniforms.ll.value.z,placed=[],lngRad=lng*rad;
   // Labels are DOM overlays, not part of a captured photograph. Clear
   // the pick list as well while composing a shot.
@@ -749,7 +838,7 @@
    r?.domElement.remove();r?.dispose();host.classList.remove('active');host.style.opacity=0;
   }
  }
- window.WorldSurface={climate,get coastReady(){return coastReady},get refining(){return !!(request||patchFrame);},
+ window.WorldSurface={climate,get coastReady(){return coastReady},get refining(){return !!(request||patchFrame||(vectors?.partial&&!vectors.expand));},
   take:()=>opening?.(),init,update,wrap,anchor,reset,cities,get candidates(){return source},refresh(){atlas=null;}};
  if(document.currentScript?.hasAttribute('data-first-globe'))open();
 })();
